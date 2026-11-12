@@ -234,6 +234,12 @@ are released, and how to check a download.
   glow by their export numbers. Another game version, or a mod that changed that LE1 file, can move them.
 - `broken material in the relay model port` or `broken material in the relay glow port`: the `BROKEN` lines above it
   name the material.
+- `export 292 of LE3's BioA_Nor_203aGalaxyMap.pcc is not BioVFX_Env_Galaxymap.Materials.01_RingGlow_INST`, the same
+  for export 293 and `02_rings_INST`, or `RelayGlow_Mat has no Depth of -1`: the build finds the two materials of the
+  relay's glow by their export numbers in LE3's galaxy map. Another game version, or a mod that changed that file, can
+  move them. An `ERROR` line from portfx above it names an object that did not come across.
+- `could not trim RelayGlow_PS to LE2's relay core: Ilos's glow changed shape`: one of the glow's modules that the
+  build sets is missing. The mele-mcp answer above it names the module.
 - `lectool wrote no picture of <sprite> from <path>` or `lectool added no RelayFlare_<name>`: the toolkit is older than
   the mod, so check out `TOOLKIT_COMMIT`. If it is not, the sprite is missing from LE2's galaxy map: another game
   version or a mod changed the file.

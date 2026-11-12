@@ -119,6 +119,7 @@ var transient bool bHostRead;
 var transient string HostName;
 var transient string RelayText;
 var transient string CoreNote;
+var transient string GlowNote;
 var transient BioSunActor Flare;
 var transient SkeletalMeshActorSpawnable Body;
 // The body's copies of the ring controls, one per row of Rings, found after SetAnimTreeTemplate (MakeRings). Empty when
@@ -126,6 +127,8 @@ var transient SkeletalMeshActorSpawnable Body;
 var transient array<SkelControlSingleBone> RingControls;
 // The glowing core in the hub (MakeCore); None when it is off or did not load.
 var transient EmitterSpawnable Core;
+// The breathing glow in the hub (MakeGlow); None when it is off or did not load.
+var transient EmitterSpawnable Glow;
 // Our words in the map's banners now, and the panel they are in. SyncSwaps and RestoreNatives are the only writers.
 var transient array<NativeSwap> Swaps;
 var transient BioSFPanel SwapPanel;
@@ -147,11 +150,17 @@ var float BodyScale;
 var Rotator BodyRotation;
 var LinearColor BodyGlow;
 var array<RelayRing> Rings;
-// The core glow: its size (0: no core, MakeCore loads nothing; read when the relay is made after a release), and how far
-// it stands from the hub's centre toward the camera, in world units at the 100% size. Nearer the camera, it covers the
-// rings; at the centre, the hub hides much of it. The parts of the rings nearer the camera than this pass in front of it.
+// The steady core: its size (0: no core, MakeCore loads nothing; read when the relay is made after a release). The glow
+// stands CoreFront from the hub's centre toward the camera, and the core CoreAhead nearer still (CoreSpot says why),
+// both in world units at the 100% size. Nearer the camera, they cover the rings; at the centre, the hub hides much of
+// them. The parts of the rings nearer the camera than they are pass in front of them.
 var float CoreScale;
 var float CoreFront;
+var float CoreAhead;
+// The breathing glow: its effect, and its size as a share of the model's (LE2's: its relay's glow is 0.3386 of its
+// model's scale). 0: no glow, MakeGlow loads nothing.
+var string GlowPath;
+var float GlowShare;
 var float FrontShare;
 // A fading row's intensity changes only by this share of its full Intensity (or to it): a new intensity draws only after
 // a reattach of the row.
@@ -320,9 +329,10 @@ public function SetView(ERelayView NewView)
 }
 
 // The relay at Spot this tick: made on the first call after a release, then kept on the relay's point. The model sits on
-// the point, the core in its hub a little toward the camera (CoreSpot), the flare on the relay's screen point nearer the
-// camera (FrontShare). Every size, distance and radius of the relay is its tuning value times the Mass relay size
-// setting (the director's RelayScale, read when the map opens), so the whole relay grows or shrinks as one.
+// the point, the glow and the core in its hub a little toward the camera (GlowSpot, CoreSpot), the flare on the relay's
+// screen point nearer the camera (FrontShare). Every size, distance and radius of the relay is its tuning value times
+// the Mass relay size setting (the director's RelayScale, read when the map opens), so the whole relay grows or shrinks
+// as one.
 public function ShowRelay(Vector Spot)
 {
     local Vector Front;
@@ -338,6 +348,7 @@ public function ShowRelay(Vector Spot)
     ShowAt(Body, Spot, BodyScale * Size);
     ShowAt(Flare, Front, FlareScale * Size);
     ShowAt(Core, CoreSpot(Spot, Size), CoreScale * Size);
+    ShowAt(Glow, GlowSpot(Spot, Size), BodyScale * GlowShare * Size);
     FadeFlareRows(Spot, Size);
     SpinRings();
     SetRelay(ERelayState.RS_Shown);
@@ -435,13 +446,15 @@ public function SetRelay(ERelayState NewState)
         DestroyActor(Flare);
         DestroyActor(Body);
         DestroyActor(Core);
+        DestroyActor(Glow);
         Flare = None;
         Body = None;
         RingControls.Length = 0;
         Core = None;
+        Glow = None;
         RelayState = NewState;
-        LogInternal("Relay look: relay " $ RelayStateName(OldState) $ " -> released, model, core and flare let go",
-            'GalaxyMapNormandy');
+        LogInternal("Relay look: relay " $ RelayStateName(OldState)
+            $ " -> released, model, core, glow and flare let go", 'GalaxyMapNormandy');
         return;
     }
     if (OldState == ERelayState.RS_Released)
@@ -451,6 +464,7 @@ public function SetRelay(ERelayState NewState)
     SetActorHidden(Body, NewState != ERelayState.RS_Shown);
     SetActorHidden(Flare, NewState != ERelayState.RS_Shown);
     SetActorHidden(Core, NewState != ERelayState.RS_Shown);
+    SetActorHidden(Glow, NewState != ERelayState.RS_Shown);
     RelayState = NewState;
     LogInternal("Relay look: relay " $ RelayStateName(OldState) $ " -> " $ RelayStateName(NewState) $ Made,
         'GalaxyMapNormandy');
@@ -466,9 +480,11 @@ public function string MakeRelay()
     Made = "model " $ MakeBody();
     Made = Made $ ", flare " $ MakeFlare(Front);
     Made = Made $ ", core " $ MakeCore();
+    Made = Made $ ", glow " $ MakeGlow();
     SetActorHidden(Body, TRUE);
     SetActorHidden(Flare, TRUE);
     SetActorHidden(Core, TRUE);
+    SetActorHidden(Glow, TRUE);
     return Made;
 }
 
@@ -674,12 +690,14 @@ public function bool SetFlareRow(BioSunFlareComponent Row, RelayFlareRow Look)
     return TRUE;
 }
 
-// The glowing core in the hub, as LE2's relay glows from inside: a soft cyan-blue disk about as wide as the rings, with a
-// white-hot centre, on the hub's centre (CoreSpot). Its effect, CorePath, is a copy of the ship's engine glow (a wide
-// faint halo and a small bright ball, its beam turned off and both turned from deep blue to a paler cyan-white) that
-// build.sh makes in the package that loads with the ship. Unlike the flare, it is drawn where it is: the parts of the model nearer the camera hide it, so the turning rings
-// pass in front of it. FALSE in SetTemplate keeps the actor when its system ends. A core that is missing is logged once
-// (LogCore); the relay draws without it. Says what it did, for SetRelay's log line.
+// The steady core in the hub, under the breathing glow (MakeGlow): a soft cyan-blue disk about as wide as the rings,
+// with a white-hot centre, just in front of the glow (CoreSpot). It gives the hub the blue of LE2's relay glow, which
+// the glow's own material doesn't take in LE1 (build.sh says why). Its effect, CorePath, is a copy of the ship's engine
+// glow (a wide faint halo and a small bright ball, its beam turned off and both turned from deep blue to a paler
+// cyan-white) that build.sh makes in the package that loads with the ship. Unlike the flare, it is drawn where it is:
+// the parts of the model nearer the camera hide it, so the turning rings pass in front of it. FALSE in SetTemplate
+// keeps the actor when its system ends. A core that is missing is logged once (LogCore); the relay draws without it.
+// Says what it did, for SetRelay's log line.
 public function string MakeCore()
 {
     local ParticleSystem Template;
@@ -710,16 +728,23 @@ public function string MakeCore()
     return string(Template.Name) $ " made";
 }
 
-// What the core lacks, "" when nothing: its effect, or an emitter's material (an import that found nothing).
+// What the core lacks, "" when nothing (EffectLack).
 public function string CoreLack(out ParticleSystem Template)
+{
+    return EffectLack(CorePath, Template);
+}
+
+// What the effect at Path lacks, "" when nothing: the effect itself, or an emitter's material (an import that found
+// nothing). Emitters that are off are not looked at. Template is None unless nothing is missing.
+public function string EffectLack(string Path, out ParticleSystem Template)
 {
     local int I;
     local ParticleLODLevel Level;
 
-    Template = ParticleSystem(DynamicLoadObject(CorePath, Class'ParticleSystem'));
+    Template = ParticleSystem(DynamicLoadObject(Path, Class'ParticleSystem'));
     if (Template == None)
     {
-        return CorePath $ " did not load";
+        return Path $ " did not load";
     }
     for (I = 0; I < Template.Emitters.Length; I++)
     {
@@ -731,10 +756,61 @@ public function string CoreLack(out ParticleSystem Template)
         if (Level != None && Level.bEnabled && Level.RequiredModule != None && Level.RequiredModule.Material == None)
         {
             Template = None;
-            return "emitter " $ I $ " of " $ CorePath $ " has no material";
+            return "emitter " $ I $ " of " $ Path $ " has no material";
         }
     }
     return "";
+}
+
+// The breathing glow in the hub, as LE2's galaxy map draws its relay's core: soft sprites, five a second, that grow to
+// three times their size over four to five seconds while they fade in and out, white where they overlap, and blue
+// rings, five a second, that grow out of the centre in one to two seconds. Some twenty sprites of different ages
+// overlap, so the glow keeps about the same size while it moves inside, as LE2's does. Its effect, GlowPath, is Ilos's
+// relay glow that build.sh trims to LE2's values and draws with LE2's own two materials, which build.sh brings with
+// their textures (so nothing here depends on what the game has loaded). It warms up for five seconds when it starts, so
+// it is full the moment the relay shows. It stands at GlowSpot, just behind the core, and is drawn where it is: the
+// parts of the model nearer the camera cut it, so the rings pass in front of it. FALSE in SetTemplate keeps the actor
+// when its system ends. A glow that is missing is logged once (LogGlow); the relay draws without it. Says what it did,
+// for SetRelay's log line.
+public function string MakeGlow()
+{
+    local ParticleSystem Template;
+    local string Lack;
+
+    if (GlowShare <= 0.0)
+    {
+        return "off";
+    }
+    Lack = EffectLack(GlowPath, Template);
+    if (Lack == "")
+    {
+        Glow = Director.Spawn(Class'EmitterSpawnable', , , GlowSpot(RelaySpot, Director.RelayScale()), BodyRotation, , ,
+            TRUE);
+        if (Glow == None)
+        {
+            Lack = "no spawn";
+        }
+    }
+    if (Lack != "")
+    {
+        LogGlow("Relay look: no glow: " $ Lack);
+        return "missing (" $ Lack $ ")";
+    }
+    LogGlow("");
+    Glow.SetDrawScale(BodyScale * GlowShare * Director.RelayScale());
+    Glow.SetTemplate(Template, FALSE);
+    Glow.ParticleSystemComponent.ActivateSystem();
+    return string(Template.Name) $ " made";
+}
+
+// One line for each new failure of the glow, not one per map opening; "" when it was made again.
+public function LogGlow(string Note)
+{
+    if (Note != GlowNote && Note != "")
+    {
+        LogInternal(Note, 'GalaxyMapNormandy');
+    }
+    GlowNote = Note;
 }
 
 // One line for each new failure of the core, not one per map opening; "" when it was made again.
@@ -747,9 +823,27 @@ public function LogCore(string Note)
     CoreNote = Note;
 }
 
-// Where the core goes: the hub's centre moved CoreFront world units toward the camera, times Size. The hub's centre is
+// Where the glow goes: the hub's centre moved CoreFront world units toward the camera, times Size. The hub's centre is
 // the relay's point: the model's origin, where both ring bones sit, so the rings turn round it.
+public function Vector GlowSpot(Vector Spot, float Size)
+{
+    return TowardCamera(Spot, CoreFront * Size);
+}
+
+// Where the core goes: CoreAhead world units (times Size) nearer the camera than the glow, on the same point of the
+// screen. Both are see-through, and the game draws such things one after the other, the farthest first. The hub's white
+// centre shows only while the core is drawn after the glow: with the core first, the glow's white is lost and the hub
+// reads plain blue. At the same spot as the glow, the core kept swapping places with it in that order (the glow's
+// bounds move a little with its sprites, up to about a sixth of a unit at the 100% size), so the white centre went out
+// for a few frames at a time, whatever the rings did (tested 2026-11-13). CoreAhead in front, it is always drawn last.
 public function Vector CoreSpot(Vector Spot, float Size)
+{
+    return TowardCamera(Spot, (CoreFront + CoreAhead) * Size);
+}
+
+// Spot moved Distance world units toward the camera: the same point on screen, nearer the camera. Spot itself when
+// there is no local player to look from.
+public function Vector TowardCamera(Vector Spot, float Distance)
 {
     local PlayerController PC;
     local Vector ViewLocation;
@@ -761,7 +855,7 @@ public function Vector CoreSpot(Vector Spot, float Size)
         return Spot;
     }
     PC.GetPlayerViewPoint(ViewLocation, ViewRotation);
-    return Spot + Normal(ViewLocation - Spot) * (CoreFront * Size);
+    return Spot + Normal(ViewLocation - Spot) * Distance;
 }
 
 // The relay's point moved toward the camera by FrontShare: the same point on screen, in front of the model.
@@ -1628,6 +1722,9 @@ defaultproperties
     Rings = ({Bone = 'RingBone01', Control = 'GalaxyRelayOuterRing', Axis = {Pitch = -1, Yaw = 0, Roll = 0}, TurnsPerSecond = 0.5}, {Bone = 'RingBone02', Control = 'GalaxyRelayInnerRing', Axis = {Pitch = 0, Yaw = 1, Roll = 0}, TurnsPerSecond = 0.5})
     CoreScale = 1.6
     CoreFront = 3.0
+    CoreAhead = 1.0
+    GlowPath = "GalaxyMapNormandy_SFX.RelayGlow_PS"
+    GlowShare = 0.3386
     FrontShare = 0.42
     FadeStep = 0.03
     FlareTag = 'GalaxyRelayFlare'

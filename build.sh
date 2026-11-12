@@ -50,12 +50,15 @@ SR1_UINDEX=31
 # BioVFX_Env_Galaxymap.Particles.Normandy_Engine_Trails in LE3's BioA_Nor_203aGalaxyMap.pcc.
 TRAIL_UINDEX=757
 # The mass relay in system view (docs/ASSETS.md): LE1's relay model as the Normandy's flyby shows it,
-# BIOG_VEH_MassRelay.VEH_MassRelay_MDL in NOR10_01_DS2_Flyby_CIN.pcc, and the hub glow of Ilos's relay,
-# BIOG_V_Cin_MassRelay.Particles.RingActivation in BIOA_LOS50_06_LAY.pcc (still ported, drawn by nothing since the core
-# glow, RelayCore below, took its place). Its flare's star rays and soft ring are the pixels of two sprites of LE2's
-# relay flare, in LE2_MAP.
+# BIOG_VEH_MassRelay.VEH_MassRelay_MDL in NOR10_01_DS2_Flyby_CIN.pcc; the hub glow of Ilos's relay,
+# BIOG_V_Cin_MassRelay.Particles.RingActivation in BIOA_LOS50_06_LAY.pcc, which becomes the relay's breathing core; and
+# the two materials the galaxy maps of LE2 and LE3 draw that core with, BioVFX_Env_Galaxymap.Materials.01_RingGlow_INST
+# and 02_rings_INST in LE3's BioA_Nor_203aGalaxyMap.pcc. Its flare's star rays and soft ring are the pixels of two
+# sprites of LE2's relay flare, in LE2_MAP.
 RELAY_BODY_UINDEX=86
 RELAY_GLOW_UINDEX=402
+RELAY_GLOW_MAT_UINDEX=292
+RELAY_RINGS_MAT_UINDEX=293
 RELAY_RAYS=EffectsLensFlares.ME_Flare_Rays
 RELAY_RING=EffectsLensFlares.FX_ME2_Flare_SoftHalo_METR
 
@@ -368,8 +371,7 @@ if grep -E 'BROKEN' "$SFX_LOG/portmesh.log"; then die "broken material in the SR
 grep -E '^BIOG_NOR\.StarsCube01_Tex	6 faces 256x256 PF_DXT1' "$SFX_LOG/cubeshrink.log" || die "the star cube map is still whole: the toolkit needs cubeshrink"
 grep -E '^[0-9]+	ParticleSystem	EngineTrail	' "$SFX_LOG/portfx.log" || die "no EngineTrail: the toolkit needs portfx, or export $TRAIL_UINDEX is not Normandy_Engine_Trails"
 # The mass relay in system view (GalaxyMapNormandyRelay loads each piece by its path when it first shows the relay): LE1's
-# model and Ilos's ring glow, each with its materials and textures. Nothing loads the glow now (the relay's core is
-# RelayCore, below), so it costs only file size. The new name says nothing about the source, so the
+# model and Ilos's ring glow, each with its materials and textures. The new name says nothing about the source, so the
 # package each one brings along is the check that the export number still points at it.
 lectool portmesh "$LE1\\NOR10_01_DS2_Flyby_CIN.pcc" "$RELAY_BODY_UINDEX" "$SFX" MassRelay_VEH
 if grep -E 'BROKEN' "$OUT"; then die "broken material in the relay model port"; fi
@@ -379,6 +381,82 @@ lectool portmesh "$LE1\\BIOA_LOS50_06_LAY.pcc" "$RELAY_GLOW_UINDEX" "$SFX" Relay
 if grep -E 'BROKEN' "$OUT"; then die "broken material in the relay glow port"; fi
 grep -E '^[0-9]+	ParticleSystem	RelayGlow_PS	' "$OUT" && grep -qE '^[0-9]+	Package	BIOG_V_Cin_MassRelay	' "$OUT" \
     || die "export $RELAY_GLOW_UINDEX of BIOA_LOS50_06_LAY.pcc is not BIOG_V_Cin_MassRelay.Particles.RingActivation"
+# The materials LE2's galaxy map draws its relay's core with, from LE3's map, which holds the same ones (LE2's can't be
+# ported to LE1, LE3's can): 01_RingGlow_INST and 02_rings_INST, their parents, textures and shaders. Ilos's own two
+# materials fade a sprite out wherever something solid stands within some tens of units behind it, which at the map's
+# scale is the whole hub: the glow would show only round the model's outline. These parents have that distance as a
+# parameter, Depth, and LE2's instances set it to -1 for the map, so the glow draws over the model behind it and the
+# parts in front of it cut it, as in LE2.
+lectool portfx "$LE3\\BioA_Nor_203aGalaxyMap.pcc" "$RELAY_GLOW_MAT_UINDEX" "$SFX" RelayGlow_Mat
+grep -E '^[0-9]+	MaterialInstanceConstant	RelayGlow_Mat	' "$OUT" \
+    && grep -qE '^[0-9]+	Material	BioVFX_Cin_MassRelay\.Materials\.01_RingGlow	' "$OUT" \
+    || die "export $RELAY_GLOW_MAT_UINDEX of LE3's BioA_Nor_203aGalaxyMap.pcc is not" \
+        "BioVFX_Env_Galaxymap.Materials.01_RingGlow_INST"
+lectool portfx "$LE3\\BioA_Nor_203aGalaxyMap.pcc" "$RELAY_RINGS_MAT_UINDEX" "$SFX" RelayRings_Mat
+grep -E '^[0-9]+	MaterialInstanceConstant	RelayRings_Mat	' "$OUT" \
+    && grep -qE '^[0-9]+	Material	BioVFX_Cin_MassRelay\.Materials\.02_rings	' "$OUT" \
+    || die "export $RELAY_RINGS_MAT_UINDEX of LE3's BioA_Nor_203aGalaxyMap.pcc is not" \
+        "BioVFX_Env_Galaxymap.Materials.02_rings_INST"
+uindex() { awk -F'\t' -v c="$1" -v n="$2" '$2 == c && $3 == n { print $1 }' "$OUT"; }
+GLOW_MAT="$(uindex MaterialInstanceConstant RelayGlow_Mat)"
+RINGS_MAT="$(uindex MaterialInstanceConstant RelayRings_Mat)"
+# The relay's breathing core (GalaxyMapNormandyRelay.MakeGlow) is Ilos's glow trimmed to what LE2's galaxy map draws in
+# its relay's hub (Mass_Relay_Mini in LE2_MAP: two sprite emitters that are Ilos's first and third, rescaled). Of the
+# four emitters, the soft glow (ParticleSpriteEmitter_0) and the expanding rings (ParticleSpriteEmitter_1) stay, drawn
+# with the materials above; the sparks (ParticleSpriteEmitter_3) and the second ring flipbook (ParticleSpriteEmitter_2)
+# have every LOD level turned off. The two that stay get LE2's values where Ilos's differ: sprites 200 to 400 units
+# wide at birth (in X only, as LE2 stores it: both games draw these sprites square, from X), and the rings 5 a second
+# (not 8), overbright blue, between (0.074, 0.133, 5) and (0.074, 0.5, 2). Lifetimes (glow 4-5 s, rings 1-2 s),
+# growth over life (glow x3, rings x5 in X), drift, the glow's colours and the shape of its fade in and out are already
+# LE2's. One value is not: the glow's alpha is half LE2's. LE1 draws LE3's 01_RingGlow with the particle's alpha but not
+# its colour, so at LE2's alpha the hub is a white disc twice the size of LE2's white centre. At half, the white shrinks
+# to about LE2's and RelayCore's halo under it gives the blue (GalaxyMapNormandyRelay keeps both).
+# mele-mcp keeps a copy of the file before each edit; here they go to build/.
+mcpe() { MELE_BACKUP_DIR="$(win "$BUILD/mcp-backups")" mcp "$@"; }
+python3 -I - "$SFX" "$GLOW_MAT" "$RINGS_MAT" > "$BUILD/relayglow.set.args" <<'EOF'
+import json, sys
+package, glow_mat, rings_mat = sys.argv[1:4]
+if not (glow_mat.isdigit() and rings_mat.isdigit()):
+    sys.exit("no export number for RelayGlow_Mat or RelayRings_Mat")
+g = "RelayGlow_PS."
+changes = []
+for emitter in ("ParticleSpriteEmitter_3", "ParticleSpriteEmitter_2"):
+    for level in ("ParticleLODLevel_0", "ParticleLODLevel_1"):
+        changes.append((g + emitter + "." + level, "bEnabled", "False"))
+changes.append((g + "ParticleModuleRequired_0", "Material", "#" + glow_mat))
+changes.append((g + "ParticleModuleRequired_3", "Material", "#" + rings_mat))
+for mat in ("RelayGlow_Mat", "RelayRings_Mat"):
+    changes.append((mat, "ScalarParameterValues[0].ParameterValue", "-1.0"))
+for module in ("ParticleModuleSize_0", "ParticleModuleSize_3"):
+    for i, v in enumerate((200.0, 400.0, 200.0, 400.0)):
+        for axis, w in zip("XYZ", (v, 0.0, 0.0)):
+            changes.append((g + module, "StartSizeRw.LookupTable[%d].%s" % (i, axis), str(w)))
+    changes.append((g + module, "StartSizeRw.LookupTableMinOut", "0.0"))
+    changes.append((g + module, "StartSizeRw.LookupTableMaxOut", "400.0"))
+for i in range(4):
+    changes.append((g + "ParticleModuleSpawn_9833", "Rate.LookupTable[%d]" % i, "5.0"))
+for i, rgb in enumerate((("0.0738279969", "0.133", "5.0"), ("0.0738279969", "0.5", "2.0"))):
+    for axis, v in zip("XYZ", rgb):
+        changes.append((g + "ParticleModuleColorOverLife_3", "ColorOverLifeRw.LookupTable[%d].%s" % (i, axis), v))
+changes.append((g + "ParticleModuleColorOverLife_3", "ColorOverLifeRw.LookupTableMaxOut", "5.0"))
+# The glow's alpha over its life, LE2's curve at half height: up in the first fifth, down over the rest. The table's
+# first two entries are its range.
+changes.append((g + "ParticleModuleColorOverLife_0", "AlphaOverLife.LookupTable[1]", "0.5"))
+for i in range(21):
+    changes.append((g + "ParticleModuleColorOverLife_0", "AlphaOverLife.LookupTable[%d]" % (i + 2),
+                    repr(0.5 * min(i / 4, (20 - i) / 16))))
+print(json.dumps({"game": "LE1", "package": package,
+                  "changes": [{"export": e, "propertyPath": p, "value": v} for e, p, v in changes]}))
+EOF
+mcpe export_set_batch "$(cat "$BUILD/relayglow.set.args")" > "$BUILD/relayglow.set.json" \
+    || { cat "$BUILD/relayglow.set.json" >&2
+         die "could not trim RelayGlow_PS to LE2's relay core: Ilos's glow changed shape"; }
+# Read back: both instances still name Depth (the parameter the -1 above is for).
+for mat in RelayGlow_Mat RelayRings_Mat; do
+    mcp export_get "$(json game LE1 package "$SFX" export "$mat")" > "$BUILD/$mat.txt" || die "could not read $mat back"
+    grep -q 'ParameterName = Depth' "$BUILD/$mat.txt" && grep -qE 'ParameterValue = -1' "$BUILD/$mat.txt" \
+        || die "$mat has no Depth of -1: LE3's 01_RingGlow_INST or 02_rings_INST changed shape"
+done
 # The relay's flare: LE2's star rays and soft ring. Materials don't cross games, pixels do: each sprite's top mip, made
 # grey so that the flare row's tint sets the colour, at 256. addtexture stores DXT5 and not sRGB, as LE1's own flare
 # sprites are drawn, so the pixels are darkened first (gamma 2.2). Never --argb: art at 4 bytes a pixel breaks the
@@ -396,13 +474,13 @@ for sprite in "$RELAY_RAYS RelayFlare_Rays" "$RELAY_RING RelayFlare_Ring"; do
     lectool addtexture "$SFX" "$name" "$(win "$R/$name.png")"
     grep -E "^[0-9]+	$name	256x256	" "$OUT" || die "lectool added no $name: the toolkit needs addtexture"
 done
-# The relay's glowing core (GalaxyMapNormandyRelay.MakeCore): a copy of the engine trail, RelayCore, with its halo and
-# hot core and without its beam, both made a paler cyan-blue than the engines' deep blue. Nothing new is ported: the
-# copy draws with the trail's own material. mele-mcp keeps a copy of the file before each edit; here they go to build/.
+# The relay's steady core under the breathing glow (GalaxyMapNormandyRelay.MakeCore): a copy of the engine trail,
+# RelayCore, with its halo and hot core and without its beam, both made a paler cyan-blue than the engines' deep blue.
+# It gives the hub the blue that LE2's glow has and ours can't take (above). Nothing new is ported: the copy draws with
+# the trail's own material.
 CORE_JSON="$BUILD/relaycore.json"
 python3 -I -c 'import json, sys; print(json.dumps({"game": "LE1", "package": sys.argv[1], "export": "EngineTrail",
     "addToLevelActors": False}))' "$SFX" > "$BUILD/relaycore.args"
-mcpe() { MELE_BACKUP_DIR="$(win "$BUILD/mcp-backups")" mcp "$@"; }
 mcpe export_clone "$(cat "$BUILD/relaycore.args")" > "$CORE_JSON" || { cat "$CORE_JSON" >&2; die "could not copy EngineTrail"; }
 CORE_COPY="$(python3 -I -c 'import json, sys; c = json.load(open(sys.argv[1]))["copy"]; print(c["uIndex"])' "$CORE_JSON")" \
     || die "export_clone gave no copy: $(cat "$CORE_JSON")"

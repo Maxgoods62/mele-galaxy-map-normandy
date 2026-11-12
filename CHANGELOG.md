@@ -8,10 +8,11 @@ became v1.0 with the changes marked v1.0 in that list. The version number is `mo
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.
 
 - Each cluster has one mass relay, in one of its systems. In that system's view, the relay is LE1's relay model, with
-  its two rings turning through a soft blue-white glow in its hub and a faint long streak, under a Mass Relay banner. With the cursor on it, the banner turns orange and the
-  Enter Orbit button reads Plot Mass Relay Jump. Select it, and the map pulls out to galaxy level in half a second. Pick
-  another cluster to jump there: the relay movie plays, and the map comes back in system view, with the ship parked
-  beside that cluster's relay. In v1.5 galaxy level was open from anywhere, and the jump arrived at cluster level.
+  its two rings turning through a blue glow in its hub and a faint long streak, under a Mass Relay banner. With the
+  cursor on it, the banner turns orange and the Enter Orbit button reads Plot Mass Relay Jump. Select it, and the map
+  pulls out to galaxy level in half a second. Pick another cluster to jump there: the relay movie plays, and the map
+  comes back in system view, with the ship parked beside that cluster's relay. In v1.5 galaxy level was open from
+  anywhere, and the jump arrived at cluster level.
 - At galaxy level after the relay, Back or a pick of your own cluster takes you back down to your relay, with no movie.
 - Back at cluster level closes the map. Before, it went up to galaxy level. Back in system view still goes up to cluster
   level, except with the cursor on the relay, where it closes the map.
@@ -32,14 +33,30 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   relay size row was run at 50%, 100% and 200% in Pax, Sol and Knossos, with the cursor on the relay, jumps and the
   parking at each size, Restore defaults, a stray value in slot 110 and the French page. Shots with the hub's glow on
   and off, the rings held still, differ only round the relay.
+- The glow in the relay's hub breathes as Mass Effect 2's does: soft sprites that grow and fade over four to five
+  seconds, white where they overlap, and blue rings that grow out of the centre, over a steady blue core that stands
+  just in front of it, so that the hub's white centre stays lit. It is the effect Mass Effect 2's galaxy map draws
+  there, with its values and its two materials (taken from LE3, which has the same ones), built from the glow of the
+  relay on Ilos. LE1 draws one of those materials white, so its sprites are at half of Mass Effect 2's strength. It
+  follows the Mass relay size, stops with a game pause, and goes with the relay when the map closes or the ship jumps.
+- Tested in LE1 on 2026-11-12 for the breathing glow: Pax and Knossos at 50%, 100% and 200%, a jump, closing and
+  reopening the map, a game pause, and shots with the glow on and off with the rings held still (with the glow off the
+  hub does not move at all). Measured in Pax against a Mass Effect 2 capture at the same ring size, with the rings held
+  still: the glow's edge moves about as much as Mass Effect 2's, its white centre less, and its bright part reaches
+  about 80 pixels out against 100. With the rings turning, their dark outlines through the glow move more than Mass
+  Effect 2's do. Tested again on 2026-11-13 for a white centre that went out for a few frames at a time: with the core
+  at the same spot as the glow, the game sometimes drew the core first and the white went out, rings moving or not. With
+  the core one unit in front, Pax at 100% kept a white centre in every frame of 5 seconds, and 200% in every frame of 4;
+  at 50% and 75% a ring's near edge dims it for one to four frames each half turn. Knossos, a game pause, and closing
+  and reopening the map were run again.
 - For translators: new ids 74220034 (Mass Relay) and 74220035 (Plot Mass Relay Jump), Mass Effect 2's words for the
   relay, 74220036 and 74220037 (the Mass relay size row), and new English text in 74220022 (the description of the
   mod's row in Mod Settings). A translation mod made from an earlier version lacks the new ids: build its files again
   from this version's.
-- What the mod loads at game start, its classes and its English strings, takes about 145 KB instead of 72 KB. The relay
-  adds about 300 KB to what loads with the galaxy map, 3.4 MB in all. The mod lets go of it with the rest when the map
-  closes: 75 seconds after the map closed, a test found the package, the relay's model and its glowing core gone from
-  memory.
+- What the mod loads at game start, its classes and its English strings, takes about 147 KB instead of 72 KB. The relay
+  adds about 2.2 MB to what loads with the galaxy map, 5.3 MB in all; 1.9 MB of it is the glow's two materials. The
+  mod lets go of it with the rest when the map closes: 75 seconds after the map closed, a test found the package, the
+  relay's model, its core and its glow gone from memory.
 - Building the mod needs LE2 installed beside LE1 and LE3: the relay's flare uses two sprites of LE2's galaxy map.
 
 ## v1.5.1 (2026-12-13)

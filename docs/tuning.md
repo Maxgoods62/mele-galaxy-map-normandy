@@ -468,7 +468,7 @@ travel`. Every change of a trip logs a line that starts with `Trip:`.
 
 ### The relay's look
 
-The relay's model, core, flare and banners belong to a second object, of the class `GalaxyMapNormandyRelay` in
+The relay's model, core, glow, flare and banners belong to a second object, of the class `GalaxyMapNormandyRelay` in
 [`src/GalaxyMapNormandyRelay.uc`](../src/GalaxyMapNormandyRelay.uc). Its defaults are at the end of that file. The
 director makes the object the first time the map opens, and it stays until the Normandy's level loads again. Its path
 for `live_get` and `live_set` is:
@@ -485,9 +485,12 @@ GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.Gal
 | `FlareScale` | `0.024` | factor | Size of the flare |
 | `FlareRows` | six rows | sprite, tint, intensity, scale, distance | The flare's rows: halo, ring, hot core, star rays, then the streak twice |
 | `Rings` | two rows | bone, control name, axis, turns a second | The two rings that turn: the outer one on `RingBone01`, the inner one on `RingBone02`, each 0.5 turns a second |
-| `CorePath` | `GalaxyMapNormandy_SFX.RelayCore` | object path | The glowing core's particle system |
-| `CoreScale` | `1.6` | factor | Size of the glowing core in the hub; 0 turns it off |
-| `CoreFront` | `3.0` | units | How far the core stands from the hub's centre toward the camera. Nearer, it covers the rings; at 0 the hub hides much of it |
+| `CorePath` | `GalaxyMapNormandy_SFX.RelayCore` | object path | The steady core's particle system |
+| `CoreScale` | `1.6` | factor | Size of the steady core in the hub; 0 turns it off |
+| `CoreFront` | `3.0` | units | How far the glow stands from the hub's centre toward the camera. Nearer, the glow and the core cover the rings; at 0 the hub hides much of them |
+| `CoreAhead` | `1.0` | units | How much nearer the camera the core stands than the glow, so that the game always draws it after the glow; at 0 the hub's white centre comes and goes ([how-it-works.md](how-it-works.md)) |
+| `GlowPath` | `GalaxyMapNormandy_SFX.RelayGlow_PS` | object path | The breathing glow's particle system |
+| `GlowShare` | `0.3386` | share | Size of the breathing glow as a share of `BodyScale` (LE2's share); 0 turns it off |
 | `FrontShare` | `0.42` | share | How far the flare stands from the relay toward the camera |
 | `FadeStep` | `0.03` | share | Smallest change of a fading row's intensity |
 | `TagRestFrame` | `4` | banner frame | The relay's banner at rest (blue) |
@@ -496,22 +499,28 @@ GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.Gal
 | `ClipAttachDelay` | `1.0` | seconds | Wait between two tries |
 | `RelayLabel` | `"Mass Relay"` | text | The relay's banners if string 74220034 is empty |
 
-The first three rows of `FlareRows`, the halo, the ring and the hot core, are off (intensity 0): the glowing core
-lights the hub instead. The star rays have a `FullDistance` of 176, and the two streak rows 128: when the camera is
+The first three rows of `FlareRows`, the halo, the ring and the hot core, are off (intensity 0): the core and the
+glow light the hub instead. The star rays have a `FullDistance` of 176, and the two streak rows 128: when the camera is
 closer to the relay than that, the row dims with the square of the distance.
 
-The Mass relay size setting multiplies `BodyScale`, `FlareScale`, `CoreScale`, `CoreFront` and every `FullDistance`.
-The values in the table are for 100%.
+The Mass relay size setting multiplies `BodyScale`, `FlareScale`, `CoreScale`, `CoreFront`, `CoreAhead` and every
+`FullDistance`, and so the glow too (`BodyScale` times `GlowShare`). The values in the table are for 100%.
 
 The core's colours are not values here: the build sets them in its copy of the engine trail (`build.sh`, step 6), and
 they can be changed live on `GalaxyMapNormandy_SFX.RelayCore.ParticleModuleColorOverLife_0` (the wide halo) and
 `ParticleModuleColorOverLife_2` (the bright ball), `ColorOverLifeRw.LookupTable[0]`, while the map is open.
 
-The scales, `CoreFront`, `FrontShare`, `FullDistance`, the rings' turns and the banner frames apply at once. The
-model, `CorePath`, whether there is a core at all (`CoreScale` 0) and the rest of the flare's rows are set when the
-relay is made, the first time it shows after the map opens or comes back from a pause. Close the map and open it again to see a change
-there. When a banner is left out, the game log has a line that
-contains `made no clip`.
+The glow's values are LE2's, set by the build on its copy of Ilos's glow (`build.sh`, step 6), but for one: its
+sprites' alpha is half LE2's, as LE1 draws them white (see [how-it-works.md](how-it-works.md)). Live, on
+`GalaxyMapNormandy_SFX.RelayGlow_PS`: `ParticleModuleColorOverLife_0.AlphaOverLife.LookupTable` is the soft sprites'
+fade (its first two entries are the range), and `ParticleModuleColorOverLife_3.ColorOverLifeRw.LookupTable[0]` and
+`[1]` the two ends of the rings' colour. New sprites take a change; the glow's sprites live up to five seconds.
+
+The scales, `GlowShare`, `CoreFront`, `CoreAhead`, `FrontShare`, `FullDistance`, the rings' turns and the banner frames
+apply at once. The model, `CorePath`, `GlowPath`, whether there is a core or a glow at all (`CoreScale` or `GlowShare`
+0) and the rest of the flare's rows are set when the relay is made, the first time it shows after the map opens or comes
+back from a pause. Close the map and open it again to see a change there. When a banner is left out, the game log has a
+line that contains `made no clip`.
 
 ## Values to read
 
