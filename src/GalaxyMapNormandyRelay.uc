@@ -2,19 +2,23 @@ Class GalaxyMapNormandyRelay extends Object;
 
 // Galaxy Map Normandy's mass relay, the part the player sees (docs/how-it-works.md). The director decides what shows and
 // where (the trip, the gate, the hover test, the parking); this object draws what it is told, every tick:
-// - ShowInSystem: system view of a cluster's relay system. The relay as LE2 draws it, small and blue with a long
-//   horizontal streak, in the look the user OK'd on 2026-11-01 (build 0.26): a copy of the map's own star flare with six
-//   sprite rows, LE1's relay model, and Ilos's ring glow when its textures are in memory. Over it, the map's own planet
-//   banner reads "Mass Relay": blue at rest, orange while the cursor is on it, as LE1's banners do (user OK 2026-11-12).
+// - ShowInSystem: system view of a cluster's relay system. The relay as LE2 draws it: LE1's relay model, its two rings
+//   turning (MakeRings) round a soft glowing core in the hub (MakeCore), with faint rays and the long horizontal streak
+//   the user OK'd on 2026-11-01 (build 0.26), from a copy of the map's own star flare. The user asked on 2026-11-12 for
+//   the rings to turn and the flare to be far fainter: the 0.26 halo, soft ring and hot core, drawn over everything,
+//   read as pasted on the model, so they are off, and the core glow, which the model hides where it is in front, took
+//   their place. The same day they asked for a relay about as big next to the ship and the planets as LE2's, with a
+//   size setting from 50% to 200% (the director's RelayScale). Over it, the map's own planet banner reads "Mass Relay":
+//   blue at rest, orange while the cursor is on it, as LE1's banners do (user OK 2026-11-12).
 // - ShowInCluster: cluster view. The relay system reads, top to bottom, as in LE2: its name, "Mass Relay", then its
 //   notable planet's box when it has one (Pax: Noveria). LE1 names a system only while it is selected, and shows the
 //   notable planet alone while it is not, so the map's own banners carry some of these words for a while (SyncSwaps)
 //   and our banners draw the rest (PlaceClusterBanners).
 // - HideAll hides all of it and keeps what is loaded. ReleaseAll lets go of everything.
 // - Draw, from the director's HUD draw every frame, puts the banners where the camera shows their points.
-// The model, the glow and two flare sprites are in GalaxyMapNormandy_SFX.pcc, the package that loads with the ship; they
-// are loaded here by their paths when the relay first shows, and let go with the ship. No default property points at an
-// asset. Nothing here is saved.
+// The model, the core glow and two flare sprites are in GalaxyMapNormandy_SFX.pcc, the package that loads with the ship;
+// they are loaded here by their paths when the relay first shows, and let go with the ship. No default property points
+// at an asset. Nothing here is saved.
 
 // What the director asked for at its last call. SetView makes each change.
 enum ERelayView
@@ -25,7 +29,7 @@ enum ERelayView
 };
 
 // The relay of system view. SetRelay makes each change.
-//   Released: nothing loaded, no actors. Hidden: the model, flare and glow are made (those that loaded), none drawn.
+//   Released: nothing loaded, no actors. Hidden: the model, flare and core are made (those that loaded), none drawn.
 //   Shown: drawn at the relay.
 enum ERelayState
 {
@@ -69,6 +73,18 @@ struct RelayFlareRow
     var float FullDistance;
 };
 
+// One of the two rings of the relay model, each rigidly on its own bone (RingBone01 the outer ring, RingBone02 the inner
+// one, which hangs in the outer ring's bone). Control names the bone control that turns it (MakeRings). Axis says which
+// of the bone's own axes it turns about, and which way: -1, 0 or 1 in each of Pitch, Yaw and Roll. TurnsPerSecond is how
+// fast. The inner ring turns with the outer one and about its own axle too, so the pair tumbles like a gyroscope.
+struct RelayRing
+{
+    var Name Bone;
+    var Name Control;
+    var Rotator Axis;
+    var float TurnsPerSecond;
+};
+
 // One of our words in one of the map's own banner clips (SyncSwaps): the clip, the frame it was on, what the map had
 // written in its box and the box's background frame, and our word.
 struct NativeSwap
@@ -102,29 +118,40 @@ var transient int HostRef;
 var transient bool bHostRead;
 var transient string HostName;
 var transient string RelayText;
-var transient string GlowNote;
+var transient string CoreNote;
 var transient BioSunActor Flare;
 var transient SkeletalMeshActorSpawnable Body;
-var transient EmitterSpawnable Glow;
+// The body's copies of the ring controls, one per row of Rings, found after SetAnimTreeTemplate (MakeRings). Empty when
+// the rings stand still: no body, or no control came back.
+var transient array<SkelControlSingleBone> RingControls;
+// The glowing core in the hub (MakeCore); None when it is off or did not load.
+var transient EmitterSpawnable Core;
 // Our words in the map's banners now, and the panel they are in. SyncSwaps and RestoreNatives are the only writers.
 var transient array<NativeSwap> Swaps;
 var transient BioSFPanel SwapPanel;
 
 // Tuning; all can be changed live on this object while the map is open.
 var array<RelayClip> Clips;
-// The relay: where its pieces are, and how the 0.26 look draws them. The flare and the glow stand FrontShare of the way
-// from the relay to the camera, on the same screen point: the flare fades out behind anything solid, and the model is.
+// The relay: where its pieces are, and how they are drawn. The flare stands FrontShare of the way from the relay to the
+// camera, on the same screen point: the flare fades out behind anything solid, and the model is.
 var string BodyMeshPath;
-var string GlowPath;
+var string CorePath;
 var string SunSpritePath;
 var array<RelayFlareRow> FlareRows;
 var float FlareScale;
 var float SunSpriteScale;
 var float FlareBrightPercent;
+// The model's size at the 100% Mass relay size: 1.6 times the 0.26 look's 0.02, so that next to the ship the relay is
+// about as big as LE2's map draws its own (2026-11-12).
 var float BodyScale;
 var Rotator BodyRotation;
 var LinearColor BodyGlow;
-var float GlowScale;
+var array<RelayRing> Rings;
+// The core glow: its size (0: no core, MakeCore loads nothing; read when the relay is made after a release), and how far
+// it stands from the hub's centre toward the camera, in world units at the 100% size. Nearer the camera, it covers the
+// rings; at the centre, the hub hides much of it. The parts of the rings nearer the camera than this pass in front of it.
+var float CoreScale;
+var float CoreFront;
 var float FrontShare;
 // A fading row's intensity changes only by this share of its full Intensity (or to it): a new intensity draws only after
 // a reattach of the row.
@@ -132,9 +159,6 @@ var float FadeStep;
 // The flare copy's tag, so that nothing that looks for the map's star by its tag (MapFlareTag) takes the copy for it.
 var Name FlareTag;
 var Name MapFlareTag;
-// The glow is drawn only when these textures, which the port imports and no Normandy file holds, are in memory: an
-// import that finds nothing loads as None, and its material would draw without it.
-var array<string> GlowTextures;
 // The banners. The movie's stage is StageWidth x StageHeight, shown whole and centred (showAll). PlanetName clips are
 // drawn at ClipScale percent, as the movie's own (initializePlanetTags). In system view the banner hangs flipped under
 // its leader, its text field put back upright at TagFieldY. SubOffsets gives, for each frame of the banner the box
@@ -296,10 +320,13 @@ public function SetView(ERelayView NewView)
 }
 
 // The relay at Spot this tick: made on the first call after a release, then kept on the relay's point. The model sits on
-// the point; the flare and the glow on the same screen point, nearer the camera (FrontShare).
+// the point, the core in its hub a little toward the camera (CoreSpot), the flare on the relay's screen point nearer the
+// camera (FrontShare). Every size, distance and radius of the relay is its tuning value times the Mass relay size
+// setting (the director's RelayScale, read when the map opens), so the whole relay grows or shrinks as one.
 public function ShowRelay(Vector Spot)
 {
     local Vector Front;
+    local float Size;
 
     RelaySpot = Spot;
     if (RelayState == ERelayState.RS_Released)
@@ -307,18 +334,49 @@ public function ShowRelay(Vector Spot)
         SetRelay(ERelayState.RS_Hidden);
     }
     Front = InFrontOfRelay(Spot);
-    ShowAt(Body, Spot, BodyScale);
-    ShowAt(Flare, Front, FlareScale);
-    ShowAt(Glow, Front, GlowScale);
-    FadeFlareRows(Spot);
+    Size = Director.RelayScale();
+    ShowAt(Body, Spot, BodyScale * Size);
+    ShowAt(Flare, Front, FlareScale * Size);
+    ShowAt(Core, CoreSpot(Spot, Size), CoreScale * Size);
+    FadeFlareRows(Spot, Size);
+    SpinRings();
     SetRelay(ERelayState.RS_Shown);
+}
+
+// The rings' angles this tick, from the world's clock: each ring stands where TurnsPerSecond puts it at this time, so the
+// turn goes on smoothly from one tick to the next and after the relay was hidden. Only the fraction of a turn is used,
+// and a whole turn (65536) is the same angle as none, so the turn never jumps. The world's clock stops while the game is
+// paused, and the rings with it. The skeleton takes the new angles at its next update.
+public function SpinRings()
+{
+    local Rotator Turn;
+    local int Units;
+    local int I;
+
+    if (Body == None || Body.bDeleteMe)
+    {
+        return;
+    }
+    for (I = 0; I < RingControls.Length && I < Rings.Length; I++)
+    {
+        if (RingControls[I] == None)
+        {
+            continue;
+        }
+        Units = int(((Director.WorldInfo.TimeSeconds * Rings[I].TurnsPerSecond) % 1.0) * 65536.0);
+        Turn.Pitch = Rings[I].Axis.Pitch * Units;
+        Turn.Yaw = Rings[I].Axis.Yaw * Units;
+        Turn.Roll = Rings[I].Axis.Roll * Units;
+        RingControls[I].BoneRotation = Turn;
+    }
 }
 
 // The flare's rows are sized in the world, so a system whose camera sits nearer the relay draws them larger (Knossos:
 // twice Pax's size). The ring's gradient, at its full intensity, then clips into a hard-edged disk. A row with a
 // FullDistance dims as the camera comes nearer than that, by the square of the distance: it covers the screen by the
-// inverse square, so the light it adds stays the same and its edge stays soft. Farther, it draws as set.
-public function FadeFlareRows(Vector Spot)
+// inverse square, so the light it adds stays the same and its edge stays soft. Farther, it draws as set. Size is the
+// relay's size setting: a bigger relay's rows are bigger, so they start to fade farther out.
+public function FadeFlareRows(Vector Spot, float Size)
 {
     local PlayerController PC;
     local Vector ViewLocation;
@@ -345,7 +403,7 @@ public function FadeFlareRows(Vector Spot)
         {
             continue;
         }
-        Share = FMin(1.0, VSize(ViewLocation - Spot) / FlareRows[I].FullDistance);
+        Share = FMin(1.0, VSize(ViewLocation - Spot) / (FlareRows[I].FullDistance * Size));
         Wanted = FlareRows[I].Intensity * Share * Share;
         if (Wanted != Row.Intensity && (Wanted == FlareRows[I].Intensity
             || Abs(Wanted - Row.Intensity) >= FlareRows[I].Intensity * FadeStep))
@@ -357,7 +415,8 @@ public function FadeFlareRows(Vector Spot)
 }
 
 // The one place the relay's state changes.
-//   To Released: the actors are destroyed. They held the only references to the model, the glow and the sprites.
+//   To Released: the actors are destroyed. They held the only references to the model, the core's effect and the
+//     sprites; the ring controls went with the model, and the references to them are cleared.
 //   From Released: the assets load by path and the actors are made at RelaySpot (MakeRelay), hidden. A piece that fails
 //     stays missing until the next release; the others, and the banner, work without it.
 //   Hidden and Shown: the actors' visibility.
@@ -375,12 +434,13 @@ public function SetRelay(ERelayState NewState)
     {
         DestroyActor(Flare);
         DestroyActor(Body);
-        DestroyActor(Glow);
+        DestroyActor(Core);
         Flare = None;
         Body = None;
-        Glow = None;
+        RingControls.Length = 0;
+        Core = None;
         RelayState = NewState;
-        LogInternal("Relay look: relay " $ RelayStateName(OldState) $ " -> released, model, flare and glow let go",
+        LogInternal("Relay look: relay " $ RelayStateName(OldState) $ " -> released, model, core and flare let go",
             'GalaxyMapNormandy');
         return;
     }
@@ -390,7 +450,7 @@ public function SetRelay(ERelayState NewState)
     }
     SetActorHidden(Body, NewState != ERelayState.RS_Shown);
     SetActorHidden(Flare, NewState != ERelayState.RS_Shown);
-    SetActorHidden(Glow, NewState != ERelayState.RS_Shown);
+    SetActorHidden(Core, NewState != ERelayState.RS_Shown);
     RelayState = NewState;
     LogInternal("Relay look: relay " $ RelayStateName(OldState) $ " -> " $ RelayStateName(NewState) $ Made,
         'GalaxyMapNormandy');
@@ -405,15 +465,16 @@ public function string MakeRelay()
     Front = InFrontOfRelay(RelaySpot);
     Made = "model " $ MakeBody();
     Made = Made $ ", flare " $ MakeFlare(Front);
-    Made = Made $ ", glow " $ MakeGlow(Front);
+    Made = Made $ ", core " $ MakeCore();
     SetActorHidden(Body, TRUE);
     SetActorHidden(Flare, TRUE);
-    SetActorHidden(Glow, TRUE);
+    SetActorHidden(Core, TRUE);
     return Made;
 }
 
-// LE1's relay model, the one the Normandy's flyby passes (BIOG_VEH_MassRelay.VEH_MassRelay_MDL), small. The ship's light
-// reaches only the Unnamed_6 lighting channel, and nothing else lights the hub's level out in the map scene.
+// LE1's relay model, the one the Normandy's flyby passes (BIOG_VEH_MassRelay.VEH_MassRelay_MDL). The ship's light
+// reaches only the Unnamed_6 lighting channel, and nothing else lights the hub's level out in the map scene, so the model
+// takes that channel.
 public function string MakeBody()
 {
     local SkeletalMesh Mesh;
@@ -431,7 +492,7 @@ public function string MakeBody()
         return "missing (no spawn)";
     }
     Body.SetCollision(FALSE, FALSE, FALSE);
-    Body.SetDrawScale(BodyScale);
+    Body.SetDrawScale(BodyScale * Director.RelayScale());
     Body.SkeletalMeshComponent.SetSkeletalMesh(Mesh);
     Light = DynamicLightEnvironmentComponent(Body.LightEnvironment);
     if (Light != None)
@@ -442,7 +503,51 @@ public function string MakeBody()
     Channels.Unnamed_6 = TRUE;
     Body.SkeletalMeshComponent.SetLightingChannels(Channels);
     Body.ReattachComponent(Body.LightEnvironment);
-    return string(Mesh.Name);
+    return string(Mesh.Name) $ ", rings " $ MakeRings();
+}
+
+// The model's rings turn, as LE2's map turns its relay's rings: one bone control per ring (Rings), each adding a turn
+// about one of its bone's own axes, in a small anim tree made here. The tree has no animation, so the rest of the model
+// keeps its reference pose, the look the user OK'd. The body takes a copy of the tree (SetAnimTreeTemplate), and the
+// controls that turn are the copies, found by name. They go with the body (SetRelay to Released). No asset is loaded for
+// this. Says what it did, for SetRelay's log line.
+public function string MakeRings()
+{
+    local AnimTree Tree;
+    local SkelControlSingleBone Control;
+    local SkelControlListHead Head;
+    local int I;
+
+    RingControls.Length = 0;
+    if (Rings.Length == 0)
+    {
+        return "still (none asked for)";
+    }
+    Tree = new (Body) Class'AnimTree';
+    for (I = 0; I < Rings.Length; I++)
+    {
+        Control = new (Tree) Class'SkelControlSingleBone';
+        Control.ControlName = Rings[I].Control;
+        Control.bApplyRotation = TRUE;
+        Control.bAddRotation = TRUE;
+        Control.BoneRotationSpace = EBoneControlSpace.BCS_BoneSpace;
+        Head.BoneName = Rings[I].Bone;
+        Head.ControlHead = Control;
+        Tree.SkelControlLists.AddItem(Head);
+    }
+    Body.SkeletalMeshComponent.SetAnimTreeTemplate(Tree);
+    for (I = 0; I < Rings.Length; I++)
+    {
+        Control = SkelControlSingleBone(Body.SkeletalMeshComponent.FindSkelControl(Rings[I].Control));
+        if (Control == None)
+        {
+            RingControls.Length = 0;
+            return "still (no control " $ Rings[I].Control $ " on " $ Rings[I].Bone $ " after SetAnimTreeTemplate)";
+        }
+        RingControls.AddItem(Control);
+    }
+    SpinRings();
+    return "turning";
 }
 
 // A copy of the map's star flare (Tag MapFlareTag, BIOA_NOR10_03_GM_LAY's BioSunActor_1), which draws over everything.
@@ -481,7 +586,7 @@ public function string MakeFlare(Vector Front)
             'GalaxyMapNormandy');
         Flare.Tag = FlareTag;
     }
-    Flare.SetDrawScale(FlareScale);
+    Flare.SetDrawScale(FlareScale * Director.RelayScale());
     Art = Texture2D(DynamicLoadObject(SunSpritePath, Class'Texture2D'));
     if (Art != None)
     {
@@ -491,6 +596,9 @@ public function string MakeFlare(Vector Front)
     Flare.SunSprite.SetHidden(FALSE);
     Flare.ReattachComponent(Flare.SunSprite);
     // Halo, ring, hot core, star rays, then two passes of the long horizontal streak: thin and bright, wide and faint.
+    // Since 2026-11-12 the halo, the ring and the hot core are off (Intensity 0): the core glow (MakeCore) lights the
+    // hub, and the turning rings show through. Close up (Knossos), the rays and streak fade (FullDistance) so the rings
+    // are not drowned.
     for (I = 0; I < 6; I++)
     {
         if (I >= FlareRows.Length || !SetFlareRow(FlareRow(I), FlareRows[I]))
@@ -498,9 +606,11 @@ public function string MakeFlare(Vector Front)
             Missing++;
         }
     }
-    // The star's own rows that the copy brought and the relay does not use.
+    // The star's own rows that the copy brought and the relay does not use. FlareSprite8 is a white lens ghost the map's
+    // star draws (its HiddenGame is off there, Distance 1.1): the relay has no ghosts, as LE2's has only faint ones.
     Flare.FlareSprite6.SetHidden(TRUE);
     Flare.FlareSprite7.SetHidden(TRUE);
+    Flare.FlareSprite8.SetHidden(TRUE);
     Flare.StreakSprite0.SetHidden(TRUE);
     Flare.StreakSprite1.SetHidden(TRUE);
     if (Missing > 0)
@@ -531,7 +641,8 @@ public function BioSunFlareComponent FlareRow(int I)
     return None;
 }
 
-// A row on the flare's own point (Distance 0), with its own tint. A row whose sprite did not load is hidden.
+// A row on the flare's own point (Distance 0), with its own tint. A row whose sprite did not load is hidden, and so is a
+// row with no Intensity, whose sprite is then not loaded.
 public function bool SetFlareRow(BioSunFlareComponent Row, RelayFlareRow Look)
 {
     local Texture2D Art;
@@ -539,6 +650,11 @@ public function bool SetFlareRow(BioSunFlareComponent Row, RelayFlareRow Look)
     if (Row == None)
     {
         return FALSE;
+    }
+    if (Look.Intensity <= 0.0)
+    {
+        Row.SetHidden(TRUE);
+        return TRUE;
     }
     Art = Texture2D(DynamicLoadObject(Look.Sprite, Class'Texture2D'));
     if (Art == None)
@@ -558,55 +674,52 @@ public function bool SetFlareRow(BioSunFlareComponent Row, RelayFlareRow Look)
     return TRUE;
 }
 
-// Ilos's ring glow (BIOG_V_Cin_MassRelay.Particles.RingActivation), only when what it draws with is there: its
-// BIOG_V_Z_TEXTURES_A_Z textures are imports, and no Normandy file holds them, so they are likely None at the map
-// (GlowTextures). FindObject only looks in memory: it loads nothing. A missing glow is logged once (LogGlow); the flare
-// carries the look without it. FALSE in SetTemplate keeps the actor when its system ends.
-public function string MakeGlow(Vector Front)
+// The glowing core in the hub, as LE2's relay glows from inside: a soft cyan-blue disk about as wide as the rings, with a
+// white-hot centre, on the hub's centre (CoreSpot). Its effect, CorePath, is a copy of the ship's engine glow (a wide
+// faint halo and a small bright ball, its beam turned off and both turned from deep blue to a paler cyan-white) that
+// build.sh makes in the package that loads with the ship. Unlike the flare, it is drawn where it is: the parts of the model nearer the camera hide it, so the turning rings
+// pass in front of it. FALSE in SetTemplate keeps the actor when its system ends. A core that is missing is logged once
+// (LogCore); the relay draws without it. Says what it did, for SetRelay's log line.
+public function string MakeCore()
 {
     local ParticleSystem Template;
     local string Lack;
 
-    Lack = GlowLack(Template);
+    if (CoreScale <= 0.0)
+    {
+        return "off";
+    }
+    Lack = CoreLack(Template);
     if (Lack == "")
     {
-        Glow = Director.Spawn(Class'EmitterSpawnable', , , Front, , , , TRUE);
-        if (Glow == None)
+        Core = Director.Spawn(Class'EmitterSpawnable', , , CoreSpot(RelaySpot, Director.RelayScale()), , , , TRUE);
+        if (Core == None)
         {
             Lack = "no spawn";
         }
     }
     if (Lack != "")
     {
-        LogGlow("Relay look: no ring glow: " $ Lack);
-        return "skipped";
+        LogCore("Relay look: no core: " $ Lack);
+        return "missing (" $ Lack $ ")";
     }
-    LogGlow("Relay look: ring glow drawn, its textures are in memory");
-    Glow.SetDrawScale(GlowScale);
-    Glow.SetTemplate(Template, FALSE);
-    Glow.ParticleSystemComponent.ActivateSystem();
-    return string(Template.Name);
+    LogCore("");
+    Core.SetDrawScale(CoreScale * Director.RelayScale());
+    Core.SetTemplate(Template, FALSE);
+    Core.ParticleSystemComponent.ActivateSystem();
+    return string(Template.Name) $ " made";
 }
 
-// What the glow lacks, "" when nothing: a texture of GlowTextures not in memory, the template, or an emitter's material
-// (an import that found nothing). Template is loaded only once every texture is there.
-public function string GlowLack(out ParticleSystem Template)
+// What the core lacks, "" when nothing: its effect, or an emitter's material (an import that found nothing).
+public function string CoreLack(out ParticleSystem Template)
 {
     local int I;
     local ParticleLODLevel Level;
 
-    Template = None;
-    for (I = 0; I < GlowTextures.Length; I++)
-    {
-        if (FindObject(GlowTextures[I], Class'Texture2D') == None)
-        {
-            return GlowTextures[I] $ " is not in memory";
-        }
-    }
-    Template = ParticleSystem(DynamicLoadObject(GlowPath, Class'ParticleSystem'));
+    Template = ParticleSystem(DynamicLoadObject(CorePath, Class'ParticleSystem'));
     if (Template == None)
     {
-        return GlowPath $ " did not load";
+        return CorePath $ " did not load";
     }
     for (I = 0; I < Template.Emitters.Length; I++)
     {
@@ -615,23 +728,40 @@ public function string GlowLack(out ParticleSystem Template)
             continue;
         }
         Level = Template.Emitters[I].LODLevels[0];
-        if (Level != None && Level.RequiredModule != None && Level.RequiredModule.Material == None)
+        if (Level != None && Level.bEnabled && Level.RequiredModule != None && Level.RequiredModule.Material == None)
         {
             Template = None;
-            return "emitter " $ I $ " of " $ GlowPath $ " has no material";
+            return "emitter " $ I $ " of " $ CorePath $ " has no material";
         }
     }
     return "";
 }
 
-// One line for each new outcome of the glow's test, not one per map opening.
-public function LogGlow(string Note)
+// One line for each new failure of the core, not one per map opening; "" when it was made again.
+public function LogCore(string Note)
 {
-    if (Note != GlowNote)
+    if (Note != CoreNote && Note != "")
     {
         LogInternal(Note, 'GalaxyMapNormandy');
-        GlowNote = Note;
     }
+    CoreNote = Note;
+}
+
+// Where the core goes: the hub's centre moved CoreFront world units toward the camera, times Size. The hub's centre is
+// the relay's point: the model's origin, where both ring bones sit, so the rings turn round it.
+public function Vector CoreSpot(Vector Spot, float Size)
+{
+    local PlayerController PC;
+    local Vector ViewLocation;
+    local Rotator ViewRotation;
+
+    PC = Director.GetALocalPlayerController();
+    if (PC == None)
+    {
+        return Spot;
+    }
+    PC.GetPlayerViewPoint(ViewLocation, ViewRotation);
+    return Spot + Normal(ViewLocation - Spot) * (CoreFront * Size);
 }
 
 // The relay's point moved toward the camera by FrontShare: the same point on screen, in front of the model.
@@ -1486,21 +1616,22 @@ defaultproperties
 {
     Clips = ({Name = "gmnRelayTag", Depth = 1040000, bFlip = TRUE}, {Name = "gmnRelaySub", Depth = 1040001, bFlip = FALSE}, {Name = "gmnRelayHost", Depth = 1040002, bFlip = FALSE}, {Name = "gmnRelayPlanet", Depth = 1040003, bFlip = FALSE})
     BodyMeshPath = "GalaxyMapNormandy_SFX.MassRelay_VEH"
-    GlowPath = "GalaxyMapNormandy_SFX.RelayGlow_PS"
+    CorePath = "GalaxyMapNormandy_SFX.RelayCore"
     SunSpritePath = "EffectsLensFlares.fx_flare04b"
-    FlareRows = ({Sprite = "EffectsLensFlares.flare2", Tint = {R = 0.18, G = 0.42, B = 1.0, A = 1.0}, Intensity = 16.0, Scale = 0.8}, {Sprite = "GalaxyMapNormandy_SFX.RelayFlare_Ring", Tint = {R = 0.4, G = 0.65, B = 1.0, A = 1.0}, Intensity = 14.0, Scale = 0.62, FullDistance = 160.0}, {Sprite = "EffectsLensFlares.flare2", Tint = {R = 0.65, G = 0.84, B = 1.0, A = 1.0}, Intensity = 40.0, Scale = 0.2}, {Sprite = "GalaxyMapNormandy_SFX.RelayFlare_Rays", Tint = {R = 0.3, G = 0.5, B = 1.0, A = 1.0}, Intensity = 60.0, Scale = 0.75}, {Sprite = "EffectsLensFlares.StretchedFlare_06", Tint = {R = 0.12, G = 0.25, B = 1.0, A = 1.0}, Intensity = 12.0, Scale = 3.0}, {Sprite = "EffectsLensFlares.StretchedFlare_06", Tint = {R = 0.08, G = 0.16, B = 0.8, A = 1.0}, Intensity = 6.0, Scale = 8.0})
-    FlareScale = 0.03
+    FlareRows = ({Sprite = "EffectsLensFlares.flare2", Tint = {R = 0.18, G = 0.42, B = 1.0, A = 1.0}, Intensity = 0.0, Scale = 0.5}, {Sprite = "GalaxyMapNormandy_SFX.RelayFlare_Ring", Tint = {R = 0.4, G = 0.65, B = 1.0, A = 1.0}, Intensity = 0.0, Scale = 0.62, FullDistance = 128.0}, {Sprite = "EffectsLensFlares.flare2", Tint = {R = 0.65, G = 0.84, B = 1.0, A = 1.0}, Intensity = 0.0, Scale = 0.08, FullDistance = 176.0}, {Sprite = "GalaxyMapNormandy_SFX.RelayFlare_Rays", Tint = {R = 0.3, G = 0.5, B = 1.0, A = 1.0}, Intensity = 20.0, Scale = 0.75, FullDistance = 176.0}, {Sprite = "EffectsLensFlares.StretchedFlare_06", Tint = {R = 0.12, G = 0.25, B = 1.0, A = 1.0}, Intensity = 12.0, Scale = 3.0, FullDistance = 128.0}, {Sprite = "EffectsLensFlares.StretchedFlare_06", Tint = {R = 0.08, G = 0.16, B = 0.8, A = 1.0}, Intensity = 6.0, Scale = 8.0, FullDistance = 128.0})
+    FlareScale = 0.024
     SunSpriteScale = 0.5
     FlareBrightPercent = 4.0
-    BodyScale = 0.02
+    BodyScale = 0.032
     BodyRotation = {Pitch = 0, Yaw = -12800, Roll = 0}
     BodyGlow = {R = 0.2, G = 0.22, B = 0.38, A = 1.0}
-    GlowScale = 0.026
+    Rings = ({Bone = 'RingBone01', Control = 'GalaxyRelayOuterRing', Axis = {Pitch = -1, Yaw = 0, Roll = 0}, TurnsPerSecond = 0.5}, {Bone = 'RingBone02', Control = 'GalaxyRelayInnerRing', Axis = {Pitch = 0, Yaw = 1, Roll = 0}, TurnsPerSecond = 0.5})
+    CoreScale = 1.6
+    CoreFront = 3.0
     FrontShare = 0.42
     FadeStep = 0.03
     FlareTag = 'GalaxyRelayFlare'
     MapFlareTag = 'SystemLensFlare'
-    GlowTextures = ("BIOG_V_Z_TEXTURES_A_Z.Textures.AlphaRing_CLAMPED", "BIOG_V_Z_TEXTURES_A_Z.Textures.DotHiRez", "BIOG_V_Z_TEXTURES_A_Z.Textures.THeal_frame1024")
     TagRestFrame = 4
     TagHoverFrame = 5
     SubFrame = 3

@@ -51,8 +51,9 @@ SR1_UINDEX=31
 TRAIL_UINDEX=757
 # The mass relay in system view (docs/ASSETS.md): LE1's relay model as the Normandy's flyby shows it,
 # BIOG_VEH_MassRelay.VEH_MassRelay_MDL in NOR10_01_DS2_Flyby_CIN.pcc, and the hub glow of Ilos's relay,
-# BIOG_V_Cin_MassRelay.Particles.RingActivation in BIOA_LOS50_06_LAY.pcc. Its flare's star rays and soft ring are the
-# pixels of two sprites of LE2's relay flare, in LE2_MAP.
+# BIOG_V_Cin_MassRelay.Particles.RingActivation in BIOA_LOS50_06_LAY.pcc (still ported, drawn by nothing since the core
+# glow, RelayCore below, took its place). Its flare's star rays and soft ring are the pixels of two sprites of LE2's
+# relay flare, in LE2_MAP.
 RELAY_BODY_UINDEX=86
 RELAY_GLOW_UINDEX=402
 RELAY_RAYS=EffectsLensFlares.ME_Flare_Rays
@@ -367,7 +368,8 @@ if grep -E 'BROKEN' "$SFX_LOG/portmesh.log"; then die "broken material in the SR
 grep -E '^BIOG_NOR\.StarsCube01_Tex	6 faces 256x256 PF_DXT1' "$SFX_LOG/cubeshrink.log" || die "the star cube map is still whole: the toolkit needs cubeshrink"
 grep -E '^[0-9]+	ParticleSystem	EngineTrail	' "$SFX_LOG/portfx.log" || die "no EngineTrail: the toolkit needs portfx, or export $TRAIL_UINDEX is not Normandy_Engine_Trails"
 # The mass relay in system view (GalaxyMapNormandyRelay loads each piece by its path when it first shows the relay): LE1's
-# model and Ilos's ring glow, each with its materials and textures. The new name says nothing about the source, so the
+# model and Ilos's ring glow, each with its materials and textures. Nothing loads the glow now (the relay's core is
+# RelayCore, below), so it costs only file size. The new name says nothing about the source, so the
 # package each one brings along is the check that the export number still points at it.
 lectool portmesh "$LE1\\NOR10_01_DS2_Flyby_CIN.pcc" "$RELAY_BODY_UINDEX" "$SFX" MassRelay_VEH
 if grep -E 'BROKEN' "$OUT"; then die "broken material in the relay model port"; fi
@@ -394,6 +396,41 @@ for sprite in "$RELAY_RAYS RelayFlare_Rays" "$RELAY_RING RelayFlare_Ring"; do
     lectool addtexture "$SFX" "$name" "$(win "$R/$name.png")"
     grep -E "^[0-9]+	$name	256x256	" "$OUT" || die "lectool added no $name: the toolkit needs addtexture"
 done
+# The relay's glowing core (GalaxyMapNormandyRelay.MakeCore): a copy of the engine trail, RelayCore, with its halo and
+# hot core and without its beam, both made a paler cyan-blue than the engines' deep blue. Nothing new is ported: the
+# copy draws with the trail's own material. mele-mcp keeps a copy of the file before each edit; here they go to build/.
+CORE_JSON="$BUILD/relaycore.json"
+python3 -I -c 'import json, sys; print(json.dumps({"game": "LE1", "package": sys.argv[1], "export": "EngineTrail",
+    "addToLevelActors": False}))' "$SFX" > "$BUILD/relaycore.args"
+mcpe() { MELE_BACKUP_DIR="$(win "$BUILD/mcp-backups")" mcp "$@"; }
+mcpe export_clone "$(cat "$BUILD/relaycore.args")" > "$CORE_JSON" || { cat "$CORE_JSON" >&2; die "could not copy EngineTrail"; }
+CORE_COPY="$(python3 -I -c 'import json, sys; c = json.load(open(sys.argv[1]))["copy"]; print(c["uIndex"])' "$CORE_JSON")" \
+    || die "export_clone gave no copy: $(cat "$CORE_JSON")"
+mcpe export_rename "$(json game LE1 package "$SFX" export "$CORE_COPY" newName RelayCore)" > "$BUILD/relaycore.rename.json" \
+    || { cat "$BUILD/relaycore.rename.json" >&2; die "could not name the copy of EngineTrail RelayCore"; }
+# The beam is the third emitter (ParticleSpriteEmitter_8, a mesh emitter that the Size parameter stretches): both its
+# LOD levels off. The wide faint halo (the first emitter, ColorOverLife_0) and the bright hot core (the second,
+# ColorOverLife_2, drawn at 50 times its colour) become cyan-blue, brighter in blue than in green and red: the core's
+# centre reads near white, its edge blue, and the rings in front of it still show, as in LE2.
+python3 -I - "$SFX" > "$BUILD/relaycore.set.args" <<'EOF'
+import json, sys
+c = "RelayCore."
+changes = [
+    (c + "ParticleSpriteEmitter_8.ParticleLODLevel_503", "bEnabled", "False"),
+    (c + "ParticleSpriteEmitter_8.ParticleLODLevel_52", "bEnabled", "False"),
+]
+for module, rgb in (("ParticleModuleColorOverLife_0", (0.6, 1.5, 3.6)), ("ParticleModuleColorOverLife_2", (0.6, 1.5, 3.0))):
+    for axis, v in zip("XYZ", rgb):
+        changes.append((c + module, "ColorOverLifeRw.LookupTable[0]." + axis, str(v)))
+    changes.append((c + module, "ColorOverLifeRw.LookupTableMinOut", str(min(rgb))))
+    changes.append((c + module, "ColorOverLifeRw.LookupTableMaxOut", str(max(rgb))))
+print(json.dumps({"game": "LE1", "package": sys.argv[1],
+                  "changes": [{"export": e, "propertyPath": p, "value": v} for e, p, v in changes]}))
+EOF
+mcpe export_set_batch "$(cat "$BUILD/relaycore.set.args")" > "$BUILD/relaycore.set.json" \
+    || { cat "$BUILD/relaycore.set.json" >&2; die "could not set RelayCore's beam and colour: the copy of EngineTrail changed shape"; }
+lectool pkglist "$SFX"
+grep -qE '^[0-9]+	ParticleSystem	RelayCore	' "$OUT" || die "no ParticleSystem RelayCore in the SFX package"
 # The ship's materials and textures load under the game's own paths (BIOG_NOR.Base.VEH_NOR_Diff_Stack), as forced
 # exports, the way the game's levels store them. The game then uses its own copy when one is in memory, and a texture
 # override that repaints the Normandy (M3's .m3to, matched by full path, as in Alliance Vehicle Consistency) reaches

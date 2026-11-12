@@ -22,7 +22,7 @@ lists them. Your files replace this mod's files whole, so an id they lack should
 them again from the new version's files. Files made from v1.1 or earlier lack 74220023 and 74220024 (Flight sound
 volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
 74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5 or
-earlier also 74220034 and 74220035 (the mass relay).
+earlier also 74220034 to 74220037 (the mass relay).
 
 ## The files
 
@@ -74,7 +74,7 @@ description, 74220031, names the Off word too: keep the two the same.
 | 74220019 | the subtitle of the settings page | Changes show the next time the map opens. |
 | 74220020 | no longer used: leave it out | |
 | 74220021 | right of the step in use | Current |
-| 74220022 | the description of the mod's row in Mod Settings | Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie. The same for every save. |
+| 74220022 | the description of the mod's row in Mod Settings | Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie and size. The same for every save. |
 | 74220023 | a setting's name | Flight sound volume |
 | 74220024 | its description | How loud the ship's flight sound is on the galaxy map, at both levels: the whoosh, the engine and the drive. 0% turns it off. |
 | 74220025 | the Enter button at cluster level | Enter System |
@@ -88,6 +88,8 @@ description, 74220031, names the Off word too: keep the two the same.
 | 74220033 | the value of Mass relay movie when it does not | Off |
 | 74220034 | the mass relay's name: the banner beside the relay in system view; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there, which no test has shown on screen yet | Plot Mass Relay Jump |
+| 74220036 | a setting's name | Mass relay size |
+| 74220037 | its description | Size of the mass relay in system view. |
 
 In 74220028 and 74220029, `{0}` is the number. Write a percent as the game does in your language: English writes 100%,
 French 100 % with a no-break space (U+00A0) before the %. Never use U+202F, the narrow no-break space: the game's fonts
@@ -101,7 +103,7 @@ wider for a long label, so 74220025 to 74220027 and 74220035 can be a little lon
 code lets the words run over the button's edges (not tested). When a label changes the button's width, the game log
 has the line `Enter button: '<label>' is <n> units wide, art widened <x> times`.
 
-Ids 74220036 to 74229999 are kept for this mod's later strings, and 74220020 is retired: leave them out of your
+Ids 74220038 to 74229999 are kept for this mod's later strings, and 74220020 is retired: leave them out of your
 files.
 
 ## When a string is missing
@@ -145,7 +147,8 @@ On 2026-11-10, in a French game, the Mass relay movie row showed its French name
 values, and the mod's row in Mod Settings showed its new French description.
 
 On 2026-11-12, in a French game, the mass relay showed this mod's French words: "Relais cosmodésique" on the banner in
-system view and in the box at cluster level, and "Saut cosmodésique" on the Enter button.
+system view and in the box at cluster level, and "Saut cosmodésique" on the Enter button. The same day the Mass relay
+size row showed its French name, its description and its French percents on the page and on its step page.
 
 On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 
@@ -158,6 +161,6 @@ On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 - An English game with the same test mod showed this mod's English words.
 
 Still untested: the Mass relay movie row in languages other than English, French and Russian, its description and On
-value in Russian, the relay's words in languages other than English and French, the controller's A prompt on the relay
-in any language, the Scan word with a translation, the cases under
+value in Russian, the Mass relay size row and the relay's words in languages other than English and French, the
+controller's A prompt on the relay in any language, the Scan word with a translation, the cases under
 [When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as untested.

@@ -14,7 +14,7 @@ The build makes these packages (`.pcc` files, which hold the game's objects):
 | `Startup_MOD_GalaxyMapNormandy` | the director, the relay's look, the sink handler, the ship light, the settings helper | at startup |
 | `DLC_MOD_GalaxyMapNormandy_GlobalTlk*` | the mod's name, the settings strings, the number patterns, the button's words and the relay's words, one per language code, with two talk tables each (`GlobalTlk_tlk` and `GlobalTlk_tlk_M`) | at startup |
 | `GalaxyMapNormandy_NOR10` | an empty level with one director actor | with the Normandy's levels |
-| `GalaxyMapNormandy_SFX` | the SR-1 mesh, the engine trail, the sound cues, the relay's model, glow and flare sprites | by the director, while the galaxy map is open: it lets go when the map closes, once the flight sounds have faded, and the game frees the package at its next garbage collection |
+| `GalaxyMapNormandy_SFX` | the SR-1 mesh, the engine trail, the sound cues, the relay's model, core and flare sprites | by the director, while the galaxy map is open: it lets go when the map closes, once the flight sounds have faded, and the game frees the package at its next garbage collection |
 | `ModSettings_Submenus_GalaxyMapNormandy` | the settings pages | when the player opens them |
 
 `AutoLoad.ini` names the startup package and the talk table, the game's string table. Its `NameStrRef` is 74220000,
@@ -76,8 +76,9 @@ The director logs each label it hides.
 mod adds, its first system. The relay is not an object of the map but a point in the relay system's view
 (`RelaySpot`). `RelayBearings` gives its direction from the star for each cluster, and it sits `RelayOrbitShare` (1.1)
 times the system's widest orbit out, inside the cursor's reach of 1.2 times that orbit. The cursor is on the relay
-when the ring is within `HoverRadius` of that point and nothing is selected. The map never selects the relay, so the
-director tests the hover and takes the press itself.
+when the ring is within `HoverRadius` (32) of that point and nothing is selected. The map never selects the relay, so
+the director tests the hover and takes the press itself. The Mass relay size setting scales the hover radius and the
+parking with the model: at 200% the cursor is on the relay within 64 units.
 
 The director tracks a trip through the relay in one state, `ERelayTrip`. `SetTrip` is its only writer. Each change
 logs a line that starts with `Trip:`, and the change back to `RT_None` puts back what the trip wrote.
@@ -146,10 +147,11 @@ such as the Hercules quest's 110301. The dive keeps it, and the parking puts it 
 was not checked in game.
 
 The parking (`Park`) waits for a settled, active system view with the ship spawned. It puts the cursor and the ship
-`ParkDistance` (32) across the relay's bearing, on the `ParkSide` side, then steps them toward the star until they are
-outside the hover radius, inside the cursor's reach and outside every planet's scan range. The ship faces `RelayYaw`
-plus a quarter turn, and nothing is selected. The game log gets a line that starts with `Relay: parked`, with the
-three distances.
+`ParkDistance` (51.2) across the relay's bearing, on the `ParkSide` side, then steps them `ParkStep` (12.8) at a
+time toward the star until they are outside the hover radius, inside the cursor's reach and outside every planet's scan
+range. All three distances are times the Mass relay size setting, so a bigger relay parks the ship farther out. The
+ship faces `RelayYaw` plus a quarter turn, and nothing is selected. The game log gets a line that starts with
+`Relay: parked`, with the three distances.
 
 #### The jump
 
@@ -270,20 +272,41 @@ In system view the relay has three parts:
 
 - A flare: a copy of the map's star flare (the `BioSunActor` tagged `SystemLensFlare` in `BIOA_NOR10_03_GM_LAY`),
   spawned with that flare as its template and its owner. A `BioSunActor` spawned from its class never draws. The copy
-  gets its own tag, `GalaxyRelayFlare`. Its six sprite rows, tinted blue, are a halo, a ring, a hot core, the star
-  rays and two passes of the long streak. When the camera is closer than the ring row's `FullDistance` (160), that
-  row dims with the square of the distance, so a close camera, as at Knossos, shows no hard-edged disk.
-- The body: LE1's relay model, small (`BodyScale` 0.02), lit on the `Unnamed_6` channel by the ship's light.
-- A glow: the glow on the hub of Ilos's relay, drawn only when its three textures are already in memory. `FindObject`
-  checks them and loads nothing. They were in memory in every test.
+  gets its own tag, `GalaxyRelayFlare`. Of its six sprite rows, tinted blue, three are off (intensity 0, hidden): the
+  halo, the ring and the small hot core, which drew over the model and looked pasted on it. Faint star rays and two
+  passes of the long streak are left. When the camera is closer than a row's `FullDistance` (176 for the rays, 128 for
+  the streak), that row dims with the square of the distance, so a close camera, as at Knossos, keeps the rings in
+  view.
+- The body: LE1's relay model (`BodyScale` 0.032, 1.6 times the size of the first builds), lit on the `Unnamed_6`
+  channel by the ship's light. Its two rings turn, as on LE2's map. A small anim tree made in script holds one
+  `SkelControlSingleBone` per ring bone (`RingBone01`, `RingBone02`), and each tick sets its angle from the world's
+  clock (`Rings`: 0.5 turns a second each). The inner ring hangs in the outer one, so the pair tumbles like a
+  gyroscope. The rest of the model keeps its pose, and no asset loads for this.
+- A glowing core in the hub, as LE2's relay glows from inside: a particle system, `RelayCore`, spawned in an
+  `EmitterSpawnable` (`CoreScale` 1.6). It is a copy of the ship's engine trail that the build makes (see
+  [ASSETS.md](ASSETS.md)): a wide faint halo and a small bright ball, cyan-white, with the trail's beam turned off.
+  It stands on the hub's centre, which is the model's origin, where both ring bones sit, moved `CoreFront` (3) toward
+  the camera. Its sprites are additive and depth-tested: the parts of the rings nearer the camera than the core pass in
+  front of it and the rest pass behind, so the rings read as dark outlines turning through the glow. With the rings
+  held still, shots with the core on and off differ only round the relay. The core loads by its path when the relay is
+  made, only while the ship holds `GalaxyMapNormandy_SFX.pcc`, and goes with the model. When it does not load, or one
+  of its emitters has no material, one log line says why and the relay draws without it. `CoreScale` 0 turns it off
+  and loads nothing.
 
-The flare and the glow stand `FrontShare` (0.42) of the way from the relay toward the camera, on the same point of the
-screen: a solid model at the flare's point would fade it.
+The flare stands `FrontShare` (0.42) of the way from the relay toward the camera, on the same point of the screen: a
+solid model at the flare's point would fade it.
+
+The Mass relay size setting (`RelayScale`, 0.5 to 2) multiplies every size of the relay: the model, the flare, the
+core and its distance in front of the hub, and the rows' `FullDistance`. It also multiplies the director's
+`HoverRadius`, `ParkDistance` and `ParkStep`, so the cursor finds the relay and the ship parks clear of it at any size.
+The director reads it each time the map opens, and the relay is made again then, so a new size shows at the next
+opening.
 
 The banners are private copies of the movie's own `PlanetName` banner, made with `_root.attachMovie` at depths 1040000
 to 1040003. The system view's banner holds string 74220034, on frame 4 (blue), or on frame 5 (orange) while the cursor
-is on the relay. It is placed each frame from `Canvas.Project` and kept inside the screen. It hides in a frame where a
-zoom or a pause has started since the director's tick, as the map's own banners do.
+is on the relay. It is placed each frame from `Canvas.Project` and leaves the screen with the relay, as the map's own
+planet banners do; it hides only when the relay is behind the camera, and in a frame where a zoom or a pause has
+started since the director's tick, as the map's own banners do.
 
 At cluster level the relay system reads as in LE2: its name, Mass Relay, then its notable planet. The map draws a
 selected system's name with the planet in a box under it (frame 3), an unselected system's planet alone (frame 4), and
@@ -354,7 +377,9 @@ sound does. [tuning.md](tuning.md#engines) has the values.
 grows when a slot past its end is written. Slots 100 to 103 hold the cluster flight speed, turn rate, ship response and
 ship size, and slots 104 to 107 hold the same four for system view, each as a percent of the director's default. Slot
 109 holds the flight sound volume plus 1, so that 0% can be stored. In those nine slots, 0 or a missing slot means
-100%. Slot 108 is 1 when the mass relay movie is off, and 0 or missing when it is on. LE1CP keeps its FOV in slot 0.
+100%. Slot 108 is 1 when the mass relay movie is off, and 0 or missing when it is on. Slot 110 holds the mass relay's
+size in percent. Only 50 to 200 in steps of 25 counts there; anything else, 0 and a missing slot included, reads as
+100%, so a value another mod left in the slot cannot size the relay. LE1CP keeps its FOV in slot 0.
 The game has one profile, so a choice holds for every career and save.
 
 The game writes the profile file only now and then, so the menu writes it after each change, as the Options screen
@@ -369,7 +394,7 @@ base class is LE1CP's `ModSettingsSubmenu`. The menu package carries a copy of i
 patch's own class ([ASSETS.md](ASSETS.md#the-community-patch-settings-page-class)).
 
 The strings are in [`src/tlk/`](../src/tlk), one file for each of the eight languages. Each line is a string id, a
-tab and the text, in UTF-8, and lines that start with `#` are comments. The ids are 74220000 to 74220035, and they
+tab and the text, in UTF-8, and lines that start with `#` are comments. The ids are 74220000 to 74220037, and they
 start with 7422, the mod's mount. 74220020 is no longer used. Every file must have exactly the ids of `INT.tsv`, or the
 build stops.
 

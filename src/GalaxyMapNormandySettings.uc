@@ -3,11 +3,13 @@ Class GalaxyMapNormandySettings extends Object
 
 // The player's choices from the Galaxy Map Normandy page of LE1CP's Mod Settings Menu (pause wheel, Mod Settings). They
 // live in the gamer profile's IntStats list (saved in Save\ME1\PROFILE\GamerProfile.pcsav), so one choice holds for
-// every career and save. LE1CP keeps its FOV there, in slot 0; this mod uses slots 100 to 109, far from the low slots
-// LE1CP would take next. Each value of slots 100 to 107 is a percent of the director's default; 0 or no slot
-// means 100. Slot 109, the flight sound volume, holds its percent plus 1 so that 0 % can be stored (the Sound Settings
-// mod stores its volumes the same way): read and write it through GetShownPercent and SetShownPercent. Slot 108 turns
-// the mass relay cinematic off when it holds 1; 0 or no slot means on (IsRelayMovieOn, SetRelayMovie).
+// every career and save. LE1CP keeps its FOV there, in slot 0; this mod uses slots 100 to 110, far from the low slots
+// LE1CP would take next. Each value of slots 100 to 107 is a percent of the director's default; 0 or no slot means 100.
+// Slot 109, the flight sound volume, holds its percent plus 1 so that 0 % can be stored (the Sound Settings mod stores
+// its volumes the same way): read and write it through GetShownPercent and SetShownPercent. Slot 108 turns the mass
+// relay cinematic off when it holds 1; 0 or no slot means on (IsRelayMovieOn, SetRelayMovie). Slot 110 holds the mass
+// relay's size in percent; only 50 to 200 in steps of 25 counts, anything else reads as 100 (GetShownPercent), so a
+// value another mod left in that slot cannot size the relay.
 // Compiled into the startup package for the director, and copied into the menu package for its pages.
 
 var int ClusterSpeedId;
@@ -20,6 +22,7 @@ var int SystemResponseId;
 var int SystemSizeId;
 var int FlightVolumeId;
 var int RelayMovieId;
+var int RelaySizeId;
 
 public static function BioGamerProfile GetProfile()
 {
@@ -68,8 +71,8 @@ public static function float GetMultiplier(int Id)
     return float(Percent) / 100.0;
 }
 
-// The percent a setting shows and the director uses: 100 for no choice, and the flight sound volume decoded from its
-// percent + 1 (a value out of range also gives 100).
+// The percent a setting shows and the director uses: 100 for no choice, the flight sound volume decoded from its
+// percent + 1, and the relay size only from its own steps (a value out of range also gives 100).
 public static function int GetShownPercent(int Id)
 {
     local int Stored;
@@ -82,6 +85,14 @@ public static function int GetShownPercent(int Id)
             return 100;
         }
         return Stored - 1;
+    }
+    if (Id == default.RelaySizeId)
+    {
+        if (Stored < 50 || Stored > 200 || Stored % 25 != 0)
+        {
+            return 100;
+        }
+        return Stored;
     }
     if (Stored <= 0)
     {
@@ -227,7 +238,8 @@ public static function ResetAll()
         && SetPercent(default.ClusterResponseId, 0) && SetPercent(default.ClusterSizeId, 0)
         && SetPercent(default.SystemSpeedId, 0) && SetPercent(default.SystemTurnId, 0)
         && SetPercent(default.SystemResponseId, 0) && SetPercent(default.SystemSizeId, 0)
-        && SetPercent(default.FlightVolumeId, 0) && SetPercent(default.RelayMovieId, 0))
+        && SetPercent(default.FlightVolumeId, 0) && SetPercent(default.RelayMovieId, 0)
+        && SetPercent(default.RelaySizeId, 0))
     {
         SaveProfile();
     }
@@ -245,4 +257,5 @@ defaultproperties
     SystemSizeId = 107
     FlightVolumeId = 109
     RelayMovieId = 108
+    RelaySizeId = 110
 }

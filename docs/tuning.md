@@ -427,8 +427,9 @@ the jump, and the map then dives into that cluster's relay system and parks the 
 | `ClusterHosts` | 22 numbers | system numbers | The relay system of each cluster |
 | `RelayBearings` | 22 numbers | degrees | The relay's direction from the star of its system, for each cluster: 0 is +X and 90 is +Y in the map's world |
 | `RelayOrbitShare` | `1.1` | factor | How far out the relay sits, in widest orbits of its system |
-| `HoverRadius` | `20.0` | units | The cursor is on the relay within this distance |
-| `ParkDistance` | `32.0` | units | How far beside the relay the ship parks |
+| `HoverRadius` | `32.0` | units | The cursor is on the relay within this distance |
+| `ParkDistance` | `51.2` | units | How far beside the relay the ship parks |
+| `ParkStep` | `12.8` | units | How far the parking moves the ship toward the star at each try, until the spot is clear |
 | `ParkSide` | `1.0` | 1 or -1 | Which side of the relay the ship parks on |
 | `RelayYaw` | `-12800` | 65536 a turn | The relay model's yaw: the parked ship faces it plus a quarter turn |
 | `TripTimeout` | `6.0` | seconds | Longest time for the pull-out, the dive or the parking |
@@ -454,16 +455,20 @@ it: in the normal game and with LE1CP every relay system shows when its cluster 
 the planets in each cluster's relay system; they were checked in game in the clusters a test save could reach
 (2026-11-12).
 
-The director reads `bClusterJump`, `ClusterHosts`, `RelayBearings` and `HoverRadius` each frame, `ParkDistance` and
-`ParkSide` at the parking and `RiseMode` at the press. It reads `TravelScenePath` each time the map becomes active. The
-timeouts count seconds of open map. When `TripTimeout` runs out, the trip ends where the map is, and the director
-puts back what the trip wrote. When `JumpSentTimeout` runs out, the jump is dropped, the game zooms into the cluster as in the
-normal game, and the game log gets a line that contains `the map did not pause for the travel`. Every change of a
-trip logs a line that starts with `Trip:`.
+`HoverRadius`, `ParkDistance` and `ParkStep` are for the relay at the 100% Mass relay size. The director multiplies
+them by the setting (`RelayScale`, 0.5 to 2), as the relay multiplies its own sizes, so a bigger relay has a bigger
+hover area and parks the ship farther out. The setting is read when the map opens.
+
+The director reads `bClusterJump`, `ClusterHosts`, `RelayBearings` and `HoverRadius` each frame, `ParkDistance`,
+`ParkStep` and `ParkSide` at the parking and `RiseMode` at the press. It reads `TravelScenePath` each time the map
+becomes active. The timeouts count seconds of open map. When `TripTimeout` runs out, the trip ends where the map is,
+and the director puts back what the trip wrote. When `JumpSentTimeout` runs out, the jump is dropped, the game zooms
+into the cluster as in the normal game, and the game log gets a line that contains `the map did not pause for the
+travel`. Every change of a trip logs a line that starts with `Trip:`.
 
 ### The relay's look
 
-The relay's model, flare, glow and banners belong to a second object, of the class `GalaxyMapNormandyRelay` in
+The relay's model, core, flare and banners belong to a second object, of the class `GalaxyMapNormandyRelay` in
 [`src/GalaxyMapNormandyRelay.uc`](../src/GalaxyMapNormandyRelay.uc). Its defaults are at the end of that file. The
 director makes the object the first time the map opens, and it stays until the Normandy's level loads again. Its path
 for `live_get` and `live_set` is:
@@ -474,13 +479,16 @@ GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.Gal
 
 | Value | Default | Unit | What it does |
 |---|---|---|---|
-| `BodyScale` | `0.02` | factor | Size of the relay model |
+| `BodyScale` | `0.032` | factor | Size of the relay model at the 100% Mass relay size |
 | `BodyRotation` | yaw `-12800` | rotator | Turn of the relay model |
 | `BodyGlow` | (0.2, 0.22, 0.38) | colour | Ambient glow of the relay model |
-| `FlareScale` | `0.03` | factor | Size of the flare |
+| `FlareScale` | `0.024` | factor | Size of the flare |
 | `FlareRows` | six rows | sprite, tint, intensity, scale, distance | The flare's rows: halo, ring, hot core, star rays, then the streak twice |
-| `GlowScale` | `0.026` | factor | Size of the ring glow |
-| `FrontShare` | `0.42` | share | How far the flare and the glow stand from the relay toward the camera |
+| `Rings` | two rows | bone, control name, axis, turns a second | The two rings that turn: the outer one on `RingBone01`, the inner one on `RingBone02`, each 0.5 turns a second |
+| `CorePath` | `GalaxyMapNormandy_SFX.RelayCore` | object path | The glowing core's particle system |
+| `CoreScale` | `1.6` | factor | Size of the glowing core in the hub; 0 turns it off |
+| `CoreFront` | `3.0` | units | How far the core stands from the hub's centre toward the camera. Nearer, it covers the rings; at 0 the hub hides much of it |
+| `FrontShare` | `0.42` | share | How far the flare stands from the relay toward the camera |
 | `FadeStep` | `0.03` | share | Smallest change of a fading row's intensity |
 | `TagRestFrame` | `4` | banner frame | The relay's banner at rest (blue) |
 | `TagHoverFrame` | `5` | banner frame | The relay's banner with the cursor on it (orange) |
@@ -488,12 +496,21 @@ GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.Gal
 | `ClipAttachDelay` | `1.0` | seconds | Wait between two tries |
 | `RelayLabel` | `"Mass Relay"` | text | The relay's banners if string 74220034 is empty |
 
-The ring row, the second of `FlareRows`, has a `FullDistance` of 160: when the camera is closer to the relay than that,
-the row dims with the square of the distance. The other rows have 0, so they always draw at their intensity.
+The first three rows of `FlareRows`, the halo, the ring and the hot core, are off (intensity 0): the glowing core
+lights the hub instead. The star rays have a `FullDistance` of 176, and the two streak rows 128: when the camera is
+closer to the relay than that, the row dims with the square of the distance.
 
-The scales, `FrontShare`, `FullDistance` and the banner frames apply at once. The model, the glow and the rest of the
-flare's rows are set when the relay is made, the first time it shows after the map opens or comes back from a pause.
-Close the map and open it again to see a change there. When a banner is left out, the game log has a line that
+The Mass relay size setting multiplies `BodyScale`, `FlareScale`, `CoreScale`, `CoreFront` and every `FullDistance`.
+The values in the table are for 100%.
+
+The core's colours are not values here: the build sets them in its copy of the engine trail (`build.sh`, step 6), and
+they can be changed live on `GalaxyMapNormandy_SFX.RelayCore.ParticleModuleColorOverLife_0` (the wide halo) and
+`ParticleModuleColorOverLife_2` (the bright ball), `ColorOverLifeRw.LookupTable[0]`, while the map is open.
+
+The scales, `CoreFront`, `FrontShare`, `FullDistance`, the rings' turns and the banner frames apply at once. The
+model, `CorePath`, whether there is a core at all (`CoreScale` 0) and the rest of the flare's rows are set when the
+relay is made, the first time it shows after the map opens or comes back from a pause. Close the map and open it again to see a change
+there. When a banner is left out, the game log has a line that
 contains `made no clip`.
 
 ## Values to read

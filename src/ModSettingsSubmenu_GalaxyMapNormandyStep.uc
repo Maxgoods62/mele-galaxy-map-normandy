@@ -3,14 +3,16 @@ Class ModSettingsSubmenu_GalaxyMapNormandyStep extends ModSettingsSubmenu
 
 // The step list of one Galaxy Map Normandy setting. The current step is green; the action button stores the selected
 // step in the gamer profile and saves it, then the menu refreshes the list. Back returns to the settings page. The flight
-// sound volume has its own list, VolumeSteps; the other settings use Steps. A step reads as the pattern $74220028, the
-// 100 step as $74220029, with the digits put in (PercentPattern, PercentText).
+// sound volume has its own list, VolumeSteps, and the mass relay's size its own, RelaySteps; the other settings use
+// Steps. A step reads as the pattern $74220028, the 100 step as $74220029, with the digits put in (PercentPattern,
+// PercentText).
 
 var transient int SettingId;
 var transient stringref SettingDescription;
 var transient bool bOpened;
 var array<int> Steps;
 var array<int> VolumeSteps;
+var array<int> RelaySteps;
 
 // How the player's language writes a percent. String 74220028 holds the pattern, {0} standing for the number ("{0}%"
 // in English, "{0} %" with a no-break space in French), and 74220029 the pattern of the default step
@@ -62,6 +64,14 @@ public function bool OnRefreshMenu(Object outerMenu)
             Steps.AddItem(VolumeSteps[I]);
         }
     }
+    else if (!bOpened && SettingId == Class'GalaxyMapNormandySettings'.default.RelaySizeId)
+    {
+        Steps.Length = 0;
+        for (I = 0; I < RelaySteps.Length; I++)
+        {
+            Steps.AddItem(RelaySteps[I]);
+        }
+    }
     Current = Class'GalaxyMapNormandySettings'.static.GetShownPercent(SettingId);
     Pattern = PercentPattern();
     DefaultPattern = PercentPattern(TRUE);
@@ -111,4 +121,5 @@ defaultproperties
 {
     Steps = (50, 75, 100, 125, 150, 200)
     VolumeSteps = (0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140)
+    RelaySteps = (50, 75, 100, 125, 150, 175, 200)
 }

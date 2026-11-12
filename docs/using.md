@@ -28,9 +28,10 @@ as in Mass Effect 2 and 3.
 
 1. Go to the relay system. At cluster level, its banner shows Mass Relay under the system's name. Pick it as you
    would any other system, and the Normandy travels there.
-2. In system view, the relay is a small blue light with a long streak, under a Mass Relay banner. When the relay is
-   off the screen, its banner goes off with it, as a planet's does. Move the cursor onto the relay: the banner
-   turns orange, and the Enter Orbit button reads Plot Mass Relay Jump.
+2. In system view, the relay is LE1's relay model, with a soft blue-white glow in its hub, its two rings turning
+   through the glow, and a faint blue streak, under a Mass Relay banner. When the relay is off the screen, its banner
+   goes off with it, as a planet's does. Move the cursor onto the relay: the banner turns orange, and the Enter Orbit
+   button reads Plot Mass Relay Jump.
 3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
    second, with the cursor on your cluster.
 4. Pick another cluster. The Normandy leaves dock if it is docked, and the relay movie plays. The map comes back in
@@ -70,13 +71,23 @@ cluster of the Spectre Expansion Mod.
 The setting turns off the movie of a jump to another cluster. The jump still happens, and a docked Normandy still
 plays the scene of it leaving dock. Moves inside a cluster have no flyby movie, whatever the setting.
 
+### The Mass relay size setting
+
+The setting makes the relay smaller or bigger in system view, from 50% to 200%. At 100% the relay is a little
+smaller next to the ship than Mass Effect 2 draws its relay; 125% is about its size. The area where the cursor is on
+the relay, and the distance at which the ship parks beside it after a jump, grow and shrink with the relay. At 200%
+the whole relay still fits on the screen in Pax, with the ship parked beside it. In Knossos the relay sits near the
+edge of the system: at 200% it is below the screen when the ship parks, and with the cursor on it the bottom of the
+relay runs off the screen.
+
 ### What was tested
 
 The mass relays were tested in LE1 on 2026-11-12: from Noveria's dock and in space, with jumps to most of the game's
 clusters and to one cluster of the Spectre Expansion Mod, in English and French. The mouse was used, and the
 controller's buttons were sent to the game as input events. Not run: the Citadel and Feros docks, a real controller
 (so the A prompt on the relay was never seen), the Enter key on the relay, and the clusters that were still locked in
-the test save.
+the test save. The Mass relay size setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the
+cursor on the relay, jumps and the parking at each size.
 
 ## Controls
 
@@ -195,14 +206,15 @@ Community Patch, and the mod's row is on its first page.
 
 ### The settings page
 
-The page has Flight sound volume first, then Mass relay movie, four settings for cluster level, the same four for
-system view, and Restore defaults. The rows carry the level in their names, such as Cluster: flight speed and System:
-flight speed. Each setting shows its value on the right, such as 100% or On.
+The page has Flight sound volume first, then Mass relay movie, Mass relay size, four settings for cluster level, the
+same four for system view, and Restore defaults. The rows carry the level in their names, such as Cluster: flight
+speed and System: flight speed. Each setting shows its value on the right, such as 100% or On.
 
 | Setting | What it changes |
 |---|---|
 | Flight sound volume | how loud the whoosh, the engine and the drive are, at both levels |
 | Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster at galaxy level |
+| Mass relay size | the size of the mass relay in system view |
 | Flight speed | how fast the ship and the map cursor move |
 | Turn rate | how fast the ship's nose turns toward where it flies |
 | Ship response | how closely the ship follows the map cursor |
@@ -221,10 +233,12 @@ Current, and the list opens on it. Pick a step to use it. Back returns to the se
 
 Flight sound volume has its own list, from 0% to 140% in steps of 10%. 0% turns the flight sound off.
 
+Mass relay size has its own list too, from 50% to 200% in steps of 25%.
+
 Mass relay movie has no list: pick the row to switch it between On and Off. Off, the jump still happens, without the
 movie. If the Normandy is docked, the scene of it leaving dock still plays.
 
-Restore defaults, the last row of the page, sets the nine percent settings back to 100% and turns the mass relay movie
+Restore defaults, the last row of the page, sets the ten percent settings back to 100% and turns the mass relay movie
 back on.
 
 ### Languages of the pages

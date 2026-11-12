@@ -25,7 +25,7 @@
 # 74220020 held "(default)" in v1.3 and earlier. 74220029 holds that word now, with its number. The id is retired:
 # no file has it, and no new string may take it.
 74220021	Current
-74220022	Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie. The same for every save.
+74220022	Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie and size. The same for every save.
 74220023	Flight sound volume
 74220024	How loud the ship's flight sound is on the galaxy map, at both levels: the whoosh, the engine and the drive. 0% turns it off.
 # The Enter button on the galaxy map: Mass Effect 2's own words in every language (LE2's strings 136218,
@@ -46,3 +46,7 @@
 # button on it. Mass Effect 2's own words in every language (LE2's strings 314183 and 260724).
 74220034	Mass Relay
 74220035	Plot Mass Relay Jump
+# The mass relay size row of the settings page: its name and its description. Its value and steps are 74220028 and
+# 74220029.
+74220036	Mass relay size
+74220037	Size of the mass relay in system view.

@@ -328,9 +328,10 @@ LE3, so the build takes LE3's copy.
 
 ## The mass relay
 
-The relay in system view has three parts from the games, all in `GalaxyMapNormandy_SFX.pcc`. The director loads them
-by path when the relay first shows ([how-it-works.md](how-it-works.md#the-relays-look)). Together they add about
-300 KB to the package once loaded (DataSize, measured 2026-11-12).
+The relay in system view has three parts from the games, all in `GalaxyMapNormandy_SFX.pcc`, and a glowing core
+copied from the ship's engine trail. The director loads them by path when the relay first shows
+([how-it-works.md](how-it-works.md#the-relays-look)). Together they add about 300 KB to the package once loaded
+(DataSize, measured 2026-11-12).
 
 ### The model: `MassRelay_VEH`
 
@@ -340,18 +341,27 @@ the Normandy passes in its flyby scene. Its textures name LE1's texture cache fi
 build stops if lectool reports a broken material, or if the port brought no `BIOG_VEH_MassRelay` package: the new name
 says nothing about the source, so that package is the check that export 86 is still the relay.
 
-### The glow: `RelayGlow_PS`
+### The core: `RelayCore`
+
+The glowing core in the relay's hub is a copy of `EngineTrail`, made by the build in `GalaxyMapNormandy_SFX.pcc` with
+mele-mcp's `export_clone`, then renamed `RelayCore`. Nothing new is ported: it draws with the trail's own material and
+textures. `export_set_batch` then turns off both LOD levels of its third emitter, the beam, and recolours the other
+two, the wide halo and the bright hot core, from the engines' deep blue to a paler cyan-white. It takes about 7 KB
+once loaded (DataSize). mele-mcp keeps a copy of the file before each edit, in `build/mcp-backups`.
+
+### The old glow: `RelayGlow_PS`
 
 `lectool portmesh` copies export 402 of LE1's `BIOA_LOS50_06_LAY.pcc` as `RelayGlow_PS`, with the same checks, here on
 the package `BIOG_V_Cin_MassRelay`. Export 402 is `BIOG_V_Cin_MassRelay.Particles.RingActivation`, the glow on the hub
 of the relay on Ilos. Three of its textures, in `BIOG_V_Z_TEXTURES_A_Z`, are not copied: they stay references to the
-game's own, and the relay draws the glow only when the game already has them in memory. They were in memory in every
-test (2026-11-12).
+game's own. Nothing draws or loads it since the core took its place: it is still in the package, about 12 KB of
+DataSize.
 
 ### The flare sprites: `RelayFlare_Rays` and `RelayFlare_Ring`
 
 The relay's flare is a copy of the map's own star flare, made at run time. Four of its six rows use LE1 sprites from
 `EffectsLensFlares`, loaded by name. The other two use the star rays and the soft ring of Mass Effect 2's relay flare.
+The ring row is off, so `RelayFlare_Ring` is in the package but never loads.
 LE1 cannot use LE2's materials, so the build takes only the pixels. LE2 loads its galaxy map from its patch DLC,
 `DLC_METR_Patch01`, over the base game's copy, so the build reads that copy of `BioA_Nor_103aGalaxyMap.pcc`. For
 `EffectsLensFlares.ME_Flare_Rays` and `EffectsLensFlares.FX_ME2_Flare_SoftHalo_METR`, it:
@@ -408,8 +418,8 @@ other packages hold only the mod's own work, and [how-it-works.md](how-it-works.
   and `c_flight5_drive_system`;
 - `SR1_Normandy`, with its materials and textures;
 - `EngineTrail`, with its materials, the beam mesh and textures;
-- `MassRelay_VEH` and `RelayGlow_PS`, with their materials and textures, and the textures `RelayFlare_Rays` and
-  `RelayFlare_Ring`: the mass relay.
+- `MassRelay_VEH` and `RelayGlow_PS`, with their materials and textures, the textures `RelayFlare_Rays` and
+  `RelayFlare_Ring`, and `RelayCore`, the copy of `EngineTrail`: the mass relay.
 
 A build puts all the packages in `dist/Galaxy Map Normandy/DLC_MOD_GalaxyMapNormandy/CookedPCConsole/`. The files made
 on the way stay in `build/sound`. The archive on Nexus Mods holds the same packages, from the

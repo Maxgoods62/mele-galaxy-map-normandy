@@ -154,6 +154,9 @@ var transient float SystemTurnScale;
 var transient float SystemResponseScale;
 var transient float SystemSizeScale;
 var transient float FlightVolumeScale;
+// The Mass relay size setting as a factor (0.5 to 2), read with the others when the map opens; 0 until then. RelayScale
+// gives it, 1 for none.
+var transient float RelaySizeScale;
 var transient float SpeedScale;
 var transient bool bMovementScaled;
 var transient float VanillaMovementScalar;
@@ -344,14 +347,17 @@ var string TravelScenePath;
 // relay system, in degrees in the map's world (0 is +X, 90 is +Y); it sits RelayOrbitShare times the system's widest
 // orbit out, inside the cursor's reach (1.2 times). The cursor is on it within HoverRadius. Parking puts the cursor and
 // the ship ParkDistance beside it, across the bearing (ParkSide picks the side), outside the hover radius and away from
-// planets; the ship then faces RelayYaw (the relay's own yaw) plus a quarter turn. TripTimeout is the longest time, in
-// seconds of open map, of each machine-paced step of a trip. RiseMode 1 starts the pull-out with the map's own zoom out
-// of system view (its blur) and cuts the cluster level when that half is RiseChainAt seconds from its end; 0 cuts at once.
+// planets, stepping ParkStep toward the star until it finds such a spot; HoverRadius, ParkDistance and ParkStep are for
+// the 100% relay size and scale with the Mass relay size setting (RelayScale). The ship then faces RelayYaw (the relay's
+// own yaw) plus a quarter turn. TripTimeout is the longest time, in seconds of open map, of each machine-paced step of a
+// trip. RiseMode 1 starts the pull-out with the map's own zoom out of system view (its blur) and cuts the cluster level
+// when that half is RiseChainAt seconds from its end; 0 cuts at once.
 // DiveClusterTime is the longest wait at cluster level for the map's own pause there before the dive goes on.
 var array<int> RelayBearings;
 var float RelayOrbitShare;
 var float HoverRadius;
 var float ParkDistance;
+var float ParkStep;
 var float ParkSide;
 var int RelayYaw;
 var float TripTimeout;
@@ -1040,6 +1046,7 @@ public function ReadSettings()
     SystemResponseScale = S.static.GetMultiplier(S.default.SystemResponseId);
     SystemSizeScale = S.static.GetMultiplier(S.default.SystemSizeId);
     FlightVolumeScale = float(S.static.GetShownPercent(S.default.FlightVolumeId)) / 100.0;
+    RelaySizeScale = float(S.static.GetShownPercent(S.default.RelaySizeId)) / 100.0;
     SetupFlightSound(FlightSound);
     UpdateTravelLinks(FALSE);
     bSettingsRead = TRUE;
@@ -2581,7 +2588,8 @@ public function KeepHighlight()
 }
 
 // The ship and the cursor beside the relay, across its bearing, outside the hover radius, inside the cursor's reach and
-// away from any planet's selection radius; stepped toward the star until all hold. Nothing selected.
+// away from any planet's selection radius; stepped toward the star until all hold. Nothing selected. The distance, the
+// hover radius and the step follow the relay's size (RelayScale): a bigger relay parks the ship farther out.
 public function Park()
 {
     local Actor Item;
@@ -2612,8 +2620,8 @@ public function Park()
     Reach = 1.2 * GalaxyCam.m_fMaxOrbitDistance;
     for (Try = 0; Try < 12; Try++)
     {
-        Place = Spot + Across * ParkDistance - Normal(Spot0) * (8.0 * float(Try));
-        bClear = VSize(Place - Centre) <= Reach && VSize(Place - Spot) > HoverRadius;
+        Place = Spot + Across * (ParkDistance * RelayScale()) - Normal(Spot0) * (ParkStep * RelayScale() * float(Try));
+        bClear = VSize(Place - Centre) <= Reach && VSize(Place - Spot) > HoverRadius * RelayScale();
         Nearest = 1000000.0;
         foreach GalaxyCam.m_pDynamicObjects(Item)
         {
@@ -2631,7 +2639,7 @@ public function Park()
             break;
         }
     }
-    LogInternal("Relay: parked " $ VSize(Place - Spot) $ " from the relay (hover radius " $ HoverRadius $ "), "
+    LogInternal("Relay: parked " $ VSize(Place - Spot) $ " from the relay (hover radius " $ HoverRadius * RelayScale() $ "), "
         $ VSize(Place - Centre) $ " from the star (reach " $ Reach $ "), " $ Nearest $ " from the nearest planet (scan "
         $ Sqrt(float(GalaxyCam.m_nScanRange)) $ "), try " $ Try $ (bClear ? "" : ", NOT CLEAR"), 'GalaxyMapNormandy');
     GalaxyCam.m_pSelectedObject = None;
@@ -2730,8 +2738,9 @@ public function TripInactive()
 }
 
 // What the cursor and the map show of the relay (GalaxyMapNormandyRelay), each active tick. System view of the relay
-// system, settled, no trip (or the parking's last ticks): the relay at RelaySpot, hovered while the cursor is within HoverRadius of it and nothing else
-// is selected. Cluster view, settled, no trip: the banner of the relay system (HostActorAt). Anything else hides it all.
+// system, settled, no trip (or the parking's last ticks): the relay at RelaySpot, hovered while the cursor is within
+// HoverRadius (times RelayScale) of it and nothing else is selected. Cluster view, settled, no trip: the banner of the
+// relay system (HostActorAt). Anything else hides it all.
 public function UpdateRelay()
 {
     local Actor Host;
@@ -2751,7 +2760,8 @@ public function UpdateRelay()
     {
         if (GalaxyCam.m_nCurrentState == 3 && InRelaySystem() && RelaySpot(Spot))
         {
-            bHover = Trip == ERelayTrip.RT_None && GalaxyCam.m_pSelectedObject == None && VSize(Ring.Location - Spot) <= HoverRadius;
+            bHover = Trip == ERelayTrip.RT_None && GalaxyCam.m_pSelectedObject == None
+                && VSize(Ring.Location - Spot) <= HoverRadius * RelayScale();
             SetRelayHovered(bHover);
             Relay.ShowInSystem(Spot, bHover);
             bShown = TRUE;
@@ -2782,6 +2792,17 @@ public function SetRelayHovered(bool bNewHovered)
     }
     bRelayHovered = bNewHovered;
     LogInternal("Relay: cursor " $ (bNewHovered ? "on" : "off") $ " the relay", 'GalaxyMapNormandy');
+}
+
+// The relay's size: the Mass relay size setting as a factor, 1 before the settings are read. The relay's model, flare,
+// core light and fades, the hover radius and the parking all scale by it.
+public function float RelayScale()
+{
+    if (RelaySizeScale <= 0.0)
+    {
+        return 1.0;
+    }
+    return RelaySizeScale;
 }
 
 // Relays are on (setting bClusterJump) and this opening of the map is not a vanilla one (NoteOpening).
@@ -4432,8 +4453,9 @@ defaultproperties
     JumpSentTimeout = 2.0
     RelayBearings = (0, 0, 0, 25, 0, 0, 0, 75, 0, 0, 105, 315, 225, 0, 75, 0, 105, 90, 0, 315, 150, 105)
     RelayOrbitShare = 1.1
-    HoverRadius = 20.0
-    ParkDistance = 32.0
+    HoverRadius = 32.0
+    ParkDistance = 51.2
+    ParkStep = 12.8
     ParkSide = 1.0
     RelayYaw = -12800
     TripTimeout = 6.0
