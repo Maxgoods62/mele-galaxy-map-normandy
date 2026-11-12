@@ -29,7 +29,7 @@ as in Mass Effect 2 and 3.
 1. Go to the relay system. At cluster level, its banner shows Mass Relay under the system's name. Pick it as you
    would any other system, and the Normandy travels there.
 2. In system view, the relay is a small blue light with a long streak, under a Mass Relay banner. When the relay is
-   off the screen, its banner stays at the edge of the screen on that side. Move the cursor onto the relay: the banner
+   off the screen, its banner goes off with it, as a planet's does. Move the cursor onto the relay: the banner
    turns orange, and the Enter Orbit button reads Plot Mass Relay Jump.
 3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
    second, with the cursor on your cluster.

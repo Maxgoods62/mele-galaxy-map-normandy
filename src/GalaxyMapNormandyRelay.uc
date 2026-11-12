@@ -137,8 +137,7 @@ var Name MapFlareTag;
 var array<string> GlowTextures;
 // The banners. The movie's stage is StageWidth x StageHeight, shown whole and centred (showAll). PlanetName clips are
 // drawn at ClipScale percent, as the movie's own (initializePlanetTags). In system view the banner hangs flipped under
-// its leader, its text field put back upright at TagFieldY; it stays LabelMargin inside the screen, TagWidth wide (plus
-// TagWidthStep per step of its background) and TagHeight tall. SubOffsets gives, for each frame of the banner the box
+// its leader, its text field put back upright at TagFieldY. SubOffsets gives, for each frame of the banner the box
 // goes under (1 to 5), where the box's clip goes from that banner's origin, in clip units.
 var int TagRestFrame;
 var int TagHoverFrame;
@@ -146,10 +145,6 @@ var int SubFrame;
 var int HostFrame;
 var float ClipScale;
 var float TagFieldY;
-var float TagWidth;
-var float TagWidthStep;
-var float TagHeight;
-var float LabelMargin;
 var array<Vector2D> SubOffsets;
 var float StageWidth;
 var float StageHeight;
@@ -1003,11 +998,14 @@ public function ApplyClip(BioSFPanel Panel, int I, int Frame, string Text)
     Clips[I].Banner = Banner;
 }
 
-// System view: the relay's banner, its leader's tip on the relay and held on screen, so that it also shows the way while
-// the relay is out of view. Canvas.Project mirrors a point behind the camera, so such a point is mirrored back and put at
-// the bottom edge. A zoom or pause can start between the director's tick and this draw (the director's own click on a
-// planet), and the map hides its own banners at once: in such a frame ours is hidden too, as in PlaceClusterBanners. The
-// next settled frame of system view shows it again; the view stays (the director's next tick decides it).
+// System view: the relay's banner, its leader's tip always on the relay, as the map places its own planet banners
+// (native 0xc40b10): at the point, never moved, flipped or hidden for an edge, so the screen's edge cuts it and it goes
+// off the screen with the relay. Held at the edge, it pointed at empty space (user, 2026-11-12). A point behind the
+// camera, which Canvas.Project mirrors, hides it. A point far off the screen stops one stage beyond the part the screen
+// shows, still off it for a banner smaller than the stage, so that int() never overflows.
+// A zoom or pause can start between the director's tick and this draw (the director's own click on a planet), and the
+// map hides its own banners at once: in such a frame ours is hidden too, as in PlaceClusterBanners. The next settled
+// frame of system view shows it again; the view stays (the director's next tick decides it).
 public function PlaceTag(Canvas C, BioSFPanel Panel)
 {
     local BioCameraBehaviorGalaxy Cam;
@@ -1017,7 +1015,6 @@ public function PlaceTag(Canvas C, BioSFPanel Panel)
     local float MaxX;
     local float MinY;
     local float MaxY;
-    local float Width;
 
     Cam = Director.GalaxyCam;
     if (Cam == None || Cam.m_fZoomTime != 0.0 || Cam.m_bPaused || Cam.m_nCurrentState != 3)
@@ -1035,19 +1032,11 @@ public function PlaceTag(Canvas C, BioSFPanel Panel)
     }
     if (!ToStage(C, SystemSpot, X, Y))
     {
-        X = MinX + MaxX - X;
-        Y = MaxY;
+        HideClip(TagClip);
+        return;
     }
-    Width = TagWidth + TagWidthStep * float(Clips[TagClip].Banner - 1);
-    X = FClamp(X, MinX + LabelMargin, MaxX - Width - LabelMargin);
-    if (Clips[TagClip].bFlip)
-    {
-        Y = FClamp(Y, MinY + LabelMargin, MaxY - TagHeight - LabelMargin);
-    }
-    else
-    {
-        Y = FClamp(Y, MinY + TagHeight + LabelMargin, MaxY - LabelMargin);
-    }
+    X = FClamp(X, MinX - StageWidth, MaxX + StageWidth);
+    Y = FClamp(Y, MinY - StageHeight, MaxY + StageHeight);
     Panel.SetClipLocation(ClipPath(TagClip), float(int(X)), float(int(Y)));
     SetClip(TagClip, EClipState.CS_Shown);
 }
@@ -1518,10 +1507,6 @@ defaultproperties
     HostFrame = 4
     ClipScale = 60.0
     TagFieldY = 41.3
-    TagWidth = 205.0
-    TagWidthStep = 42.0
-    TagHeight = 31.0
-    LabelMargin = 12.0
     SubOffsets = ({X = 0.0, Y = 0.0}, {X = 0.0, Y = 0.0}, {X = 0.0, Y = 35.0}, {X = -33.0, Y = 46.0}, {X = -33.0, Y = 46.0})
     StageWidth = 1280.0
     StageHeight = 720.0
