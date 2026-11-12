@@ -42,3 +42,7 @@
 74220031	Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it.
 74220032	On
 74220033	Off
+# The mass relay: its banner, in system view and under its system's banner at cluster level, and the Enter
+# button on it. Mass Effect 2's own words in every language (LE2's strings 314183 and 260724).
+74220034	Mass Relay
+74220035	Plot Mass Relay Jump

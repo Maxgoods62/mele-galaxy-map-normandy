@@ -11,10 +11,10 @@ The build makes these packages (`.pcc` files, which hold the game's objects):
 
 | Package | Holds | Loaded |
 |---|---|---|
-| `Startup_MOD_GalaxyMapNormandy` | the director, the ship light, the settings helper | at startup |
-| `DLC_MOD_GalaxyMapNormandy_GlobalTlk*` | the mod's name, the settings strings, the number patterns and the button's words, one per language code, with two talk tables each (`GlobalTlk_tlk` and `GlobalTlk_tlk_M`) | at startup |
+| `Startup_MOD_GalaxyMapNormandy` | the director, the relay's look, the sink handler, the ship light, the settings helper | at startup |
+| `DLC_MOD_GalaxyMapNormandy_GlobalTlk*` | the mod's name, the settings strings, the number patterns, the button's words and the relay's words, one per language code, with two talk tables each (`GlobalTlk_tlk` and `GlobalTlk_tlk_M`) | at startup |
 | `GalaxyMapNormandy_NOR10` | an empty level with one director actor | with the Normandy's levels |
-| `GalaxyMapNormandy_SFX` | the SR-1 mesh, the engine trail, the sound cues | by the director, while the galaxy map is open: it lets go when the map closes, once the flight sounds have faded, and the game frees the package at its next garbage collection |
+| `GalaxyMapNormandy_SFX` | the SR-1 mesh, the engine trail, the sound cues, the relay's model, glow and flare sprites | by the director, while the galaxy map is open: it lets go when the map closes, once the flight sounds have faded, and the game frees the package at its next garbage collection |
 | `ModSettings_Submenus_GalaxyMapNormandy` | the settings pages | when the player opens them |
 
 `AutoLoad.ini` names the startup package and the talk table, the game's string table. Its `NameStrRef` is 74220000,
@@ -69,26 +69,102 @@ visibility only when the game sends it text, and its per-frame `updateSystemSele
 `setSelectorState` would also turn off the controller's A and Y prompts (read in the movie's code, not seen in game).
 The director logs each label it hides.
 
-### The jump to another cluster
+### Mass relays
+
+[using.md](using.md#mass-relays) says what the player sees. Each cluster has one relay system: the system that
+`ClusterHosts` names ([tuning.md](tuning.md#mass-relays)), or, for a cluster with no entry there, such as one another
+mod adds, its first system. The relay is not an object of the map but a point in the relay system's view
+(`RelaySpot`). `RelayBearings` gives its direction from the star for each cluster, and it sits `RelayOrbitShare` (1.1)
+times the system's widest orbit out, inside the cursor's reach of 1.2 times that orbit. The cursor is on the relay
+when the ring is within `HoverRadius` of that point and nothing is selected. The map never selects the relay, so the
+director tests the hover and takes the press itself.
+
+The director tracks a trip through the relay in one state, `ERelayTrip`. `SetTrip` is its only writer. Each change
+logs a line that starts with `Trip:`, and the change back to `RT_None` puts back what the trip wrote.
+
+| State | What happens |
+|---|---|
+| `RT_None` | no trip |
+| `RT_Rising` | the pull-out from the relay to galaxy level |
+| `RT_Galaxy` | galaxy level, reached through the relay |
+| `RT_Sent` | the jump's travel event is sent |
+| `RT_Away` | the travel has paused the map |
+| `RT_Diving` | the way down into the relay system |
+| `RT_Parking` | system view settles, then the ship parks beside the relay |
+
+`TripTimeout` (6 s of open map) ends a pull-out, a dive or a parking that stalls, and `RT_Sent` keeps v1.5's
+`JumpSentTimeout`. `RT_Galaxy` and `RT_Away` have no limit: the player can stay at galaxy level as long as they like,
+and the movie outlasts any timeout. A trip also ends when the map closes (its panel leaves the game's list of panels)
+or opens again with a new panel. Each way out leaves the map as the game would have it.
+
+A map that opens at galaxy level, because the game found no cluster for the Normandy, stays as in the normal game for
+that whole opening: no relay, no gate and no jump (`NoteOpening`, not tested). With `bClusterJump` off, the map
+travels as in the normal game, apart from the Mass relay movie setting.
+
+#### Moving between levels
+
+The galaxy camera changes level only in its own native tick. Since v1.5 the director ends half of a zoom at once: it
+sets the camera's zoom time to almost nothing, with the bits that say which half runs (`m_bFirstStage`,
+`m_bTransitionDown`), and runs the camera's tick itself (`CamStep`). The game's own camera tick of that frame comes
+after the director's, so the frame already shows the new level.
+
+The pull-out (`RT_Rising`, `RiseChain`) makes three such steps in one director tick: it ends the zoom out of system
+view, its half at cluster level, and the first half of the zoom out of cluster level. Before that it sets the camera's
+cluster to the Normandy's cluster and the camera's system to the relay system, so the cursor lands on the Normandy's
+cluster. Only the galaxy half of the zoom is left to run: 0.5 s, with no blur and no frame of cluster view (measured
+2026-11-12). With `RiseMode` 1, the game's own Back starts the zoom instead, and the director cuts the rest near the
+end of its first half: 1.0 s, with the game's blur at system level.
+
+The camera settles at galaxy level in its own tick, after the director's, so the next frame's input reaches the map
+before the director sees the settled zoom. `PromoteRise` runs at the top of the director's tick, before the command
+the sink noted, and moves the trip to `RT_Galaxy` once the zoom has settled or a pick has started the next one. From
+the press on, Back at galaxy level returns to the relay; a Back while the zoom runs is refused, as the game refuses its
+own Back then.
+
+The dive (`RT_Diving`) has three steps, `EDiveStep`:
+
+1. `DS_ToCluster`: after the jump's travel, the map is back at galaxy level with the first half of the zoom still to
+   run, and v1.5's `EndGalaxyZoom` ends it. After Back, or a pick of the Normandy's own cluster, the director selects
+   that cluster and makes a step into it.
+2. `DS_WaitResume`: each zoom into a cluster starts the map's `ClusterTransition` event. Its Kismet pauses the map for
+   that cluster's own events, such as the call on the first visit to the Armstrong Nebula, then resumes it, and the
+   Resume rebuilds the map's actors. The dive waits for that, or for `DiveClusterTime` (0.3 s) of open map when no
+   pause comes, and looks up the actors again afterwards.
+3. `DS_ToSystem`: the director ends the zoom's half at cluster level, finds the relay system's actor in the map's
+   list of selectable objects (`m_pDynamicObjects`, by its tag and its name's string id), selects it and makes a step
+   into system view.
+
+Docked, or after a planet view, the camera's `m_nActiveWorld` holds a planet. A zoom into that planet's system would
+then count as a travel there (`SystemTransition`, with its arrival events again). For the dive, the director writes
+the system's own value, and it puts plot int 13's value back at the parking and on every way out. A zoom into any
+other system than the camera's would be a second travel, so the dive stops at cluster view instead. That would happen
+in another mod's cluster whose lowest system in the tables is hidden: the jump went to that system, and the dive found
+another one. Tested only with a faked camera value (2026-11-12).
+
+Every zoom start clears the map's highlighted world (`m_nHighlightWorld`), which an arrival event may just have set,
+such as the Hercules quest's 110301. The dive keeps it, and the parking puts it back if the map has none then. This
+was not checked in game.
+
+The parking (`Park`) waits for a settled, active system view with the ship spawned. It puts the cursor and the ship
+`ParkDistance` (32) across the relay's bearing, on the `ParkSide` side, then steps them toward the star until they are
+outside the hover radius, inside the cursor's reach and outside every planet's scan range. The ship faces `RelayYaw`
+plus a quarter turn, and nothing is selected. The game log gets a line that starts with `Relay: parked`, with the
+three distances.
+
+#### The jump
 
 In the normal game, a pick at galaxy level only zooms in, and the travel to another cluster starts at the system pick,
 through the galaxy map's Kismet (`BIOA_NOR10_03_DSG`, sequence `GalaxyMap`). Its `SystemTransition` event runs the
 travel: pause the map, the undock scene when docked, the relay movie in `TravelScene`, plot int 45
 (`Previous_Active_World`) := 13, the arrival events, and the map rebuilt.
 
-The director starts that same travel at the cluster pick. The pick starts the game's zoom into the cluster: half a
-second at galaxy level, then the game builds the cluster and the zoom goes on at cluster level. On the first frame of
-that zoom, when the cluster does not hold the Normandy, the director sets plot int 13 to the cluster's relay system
-(`ClusterHosts` in [tuning.md](tuning.md#the-jump)) and plot int 105 (`Current_Galaxy_Viewing`) to the same cluster
-and system. As the game does for a system pick, it then turns `WorldInfo.bPlayersOnly` off and activates the `SystemTransition` event.
-The map pauses on the next frame, still at galaxy level, so the cluster does not show before the undock scene or the
-movie. The pause keeps the zoom where it was: when the travel ends, the map is back at galaxy level with the rest of
-the zoom to run. The director ends that half at once. It sets the camera's zoom time to almost nothing and runs the
-camera's tick, which builds the cluster and starts the zoom at cluster level, so the first picture after the travel is
-the cluster, which now holds the Normandy. The ring and the ship land on the relay system, as after any zoom into the
-Normandy's cluster. A cluster's own event, such as the call on the first visit to the Armstrong Nebula, starts one
-frame after the cluster shows. With the movie off, undocked and with no arrival event, the travel pauses and resumes
-the map within one frame, and the zoom runs unbroken, as in the normal game.
+The director starts that same travel at the pick of another cluster, in `RT_Galaxy` only, on the first frame of the
+game's zoom into it (`FireJump`). It sets plot int 13 to the cluster's relay system and plot int 105
+(`Current_Galaxy_Viewing`) to the same cluster and system. As the game does for a system pick, it then turns
+`WorldInfo.bPlayersOnly` off and activates the `SystemTransition` event. The map pauses on the next frame, still at
+galaxy level, so the cluster does not show before the undock scene or the movie. The pause keeps the zoom where it
+was, and the dive starts from there when the travel ends. With the movie off, undocked and with no arrival event, the
+travel pauses and resumes the map within one frame, and the director sees only that plot int 45 has changed.
 
 The game blurs its zoom with a Matinee of 1.09 s that the pick starts (the `ZoomTransition` event of
 `BIOA_NOR10_03_GM_LAY`): the blur is strongest in the middle, where the cluster replaces the galaxy. Kismet goes on
@@ -101,33 +177,138 @@ only half a second later, and the camera's selected system stays empty. The rela
 game makes a cluster's systems when it builds the cluster), so the director checks only that the map's tables have its
 row.
 
-The director tracks the jump in one state: none, sent (the event was activated) and away (the map paused). If the map
-does not pause within `JumpSentTimeout`, or it paused for something else and the travel never ran, the director puts
-plot int 13 back, with the camera's copy of it. While the map is still at galaxy level it also puts back plot int 105
-and, during the first half of the zoom, the camera's cluster: past that, the game has written them itself. The travel
-is done
-when plot int 45 changes to the target: with the movie off, undocked and with no arrival event, the Kismet pauses and
-resumes the map in one frame, so the director never sees it closed. The event is not sent when two frames or less are
+If the map does not pause within `JumpSentTimeout`, or it paused for something else and the travel never ran, the
+director puts plot int 13 back, with the camera's copy of it. While the map is still at galaxy level it also puts back
+plot int 105 and, during the first half of the zoom, the camera's cluster: past that, the game has written them
+itself. The travel is done when plot int 45 changes to the target. The event is not sent when two frames or less are
 left of the zoom's first half: the game would build the cluster in that same frame and start its `ClusterTransition`
 event, and the two events would run together (read in the game's code, not seen in game). One case is not covered: if
 the game loses focus in the single frame between the send and the pause, it stops its Kismet but not the zoom, and both
 events run when it has focus again.
 
 The director finds the event as the game does: it walks the game sequence, the sequences in it and the streamed levels'
-sequences. For a cluster with no entry in `ClusterHosts`, such as one that another mod adds, the director takes the
-cluster's first system from the map's tables: the lowest system number among the system rows of that cluster, which is
-also where the game's own zoom puts the cursor. A cluster with no system row logs a line once and stays as in the
-normal game.
+sequences. For a cluster with no entry in `ClusterHosts`, the jump goes to the cluster's first system in the map's
+tables: the lowest system number among the system rows of that cluster. The relay's banner and the dive take the
+lowest-numbered system that the map shows and can select (`HostActorAt`). The two are the same system unless the other
+mod hides the first one. A cluster with no system row logs a line once and stays as in the normal game.
 
-The Mass relay movie setting rewires `TravelScene` each time the map opens. Off, the two outputs of
-`SeqCond_CompareInt_1` that lead to the movie (`BioSeqAct_BioToggleCinematicMode_1`) go to `BioSeqAct_BlackScreen_2`,
-the step after the movie, which turns off the black screen an undock leaves on; on, they go back. They never go to the
-sequence's end, which would leave the screen black for good after an undock. Loading the level restores the links. If
-another mod has changed those links, the director leaves them and logs a line.
+#### Back and Select: the gate
+
+The map's Scaleform movie sends each press to the game as a short string: `Chr(1)`, a handler's id, then the command.
+The galaxy map's handler is 7: Back is 4, Select 3 and Scan 5, and 7, 7, 1 closes the map. The movie reads
+`_global.com.UnrealMessages.BackGalaxy` (B, Esc) and `SelectGalaxy` (A, Enter) at each press, and a mouse click at
+galaxy level sends `_root.leftClickAction`. The director points these strings where it needs them, in one state,
+`EGate`. `SetGate` is the only writer: it writes the map's live panel only, and only on a change. A pause or a close
+puts the game's strings back on a panel that is still live (`DropGate`).
+
+| Gate | When | Back | Select |
+|---|---|---|---|
+| `G_Vanilla` | any other time | the game's | the game's |
+| `G_ClusterClose` | cluster view of the Normandy's cluster, settled, its relay system found | closes the map | to the sink (12) while another system is selected |
+| `G_RelayHover` | system view, settled, cursor on the relay | closes the map | to the sink (10): the relay press |
+| `G_GalaxyReturn` | galaxy level, reached through the relay | to the sink (11): back to the relay | to the sink (11) while the Normandy's cluster is selected |
+
+`leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. In
+`G_RelayHover` the director also turns on the controller's A prompt with string 74220035 (`setButtonActive`,
+`setButtonText`). No controller was used in the tests, so that prompt was never seen.
+
+The sink is `GalaxyMapNormandySink`, a `BioSFHandler` with handler id 90. The director adds it once to each new map
+panel, at the end of its handler list, because the camera reads the first handler. The game hands a command to the
+last handler in the list whose id matches (read in the game's code). The sink only notes the command, and the director
+acts on it at the top of its next tick (`TakeSinkCommand`). The sink's `HandleInputEvent`, `Update` and
+`HandleButtonRefresh` are empty: the base class would send every mouse event to the movie a second time.
+
+To send a command as the movie would, the director swaps the movie's `CloseGalaxyMapGui` string for it, calls
+`_root.exitGalaxyMap`, which sends that string, and puts the Close back (`SendMovieCommand`). The handler runs inside
+the call. When the sink is added, a self-test sends it command 99 this way. Until that command has come back, every
+gate stays `G_Vanilla`, so the map fails open: Back at cluster level goes up to galaxy level as in the game. If another
+handler on the panel already has id 90, the sink stays out for that opening. Both cases log a line that starts with
+`Sink:`. The self-test passed at every opening in the tests, and the failure was tested by forcing it (2026-11-12).
+
+Each press first passes `PressAllowed`: the map settled and not paused, no message box, the panel live, the target live
+in `m_pDynamicObjects`, and the trip in the state the press expects. A failure does nothing and logs a line that
+contains `refused`. The relay press is also refused when something got selected in the frame of the press.
+
+The director's own mouse click and the Enter button call `Press`, which does what Select would do in the current
+gate. When a relay press changes the level, the director's tick ends there, as after a press from the sink, so no
+frame shows the ship at galaxy level.
+
+One gap is accepted (review of 2026-11-12): after a zoom out of system view into the Normandy's cluster, a Back in the
+first settled frame can still be the game's own. It goes up to galaxy level with no trip, and the map then works as in
+the normal game.
+
+#### Inside a cluster
+
+A pick of another system of the Normandy's cluster goes through `ClusterPick`. The director sends the game's own
+Select through the movie, and the handler puts up the travel prompt. In the same tick, before the box is drawn, the
+director hides the box (`HideMessageBox`) and answers Yes (`TravelConfirm(TRUE, 0)`). Frame captures on 2026-11-12
+showed no frame of the box. This does not need the sink. `UpdatePrompt` is a backstop for the movie's own mouse path:
+a box that comes up at cluster level of the Normandy's cluster, with no trip, gets the same answer.
+
+`TravelScene` holds two rows that the director rewires each time the map becomes active (`UpdateTravelLinks`),
+outputs 1 and 3 of each:
+
+| Row | Vanilla target | The director's target |
+|---|---|---|
+| `SeqCond_CompareInt_1`, clusters | `BioSeqAct_BioToggleCinematicMode_1`, the relay movie | `BioSeqAct_BlackScreen_2` while the Mass relay movie setting is off |
+| `SeqCond_CompareInt_0`, systems | `BioSeqAct_BioToggleCinematicMode_4`, the flyby movie | `BioSeqAct_BlackScreen_2` while relays are on |
+
+`BlackScreen_2` is the step after the movies. It turns off the black screen an undock leaves on, so neither row ever
+goes to the sequence's end, which would leave the screen black for good. The director changes an output only when it
+is a single link, to input 0, of the vanilla op or `BlackScreen_2`. Anything else is another mod's change of the
+scene, left alone and logged once. Each op is found by its full path and checked to be in the scene: `UndockingScene`
+has a `SeqCond_CompareInt_0` too. When the map closes, both rows get their vanilla targets back. A pause leaves them,
+because the scene runs during the travel's pause. Loading the level restores them too.
+
+#### The relay's look
+
+`GalaxyMapNormandyRelay` draws what the director asks for each tick: the relay in system view, the banners at cluster
+level, or nothing. The director calls its `Draw` from its HUD draw, which it registers on every tick of the open map,
+whatever the input device.
+
+In system view the relay has three parts:
+
+- A flare: a copy of the map's star flare (the `BioSunActor` tagged `SystemLensFlare` in `BIOA_NOR10_03_GM_LAY`),
+  spawned with that flare as its template and its owner. A `BioSunActor` spawned from its class never draws. The copy
+  gets its own tag, `GalaxyRelayFlare`. Its six sprite rows, tinted blue, are a halo, a ring, a hot core, the star
+  rays and two passes of the long streak. When the camera is closer than the ring row's `FullDistance` (160), that
+  row dims with the square of the distance, so a close camera, as at Knossos, shows no hard-edged disk.
+- The body: LE1's relay model, small (`BodyScale` 0.02), lit on the `Unnamed_6` channel by the ship's light.
+- A glow: the glow on the hub of Ilos's relay, drawn only when its three textures are already in memory. `FindObject`
+  checks them and loads nothing. They were in memory in every test.
+
+The flare and the glow stand `FrontShare` (0.42) of the way from the relay toward the camera, on the same point of the
+screen: a solid model at the flare's point would fade it.
+
+The banners are private copies of the movie's own `PlanetName` banner, made with `_root.attachMovie` at depths 1040000
+to 1040003. The system view's banner holds string 74220034, on frame 4 (blue), or on frame 5 (orange) while the cursor
+is on the relay. It is placed each frame from `Canvas.Project` and kept inside the screen. It hides in a frame where a
+zoom or a pause has started since the director's tick, as the map's own banners do.
+
+At cluster level the relay system reads as in LE2: its name, Mass Relay, then its notable planet. The map draws a
+selected system's name with the planet in a box under it (frame 3), an unselected system's planet alone (frame 4), and
+nothing for an unselected system with no planet. So the relay class writes words into the map's own banner clips. A
+selected system's box reads Mass Relay, and the class's planet box goes under it. An unselected system's frame-4 clips
+read the system's name, with the Mass Relay box and the planet box under them. With no planet, the Mass Relay box goes
+under the map's banner, or under the class's own blue banner with the system's name when the map draws none. Each word
+written keeps what the map had there, its text and its background frame, and goes back as soon as a frame stops asking
+for it: on a view change, a release, a new panel, or a frame with no relay system. A clip that the map has written over
+itself is only forgotten (`SyncSwaps`, `RestoreNatives`). Frame captures at about 30 frames a second, so about every
+second game frame, showed the right order in every frame they caught (2026-11-12). Every movie call goes to the map's
+live panel only.
+
+After `ClipAttachTries` (3) failed attaches in a row on one panel, a banner stays out until the map opens again. An
+attach that works starts the count over, since every pause of the map takes the clips out.
+
+The model, the glow and the two flare sprites are in `GalaxyMapNormandy_SFX` ([ASSETS.md](ASSETS.md#the-mass-relay)).
+The relay loads them by path the first time it shows, and only while the director holds that package for the ship.
+When the map pauses or closes, the director's cleanup releases the relay: its actors are destroyed, its clips leave
+the movie and its references go, so the package is freed with the ship's. No class default points at an asset.
 
 ### Mouse and controller
 
-The controller keeps the game's own control, and a stick move hides the arrow. Mouse movement goes to the director's
+The controller keeps the game's own control, apart from what the gate changes ([Back and Select: the
+gate](#back-and-select-the-gate)), and a stick move hides the arrow. Mouse movement goes to the director's
 arrow pointer instead of the ring. While the left button is held, the arrow's offset from the ring becomes a virtual
 stick. The director writes it where the game reads mouse movement (`m_fCursorDeltaX/Y`). The game then moves the ring
 as it does for the controller, so selection and the system camera work as usual.
@@ -144,7 +325,7 @@ map's Scaleform movie make a copy of that symbol (`_root.attachMovie("backAnim",
 LE1's art, hover look, fades and font (`$AeroLight`, which a font mod such as Myriad Pro Begone may change), and it sits
 in the movie's layers, so a window on top of the map covers it. No movie file is changed. The director sets the copy's
 place, words and frames through the panel, and tests the arrow against it in the movie's 1280 x 720 stage units. Its
-words are Mass Effect 2's, strings 74220025 to 74220027 of the mod's talk tables.
+words are Mass Effect 2's, strings 74220025 to 74220027 of the mod's talk tables, and 74220035 on the relay.
 
 ## The ship's light
 
@@ -188,7 +369,7 @@ base class is LE1CP's `ModSettingsSubmenu`. The menu package carries a copy of i
 patch's own class ([ASSETS.md](ASSETS.md#the-community-patch-settings-page-class)).
 
 The strings are in [`src/tlk/`](../src/tlk), one file for each of the eight languages. Each line is a string id, a
-tab and the text, in UTF-8, and lines that start with `#` are comments. The ids are 74220000 to 74220033, and they
+tab and the text, in UTF-8, and lines that start with `#` are comments. The ids are 74220000 to 74220035, and they
 start with 7422, the mod's mount. 74220020 is no longer used. Every file must have exactly the ids of `INT.tsv`, or the
 build stops.
 
@@ -222,11 +403,13 @@ plays a loop wave once, so the director restarts each loop with a crossfade. [tu
 | Path | What it holds | More |
 |---|---|---|
 | `src/GalaxyMapNormandyDirector.uc` | the director, with its values in `defaultproperties` | [tuning.md](tuning.md) |
+| `src/GalaxyMapNormandyRelay.uc` | the relay's look: model, flare, glow and banners | [tuning.md](tuning.md#the-relays-look) |
+| `src/GalaxyMapNormandySink.uc` | the handler that takes the movie's presses for the director | |
 | `src/GalaxyMapNormandyShipLight.uc` | the ship's sky light | |
 | `src/GalaxyMapNormandySettings.uc` | the settings in the gamer profile | |
 | `src/ModSettingsSubmenu_*.uc` | the settings page, and the steps of one setting | |
 | `src/sound/flight_sounds.py` | the waves of the flight sound variants | [ASSETS.md](ASSETS.md#flight-sound-variants) |
-| `src/tlk/*.tsv` | the mod's name, the settings strings, the number patterns and the button's words, one file per language | [translating.md](translating.md) |
+| `src/tlk/*.tsv` | the mod's name, the settings strings, the number patterns, the button's words and the relay's words, one file per language | [translating.md](translating.md) |
 | `mod/moddesc.ini` | the mod's description for M3 | [building.md](building.md) |
 | `mod/README.txt` | the read-me in the download | |
 | `mod/.../AutoLoad.ini` | the startup package, the talk table, the mod's name, the mount | |

@@ -5,28 +5,78 @@ This guide is for players. To install or uninstall the mod, see the [README](../
 ## What the mod changes
 
 The galaxy map has four levels: the galaxy, a cluster, a system and a planet. The mod changes the cluster and system
-levels:
+levels, and the way you travel from one cluster to another:
 
 - A lit SR-1 Normandy takes the place of the orange ring that marks the map cursor. The ship follows the cursor and
   turns its nose toward where it flies. Its engines glow, and blue beams trail behind them as it speeds up, as in
   Mass Effect 2.
 - The ship has a flight sound, made from the Mass Effect 3 travel sound.
 - The mouse works as in Mass Effect 2, with an arrow pointer and the Enter Orbit button.
+- The mass relays work as in Mass Effect 2 and 3: you leave a cluster through its relay
+  ([Mass relays](#mass-relays)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
 ship flies. The name labels stay. At galaxy level and in planet view, there is no ship: the marker shows at galaxy
 level, and the game draws none in planet view.
 
-The mod also moves the jump to another cluster. In the normal game, picking another cluster at galaxy level only
-zooms in, and the mass relay movie plays later, when you pick a system there. With the mod, picking another cluster is
-the jump: the Normandy leaves dock if it is docked, the relay movie plays, and the map comes back at cluster level
-with the ship at the cluster's relay system. The cluster does not show before the movie. There is no travel
-prompt, so you cannot look into another cluster without going there. Picking your own cluster still just zooms in,
-and moves between systems of one cluster work as in the normal game. The Mass relay movie setting turns the movie
-off. The jump was tested from Noveria's dock and in space. The Citadel and Feros docks were not run.
+## Mass relays
 
-A cluster added by another mod is a jump too. The mod does not know which of its systems holds the relay, so the
-ship arrives at the cluster's first system. Tested with two clusters of the Spectre Expansion Mod.
+Each cluster has one mass relay, in one of its systems: the relay system. You leave a cluster only through its relay,
+as in Mass Effect 2 and 3.
+
+### Leave a cluster
+
+1. Go to the relay system. At cluster level, its banner shows Mass Relay under the system's name. Pick it as you
+   would any other system, and the Normandy travels there.
+2. In system view, the relay is a small blue light with a long streak, under a Mass Relay banner. When the relay is
+   off the screen, its banner stays at the edge of the screen on that side. Move the cursor onto the relay: the banner
+   turns orange, and the Enter Orbit button reads Plot Mass Relay Jump.
+3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
+   second, with the cursor on your cluster.
+4. Pick another cluster. The Normandy leaves dock if it is docked, and the relay movie plays. The map comes back in
+   system view of that cluster's relay system, with the ship parked beside the relay and nothing selected.
+
+At galaxy level, Back or a pick of your own cluster takes you back down to your relay, with no movie. The galaxy level
+can only be reached through a relay.
+
+### Back
+
+| Where | Back (Esc, or B on a controller) |
+|---|---|
+| Galaxy level, after the relay | back down to your relay |
+| Cluster level | closes the map |
+| System view | up to cluster level, as in the normal game |
+| System view, with the cursor on the relay | closes the map |
+
+### Inside a cluster
+
+A move to another system of your cluster has no travel prompt and no flyby movie, docked or not, as in Mass Effect 2
+and 3. A docked Normandy still plays the scene of it leaving dock.
+
+### The banners
+
+At cluster level, the relay system's banner reads from the top: its name, Mass Relay, then its notable planet when it
+has one, such as Pax, Mass Relay, Noveria. It reads the same whether the system is selected or not, as in Mass
+Effect 2. In system view, the relay's banner is LE1's own planet banner: blue, and orange while the cursor is on the
+relay, as LE1's banners do.
+
+### Clusters from other mods
+
+A cluster that another mod adds gets its relay in its first system, the one with the lowest number. Tested with one
+cluster of the Spectre Expansion Mod.
+
+### The Mass relay movie setting
+
+The setting turns off the movie of a jump to another cluster. The jump still happens, and a docked Normandy still
+plays the scene of it leaving dock. Moves inside a cluster have no flyby movie, whatever the setting.
+
+### What was tested
+
+The mass relays were tested in LE1 on 2026-11-12: from Noveria's dock and in space, with jumps to most of the game's
+clusters and to one cluster of the Spectre Expansion Mod, in English and French. The mouse was used, and the
+controller's buttons were sent to the game as input events. Not run: the Citadel and Feros docks, a real controller
+(so the A prompt on the relay was never seen), the Enter key on the relay, and the clusters that were still locked in
+the test save.
 
 ## Controls
 
@@ -64,6 +114,7 @@ controller prompts offer there:
 | Enter System | at cluster level, on a system |
 | Enter Orbit | in system view, on a planet |
 | Scan | on something you have not scanned yet |
+| Plot Mass Relay Jump | in system view, on the mass relay |
 
 The button does not show on things you cannot enter, such as an asteroid belt. It also hides while the map zooms from
 one level to another.
@@ -92,9 +143,28 @@ The words are the ones Mass Effect 2 uses in each language. The mod follows the 
 
 The longest words, such as the French Entrer dans le système, make the button a little wider.
 
+The relay's banner and its button use Mass Effect 2's words too:
+
+| Language | Banner | Button |
+|---|---|---|
+| English | Mass Relay | Plot Mass Relay Jump |
+| French | Relais cosmodésique | Saut cosmodésique |
+| German | Massenportal | Massenportal-Sprung |
+| Italian | Portale galattico | Pianifica salto |
+| Spanish | Relé de masa | Fijar destino en el relé |
+| Polish | Przekaźnik masy | Skok przez przekaźnik |
+| Russian | Ретранслятор | Применить |
+| Japanese | マス リレイ | マス リレイを使用する |
+
+Only the English and French words were seen in the game.
+
 ### Controller
 
-The controller keeps the normal game's controls. The stick moves the map cursor, and the ship follows it. The Flight
+The controller keeps the normal game's controls, apart from the mass relays: A on the relay pulls out to galaxy level,
+and Back works as in the [Back](#back) table. On the relay, the A prompt should read Plot Mass Relay Jump. That prompt
+was never seen, since no controller was used in the tests.
+
+The stick moves the map cursor, and the ship follows it. The Flight
 speed setting changes how fast the stick moves the cursor. At 100%, the map cursor moves at a little over half its
 speed in the normal game at cluster level, and at about three quarters of it in system view. 200% at cluster level
 and 125% in system view are close to the normal speed.
@@ -105,7 +175,7 @@ mouse move alone does not.
 
 ### When the arrow and the button hide
 
-- While another window is open on top of the map, such as the travel prompt. The left button then works as in the
+- While another window is open on top of the map, such as a message box. The left button then works as in the
   normal game, so you can click that window.
 - At galaxy level and in planet view. The mouse and the left button work there as in the normal game.
 - After you use the controller, as described above.
@@ -132,7 +202,7 @@ flight speed. Each setting shows its value on the right, such as 100% or On.
 | Setting | What it changes |
 |---|---|
 | Flight sound volume | how loud the whoosh, the engine and the drive are, at both levels |
-| Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster |
+| Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster at galaxy level |
 | Flight speed | how fast the ship and the map cursor move |
 | Turn rate | how fast the ship's nose turns toward where it flies |
 | Ship response | how closely the ship follows the map cursor |
@@ -164,8 +234,8 @@ mod's name, on its row in Mod Settings and at the top of its pages, follows the 
 translation of it yet, so it reads Galaxy Map Normandy. The percents follow the language as the game writes them:
 French shows 100 %, the other languages 100%. No native speaker has reviewed the translations.
 
-A translation mod can replace every word of the pages and of the Enter button. The string ids and the files are in
-[translating.md](translating.md).
+A translation mod can replace every word of the pages, the Enter button and the relay's banner. The string ids and the
+files are in [translating.md](translating.md).
 
 ### Where your choices are kept
 
@@ -183,10 +253,11 @@ Your choices apply the next time you open the galaxy map.
   moves under it. Mass Effect 2 keeps that view still.
 - What is selected follows the map cursor, which the mod hides. The ship eases after the cursor, so on a fast move the
   highlight can change a moment before the ship gets there.
-- The mod was run with two clusters of the Spectre Expansion Mod. Galaxy Map Trackers (LE1) worked before v1.5. With
-  the jump, v1.5 could show one of its mission names over the Normandy's system, such as "UNC: Hostile Takeover" over
-  Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. Other galaxy map mods have not
-  been tested.
+- Over a bright nebula, as in the Widow system, the relay's long streak hardly shows.
+- The jump of v1.5 was run with two clusters of the Spectre Expansion Mod, and the mass relays with one. Galaxy Map
+  Trackers (LE1) worked before v1.5. With the jump, v1.5 could show one of its mission names over the Normandy's
+  system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
+  Trackers 1.3. Galaxy Map Trackers was not run with the mass relays. Other galaxy map mods have not been tested.
 
 ## If something is wrong
 
@@ -211,13 +282,20 @@ Your choices apply the next time the map opens. Close the map and open it again.
 ### No arrow or no Enter Orbit button
 
 Move the mouse to bring the arrow back. After you use the controller, click or press a key to bring the button back.
-The button shows only when the ship is on something you can enter. Both hide while another window, such as the travel
-prompt, is open on the map.
+The button shows only when the ship is on something you can enter, or on the mass relay. Both hide while another
+window, such as a message box, is open on the map.
 
 ### Picking a cluster only zoomed in
 
 The jump did not start, and the map works as in the normal game: pick a system there to travel, with the game's
 prompt. With a logger ASI, the game log has a line that contains `Jump to Active_World` or `No system to arrive at`.
+
+### Back at cluster level goes up to the galaxy
+
+In that opening of the map, the mod could not take over Back and Select, so they work as in the normal game: Back goes
+up to galaxy level, and picks there are the normal game's. Another mod that uses the same handler number on the map
+would cause this. With a logger ASI, the game log has a line that contains `Sink:`. This case was tested by forcing it
+in a running game. A click on the relay should still pull out to galaxy level, but that was not tested.
 
 ### Report a problem
 

@@ -11,11 +11,15 @@ Class GalaxyMapNormandyDirector extends Actor
 // cursor) toward it; a short click selects what the ship is on. The pad keeps LE1's own control (UpdatePointer).
 // A mouse player also gets ME2's Enter System, Enter Orbit and Scan button when the ship is on something the map can
 // enter. It is LE1's own button, the Back button's symbol, put into the map's movie (UpdateEnterButton).
-// A pick of another cluster at galaxy level is the jump there, as in ME2 and ME3: the mass relay cinematic plays as the
-// zoom starts, before the cluster shows, and the map comes back at cluster level, with the Normandy at that cluster's
-// relay system (UpdateJump).
+// Mass relays as in ME2 and ME3 (docs/how-it-works.md): each cluster has one relay, in its relay system (ClusterHosts). In system
+// view it shows beside the star (GalaxyMapNormandyRelay draws it); with the cursor on it, Select goes up to galaxy view
+// in one short pull-out, and there a pick of another cluster is the jump: the mass relay cinematic, then system view of
+// that cluster's relay system, the ship parked beside the relay. Back, or a pick of the Normandy's own cluster, dives back
+// to the relay. Inside a cluster there is no travel prompt and no flyby, and Back at cluster view closes the map, as
+// galaxy view is reached only through a relay. The trip (ERelayTrip, SetTrip) and the movie's Back and Select messages
+// (EGate, SetGate) are the two lifecycles; the movie's presses reach the director through GalaxyMapNormandySink.
 // The player can scale speed, turn rate, response and size per level, set the flight sound volume and turn the relay
-// cinematic off, in LE1CP's Mod Settings Menu (ReadSettings, UpdateRelayLinks).
+// cinematic off, in LE1CP's Mod Settings Menu (ReadSettings, UpdateTravelLinks).
 // The flight sound is the variant that FlightSound names, or the original sound if that variant does not load. build.sh
 // builds only these two (SetupFlightSound, LoadFlightSound).
 
@@ -39,13 +43,37 @@ enum ESFXState
     ESS_Fading
 };
 
-// A jump to another cluster (UpdateJump): the travel event sent to the map's Kismet, then the Kismet's pause for the
-// cutscene and the cinematic. SetJumpState makes each change.
-enum EJumpState
+// A trip through the relay (UpdateTrip): the pull-out to galaxy view after a press on the relay, galaxy view, the jump's
+// travel event sent to the map's Kismet and its pause for the cutscene and the cinematic, the dive into the relay system
+// and the parking beside the relay. SetTrip makes each change.
+enum ERelayTrip
 {
-    EJS_None,
-    EJS_Sent,
-    EJS_Away
+    RT_None,
+    RT_Rising,
+    RT_Galaxy,
+    RT_Sent,
+    RT_Away,
+    RT_Diving,
+    RT_Parking
+};
+
+// The dive's steps (UpdateDive): into cluster view, the wait for the map's own pause there (ClusterTransition), then into
+// system view of the relay system. SetDiveStep makes each change.
+enum EDiveStep
+{
+    DS_ToCluster,
+    DS_WaitResume,
+    DS_ToSystem
+};
+
+// What the movie's Back (B, Esc) and Select (A, Enter, the mouse's click) send (UpdateGate). SetGate is the only writer of
+// those messages.
+enum EGate
+{
+    G_Vanilla,
+    G_ClusterClose,
+    G_RelayHover,
+    G_GalaxyReturn
 };
 
 var transient BioCameraBehaviorGalaxy GalaxyCam;
@@ -91,6 +119,8 @@ var transient int SystemWorld;
 var transient Actor SystemActor;
 var transient bool bCheckZoomEnd;
 var transient int TickCount;
+var transient float TickDelta;
+var transient float DiveWait;
 var transient bool bRingHiddenByUs;
 var transient float PeakMouseRate;
 var transient bool bPointerActive;
@@ -143,8 +173,13 @@ var transient string OrbitText;
 var transient string ScanText;
 var transient bool bPointerOnButton;
 var transient bool bButtonPressed;
-var transient EJumpState JumpState;
-var transient float JumpTime;
+var transient ERelayTrip Trip;
+var transient float TripTime;
+var transient BioSFPanel TripPanel;
+var transient EDiveStep DiveStep;
+var transient bool bDivePaused;
+var transient int SavedHighlight;
+var transient bool bActiveWorldMoved;
 var transient bool bPrevZoomingIn;
 var transient int JumpWorld;
 var transient int JumpOldWorld;
@@ -152,10 +187,35 @@ var transient int JumpOldViewing;
 var transient int JumpOldPrevious;
 var transient Actor JumpCluster;
 var transient Actor JumpOldCluster;
-var transient BioSFPanel JumpPanel;
 var transient bool bRelayMovie;
-var transient bool bRelayLinksLogged;
+var transient bool bTravelLinksLogged;
+var transient BioSFPanel LinksPanel;
 var transient int LoggedNoHost;
+var transient GalaxyMapNormandySink Sink;
+var transient BioSFPanel SinkPanel;
+var transient int SinkLatched;
+var transient bool bSinkProven;
+var transient EGate Gate;
+var transient BioSFPanel GatePanel;
+var transient string GateBackNow;
+var transient string GateSelectNow;
+var transient string GateClickNow;
+var transient BioSFPanel OpenPanel;
+var transient bool bVanillaOpening;
+var transient GalaxyMapNormandyRelay Relay;
+var transient bool bRelayHovered;
+var transient bool bPressOnRelay;
+var transient bool bPointerEngaged;
+var transient bool bWasWaitingForBox;
+var transient bool bPadPromptSet;
+var transient string RelayText;
+var transient int HostTick;
+var transient Actor HostActor;
+var transient int FallbackHostCluster;
+var transient int FallbackHostSystem;
+var transient int LoggedHostMiss;
+// Seconds of trace: one log line per tick with the camera's state, for tests (0: off). Counted in ticks of 1/60 s.
+var float TraceTime;
 
 // Tuning; all can be changed live on this actor while the map is open.
 var float ShipScale;
@@ -273,13 +333,38 @@ var int ButtonMouseOffFrame;
 var array<int> ButtonFadeBackFrames;
 var float StageWidth;
 var float StageHeight;
-// The jump to another cluster (UpdateJump). ClusterHosts gives, for each cluster number (the 08 of Cluster08), the system
+// The jump to another cluster (UpdateTrip, FireJump). ClusterHosts gives, for each cluster number (the 08 of Cluster08), the system
 // number of its relay system; 0, or no entry, means the cluster's first system in the map's tables, and -1 no jump. JumpSentTimeout is the longest wait, in seconds of open map, for the map to
 // pause for the travel.
 var bool bClusterJump;
 var array<int> ClusterHosts;
 var float JumpSentTimeout;
 var string TravelScenePath;
+// The relay. RelayBearings gives, for each cluster number, the direction of the relay from the star of its
+// relay system, in degrees in the map's world (0 is +X, 90 is +Y); it sits RelayOrbitShare times the system's widest
+// orbit out, inside the cursor's reach (1.2 times). The cursor is on it within HoverRadius. Parking puts the cursor and
+// the ship ParkDistance beside it, across the bearing (ParkSide picks the side), outside the hover radius and away from
+// planets; the ship then faces RelayYaw (the relay's own yaw) plus a quarter turn. TripTimeout is the longest time, in
+// seconds of open map, of each machine-paced step of a trip. RiseMode 1 starts the pull-out with the map's own zoom out
+// of system view (its blur) and cuts the cluster level when that half is RiseChainAt seconds from its end; 0 cuts at once.
+// DiveClusterTime is the longest wait at cluster level for the map's own pause there before the dive goes on.
+var array<int> RelayBearings;
+var float RelayOrbitShare;
+var float HoverRadius;
+var float ParkDistance;
+var float ParkSide;
+var int RelayYaw;
+var float TripTimeout;
+var int RiseMode;
+var float RiseChainAt;
+var float DiveClusterTime;
+// The sink's commands (GalaxyMapNormandySink): the relay press, back to the relay from galaxy view, a pick of another
+// system of the cluster, and the self-test.
+var byte SinkRelayPress;
+var byte SinkGalaxyBack;
+var byte SinkClusterPick;
+var byte SinkSelfTestCommand;
+var string RelayLabel;
 
 // After the player controller has read this frame's input, before the camera moves the cursor (LimitMouse).
 public event function PostBeginPlay()
@@ -302,10 +387,16 @@ public event function Tick(float DeltaTime)
     local float MaxSpeed;
 
     TickCount++;
+    TickDelta = DeltaTime;
     Mode = FindGalaxyMode();
+    TraceTick(Mode, DeltaTime);
     if (Mode == None || !Mode.bIsActive || Mode.GalaxyCam == None)
     {
-        JumpMapInactive();
+        TripInactive();
+        if (LinksPanel != None && !PanelLive(LinksPanel))
+        {
+            UpdateTravelLinks(TRUE);
+        }
         Cleanup();
         return;
     }
@@ -314,11 +405,23 @@ public event function Tick(float DeltaTime)
         RestoreMovementScalar();
     }
     GalaxyCam = Mode.GalaxyCam;
+    UpdateLocationMarker(GalaxyCam.m_nCurrentState);
+    if (Handler == None || Handler.oPanel == None)
+    {
+        return;
+    }
+    NoteOpening();
     if (!bSettingsRead)
     {
         ReadSettings();
     }
-    UpdateLocationMarker(GalaxyCam.m_nCurrentState);
+    if (Relay == None)
+    {
+        Relay = new (self) Class'GalaxyMapNormandyRelay';
+        Relay.Director = self;
+    }
+    RegisterMapDraw(BioPlayerController(GetALocalPlayerController()));
+    UpdateSink();
     HideStaleLabels();
     if (GalaxyCam.m_nCurrentState == 1)
     {
@@ -330,22 +433,20 @@ public event function Tick(float DeltaTime)
         ShowRing();
         Ring = NewRing;
     }
-    if (UpdateJump(DeltaTime))
+    PromoteRise();
+    if (TakeSinkCommand(DeltaTime) || UpdateTrip(DeltaTime))
     {
+        LevelChanged();
         return;
     }
+    UpdateRelay();
+    UpdatePrompt();
+    UpdateGate();
+    UpdatePadPrompt();
     // 1 galaxy, 2 cluster, 3 system, 4 planet; the ship only flies at cluster and system level.
     if (Ring == None || GalaxyCam.m_nCurrentState < 2 || GalaxyCam.m_nCurrentState > 3)
     {
-        RestoreMovementScalar();
-        ShowRing();
-        ReleasePointer();
-        if (Ship != None)
-        {
-            Ship.SetHidden(TRUE);
-        }
-        StopFlying();
-        LastState = GalaxyCam.m_nCurrentState;
+        LeaveShipLevels();
         return;
     }
     if (Ship == None && !SpawnShip())
@@ -387,7 +488,13 @@ public event function Tick(float DeltaTime)
     }
     if (bMousePointer)
     {
-        UpdatePointer(DeltaTime);
+        // A click on the relay (or on its Enter button) pulls the map out to galaxy level inside this call: the same
+        // way out as the movie's press, before the ship code below takes the old level's values for the new level's.
+        if (UpdatePointer(DeltaTime))
+        {
+            LevelChanged();
+            return;
+        }
     }
     else
     {
@@ -441,6 +548,50 @@ public event function Tick(float DeltaTime)
     }
     UpdateFlightSound(DeltaTime);
     UpdateEngines(DeltaTime);
+}
+
+// Outside cluster and system view (galaxy and planet view, or no cursor): no ship, the map's own ring, no pointer and no
+// Enter button.
+public function LeaveShipLevels()
+{
+    RestoreMovementScalar();
+    ShowRing();
+    ReleasePointer();
+    if (Ship != None)
+    {
+        Ship.SetHidden(TRUE);
+    }
+    StopFlying();
+    LastState = GalaxyCam.m_nCurrentState;
+}
+
+// The director moved the map to another level in this tick (a relay press, a step of the dive). The camera's own tick
+// draws the new level in this frame, but the director takes it up only on its next tick, as after a change the game
+// makes. So nothing of the old level may stay drawn this frame: out of the ship's levels, what Tick's branch for them
+// does (the ship hidden, the ring back, the pointer and the Enter button gone); at another ship level, the ship hidden
+// until the next tick puts it on the cursor (the ring stays ours, or it would flash for a frame). A return that did not
+// change the level (LastState) hides nothing. The gate drops to vanilla, except in the pull-out at galaxy level, where
+// Back already returns to the relay (UpdateGate): a frame long enough to settle the zoom in the camera's tick would
+// otherwise leave the next input the vanilla Back, which closes the map at galaxy level.
+public function LevelChanged()
+{
+    if (Trip == ERelayTrip.RT_Rising && GalaxyCam.m_nCurrentState == 1)
+    {
+        UpdateGate();
+    }
+    else
+    {
+        SetGate(EGate.G_Vanilla, FALSE);
+    }
+    UpdateRelay();
+    if (GalaxyCam.m_nCurrentState < 2 || GalaxyCam.m_nCurrentState > 3)
+    {
+        LeaveShipLevels();
+    }
+    else if (GalaxyCam.m_nCurrentState != LastState && Ship != None)
+    {
+        Ship.SetHidden(TRUE);
+    }
 }
 
 // The engines follow the flight sound: thrust rises to the speed fraction the loops use (SpeedAlpha) while the ship
@@ -890,7 +1041,7 @@ public function ReadSettings()
     SystemSizeScale = S.static.GetMultiplier(S.default.SystemSizeId);
     FlightVolumeScale = float(S.static.GetShownPercent(S.default.FlightVolumeId)) / 100.0;
     SetupFlightSound(FlightSound);
-    UpdateRelayLinks();
+    UpdateTravelLinks(FALSE);
     bSettingsRead = TRUE;
 }
 
@@ -964,7 +1115,9 @@ public function LimitMouse(float DeltaTime)
 // there the cursor waits until the press is longer than ClickTime. A quick click then selects that object and the ship
 // stays where it is. Anywhere else the ship flies from the first frame of the press.
 // The pad's stick (m_fLeftStickX/Y) is left alone: moving it hands the cursor back to the native control.
-public function UpdatePointer(float DeltaTime)
+// TRUE when the click moved the map to another level (Press). The rest still runs first: the click's state is cleared
+// as for any release, or the next tick would count a second release and judge a new press by this one's target.
+public function bool UpdatePointer(float DeltaTime)
 {
     local BioPlayerController PC;
     local BioPlayerInput Input;
@@ -985,27 +1138,28 @@ public function UpdatePointer(float DeltaTime)
     local bool bHeld;
     local bool bFly;
     local bool bClick;
+    local bool bLevelChanged;
 
     PC = BioPlayerController(GetALocalPlayerController());
     if (PC == None || DeltaTime <= 0.0)
     {
-        return;
+        return FALSE;
     }
     if (Handler == None)
     {
         Handler = FindGalaxyHandler(PC);
         if (Handler == None)
         {
-            return;
+            return FALSE;
         }
     }
     // A message box (the travel prompt) or any other panel on top needs the vanilla left button and no pointer.
     if (!GalaxyPanelHasFocus(PC))
     {
         ReleasePointer();
-        return;
+        return FALSE;
     }
-    RegisterPointerDraw(PC);
+    bPointerEngaged = TRUE;
     TakeLeftButton(PC);
     if (GalaxyCam.m_nCurrentState != LastState)
     {
@@ -1041,8 +1195,10 @@ public function UpdatePointer(float DeltaTime)
         bButtonPressed = bPointerOnButton;
         // What a click would act on: the object the cursor is on when the button goes down, if Select takes it (the
         // Enter button's test). A planet still to be scanned counts, since a click scans it.
+        // The relay counts as such an object while the cursor is on it (UpdateRelay).
         PressSelected = GalaxyCam.m_pSelectedObject;
-        bPressCanSelect = PressSelected != None && !PressSelected.bStatic && !PressSelected.bTickIsDisabled;
+        bPressOnRelay = bRelayHovered;
+        bPressCanSelect = (PressSelected != None && !PressSelected.bStatic && !PressSelected.bTickIsDisabled) || bPressOnRelay;
     }
     if (bHeld)
     {
@@ -1056,25 +1212,26 @@ public function UpdatePointer(float DeltaTime)
         // As on any button, a press on it only counts if it is also released on it, however long it took. Any other
         // click selects only if the cursor is still on what it was on at the press: a press off anything to select
         // flies the ship from its first frame, and the ship may reach an object before the release.
-        bClick = LeftHeldTime < ClickTime && GalaxyCam.m_pSelectedObject == PressSelected;
+        bClick = LeftHeldTime < ClickTime && GalaxyCam.m_pSelectedObject == PressSelected && bPressOnRelay == bRelayHovered;
         if (bButtonPressed)
         {
             bClick = bPointerOnButton;
         }
         if (bClick && bLeftBindTaken && Handler.oPanel != None)
         {
-            Handler.oPanel.InvokeMethod("selectHighlightedGalaxy");
+            bLevelChanged = Press("click");
         }
         LeftHeldTime = 0.0;
         bButtonPressed = FALSE;
         PressSelected = None;
+        bPressOnRelay = FALSE;
         bPressCanSelect = FALSE;
     }
     bLeftHeld = bHeld;
     bFly = bHeld && !bButtonPressed && (!bPressCanSelect || LeftHeldTime >= ClickTime);
     if (!bPointerActive || !bPointerPlaced || GalaxyCam.m_bPaused || GalaxyCam.m_fZoomTime > 0.0)
     {
-        return;
+        return bLevelChanged;
     }
     // The pad's feel comes from the native control plus the ship's chase (ChaseSpeed, TurnSpeed): the cursor answers
     // the stick at once and the ship eases after it. A virtual stick from the ship toward the arrow (DrawPointer) goes
@@ -1097,7 +1254,7 @@ public function UpdatePointer(float DeltaTime)
             Handler.m_fCursorDeltaX = Stick.X;
             Handler.m_fCursorDeltaY = Stick.Y;
         }
-        return;
+        return bLevelChanged;
     }
     MaxSpeed = FlyClusterSpeed * SpeedScale;
     if (GalaxyCam.m_nCurrentState == 3)
@@ -1148,6 +1305,7 @@ public function UpdatePointer(float DeltaTime)
     {
         Ring.SetLocation(Ring.Location + FlyHeading * FlySpeed * DeltaTime);
     }
+    return bLevelChanged;
 }
 
 // The plane the native control moves the cursor on: the camera's yaw, tilted by the level's planar pitch. Z is its normal.
@@ -1286,6 +1444,10 @@ public function UpdateEnterButton(float DeltaTime)
         {
             Label = ScanText;
         }
+    }
+    else if (!bInstant && bRelayHovered)
+    {
+        Label = RelayText;
     }
     if (Label == "" || EnterState == EEnterButtonState.EBS_None)
     {
@@ -1693,6 +1855,12 @@ public function ReadLabels()
     {
         ScanText = ScanLabel;
     }
+    RelayText = string($74220035);
+    if (RelayText == "")
+    {
+        LogInternal("Enter button: string 74220035 gave nothing: English stands in", 'GalaxyMapNormandy');
+        RelayText = RelayLabel;
+    }
 }
 
 // A plain arrow pointer, tip at (X, Y): filled row by row, then outlined.
@@ -1715,20 +1883,25 @@ public function DrawArrow(Canvas C, float X, float Y, float Size)
     C.Draw2DLine(X + 0.7 * Size, Y + 0.7 * Size, X, Y + Size, PointerOutline);
 }
 
-// DrawHUD runs the HUD's debug-draw list only while bShowHUD is set; the map may have it off.
-public function RegisterPointerDraw(BioPlayerController PC)
+// DrawHUD runs the HUD's debug-draw list only while bShowHUD is set; the map may have it off. DrawMap is registered on
+// every tick of the open map, whatever the input device, and only Cleanup takes it off (with bShowHUD, if it was ours).
+public function RegisterMapDraw(BioPlayerController PC)
 {
     local BioHUD H;
 
-    H = BioHUD(PC.myHUD);
-    if (H == None || H == PointerHUD)
+    if (PC == None)
     {
         return;
     }
-    UnregisterPointerDraw();
-    if (!H.IsDrawing(DrawPointer))
+    H = BioHUD(PC.myHUD);
+    if (H == None || (H == PointerHUD && H.IsDrawing(DrawMap)))
     {
-        H.ToggleDebugDraw(DrawPointer);
+        return;
+    }
+    UnregisterMapDraw();
+    if (!H.IsDrawing(DrawMap))
+    {
+        H.ToggleDebugDraw(DrawMap);
     }
     if (!H.bShowHUD)
     {
@@ -1738,13 +1911,13 @@ public function RegisterPointerDraw(BioPlayerController PC)
     PointerHUD = H;
 }
 
-public function UnregisterPointerDraw()
+public function UnregisterMapDraw()
 {
     if (PointerHUD != None)
     {
-        if (PointerHUD.IsDrawing(DrawPointer))
+        if (PointerHUD.IsDrawing(DrawMap))
         {
-            PointerHUD.ToggleDebugDraw(DrawPointer);
+            PointerHUD.ToggleDebugDraw(DrawMap);
         }
         if (bShowHUDForcedByUs)
         {
@@ -1753,6 +1926,24 @@ public function UnregisterPointerDraw()
     }
     bShowHUDForcedByUs = FALSE;
     PointerHUD = None;
+}
+
+// The relay's banners first, then the pointer over them, only while UpdatePointer runs (cluster and system view, the
+// map's panel in focus).
+public function DrawMap(BioHUD H)
+{
+    if (H.Canvas == None)
+    {
+        return;
+    }
+    if (Relay != None)
+    {
+        Relay.Draw(H.Canvas);
+    }
+    if (bPointerEngaged)
+    {
+        DrawPointer(H);
+    }
 }
 
 // Pressing the left button selects what is highlighted (the native handler calls selectHighlightedGalaxy), which would
@@ -1810,6 +2001,8 @@ public function bool GalaxyPanelHasFocus(BioPlayerController PC)
 public function ReleasePointer()
 {
     RestoreLeftButton();
+    bPointerEngaged = FALSE;
+    bPressOnRelay = FALSE;
     bPointerActive = FALSE;
     bPointerPlaced = FALSE;
     bLeftHeld = FALSE;
@@ -2066,22 +2259,15 @@ public function CheckZoomEnd()
     }
 }
 
-// A pick of another cluster at galaxy level is the jump there, as in ME2 and ME3. The pick starts the game's zoom into
-// the cluster: its first half runs at galaxy level (m_bFirstStage, 0.5 s), then the game builds the cluster and the
-// zoom goes on at cluster level. On the first tick of that zoom, this sets Active_World (plot int 13) to the cluster's
-// relay system (ClusterHosts) and starts the map's own SystemTransition event, the one a vanilla system pick in another
-// cluster starts. Its Kismet runs as in the normal game: the map pauses on the next frame, with the zoom stopped where it
-// was, at galaxy level, so the cluster does not show before the travel; the undocking cutscene plays when docked, then
-// the relay cinematic (TravelScene compares the clusters of ints 13 and 45), the arrival events, and the map resumes,
-// still at galaxy level with the rest of the zoom to run. EndGalaxyZoom then ends that half at once, so the map comes
-// back on the cluster, which now holds the Normandy: SelectCurrentSystem and CheckZoomEnd put the cursor and the ship on
-// the relay system, as after any zoom into the Normandy's cluster. Plot int 105 (Current_Galaxy_Viewing) is set with 13
-// so the arrival events keyed on it fire; the map's rebuild sets it again.
-// A pick of the Normandy's own cluster only zooms in, as before. Anything unexpected leaves the vanilla map: the game
-// zooms into the cluster, the player browses it, and a system pick there travels with the prompt.
-// Returns TRUE when it has moved the map to another level in this tick: the director takes the new level up on its
-// next tick, as after a change the game makes.
-public function bool UpdateJump(float DeltaTime)
+// The trip through the relay, run on each tick of the open map before the ship. A press on the relay in system view
+// (RelayPress) pulls the map out to galaxy view (RT_Rising, RiseChain). There, a pick of another cluster is the jump:
+// on the first tick of the game's zoom into it, FireJump sends the map's own travel event (RT_Sent); its Kismet pauses
+// the map for the undocking cutscene and the relay cinematic (RT_Away) and resumes it at galaxy level with the zoom's
+// first half to run. A pick of the Normandy's own cluster, or Back (GalaxyBack), goes back to the relay. Either way the
+// map then dives into system view of the cluster's relay system (RT_Diving, UpdateDive) and parks the ship beside the
+// relay (RT_Parking, Park). Anything unexpected ends the trip with the vanilla map where it is (SetTrip), never a trap.
+// Returns TRUE when it has moved the map to another level in this tick.
+public function bool UpdateTrip(float DeltaTime)
 {
     local bool bZoomingIn;
     local bool bLevelChanged;
@@ -2089,50 +2275,1213 @@ public function bool UpdateJump(float DeltaTime)
     // The first half of the game's zoom from galaxy level into the cluster under the cursor.
     bZoomingIn = GalaxyCam.m_nCurrentState == 1 && GalaxyCam.m_fZoomTime != 0.0 && GalaxyCam.m_bTransitionDown
         && GalaxyCam.m_bFirstStage;
-    if (JumpState == EJumpState.EJS_Away)
+    if (Trip != ERelayTrip.RT_None && Handler.oPanel != TripPanel)
     {
-        // The first active tick after the pause. It was the travel's pause when the travel's Kismet got to its end; a
-        // pause of something else (the cluster's own event, the map closed) with the travel never run gets the plot back.
-        if (JumpTravelDone() || JumpOldPrevious == JumpWorld)
-        {
-            LogJumpBack();
-            if (bZoomingIn && Handler != None && Handler.oPanel == JumpPanel)
-            {
-                bLevelChanged = EndGalaxyZoom(DeltaTime);
-            }
-        }
-        else
-        {
-            RevertJump("the map paused, but the travel did not run");
-        }
-        SetJumpState(EJumpState.EJS_None);
+        SetTrip(ERelayTrip.RT_None, "the map opened again");
     }
-    if (JumpState == EJumpState.EJS_None)
+    if (Trip == ERelayTrip.RT_Rising || Trip == ERelayTrip.RT_Diving || Trip == ERelayTrip.RT_Parking)
+    {
+        TripTime += DeltaTime;
+        if (TripTime > TripTimeout)
+        {
+            SetTrip(ERelayTrip.RT_None, "the watchdog: " $ TripTimeout $ " s of open map in " $ GetEnum(Enum'ERelayTrip', Trip));
+        }
+    }
+    if (Trip == ERelayTrip.RT_Rising)
+    {
+        bLevelChanged = UpdateRise(DeltaTime);
+    }
+    else if (Trip == ERelayTrip.RT_Galaxy)
     {
         // Once per zoom, on its first tick: a zoom the travel has paused and resumed is not a new one.
-        if (bClusterJump && bZoomingIn && !bPrevZoomingIn)
+        if (bZoomingIn && !bPrevZoomingIn)
         {
-            FireJump(DeltaTime);
+            if (GalaxyCam.m_pSelectedObject != None && GalaxyCam.m_pSelectedObject == OwnClusterActor())
+            {
+                SetTrip(ERelayTrip.RT_Diving, "the Normandy's own cluster picked");
+            }
+            else
+            {
+                FireJump(DeltaTime);
+                if (Trip == ERelayTrip.RT_Galaxy)
+                {
+                    // No jump (no relay system known, a field missing): the game zooms into that cluster, vanilla.
+                    SetTrip(ERelayTrip.RT_None, "no jump to " $ GalaxyCam.m_pSelectedObject);
+                }
+            }
         }
     }
-    else if (JumpState == EJumpState.EJS_Sent)
+    else if (Trip == ERelayTrip.RT_Sent)
     {
-        JumpTime += DeltaTime;
+        TripTime += DeltaTime;
         if (JumpTravelDone())
         {
             // With no cutscene to play (undocked, cinematic off, no arrival event), the travel's Kismet pauses and resumes
             // the map within one frame: the director never sees it paused, and the zoom goes on unbroken.
             LogJumpBack();
-            SetJumpState(EJumpState.EJS_None);
+            SetTrip(ERelayTrip.RT_Diving, "the travel ran within a frame");
         }
-        else if (JumpTime > JumpSentTimeout)
+        else if (TripTime > JumpSentTimeout)
         {
-            RevertJump("the map did not pause for the travel within " $ JumpSentTimeout $ " s");
-            SetJumpState(EJumpState.EJS_None);
+            SetTrip(ERelayTrip.RT_None, "the map did not pause for the travel within " $ JumpSentTimeout $ " s");
+        }
+    }
+    else if (Trip == ERelayTrip.RT_Away)
+    {
+        // The first active tick after the pause. It was the travel's pause when the travel's Kismet got to its end; a
+        // pause of something else with the travel never run gets the plot back (SetTrip, RevertJump).
+        if (JumpTravelDone() || JumpOldPrevious == JumpWorld)
+        {
+            LogJumpBack();
+            SetTrip(ERelayTrip.RT_Diving, "the travel is over");
+        }
+        else
+        {
+            SetTrip(ERelayTrip.RT_None, "the map paused, but the travel did not run");
+        }
+    }
+    if (Trip == ERelayTrip.RT_Diving)
+    {
+        bLevelChanged = UpdateDive(DeltaTime) || bLevelChanged;
+    }
+    else if (Trip == ERelayTrip.RT_Parking)
+    {
+        if (GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0 && !GalaxyCam.m_bPaused && Ship != None && Ring != None)
+        {
+            Park();
+            SetTrip(ERelayTrip.RT_None, "parked");
+        }
+        else if (GalaxyCam.m_nCurrentState != 3)
+        {
+            SetTrip(ERelayTrip.RT_None, "the map left system view before the parking");
         }
     }
     bPrevZoomingIn = bZoomingIn;
     return bLevelChanged;
+}
+
+// The pull-out from system view to galaxy view. With RiseMode 1 the map's own zoom out of system view runs first (its
+// first half, at system level, with its blur); RiseChain cuts the rest when that half is about to end, before a frame of
+// cluster view. Then the galaxy half of the zoom runs, and the trip waits at galaxy level once it has settled.
+public function bool UpdateRise(float DeltaTime)
+{
+    if (GalaxyCam.m_nCurrentState == 3)
+    {
+        if (GalaxyCam.m_fZoomTime == 0.0 || GalaxyCam.m_bTransitionDown || !GalaxyCam.m_bFirstStage)
+        {
+            SetTrip(ERelayTrip.RT_None, "the zoom out of system view did not start");
+            return FALSE;
+        }
+        if (GalaxyCam.m_fZoomTime <= FMax(RiseChainAt, 2.0 * DeltaTime))
+        {
+            return RiseChain(DeltaTime);
+        }
+        return FALSE;
+    }
+    if (GalaxyCam.m_nCurrentState == 1)
+    {
+        // The galaxy half of the zoom runs: PromoteRise moves the trip on once it has settled.
+        return FALSE;
+    }
+    SetTrip(ERelayTrip.RT_None, "the pull-out stopped at level " $ GalaxyCam.m_nCurrentState);
+    return FALSE;
+}
+
+// The pull-out is at galaxy view once its zoom has settled, or once a pick made in its first settled frame has started
+// the zoom into a cluster. The camera settles in its own tick, after the director's, so the input of the next frame
+// comes before the director sees it: this runs at the top of the tick, before the sink's command, so a Back or a pick
+// of that frame is taken as at galaxy view (GalaxyBack; UpdateTrip's RT_Galaxy branch, on the zoom's first tick). Not in
+// UpdateRise: UpdateTrip would skip its RT_Galaxy branch on that tick, then miss the zoom's first tick.
+public function PromoteRise()
+{
+    if (Trip == ERelayTrip.RT_Rising && GalaxyCam.m_nCurrentState == 1
+        && (GalaxyCam.m_fZoomTime == 0.0 || (GalaxyCam.m_bTransitionDown && GalaxyCam.m_bFirstStage)))
+    {
+        SetTrip(ERelayTrip.RT_Galaxy, "at galaxy level");
+    }
+}
+
+// The camera's zoom from system view to galaxy view, cut down to its last half, in one tick: the end of the zoom out of
+// system view, the end of its half at cluster level, then the end of the first half of the zoom out of cluster view
+// (CamStep), so the game's own camera tick of this frame shows galaxy level already. The cursor lands on the Normandy's
+// cluster, the system on its relay system.
+public function bool RiseChain(float DeltaTime)
+{
+    local Actor Own;
+    local int HostWorld;
+
+    Own = OwnClusterActor();
+    HostWorld = HostWorldOf(BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000);
+    if (Own == None)
+    {
+        SetTrip(ERelayTrip.RT_None, "no live actor of the Normandy's cluster for the pull-out");
+        return FALSE;
+    }
+    GalaxyCam.m_pSelectedCluster = Own;
+    GalaxyCam.m_pSelectedSystem = FindSystemActor(HostWorld);
+    if (GalaxyCam.m_nCurrentState == 3)
+    {
+        CamStep(TRUE, FALSE, DeltaTime);
+    }
+    if (GalaxyCam.m_nCurrentState == 2 && GalaxyCam.m_fZoomTime != 0.0)
+    {
+        CamStep(FALSE, FALSE, DeltaTime);
+    }
+    if (GalaxyCam.m_nCurrentState == 2)
+    {
+        CamStep(TRUE, FALSE, DeltaTime);
+    }
+    LogInternal("Relay: pull-out cut to level " $ GalaxyCam.m_nCurrentState $ ", zoom " $ GalaxyCam.m_fZoomTime
+        $ ", cursor on " $ GalaxyCam.m_pSelectedObject, 'GalaxyMapNormandy');
+    if (GalaxyCam.m_nCurrentState != 1)
+    {
+        SetTrip(ERelayTrip.RT_None, "the camera did not reach galaxy level");
+    }
+    else
+    {
+        UpdateLocationMarker(1);
+    }
+    return TRUE;
+}
+
+// From wherever the map is (galaxy level, settled or in the zoom's first half; cluster level) into system view of the
+// cluster's relay system. DS_ToCluster gets to cluster level: the rest of a zoom's galaxy half is cut (EndGalaxyZoom), or a
+// settled galaxy view starts one (CamStep, the Normandy's cluster selected). DS_WaitResume waits for the pause the map's
+// ClusterTransition Kismet may make there (its Resume rebuilds the map's actors), or DiveClusterTime without one.
+// DS_ToSystem ends the zoom at cluster level, selects the relay system's live actor and starts the zoom into it, cut to
+// its half at system level. Inactive ticks are counted by TripInactive.
+public function bool UpdateDive(float DeltaTime)
+{
+    local Actor Own;
+    local Actor Host;
+    local int HostWorld;
+
+    if (DiveStep == EDiveStep.DS_ToCluster)
+    {
+        // An arrival event of the jump may have set the highlight during the travel.
+        KeepHighlight();
+        if (GalaxyCam.m_nCurrentState == 1)
+        {
+            if (GalaxyCam.m_fZoomTime != 0.0 && GalaxyCam.m_bTransitionDown && GalaxyCam.m_bFirstStage)
+            {
+                if (!EndGalaxyZoom(DeltaTime))
+                {
+                    return FALSE;
+                }
+            }
+            else if (GalaxyCam.m_fZoomTime == 0.0)
+            {
+                Own = OwnClusterActor();
+                if (Own == None)
+                {
+                    SetTrip(ERelayTrip.RT_None, "no live actor of the Normandy's cluster for the dive");
+                    return FALSE;
+                }
+                KeepHighlight();
+                GalaxyCam.m_pSelectedObject = Own;
+                CamStep(TRUE, TRUE, DeltaTime);
+            }
+            else
+            {
+                return FALSE;
+            }
+            if (GalaxyCam.m_nCurrentState != 2)
+            {
+                SetTrip(ERelayTrip.RT_None, "the dive did not reach cluster level");
+                return TRUE;
+            }
+            UpdateLocationMarker(2);
+            SetDiveStep(EDiveStep.DS_WaitResume);
+            return TRUE;
+        }
+        if (GalaxyCam.m_nCurrentState != 2)
+        {
+            SetTrip(ERelayTrip.RT_None, "the dive started at level " $ GalaxyCam.m_nCurrentState);
+            return FALSE;
+        }
+        SetDiveStep(EDiveStep.DS_WaitResume);
+    }
+    if (DiveStep == EDiveStep.DS_WaitResume)
+    {
+        if (!bDivePaused)
+        {
+            DiveWait += DeltaTime;
+            if (DiveWait < DiveClusterTime)
+            {
+                return FALSE;
+            }
+        }
+        SetDiveStep(EDiveStep.DS_ToSystem);
+    }
+    if (GalaxyCam.m_nCurrentState != 2)
+    {
+        SetTrip(ERelayTrip.RT_None, "the dive left cluster level (level " $ GalaxyCam.m_nCurrentState $ ")");
+        return FALSE;
+    }
+    if (GalaxyCam.m_fZoomTime != 0.0)
+    {
+        if (GalaxyCam.m_bFirstStage)
+        {
+            // A zoom out of cluster level: not ours.
+            SetTrip(ERelayTrip.RT_None, "another zoom runs at cluster level");
+            return FALSE;
+        }
+        CamStep(FALSE, TRUE, DeltaTime);
+        if (GalaxyCam.m_nCurrentState != 2 || GalaxyCam.m_fZoomTime != 0.0)
+        {
+            SetTrip(ERelayTrip.RT_None, "the zoom into cluster level did not end");
+            return TRUE;
+        }
+    }
+    Host = HostActorAt();
+    if (Host == None)
+    {
+        SetTrip(ERelayTrip.RT_None, "no relay system at cluster " $ ViewedCluster() $ ": the dive stops at cluster view");
+        return TRUE;
+    }
+    HostWorld = HostWorldOf(ViewedCluster());
+    // Docked, or after a planet view, the camera's Active_World holds a planet; the zoom into the system it is in would
+    // count as a travel there (SystemTransition). Put back from int 13 at the parking and on every way out (SetTrip).
+    if (GalaxyCam.m_nActiveWorld % 100 != 0 && GalaxyCam.m_nActiveWorld / 100 * 100 == HostWorld)
+    {
+        GalaxyCam.m_nActiveWorld = HostWorld;
+        bActiveWorldMoved = TRUE;
+    }
+    // The zoom into any other system than the camera's would be a second travel (SystemTransition). It happens when the
+    // relay system HostActorAt found is not the one the jump went to: another mod's cluster whose lowest system in the
+    // tables is hidden. The map stays at cluster view, settled, and the player picks from there.
+    if (HostWorld / 100 != GalaxyCam.m_nActiveWorld / 100)
+    {
+        SetTrip(ERelayTrip.RT_None, "relay system is not the Normandy's system (Active_World " $ HostWorld
+            $ ", the camera's " $ GalaxyCam.m_nActiveWorld $ "): the dive stops at cluster view");
+        return FALSE;
+    }
+    KeepHighlight();
+    GalaxyCam.m_pSelectedObject = Host;
+    CamStep(TRUE, TRUE, DeltaTime);
+    LogInternal("Relay: dive into " $ Host $ " (Active_World " $ HostWorld $ "), level " $ GalaxyCam.m_nCurrentState
+        $ ", zoom " $ GalaxyCam.m_fZoomTime, 'GalaxyMapNormandy');
+    if (GalaxyCam.m_nCurrentState != 3)
+    {
+        SetTrip(ERelayTrip.RT_None, "the dive did not reach system level");
+        return TRUE;
+    }
+    SetTrip(ERelayTrip.RT_Parking, "in the relay system");
+    return TRUE;
+}
+
+// Every zoom start clears the map's highlighted world (m_nHighlightWorld), which an arrival event may have just set (the
+// Hercules quest's 110301): kept before each zoom the dive starts, and put back at the parking if the map has none then.
+public function KeepHighlight()
+{
+    if (GalaxyCam.m_nHighlightWorld != 0)
+    {
+        SavedHighlight = GalaxyCam.m_nHighlightWorld;
+    }
+}
+
+// The ship and the cursor beside the relay, across its bearing, outside the hover radius, inside the cursor's reach and
+// away from any planet's selection radius; stepped toward the star until all hold. Nothing selected.
+public function Park()
+{
+    local Actor Item;
+    local Vector Spot;
+    local Vector Centre;
+    local Vector Across;
+    local Vector Spot0;
+    local Vector X;
+    local Vector Y;
+    local Vector Z;
+    local Vector Place;
+    local Rotator Facing;
+    local float Reach;
+    local float Nearest;
+    local int Try;
+    local bool bClear;
+
+    if (!RelaySpot(Spot) || GalaxyCam.m_pCenterObject == None)
+    {
+        LogInternal("Relay: no spot to park at", 'GalaxyMapNormandy');
+        return;
+    }
+    Centre = GalaxyCam.m_pCenterObject.Location;
+    PlaneAxes(X, Y, Z);
+    Spot0 = Spot - Centre;
+    Spot0 -= Z * (Spot0 Dot Z);
+    Across = Normal(Z Cross Spot0) * ParkSide;
+    Reach = 1.2 * GalaxyCam.m_fMaxOrbitDistance;
+    for (Try = 0; Try < 12; Try++)
+    {
+        Place = Spot + Across * ParkDistance - Normal(Spot0) * (8.0 * float(Try));
+        bClear = VSize(Place - Centre) <= Reach && VSize(Place - Spot) > HoverRadius;
+        Nearest = 1000000.0;
+        foreach GalaxyCam.m_pDynamicObjects(Item)
+        {
+            if (Item != None && !Item.bDeleteMe && Left(string(Item.Tag), 6) ~= "Planet")
+            {
+                Nearest = FMin(Nearest, VSize(Place - Item.Location));
+            }
+        }
+        if (Nearest * Nearest < float(GalaxyCam.m_nScanRange))
+        {
+            bClear = FALSE;
+        }
+        if (bClear)
+        {
+            break;
+        }
+    }
+    LogInternal("Relay: parked " $ VSize(Place - Spot) $ " from the relay (hover radius " $ HoverRadius $ "), "
+        $ VSize(Place - Centre) $ " from the star (reach " $ Reach $ "), " $ Nearest $ " from the nearest planet (scan "
+        $ Sqrt(float(GalaxyCam.m_nScanRange)) $ "), try " $ Try $ (bClear ? "" : ", NOT CLEAR"), 'GalaxyMapNormandy');
+    GalaxyCam.m_pSelectedObject = None;
+    Ring.SetLocation(Place);
+    Ship.SetLocation(Place);
+    LastShipLocation = Place;
+    Facing.Yaw = RelayYaw + 16384 + YawOffset;
+    Ship.SetRotation(Facing);
+    bPointerPlaced = FALSE;
+    bHeadingSet = FALSE;
+    FlySpeed = 0.0;
+    if (SavedHighlight != 0 && GalaxyCam.m_nHighlightWorld == 0)
+    {
+        GalaxyCam.m_nHighlightWorld = SavedHighlight;
+        LogInternal("Relay: highlight " $ SavedHighlight $ " put back", 'GalaxyMapNormandy');
+    }
+}
+
+// The only writer of Trip. Each change logs one line, restarts the state's timer and clears what the old state held; on
+// the way to RT_None it also puts back what the trip wrote: the plot of a jump whose travel did not run (RevertJump), the
+// camera's Active_World (UpdateDive), the kept highlight.
+public function SetTrip(ERelayTrip NewTrip, string Why)
+{
+    local ERelayTrip OldTrip;
+
+    if (NewTrip == Trip)
+    {
+        return;
+    }
+    OldTrip = Trip;
+    Trip = NewTrip;
+    TripTime = 0.0;
+    LogInternal("Trip: " $ GetEnum(Enum'ERelayTrip', OldTrip) $ " -> " $ GetEnum(Enum'ERelayTrip', NewTrip) $ " (" $ Why $ ")", 'GalaxyMapNormandy');
+    if (NewTrip == ERelayTrip.RT_None)
+    {
+        if (OldTrip == ERelayTrip.RT_Sent || OldTrip == ERelayTrip.RT_Away)
+        {
+            RevertJump(Why);
+        }
+        if (bActiveWorldMoved && GalaxyCam != None)
+        {
+            GalaxyCam.m_nActiveWorld = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+        }
+        bActiveWorldMoved = FALSE;
+        SavedHighlight = 0;
+        TripPanel = None;
+        JumpWorld = 0;
+    }
+    if (NewTrip != ERelayTrip.RT_Sent)
+    {
+        JumpCluster = None;
+        JumpOldCluster = None;
+    }
+    if (NewTrip == ERelayTrip.RT_Diving)
+    {
+        bDivePaused = FALSE;
+        DiveWait = 0.0;
+        DiveStep = EDiveStep.DS_ToCluster;
+    }
+}
+
+public function SetDiveStep(EDiveStep NewStep)
+{
+    if (NewStep == DiveStep)
+    {
+        return;
+    }
+    LogInternal("Trip: dive " $ GetEnum(Enum'EDiveStep', DiveStep) $ " -> " $ GetEnum(Enum'EDiveStep', NewStep), 'GalaxyMapNormandy');
+    DiveStep = NewStep;
+    DiveWait = 0.0;
+}
+
+// The map is not active (a Kismet pause or closed). The jump's travel paused it: RT_Sent becomes RT_Away and the zoom's
+// blur is skipped. A dive goes on after the pause (DS_WaitResume). The map closed: any trip ends (the panel is gone from
+// the game's list; checked from the second tick of a travel's pause on, as the travel owns the map until its Resume).
+public function TripInactive()
+{
+    if (Trip == ERelayTrip.RT_None)
+    {
+        return;
+    }
+    if (Trip == ERelayTrip.RT_Sent)
+    {
+        SetTrip(ERelayTrip.RT_Away, "the map paused for the travel");
+        SkipZoomBlur();
+        return;
+    }
+    if (Trip == ERelayTrip.RT_Diving)
+    {
+        bDivePaused = TRUE;
+    }
+    if (!PanelLive(TripPanel))
+    {
+        SetTrip(ERelayTrip.RT_None, "the map closed");
+    }
+}
+
+// What the cursor and the map show of the relay (GalaxyMapNormandyRelay), each active tick. System view of the relay
+// system, settled, no trip (or the parking's last ticks): the relay at RelaySpot, hovered while the cursor is within HoverRadius of it and nothing else
+// is selected. Cluster view, settled, no trip: the banner of the relay system (HostActorAt). Anything else hides it all.
+public function UpdateRelay()
+{
+    local Actor Host;
+    local Vector Spot;
+    local bool bShown;
+    local bool bHover;
+
+    if (Relay == None)
+    {
+        return;
+    }
+    // Shown only while the ship holds GalaxyMapNormandy_SFX (SpawnShip): the relay loads its pieces from it by path, and a
+    // Show before the ship would load the package on its own (the relay class's contract).
+    if (RelayWanted() && GalaxyCam != None && SFXState == ESFXState.ESS_Held
+        && (Trip == ERelayTrip.RT_None || Trip == ERelayTrip.RT_Parking) && GalaxyCam.m_fZoomTime == 0.0
+        && !GalaxyCam.m_bPaused && Ring != None)
+    {
+        if (GalaxyCam.m_nCurrentState == 3 && InRelaySystem() && RelaySpot(Spot))
+        {
+            bHover = Trip == ERelayTrip.RT_None && GalaxyCam.m_pSelectedObject == None && VSize(Ring.Location - Spot) <= HoverRadius;
+            SetRelayHovered(bHover);
+            Relay.ShowInSystem(Spot, bHover);
+            bShown = TRUE;
+        }
+        else if (GalaxyCam.m_nCurrentState == 2 && Trip == ERelayTrip.RT_None)
+        {
+            Host = HostActorAt();
+            if (Host != None)
+            {
+                SetRelayHovered(FALSE);
+                Relay.ShowInCluster(Host, SystemNameRef(HostWorldOf(ViewedCluster())));
+                bShown = TRUE;
+            }
+        }
+    }
+    if (!bShown)
+    {
+        SetRelayHovered(FALSE);
+        Relay.HideAll();
+    }
+}
+
+public function SetRelayHovered(bool bNewHovered)
+{
+    if (bNewHovered == bRelayHovered)
+    {
+        return;
+    }
+    bRelayHovered = bNewHovered;
+    LogInternal("Relay: cursor " $ (bNewHovered ? "on" : "off") $ " the relay", 'GalaxyMapNormandy');
+}
+
+// Relays are on (setting bClusterJump) and this opening of the map is not a vanilla one (NoteOpening).
+public function bool RelayWanted()
+{
+    return bClusterJump && !bVanillaOpening && Relay != None;
+}
+
+// System view of the Normandy's system, which is its cluster's relay system.
+public function bool InRelaySystem()
+{
+    local int World;
+
+    World = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 100 * 100;
+    return World % 10000 != 0 && HostWorldOf(World / 10000) == World && GalaxyCam.m_nActiveWorld / 100 * 100 == World;
+}
+
+// The relay's point: from the system's star, RelayBearings out RelayOrbitShare times the widest orbit, on the cursor's
+// plane through the cursor, so the hover test and the parking measure in that plane.
+public function bool RelaySpot(out Vector Spot)
+{
+    local Vector X;
+    local Vector Y;
+    local Vector Z;
+    local Vector Direction;
+    local float Bearing;
+    local int Cluster;
+
+    if (GalaxyCam.m_pCenterObject == None || GalaxyCam.m_fMaxOrbitDistance <= 0.0 || Ring == None)
+    {
+        return FALSE;
+    }
+    Cluster = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000;
+    if (Cluster >= 0 && Cluster < RelayBearings.Length)
+    {
+        Bearing = float(RelayBearings[Cluster]) * 3.14159265 / 180.0;
+    }
+    Direction.X = Cos(Bearing);
+    Direction.Y = Sin(Bearing);
+    Spot = GalaxyCam.m_pCenterObject.Location + Direction * (RelayOrbitShare * GalaxyCam.m_fMaxOrbitDistance);
+    PlaneAxes(X, Y, Z);
+    Spot -= Z * ((Spot - Ring.Location) Dot Z);
+    return TRUE;
+}
+
+// The Active_World of the relay system of cluster Number (cc ss 00), 0 for none: ClusterHosts, else the cluster's first
+// system in the map's tables (FirstSystemOf), or the one HostActorAt found in its place. A negative entry means none.
+public function int HostWorldOf(int Number)
+{
+    local int Host;
+
+    if (Number <= 0)
+    {
+        return 0;
+    }
+    if (Number < ClusterHosts.Length)
+    {
+        Host = ClusterHosts[Number];
+    }
+    if (Host == 0 && FallbackHostCluster == Number)
+    {
+        Host = FallbackHostSystem;
+    }
+    if (Host == 0)
+    {
+        Host = FirstSystemOf(Number);
+    }
+    if (Host <= 0)
+    {
+        return 0;
+    }
+    return Number * 10000 + Host * 100;
+}
+
+// The live actor of the viewed cluster's relay system at cluster level, None when there is none (the cluster has no
+// relay then: no gate, no banner). Found in the map's own list of selectable objects (m_pDynamicObjects), by its tag and
+// the Name of its table row, as FindSystemActor does, so a hidden system of another cluster with the same tag never
+// counts. A cluster with no ClusterHosts entry (another mod's) takes its lowest visible, selectable system. Once a tick.
+public function Actor HostActorAt()
+{
+    local Actor Item;
+    local Actor Lowest;
+    local string Wanted;
+    local string ActorName;
+    local int Cluster;
+    local int HostWorld;
+    local int NameRef;
+    local int Number;
+    local int LowestNumber;
+
+    if (HostTick == TickCount)
+    {
+        return HostActor;
+    }
+    HostTick = TickCount;
+    HostActor = None;
+    if (!RelayWanted() || GalaxyCam.m_nCurrentState != 2)
+    {
+        return None;
+    }
+    Cluster = ViewedCluster();
+    HostWorld = HostWorldOf(Cluster);
+    NameRef = SystemNameRef(HostWorld);
+    if (HostWorld != 0 && NameRef != 0)
+    {
+        Wanted = "System" $ TwoDigits((HostWorld / 100) % 100);
+        foreach GalaxyCam.m_pDynamicObjects(Item)
+        {
+            if (Item == None || !SelectableActor(Item) || !(string(Item.Tag) ~= Wanted))
+            {
+                continue;
+            }
+            ActorName = string(Item.Name);
+            if (ActorName == string(NameRef) || Left(ActorName, Len(string(NameRef)) + 1) == (string(NameRef) $ "_"))
+            {
+                HostActor = Item;
+                return HostActor;
+            }
+        }
+    }
+    if (Cluster < ClusterHosts.Length && ClusterHosts[Cluster] != 0)
+    {
+        if (LoggedHostMiss != Cluster)
+        {
+            LoggedHostMiss = Cluster;
+            LogInternal("Relay: no live actor of cluster " $ Cluster $ "'s relay system (Active_World " $ HostWorld
+                $ ", name " $ NameRef $ "): no relay there", 'GalaxyMapNormandy');
+        }
+        return None;
+    }
+    foreach GalaxyCam.m_pDynamicObjects(Item)
+    {
+        if (Item != None && SelectableActor(Item) && Left(string(Item.Tag), 6) ~= "System")
+        {
+            Number = int(Mid(string(Item.Tag), 6));
+            if (Number > 0 && (Lowest == None || Number < LowestNumber))
+            {
+                Lowest = Item;
+                LowestNumber = Number;
+            }
+        }
+    }
+    if (Lowest != None && (FallbackHostCluster != Cluster || FallbackHostSystem != LowestNumber))
+    {
+        FallbackHostCluster = Cluster;
+        FallbackHostSystem = LowestNumber;
+        LogInternal("Relay: cluster " $ Cluster $ " has no ClusterHosts entry: its relay system is " $ Lowest $ " (System"
+            $ TwoDigits(LowestNumber) $ ")", 'GalaxyMapNormandy');
+    }
+    HostActor = Lowest;
+    return HostActor;
+}
+
+// An actor the map can select and enter: live, shown, not an asteroid belt (bStatic or bTickIsDisabled, the Enter
+// button's test).
+public function bool SelectableActor(Actor Item)
+{
+    return Item != None && !Item.bDeleteMe && !Item.bHidden && !Item.bStatic && !Item.bTickIsDisabled;
+}
+
+// The number of the cluster the map shows (the 08 of Cluster08): the camera's cluster, else Current_Galaxy_Viewing.
+public function int ViewedCluster()
+{
+    local Actor Cluster;
+
+    Cluster = GalaxyCam.m_pSelectedCluster;
+    if (Cluster != None && !Cluster.bDeleteMe && Left(string(Cluster.Tag), 7) ~= "Cluster")
+    {
+        return int(Mid(string(Cluster.Tag), 7));
+    }
+    return BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(105) / 10000;
+}
+
+// The map's live actor of the Normandy's cluster, at galaxy level or in system view (the map keeps the galaxy's clusters
+// in m_pDynamicObjects there), None when it is not in that list.
+public function Actor OwnClusterActor()
+{
+    local Actor Item;
+    local string Wanted;
+
+    Wanted = "Cluster" $ TwoDigits(BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000);
+    foreach GalaxyCam.m_pDynamicObjects(Item)
+    {
+        if (Item != None && !Item.bDeleteMe && string(Item.Tag) ~= Wanted)
+        {
+            return Item;
+        }
+    }
+    return None;
+}
+
+// At cluster level, the selected system when it is another one of the Normandy's cluster than the Normandy's (a pick
+// of it is a travel), else None.
+public function Actor OtherSystemSelected()
+{
+    local Actor Item;
+    local int Number;
+    local int World;
+
+    Item = GalaxyCam.m_pSelectedObject;
+    if (GalaxyCam.m_nCurrentState != 2 || !SelectableActor(Item) || !(Left(string(Item.Tag), 6) ~= "System"))
+    {
+        return None;
+    }
+    Number = int(Mid(string(Item.Tag), 6));
+    World = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+    if (Number <= 0 || Number == (World / 100) % 100)
+    {
+        return None;
+    }
+    return Item;
+}
+
+// Whether Panel is still one of the game's open panels: a closed map's panel leaves the list (a Kismet pause keeps it).
+public function bool PanelLive(BioSFPanel Panel)
+{
+    local BioPlayerController PC;
+    local BioSFManager Manager;
+
+    PC = BioPlayerController(GetALocalPlayerController());
+    if (Panel == None || PC == None || Panel.bToBeRemoved)
+    {
+        return FALSE;
+    }
+    Manager = PC.GetScaleFormManager();
+    return Manager != None && Manager.m_lstPanels.Find(Panel) != -1;
+}
+
+// A new movie (each opening of the map loads one) on its first active tick. A map that opens at galaxy level (no
+// cluster matched the Normandy's place) stays vanilla for the whole opening: no gate, no relay, no jump.
+public function NoteOpening()
+{
+    if (Handler.oPanel == OpenPanel)
+    {
+        return;
+    }
+    OpenPanel = Handler.oPanel;
+    bVanillaOpening = GalaxyCam.m_nCurrentState == 1;
+    bWasWaitingForBox = FALSE;
+    bPadPromptSet = FALSE;
+    LogInternal("Map opened at level " $ GalaxyCam.m_nCurrentState $ ", Active_World "
+        $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) $ (bVanillaOpening ? ": vanilla map in this opening" : ""),
+        'GalaxyMapNormandy');
+}
+
+// Which gate the map needs now (EGate): cluster view of the Normandy's cluster with a relay, settled: Back closes the map
+// and a pick of another system travels with no prompt. System view with the cursor on the relay: Back closes, Select is
+// the relay press. Galaxy view reached through the relay: Back returns to the relay, as a pick of the Normandy's own
+// cluster does. Every gate but the vanilla one needs the sink's self-test passed (fail open): without it Back at
+// cluster view goes up to galaxy view as in the game, since a pad or keyboard player could reach the relay no other way.
+// The pick inside the cluster needs no sink and stays prompt-free (Press, ClusterPick, UpdatePrompt).
+// Galaxy view is settled for every gate but one: in the pull-out (RT_Rising), Back returns to the relay from the zoom's
+// first frame at galaxy level on. Its press is refused while the zoom runs (PressAllowed), as the game refuses its own
+// Back then, so the first input after the zoom settles is ours even when the camera settles it in its own tick, after
+// the director's (PromoteRise).
+public function UpdateGate()
+{
+    local EGate Wanted;
+    local bool bSinkSelect;
+
+    Wanted = EGate.G_Vanilla;
+    if (RelayWanted() && bSinkProven && !Handler.m_bWaitingForMsgBox && !GalaxyCam.m_bPaused)
+    {
+        if (Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0 && bRelayHovered)
+        {
+            Wanted = EGate.G_RelayHover;
+        }
+        else if (AtOwnCluster())
+        {
+            Wanted = EGate.G_ClusterClose;
+            bSinkSelect = OtherSystemSelected() != None;
+        }
+        else if (GalaxyCam.m_nCurrentState == 1
+            && ((Trip == ERelayTrip.RT_Galaxy && GalaxyCam.m_fZoomTime == 0.0) || Trip == ERelayTrip.RT_Rising))
+        {
+            Wanted = EGate.G_GalaxyReturn;
+            bSinkSelect = GalaxyCam.m_pSelectedObject != None && GalaxyCam.m_pSelectedObject == OwnClusterActor();
+        }
+    }
+    SetGate(Wanted, bSinkSelect);
+}
+
+// Cluster view of the Normandy's cluster, settled, no trip, no box up, and the cluster has a relay (HostActorAt, which
+// also needs relays on): Back closes the map there once the sink is proven (G_ClusterClose), and a pick of another system
+// travels with no prompt whether the sink is proven or not (ClusterPick).
+public function bool AtOwnCluster()
+{
+    return Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 2 && GalaxyCam.m_fZoomTime == 0.0
+        && !GalaxyCam.m_bPaused && !Handler.m_bWaitingForMsgBox
+        && ViewedCluster() == BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000 && HostActorAt() != None;
+}
+
+// The only writer of the movie's BackGalaxy and SelectGalaxy messages and of _root.leftClickAction (the mouse's click at
+// galaxy level and the director's click send it; the movie copies SelectGalaxy or ScanGalaxy into it when the selection
+// changes). Each is written to the live panel only, and only when it changes from what this panel was last given. With
+// bSinkSelect, Select goes to the sink (G_ClusterClose: another system is selected; G_GalaxyReturn: the Normandy's
+// cluster is). Back and Select are read by the movie at each press. Leaving a gate, the click is ScanGalaxy when an
+// unscanned planet is selected, as the movie would have it; never written in planet view.
+public function SetGate(EGate NewGate, bool bSinkSelect)
+{
+    local BioSFPanel Panel;
+    local string Back;
+    local string Select;
+    local string Click;
+    local Actor Selected;
+
+    if (Handler == None || Handler.oPanel == None)
+    {
+        return;
+    }
+    Panel = Handler.oPanel;
+    if (Panel != GatePanel)
+    {
+        // A new movie holds the vanilla messages.
+        GatePanel = Panel;
+        GateBackNow = VanillaBack();
+        GateSelectNow = VanillaSelect();
+        GateClickNow = VanillaSelect();
+        Gate = EGate.G_Vanilla;
+    }
+    Back = VanillaBack();
+    Select = VanillaSelect();
+    if (NewGate == EGate.G_ClusterClose)
+    {
+        Back = CloseMessage();
+        if (bSinkSelect)
+        {
+            Select = SinkMessage(SinkClusterPick);
+        }
+    }
+    else if (NewGate == EGate.G_RelayHover)
+    {
+        Back = CloseMessage();
+        Select = SinkMessage(SinkRelayPress);
+    }
+    else if (NewGate == EGate.G_GalaxyReturn)
+    {
+        Back = SinkMessage(SinkGalaxyBack);
+        if (bSinkSelect)
+        {
+            Select = SinkMessage(SinkGalaxyBack);
+        }
+    }
+    Click = Select;
+    Selected = GalaxyCam != None ? GalaxyCam.m_pSelectedObject : None;
+    if (Select == VanillaSelect() && Selected != None && Selected.bHidden && !Selected.bDeleteMe)
+    {
+        Click = Chr(1) $ Chr(7) $ Chr(5);
+    }
+    if (NewGate != Gate)
+    {
+        LogInternal("Gate: " $ GetEnum(Enum'EGate', Gate) $ " -> " $ GetEnum(Enum'EGate', NewGate), 'GalaxyMapNormandy');
+        Gate = NewGate;
+    }
+    if (Back != GateBackNow)
+    {
+        Panel.SetVariableString("_global.com.UnrealMessages.BackGalaxy", Back);
+        GateBackNow = Back;
+    }
+    if (Select != GateSelectNow)
+    {
+        Panel.SetVariableString("_global.com.UnrealMessages.SelectGalaxy", Select);
+        GateSelectNow = Select;
+    }
+    if (Click != GateClickNow && GalaxyCam != None && GalaxyCam.m_nCurrentState != 4)
+    {
+        Panel.SetVariableString("_root.leftClickAction", Click);
+        GateClickNow = Click;
+    }
+}
+
+// Cleanup (a pause or a close): a live panel gets the vanilla messages back; a closed one is only forgotten.
+public function DropGate()
+{
+    if (GatePanel != None && PanelLive(GatePanel))
+    {
+        if (GateBackNow != VanillaBack())
+        {
+            GatePanel.SetVariableString("_global.com.UnrealMessages.BackGalaxy", VanillaBack());
+        }
+        if (GateSelectNow != VanillaSelect())
+        {
+            GatePanel.SetVariableString("_global.com.UnrealMessages.SelectGalaxy", VanillaSelect());
+        }
+        if (GateClickNow != VanillaSelect())
+        {
+            GatePanel.SetVariableString("_root.leftClickAction", VanillaSelect());
+        }
+        if (bPadPromptSet)
+        {
+            SetPadButton(GatePanel, FALSE);
+        }
+    }
+    if (Gate != EGate.G_Vanilla)
+    {
+        LogInternal("Gate: " $ GetEnum(Enum'EGate', Gate) $ " -> G_Vanilla (map paused or closed)", 'GalaxyMapNormandy');
+    }
+    Gate = EGate.G_Vanilla;
+    GatePanel = None;
+    bPadPromptSet = FALSE;
+}
+
+// The movie's messages: Chr(1), a handler's nHandlerID, the command. The galaxy map's handler is 7 (Back 4, Select 3,
+// Scan 5); its Close is 7, 7, 1.
+public function string VanillaBack()
+{
+    return Chr(1) $ Chr(7) $ Chr(4);
+}
+
+public function string VanillaSelect()
+{
+    return Chr(1) $ Chr(7) $ Chr(3);
+}
+
+public function string CloseMessage()
+{
+    return Chr(7) $ Chr(7) $ Chr(1);
+}
+
+public function string SinkMessage(byte Command)
+{
+    return Chr(1) $ Chr(Class'GalaxyMapNormandySink'.default.nHandlerID) $ Chr(Command);
+}
+
+// The pad's A prompt reads "Plot Mass Relay Jump" while the cursor is on the relay (the movie's controller clip, as the
+// movie's own updateControllerButton does, without its survey flag). Off again when the cursor leaves with nothing
+// selected; with something selected the movie has set A itself.
+public function UpdatePadPrompt()
+{
+    local bool bWanted;
+
+    bWanted = Gate == EGate.G_RelayHover;
+    if (bWanted == bPadPromptSet)
+    {
+        return;
+    }
+    if (bWanted)
+    {
+        SetPadButton(Handler.oPanel, TRUE);
+    }
+    else if (GalaxyCam.m_pSelectedObject == None)
+    {
+        SetPadButton(Handler.oPanel, FALSE);
+    }
+    bPadPromptSet = bWanted;
+}
+
+public function SetPadButton(BioSFPanel Panel, bool bShow)
+{
+    local array<ASParams> Args;
+
+    Args.Length = 2;
+    Args[0].Type = ASParamTypes.ASParam_String;
+    Args[0].sVar = "A";
+    Args[1].Type = ASParamTypes.ASParam_Boolean;
+    Args[1].bVar = bShow;
+    Panel.InvokeMethodArgs("_root.controller.setButtonActive", Args);
+    if (bShow)
+    {
+        Args[1].Type = ASParamTypes.ASParam_String;
+        Args[1].sVar = RelayText;
+        Panel.InvokeMethodArgs("_root.controller.setButtonText", Args);
+    }
+}
+
+// The director's own click (UpdatePointer) and the Enter button: what Select would do in the current gate. The pick of
+// another system of the Normandy's cluster goes by where the map is (AtOwnCluster), not by the gate: it needs no sink, so
+// it stays prompt-free when the sink is not proven and the gate is vanilla. TRUE when it moved the map to another level
+// (the relay press).
+public function bool Press(string Source)
+{
+    if (Gate == EGate.G_RelayHover || (Gate == EGate.G_Vanilla && bRelayHovered && !bSinkProven))
+    {
+        return RelayPress(Source);
+    }
+    if (AtOwnCluster() && OtherSystemSelected() != None)
+    {
+        ClusterPick(Source);
+    }
+    else
+    {
+        Handler.oPanel.InvokeMethod("selectHighlightedGalaxy");
+    }
+    return FALSE;
+}
+
+// The command the sink noted (GalaxyMapNormandySink), acted on here, in the director's tick. TRUE when it moved the map
+// to another level.
+public function bool TakeSinkCommand(float DeltaTime)
+{
+    local int Command;
+
+    Command = SinkLatched;
+    if (Command == 0 || Command == SinkSelfTestCommand)
+    {
+        return FALSE;
+    }
+    SinkLatched = 0;
+    if (Command == SinkRelayPress)
+    {
+        return RelayPress("movie");
+    }
+    if (Command == SinkGalaxyBack)
+    {
+        return GalaxyBack("movie");
+    }
+    if (Command == SinkClusterPick)
+    {
+        ClusterPick("movie");
+        return FALSE;
+    }
+    LogInternal("Sink: unknown command " $ Command, 'GalaxyMapNormandy');
+    return FALSE;
+}
+
+// The one check before any press acts: the map active and settled, no message box, the panel live, the target live
+// in the map's list (and selectable, for a system), the trip and the gate where the press expects them. A failure does nothing and logs one line.
+public function bool PressAllowed(string What, ERelayTrip WantedTrip, int WantedLevel, Actor Target, bool bSelectable)
+{
+    local string Why;
+
+    if (GalaxyCam == None || Handler == None || !PanelLive(Handler.oPanel))
+    {
+        Why = "no live map";
+    }
+    else if (GalaxyCam.m_fZoomTime != 0.0 || GalaxyCam.m_bPaused)
+    {
+        Why = "the map is zooming";
+    }
+    else if (Handler.m_bWaitingForMsgBox)
+    {
+        Why = "a message box is up";
+    }
+    else if (GalaxyCam.m_nCurrentState != WantedLevel)
+    {
+        Why = "level " $ GalaxyCam.m_nCurrentState;
+    }
+    else if (Trip != WantedTrip)
+    {
+        Why = "trip " $ GetEnum(Enum'ERelayTrip', Trip);
+    }
+    else if (Target == None || Target.bDeleteMe || (bSelectable && (Target.bStatic || Target.bTickIsDisabled))
+        || GalaxyCam.m_pDynamicObjects.Find(Target) == -1)
+    {
+        Why = "no live target";
+    }
+    if (Why == "")
+    {
+        return TRUE;
+    }
+    LogInternal(What $ " refused: " $ Why, 'GalaxyMapNormandy');
+    return FALSE;
+}
+
+// The relay pressed (cursor on it): up to galaxy view, the cursor on the Normandy's cluster (UpdateRise, RiseChain).
+public function bool RelayPress(string Source)
+{
+    if (!PressAllowed("Relay press (" $ Source $ ")", ERelayTrip.RT_None, 3, OwnClusterActor(), FALSE))
+    {
+        return FALSE;
+    }
+    if (!bRelayHovered)
+    {
+        LogInternal("Relay press (" $ Source $ ") refused: the cursor is not on the relay", 'GalaxyMapNormandy');
+        return FALSE;
+    }
+    // bRelayHovered is the last tick's: the camera may have selected a planet since, in the frame of the press. A
+    // selection means the cursor is not on the relay any more (the hover needs none, UpdateRelay).
+    if (GalaxyCam.m_pSelectedObject != None)
+    {
+        LogInternal("Relay press (" $ Source $ ") refused: " $ GalaxyCam.m_pSelectedObject.Name $ " is selected",
+            'GalaxyMapNormandy');
+        return FALSE;
+    }
+    TripPanel = Handler.oPanel;
+    SetTrip(ERelayTrip.RT_Rising, "relay pressed (" $ Source $ ")");
+    SetRelayHovered(FALSE);
+    Relay.HideAll();
+    SetGate(EGate.G_Vanilla, FALSE);
+    if (RiseMode == 1 && SendMovieCommand(Handler.oPanel, VanillaBack()) && GalaxyCam.m_nCurrentState == 3
+        && GalaxyCam.m_fZoomTime != 0.0 && !GalaxyCam.m_bTransitionDown)
+    {
+        return FALSE;
+    }
+    return RiseChain(TickDelta);
+}
+
+// Back at galaxy view after the relay press, or a pick of the Normandy's own cluster there: back down to the relay.
+public function bool GalaxyBack(string Source)
+{
+    if (!PressAllowed("Back to the relay (" $ Source $ ")", ERelayTrip.RT_Galaxy, 1, OwnClusterActor(), FALSE))
+    {
+        return FALSE;
+    }
+    SetTrip(ERelayTrip.RT_Diving, "back to the relay (" $ Source $ ")");
+    return UpdateDive(TickDelta);
+}
+
+// A pick of another system of the Normandy's cluster: the map's own Select, sent through the movie (its handler asks
+// with a box, SelectPrompt), and the box answered Yes in the same tick, before it is drawn (AcceptPrompt). The pick of
+// the Normandy's own system needs no forward: Select stays vanilla for it (UpdateGate). Only SendMovieCommand, never the
+// sink, so it is checked against where the map is (AtOwnCluster), not against the gate.
+public function ClusterPick(string Source)
+{
+    local Actor Target;
+
+    Target = OtherSystemSelected();
+    if (!PressAllowed("System pick (" $ Source $ ")", ERelayTrip.RT_None, 2, Target, TRUE))
+    {
+        return;
+    }
+    if (!AtOwnCluster())
+    {
+        LogInternal("System pick (" $ Source $ ") refused: not cluster view of the Normandy's cluster with a relay",
+            'GalaxyMapNormandy');
+        return;
+    }
+    if (!SendMovieCommand(Handler.oPanel, VanillaSelect()))
+    {
+        LogInternal("System pick (" $ Source $ "): the movie did not take the command", 'GalaxyMapNormandy');
+        return;
+    }
+    if (Handler.m_bWaitingForMsgBox)
+    {
+        AcceptPrompt("pick of " $ Target);
+        bWasWaitingForBox = FALSE;
+    }
+    else
+    {
+        LogInternal("System pick (" $ Source $ "): no box after the select", 'GalaxyMapNormandy');
+    }
+}
+
+// The backstop for the travel prompt inside the Normandy's cluster (the movie's own mouse path, a Select the gate did not
+// reach): on the frame the box comes up at cluster level, with no trip, it is answered Yes.
+public function UpdatePrompt()
+{
+    local bool bWaiting;
+
+    bWaiting = Handler.m_bWaitingForMsgBox;
+    if (bWaiting && !bWasWaitingForBox && RelayWanted() && Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 2
+        && ViewedCluster() == BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000 && HostActorAt() != None)
+    {
+        if (AcceptPrompt("backstop"))
+        {
+            bWaiting = FALSE;
+        }
+    }
+    bWasWaitingForBox = bWaiting;
+}
+
+// Hides the travel prompt's box and answers it Yes (TravelConfirm), as the old build did. TRUE when a box was found.
+public function bool AcceptPrompt(string Why)
+{
+    local BioSFHandler_MessageBox Box;
+
+    Box = FindMessageBox();
+    if (Box == None)
+    {
+        LogInternal("Travel prompt (" $ Why $ "): no message box found, left up", 'GalaxyMapNormandy');
+        return FALSE;
+    }
+    Box.HideMessageBox(TRUE);
+    Handler.TravelConfirm(TRUE, 0);
+    LogInternal("Travel prompt (" $ Why $ ") answered Yes", 'GalaxyMapNormandy');
+    return TRUE;
+}
+
+public function BioSFHandler_MessageBox FindMessageBox()
+{
+    local BioPlayerController PC;
+    local BioSFManager Manager;
+    local BioSFPanel Item;
+    local BioSFHandler ItemHandler;
+
+    PC = BioPlayerController(GetALocalPlayerController());
+    Manager = PC != None ? PC.GetScaleFormManager() : None;
+    if (Manager == None)
+    {
+        return None;
+    }
+    foreach Manager.m_lstPanels(Item)
+    {
+        if (Item == None)
+        {
+            continue;
+        }
+        if (BioSFHandler_MessageBox(Item.m_DefaultHandler) != None)
+        {
+            return BioSFHandler_MessageBox(Item.m_DefaultHandler);
+        }
+        foreach Item.ScriptHandlers(ItemHandler)
+        {
+            if (BioSFHandler_MessageBox(ItemHandler) != None)
+            {
+                return BioSFHandler_MessageBox(ItemHandler);
+            }
+        }
+    }
+    return None;
 }
 
 // The travel is over and the map is back, at galaxy level with the first half of the zoom still to run. The player has
@@ -2181,14 +3530,7 @@ public function int ClusterJumpWorld(Actor Cluster)
     {
         return 0;
     }
-    if (Number < ClusterHosts.Length)
-    {
-        Host = ClusterHosts[Number];
-    }
-    if (Host == 0)
-    {
-        Host = FirstSystemOf(Number);
-    }
+    Host = HostWorldOf(Number);
     if (Host <= 0)
     {
         if (Number != LoggedNoHost)
@@ -2199,7 +3541,7 @@ public function int ClusterJumpWorld(Actor Cluster)
         }
         return 0;
     }
-    return Number * 10000 + Host * 100;
+    return Host;
 }
 
 // The lowest system number (the 02 of System02) among the rows of the map's system table that belong to cluster Number,
@@ -2273,7 +3615,8 @@ public function int ClusterRowOf(int Number)
 // The camera ticks after the director, and ends this half of the zoom in the frame where m_fZoomTime is no more than
 // its DeltaTime: it then builds the cluster and starts the ClusterTransition event, whose Kismet would run with the
 // travel's and resume the map under it. The first tick of the zoom has the whole half (0.5 s) left; with two frames or
-// less, no jump.
+// less, no jump. Only at galaxy level reached through a relay (RT_Galaxy, UpdateTrip): a map that opened at galaxy level
+// keeps the game's own pick.
 public function FireJump(float DeltaTime)
 {
     local BioGlobalVariableTable Globals;
@@ -2328,7 +3671,6 @@ public function FireJump(float DeltaTime)
         return;
     }
     JumpWorld = Target;
-    JumpPanel = Handler.oPanel;
     JumpCluster = Cluster;
     JumpOldCluster = GalaxyCam.m_pSelectedCluster;
     JumpOldWorld = Globals.GetInt(13);
@@ -2338,11 +3680,10 @@ public function FireJump(float DeltaTime)
     Globals.SetInt(13, JumpWorld);
     Globals.SetInt(105, JumpWorld / 100 * 100);
     WorldInfo.bPlayersOnly = FALSE;
-    SetJumpState(EJumpState.EJS_Sent);
+    SetTrip(ERelayTrip.RT_Sent, "jump to Active_World " $ JumpWorld);
     if (!Travel.CheckActivate(Player, Player))
     {
-        RevertJump("the SystemTransition event did not start");
-        SetJumpState(EJumpState.EJS_None);
+        SetTrip(ERelayTrip.RT_None, "the SystemTransition event did not start");
         return;
     }
     LogInternal("Jump: Active_World " $ JumpOldWorld $ " to " $ JumpWorld $ " (" $ HostName $ "), relay cinematic "
@@ -2402,17 +3743,7 @@ public function LogJumpBack()
 {
     LogInternal("Jump: the map is back at level " $ GalaxyCam.m_nCurrentState $ ", Active_World "
         $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13)
-        $ (Handler != None && Handler.oPanel == JumpPanel ? "" : ", in another opening of the map"), 'GalaxyMapNormandy');
-}
-
-// The travel's Kismet paused the map (the galaxy mode is no longer active): the jump is under way.
-public function JumpMapInactive()
-{
-    if (JumpState == EJumpState.EJS_Sent)
-    {
-        SetJumpState(EJumpState.EJS_Away);
-        SkipZoomBlur();
-    }
+        $ (Handler != None && Handler.oPanel == TripPanel ? "" : ", in another opening of the map"), 'GalaxyMapNormandy');
 }
 
 // The game's zoom starts its ZoomTransition event, whose Kismet (BIOA_NOR10_03_GM_LAY) is one Matinee of 1.09 s: it
@@ -2442,30 +3773,6 @@ public function SkipZoomBlur()
     {
         Matinee.SetPosition(1000.0, FALSE);
     }
-}
-
-// None, then Sent once the event is sent, on the first tick of the zoom into another cluster, Away once the map has
-// paused for it, None again at the first tick the map is back (or straight from Sent when the travel ran within one
-// frame, JumpTravelDone). Away outlasts the travel's pause: Cleanup leaves it alone. The camera's cluster actors are
-// kept while Sent only, for RevertJump: they are the map level's.
-public function SetJumpState(EJumpState NewState)
-{
-    if (NewState == JumpState)
-    {
-        return;
-    }
-    JumpTime = 0.0;
-    if (NewState != EJumpState.EJS_Sent)
-    {
-        JumpCluster = None;
-        JumpOldCluster = None;
-    }
-    if (NewState == EJumpState.EJS_None)
-    {
-        JumpWorld = 0;
-        JumpPanel = None;
-    }
-    JumpState = NewState;
 }
 
 // The first BioSeqEvt_GalaxyMap of the game's sequences whose sEvent is EventName, searched as native code does (FireEvt):
@@ -2520,61 +3827,211 @@ public function BioSeqEvt_GalaxyMap FindMapEventIn(Sequence Seq, string EventNam
     return None;
 }
 
-// The relay cinematic setting (GalaxyMapNormandySettings), applied to the map's travel cutscene, TravelScene in
-// BIOA_NOR10_03_DSG. There SeqCond_CompareInt_1 compares the cluster of Active_World with the cluster the Normandy left
-// (Previous_Active_World); its outputs 1 and 3 (they differ) start the cinematic at BioToggleCinematicMode_1. Off, they
-// go to BlackScreen_2 instead, the step after the cinematic, which turns off the black screen a dock departure leaves on;
-// never to the scene's Finish, which would leave it black for good (seen at Feros and Noveria). The level's load
-// restores the links; this runs at each opening of the map. Only links that are one of the two are changed: another
-// mod's change of the scene is left alone and logged once.
-public function UpdateRelayLinks()
+// The map's travel cutscene, TravelScene in BIOA_NOR10_03_DSG, as two rows of links, set at each opening of the map and
+// put back to vanilla when it closes (bVanilla). The movie row: SeqCond_CompareInt_1 compares the cluster of
+// Active_World with the cluster the Normandy left (Previous_Active_World); its outputs 1 and 3 (they differ) start the
+// relay cinematic at BioToggleCinematicMode_1, or, with the cinematic off (setting), go to BlackScreen_2, the step after
+// it, which turns off the black screen a dock departure leaves on. The flyby row: SeqCond_CompareInt_0 compares the
+// systems; outputs 1 and 3 start the flyby movie (BioToggleCinematicMode_4), which relays skip, as a hop inside a cluster
+// in ME2 and ME3 plays none. Never to the scene's Finish, which would leave the screen black for good (seen at Feros and
+// Noveria). Each output is changed only when it is a single link, to input 0, of the vanilla op or BlackScreen_2:
+// anything else is another mod's change of the scene, left alone and logged once. Ops are found by full path and checked
+// to be in the scene (UndockingScene has a SeqCond_CompareInt_0 too).
+public function UpdateTravelLinks(bool bVanilla)
 {
-    local SeqCond_CompareInt Compare;
+    local Sequence Scene;
+    local SeqCond_CompareInt MovieRow;
+    local SeqCond_CompareInt FlybyRow;
     local SequenceOp Movie;
+    local SequenceOp Flyby;
     local SequenceOp BlackOff;
-    local SequenceOp Wanted;
-    local SequenceOp Other;
-    local SequenceOp Linked;
-    local int Output;
 
     bRelayMovie = Class'GalaxyMapNormandySettings'.static.IsRelayMovieOn();
-    Compare = SeqCond_CompareInt(FindObject(TravelScenePath $ "SeqCond_CompareInt_1", Class'SeqCond_CompareInt'));
+    Scene = Sequence(FindObject(Left(TravelScenePath, Len(TravelScenePath) - 1), Class'Sequence'));
+    MovieRow = SeqCond_CompareInt(FindObject(TravelScenePath $ "SeqCond_CompareInt_1", Class'SeqCond_CompareInt'));
+    FlybyRow = SeqCond_CompareInt(FindObject(TravelScenePath $ "SeqCond_CompareInt_0", Class'SeqCond_CompareInt'));
     Movie = SequenceOp(FindObject(TravelScenePath $ "BioSeqAct_BioToggleCinematicMode_1", Class'BioSeqAct_BioToggleCinematicMode'));
+    Flyby = SequenceOp(FindObject(TravelScenePath $ "BioSeqAct_BioToggleCinematicMode_4", Class'BioSeqAct_BioToggleCinematicMode'));
     BlackOff = SequenceOp(FindObject(TravelScenePath $ "BioSeqAct_BlackScreen_2", Class'BioSeqAct_BlackScreen'));
-    if (Compare == None || Movie == None || BlackOff == None || Compare.OutputLinks.Length < 4)
+    if (Scene == None || MovieRow == None || FlybyRow == None || Movie == None || Flyby == None || BlackOff == None
+        || MovieRow.ParentSequence != Scene || FlybyRow.ParentSequence != Scene || Movie.ParentSequence != Scene
+        || Flyby.ParentSequence != Scene || BlackOff.ParentSequence != Scene)
     {
-        if (!bRelayLinksLogged)
+        if (!bTravelLinksLogged)
         {
-            bRelayLinksLogged = TRUE;
-            LogInternal("Relay cinematic setting not applied: the travel cutscene was not found", 'GalaxyMapNormandy');
+            bTravelLinksLogged = TRUE;
+            LogInternal("Travel cutscene not found as expected: cinematic setting and flyby skip not applied", 'GalaxyMapNormandy');
         }
         return;
     }
-    Wanted = Movie;
-    Other = BlackOff;
-    if (!bRelayMovie)
+    SetRowLinks(MovieRow, Movie, (bVanilla || bRelayMovie) ? Movie : BlackOff, BlackOff, "relay cinematic");
+    SetRowLinks(FlybyRow, Flyby, (bVanilla || !RelayWantedAtOpening()) ? Flyby : BlackOff, BlackOff, "flyby");
+    if (bVanilla)
     {
-        Wanted = BlackOff;
-        Other = Movie;
+        LinksPanel = None;
+    }
+    else if (Handler != None)
+    {
+        LinksPanel = Handler.oPanel;
+    }
+}
+
+// Relays on in this opening (no Relay object is needed yet, unlike RelayWanted).
+public function bool RelayWantedAtOpening()
+{
+    return bClusterJump && !bVanillaOpening;
+}
+
+public function SetRowLinks(SeqCond_CompareInt Row, SequenceOp VanillaOp, SequenceOp Wanted, SequenceOp BlackOff, string What)
+{
+    local SequenceOp Linked;
+    local int Output;
+
+    if (Row.OutputLinks.Length < 4)
+    {
+        if (!bTravelLinksLogged)
+        {
+            bTravelLinksLogged = TRUE;
+            LogInternal("Travel cutscene's " $ What $ " row has " $ Row.OutputLinks.Length $ " outputs: left alone",
+                'GalaxyMapNormandy');
+        }
+        return;
     }
     for (Output = 1; Output <= 3; Output += 2)
     {
-        if (Compare.OutputLinks[Output].Links.Length == 0)
+        if (Row.OutputLinks[Output].Links.Length != 1 || Row.OutputLinks[Output].Links[0].InputLinkIdx != 0)
         {
+            if (!bTravelLinksLogged)
+            {
+                bTravelLinksLogged = TRUE;
+                LogInternal("Travel cutscene's " $ What $ " row, output " $ Output $ ": another mod changed it, left alone",
+                    'GalaxyMapNormandy');
+            }
             continue;
         }
-        Linked = Compare.OutputLinks[Output].Links[0].LinkedOp;
-        if (Linked == Other)
+        Linked = Row.OutputLinks[Output].Links[0].LinkedOp;
+        if (Linked != VanillaOp && Linked != BlackOff)
         {
-            Compare.OutputLinks[Output].Links[0].LinkedOp = Wanted;
-            Compare.OutputLinks[Output].Links[0].InputLinkIdx = 0;
+            if (!bTravelLinksLogged)
+            {
+                bTravelLinksLogged = TRUE;
+                LogInternal("Travel cutscene's " $ What $ " row, output " $ Output $ " goes to " $ Linked
+                    $ ": another mod changed it, left alone", 'GalaxyMapNormandy');
+            }
+            continue;
         }
-        else if (Linked != Wanted && !bRelayLinksLogged)
+        if (Linked != Wanted)
         {
-            bRelayLinksLogged = TRUE;
-            LogInternal("Relay cinematic setting not applied: another mod changed the travel cutscene", 'GalaxyMapNormandy');
+            Row.OutputLinks[Output].Links[0].LinkedOp = Wanted;
+            LogInternal("Travel cutscene's " $ What $ " row, output " $ Output $ ": " $ Linked.Name $ " -> " $ Wanted.Name,
+                'GalaxyMapNormandy');
         }
     }
+}
+
+// The sink (GalaxyMapNormandySink) goes on each new panel of the map, at the end of its handler list, once (the map's
+// camera reads ScriptHandlers[0]). A self-test then sends it one command through the movie (SendMovieCommand); until that
+// command has come back, the sink is not proven and the gate stays vanilla (UpdateGate). Proven live 2026-11-12: the
+// command comes back inside the movie call. One try per panel: it passed on the first tick of every logged opening.
+public function UpdateSink()
+{
+    local BioSFPanel Panel;
+    local BioSFHandler Other;
+
+    Panel = Handler.oPanel;
+    if (Panel == SinkPanel)
+    {
+        return;
+    }
+    SinkPanel = Panel;
+    bSinkProven = FALSE;
+    SinkLatched = 0;
+    Sink = None;
+    foreach Panel.ScriptHandlers(Other)
+    {
+        if (Other != None && Other.nHandlerID == Class'GalaxyMapNormandySink'.default.nHandlerID)
+        {
+            LogInternal("Sink: handler id " $ Other.nHandlerID $ " already used by " $ Other $ ": no sink in this map",
+                'GalaxyMapNormandy');
+            return;
+        }
+    }
+    Sink = new (self) Class'GalaxyMapNormandySink';
+    Sink.Director = self;
+    Panel.AddScriptHandler(Sink);
+    SendMovieCommand(Panel, SinkMessage(SinkSelfTestCommand));
+    bSinkProven = SinkLatched == SinkSelfTestCommand;
+    SinkLatched = 0;
+    LogInternal("Sink: id " $ Sink.nHandlerID $ " at index " $ Panel.ScriptHandlers.Find(Sink) $ " of "
+        $ Panel.ScriptHandlers.Length $ ", self-test " $ (bSinkProven ? "passed" : "FAILED: no sink messages in this map"),
+        'GalaxyMapNormandy');
+}
+
+// Called by the sink from inside the movie's call: only noted here (TakeSinkCommand acts on it).
+public function SinkCommand(byte Command)
+{
+    SinkLatched = Command;
+}
+
+// Sends a message as if the movie had: the movie's exitGalaxyMap sends whatever its CloseGalaxyMapGui message holds, so
+// that message is swapped for this one around the call, checked before, and put back after (the X button reads it).
+// Whatever handler the message names runs inside this call. FALSE when the swap did not take.
+public function bool SendMovieCommand(BioSFPanel Panel, string Command)
+{
+    local bool bSent;
+
+    if (Panel == None)
+    {
+        return FALSE;
+    }
+    Panel.SetVariableString("_global.com.UnrealMessages.CloseGalaxyMapGui", Command);
+    if (Panel.GetVariableString("_global.com.UnrealMessages.CloseGalaxyMapGui") == Command)
+    {
+        Panel.InvokeMethod("_root.exitGalaxyMap");
+        bSent = TRUE;
+    }
+    Panel.SetVariableString("_global.com.UnrealMessages.CloseGalaxyMapGui", CloseMessage());
+    return bSent;
+}
+
+// One step of the camera's zoom, as EndGalaxyZoom does it: the stage bits set, a zoom time of almost nothing, and the
+// camera's tick run at once, which ends that half of the zoom (and starts the next, or settles). bFirst: the half before
+// the level changes; bDown: zooming in.
+public function CamStep(bool bFirst, bool bDown, float DeltaTime)
+{
+    GalaxyCam.m_bFirstStage = bFirst;
+    GalaxyCam.m_bTransitionDown = bDown;
+    GalaxyCam.m_fZoomTime = 0.0001;
+    GalaxyCam.Tick(FMax(DeltaTime, 0.0001));
+}
+
+// For tests: one line per tick while TraceTime lasts (counted in ticks of 1/60 s, so a pause does not stop it).
+public function TraceTick(SFXGameModeGalaxy Mode, float DeltaTime)
+{
+    local BioCameraBehaviorGalaxy Cam;
+    local BioGlobalVariableTable Globals;
+    local Actor Sel;
+
+    if (TraceTime <= 0.0)
+    {
+        return;
+    }
+    TraceTime -= 1.0 / 60.0;
+    Globals = BioWorldInfo(WorldInfo).GetGlobalVariables();
+    if (Mode == None || Mode.GalaxyCam == None)
+    {
+        LogInternal("Trace: no mode", 'GalaxyMapNormandy');
+        return;
+    }
+    Cam = Mode.GalaxyCam;
+    Sel = Cam.m_pSelectedObject;
+    LogInternal("Trace: dt " $ DeltaTime $ " active " $ Mode.bIsActive $ " level " $ Cam.m_nCurrentState $ " zoom "
+        $ Cam.m_fZoomTime $ " first " $ Cam.m_bFirstStage $ " down " $ Cam.m_bTransitionDown $ " paused " $ Cam.m_bPaused
+        $ " sel " $ Sel $ (Sel != None && Sel.bDeleteMe ? "(deleted)" : "") $ " clu " $ Cam.m_pSelectedCluster $ " sys "
+        $ Cam.m_pSelectedSystem $ " camWorld " $ Cam.m_nActiveWorld $ " exit " $ Cam.m_nExitMap $ " hl "
+        $ Cam.m_nHighlightWorld $ " 13 " $ Globals.GetInt(13) $ " 45 " $ Globals.GetInt(45) $ " trip " $ Trip $ " dive "
+        $ DiveStep $ " gate " $ Gate $ " hover " $ bRelayHovered $ " ring "
+        $ (Cam.m_pCrossHairObject != None ? string(Cam.m_pCrossHairObject.Location) : "none"), 'GalaxyMapNormandy');
 }
 
 public function string TwoDigits(int Number)
@@ -2741,9 +4198,18 @@ public function Cleanup()
     // map is closed, the movie and the clip are gone and no call is made. Then the panel is forgotten.
     SetEnterButton(EEnterButtonState.EBS_None);
     ButtonPanel = None;
+    DropGate();
+    SetRelayHovered(FALSE);
+    if (Relay != None)
+    {
+        Relay.ReleaseAll();
+    }
+    bWasWaitingForBox = FALSE;
+    HostTick = 0;
+    HostActor = None;
     ShowRing();
     ReleasePointer();
-    UnregisterPointerDraw();
+    UnregisterMapDraw();
     // The loops fade out as when the ship stops (StopFlying fades only what still flies, so it can run every tick). The
     // whoosh fades too, once per play: Cleanup runs every tick while the map is closed, and a FadeOut called again
     // starts over from full volume. The whoosh before it already fades (PlayWhoosh).
@@ -2814,6 +4280,10 @@ public function SetSFXState(ESFXState NewState)
     }
     else if (NewState == ESFXState.ESS_Released)
     {
+        if (Relay != None)
+        {
+            Relay.ReleaseAll();
+        }
         ReleaseSound(WhooshSound);
         ReleaseSound(OldWhooshSound);
         ReleaseSound(LoopSound);
@@ -2837,7 +4307,21 @@ public function ReleaseSound(AudioComponent Sound)
 
 public event function Destroyed()
 {
+    if (Trip != ERelayTrip.RT_None)
+    {
+        SetTrip(ERelayTrip.RT_None, "the director is destroyed");
+    }
     Cleanup();
+    if (LinksPanel != None)
+    {
+        UpdateTravelLinks(TRUE);
+    }
+    if (Sink != None && PanelLive(SinkPanel))
+    {
+        SinkPanel.RemoveScriptHandler(Sink);
+    }
+    Sink = None;
+    SinkPanel = None;
     Super.Destroyed();
 }
 
@@ -2946,6 +4430,21 @@ defaultproperties
     bClusterJump = TRUE
     ClusterHosts = (0, 1, 0, 1, 0, 0, 0, 1, 1, 7, 1, 3, 1, 1, 4, 5, 2, 2, 1, 1, 1, 1)
     JumpSentTimeout = 2.0
+    RelayBearings = (0, 0, 0, 25, 0, 0, 0, 75, 0, 0, 105, 315, 225, 0, 75, 0, 105, 90, 0, 315, 150, 105)
+    RelayOrbitShare = 1.1
+    HoverRadius = 20.0
+    ParkDistance = 32.0
+    ParkSide = 1.0
+    RelayYaw = -12800
+    TripTimeout = 6.0
+    RiseMode = 0
+    RiseChainAt = 0.05
+    DiveClusterTime = 0.3
+    SinkRelayPress = 10
+    SinkGalaxyBack = 11
+    SinkClusterPick = 12
+    SinkSelfTestCommand = 99
+    RelayLabel = "Plot Mass Relay Jump"
     TravelScenePath = "BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene."
     ButtonWiden = 1.0
     SpeedScale = 1.0

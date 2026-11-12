@@ -4,8 +4,9 @@
 # with ME3Tweaks Mod Manager, game closed.
 #   ./build.sh            build everything
 # Runs in WSL. The tools are Windows programs: lectool and mele-mcp are built from the toolkit (MELE_TOOLKIT) into
-# build/tools, vgmstream decodes the LE3 travel sound. Settings come from the environment or from build.env (not in
-# git, see build.env.example). Nothing is written outside build/ and dist/; the game files are only read.
+# build/tools, vgmstream decodes the LE3 travel sound. The build reads LE1, LE2 (the mass relay's flare sprites) and LE3.
+# Settings come from the environment or from build.env (not in git, see build.env.example). Nothing is written outside
+# build/ and dist/; the game files are only read.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -25,6 +26,8 @@ VGMSTREAM="${MELE_VGMSTREAM:-vgmstream-cli}"
 LE_DIR="${MELE_LE_DIR:?set MELE_LE_DIR to the Legendary Edition folder, as a Windows path}"
 LE1="$LE_DIR\\Game\\ME1\\BioGame\\CookedPCConsole"
 LE3="$LE_DIR\\Game\\ME3\\BioGame\\CookedPCConsole"
+# LE2's galaxy map, the copy LE2 loads (DLC_METR_Patch01's, mount 2000, over the base game's).
+LE2_MAP="$LE_DIR\\Game\\ME2\\BioGame\\DLC\\DLC_METR_Patch01\\CookedPCConsole\\BioA_Nor_103aGalaxyMap.pcc"
 BUILD="${MELE_BUILD:-build}"
 [[ "$BUILD" == /* ]] || BUILD="$HERE/$BUILD"
 BUILD="$(realpath -m "$BUILD")"
@@ -46,6 +49,14 @@ LOOP_B=634254545
 SR1_UINDEX=31
 # BioVFX_Env_Galaxymap.Particles.Normandy_Engine_Trails in LE3's BioA_Nor_203aGalaxyMap.pcc.
 TRAIL_UINDEX=757
+# The mass relay in system view (docs/ASSETS.md): LE1's relay model as the Normandy's flyby shows it,
+# BIOG_VEH_MassRelay.VEH_MassRelay_MDL in NOR10_01_DS2_Flyby_CIN.pcc, and the hub glow of Ilos's relay,
+# BIOG_V_Cin_MassRelay.Particles.RingActivation in BIOA_LOS50_06_LAY.pcc. Its flare's star rays and soft ring are the
+# pixels of two sprites of LE2's relay flare, in LE2_MAP.
+RELAY_BODY_UINDEX=86
+RELAY_GLOW_UINDEX=402
+RELAY_RAYS=EffectsLensFlares.ME_Flare_Rays
+RELAY_RING=EffectsLensFlares.FX_ME2_Flare_SoftHalo_METR
 
 win() { wslpath -w "$1"; }
 die() { echo "build.sh: $*" >&2; exit 1; }
@@ -56,6 +67,8 @@ command -v "$VGMSTREAM" >/dev/null || die "$VGMSTREAM not found: set MELE_VGMSTR
 [[ -f "$TOOLKIT/tools/lectool/lectool.csproj" ]] || die "no toolkit at $TOOLKIT: set MELE_TOOLKIT to a mele-maxgoods-toolkit checkout"
 [[ -f "$TOOLKIT/tools/mele-mcp/external/LegendaryExplorer/LegendaryExplorer/LegendaryExplorerCore/LegendaryExplorerCore.csproj" ]] \
     || die "the toolkit's LEC submodule is missing: git -C '$TOOLKIT' submodule update --init"
+[[ -f "$(wslpath -u "$LE2_MAP" 2> /dev/null)" ]] \
+    || die "no $LE2_MAP: the mass relay's flare sprites come from Mass Effect 2's galaxy map, so the build needs LE2 installed in MELE_LE_DIR, beside LE1 and LE3"
 [[ -f "$TOOLKIT/tools/build-lib.sh" ]] || die "no $TOOLKIT/tools/build-lib.sh: update mele-maxgoods-toolkit"
 
 # A build that stops leaves no stamp: the old one goes now, and the new one is written last (step 9).
@@ -174,6 +187,7 @@ print(json.dumps(out))' "$@"
 echo "== classes"
 lectool compileclass "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")" GalaxyMapNormandy \
     "$(win "$HERE/src/GalaxyMapNormandySettings.uc")" "$(win "$HERE/src/GalaxyMapNormandyShipLight.uc")" \
+    "$(win "$HERE/src/GalaxyMapNormandyRelay.uc")" "$(win "$HERE/src/GalaxyMapNormandySink.uc")" \
     "$(win "$HERE/src/GalaxyMapNormandyDirector.uc")"
 grep -E '^log:|\sClass\s' "$OUT" || true
 
@@ -307,7 +321,7 @@ wait "$p_whoosh" || die "whoosh audio build failed"
 wait "$p_loop" || die "loop audio build failed"
 wait "$p_var" || die "variant audio build failed"
 
-# 6. GalaxyMapNormandy_SFX.pcc: the cues (on cloned LE1 donor cues), the SR-1 mesh and the engine trail.
+# 6. GalaxyMapNormandy_SFX.pcc: the cues (on cloned LE1 donor cues), the SR-1 mesh, the engine trail and the mass relay.
 echo "== sfx"
 SFX="$(win "$BUILD/GalaxyMapNormandy_SFX.pcc")"
 SFX_LOG="$BUILD/sfx"
@@ -341,7 +355,6 @@ emit("loop", ["buildsound", f"{le1}\\snd_gui.pcc", "c_galaxymap_enter", f"{s_win
 emit("portmesh", ["portmesh", f"{le1}\\BIOA_ICE20_11_LAY.pcc", sr1, sfx, "SR1_Normandy"])
 emit("cubeshrink", ["cubeshrink", sfx, "BIOG_NOR.StarsCube01_Tex", "256", "DXT1"])
 emit("portfx", ["portfx", f"{le3}\\BioA_Nor_203aGalaxyMap.pcc", trail, sfx, "EngineTrail"])
-emit("forcepackage", ["forcepackage", sfx, "BIOG_NOR", "--move-out", "BIOG_NOR.StarsCube01_Tex"])
 PY
 for f in "$SFX_LOG"/*.log; do tr -d '\r' < "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
 grep -E '^wave' "$SFX_LOG/whoosh.log" || true
@@ -353,7 +366,47 @@ grep -E '^wave' "$SFX_LOG/loop.log" || true
 if grep -E 'BROKEN' "$SFX_LOG/portmesh.log"; then die "broken material in the SR-1 port"; fi
 grep -E '^BIOG_NOR\.StarsCube01_Tex	6 faces 256x256 PF_DXT1' "$SFX_LOG/cubeshrink.log" || die "the star cube map is still whole: the toolkit needs cubeshrink"
 grep -E '^[0-9]+	ParticleSystem	EngineTrail	' "$SFX_LOG/portfx.log" || die "no EngineTrail: the toolkit needs portfx, or export $TRAIL_UINDEX is not Normandy_Engine_Trails"
-grep -E '^top	[0-9]+	Package	BIOG_NOR	forced	' "$SFX_LOG/forcepackage.log" || die "the SR-1's materials are not under the game's paths: the toolkit needs forcepackage"
+# The mass relay in system view (GalaxyMapNormandyRelay loads each piece by its path when it first shows the relay): LE1's
+# model and Ilos's ring glow, each with its materials and textures. The new name says nothing about the source, so the
+# package each one brings along is the check that the export number still points at it.
+lectool portmesh "$LE1\\NOR10_01_DS2_Flyby_CIN.pcc" "$RELAY_BODY_UINDEX" "$SFX" MassRelay_VEH
+if grep -E 'BROKEN' "$OUT"; then die "broken material in the relay model port"; fi
+grep -E '^[0-9]+	SkeletalMesh	MassRelay_VEH	' "$OUT" && grep -qE '^[0-9]+	Package	BIOG_VEH_MassRelay	' "$OUT" \
+    || die "export $RELAY_BODY_UINDEX of NOR10_01_DS2_Flyby_CIN.pcc is not BIOG_VEH_MassRelay.VEH_MassRelay_MDL"
+lectool portmesh "$LE1\\BIOA_LOS50_06_LAY.pcc" "$RELAY_GLOW_UINDEX" "$SFX" RelayGlow_PS
+if grep -E 'BROKEN' "$OUT"; then die "broken material in the relay glow port"; fi
+grep -E '^[0-9]+	ParticleSystem	RelayGlow_PS	' "$OUT" && grep -qE '^[0-9]+	Package	BIOG_V_Cin_MassRelay	' "$OUT" \
+    || die "export $RELAY_GLOW_UINDEX of BIOA_LOS50_06_LAY.pcc is not BIOG_V_Cin_MassRelay.Particles.RingActivation"
+# The relay's flare: LE2's star rays and soft ring. Materials don't cross games, pixels do: each sprite's top mip, made
+# grey so that the flare row's tint sets the colour, at 256. addtexture stores DXT5 and not sRGB, as LE1's own flare
+# sprites are drawn, so the pixels are darkened first (gamma 2.2). Never --argb: art at 4 bytes a pixel breaks the
+# startup-memory rule, even in this package that loads only with the map.
+R="$BUILD/relay"
+rm -rf "$R"
+mkdir -p "$R"
+GREY=colorchannelmixer=.299:.587:.114:0:.299:.587:.114:0:.299:.587:.114:0
+UNDO="lutrgb=r='255*pow(val/255,2.2)':g='255*pow(val/255,2.2)':b='255*pow(val/255,2.2)'"
+for sprite in "$RELAY_RAYS RelayFlare_Rays" "$RELAY_RING RelayFlare_Ring"; do
+    read -r src name <<< "$sprite"
+    LECGAME=LE2 lectool texpng "$LE2_MAP" "$src" "$(win "$R/${name}_le2.png")"
+    [[ -f "$R/${name}_le2.png" ]] || die "lectool wrote no picture of $src from $LE2_MAP"
+    ff -i "$R/${name}_le2.png" -vf "format=rgba,$GREY,scale=256:256,$UNDO" -pix_fmt rgba "$R/$name.png"
+    lectool addtexture "$SFX" "$name" "$(win "$R/$name.png")"
+    grep -E "^[0-9]+	$name	256x256	" "$OUT" || die "lectool added no $name: the toolkit needs addtexture"
+done
+# The ship's materials and textures load under the game's own paths (BIOG_NOR.Base.VEH_NOR_Diff_Stack), as forced
+# exports, the way the game's levels store them. The game then uses its own copy when one is in memory, and a texture
+# override that repaints the Normandy (M3's .m3to, matched by full path, as in Alliance Vehicle Consistency) reaches
+# ours too. The cube map is ours (smaller), so it moves out to the top level, under the file's name. This comes after
+# portfx and the relay's portmesh, which clear ForcedExport on every export of the file.
+lectool forcepackage "$SFX" BIOG_NOR --move-out BIOG_NOR.StarsCube01_Tex
+grep -E '^top	[0-9]+	Package	BIOG_NOR	forced	' "$OUT" || die "the SR-1's materials are not under the game's paths: the toolkit needs forcepackage"
+# Read back from the saved file: every export under BIOG_NOR is still forced. A port that ran after forcepackage would
+# clear the flag with no error of its own and undo v1.5's fix for retexture mods, so this stays the last check of step 6.
+lectool pkglist "$SFX"
+awk -F'\t' '$1 > 0 && ($3 == "BIOG_NOR" || index($3, "BIOG_NOR.") == 1) { n++; if ($4 != "F") bad++ }
+    END { exit !(n > 0 && bad == 0) }' "$OUT" \
+    || die "BIOG_NOR is not forced in the saved GalaxyMapNormandy_SFX.pcc: every port must come before forcepackage"
 # 7. The M3 mod folder: the files of mod/ that git sees, the packages, and LICENSE and NOTICE in a LICENSE folder.
 # moddesc.ini's [UPDATES] section makes M3's deployment put the LICENSE folder and README.txt in the 7z beside the mod;
 # M3 never installs them into the game, and it refuses to load the mod when one is missing.

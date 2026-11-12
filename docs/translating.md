@@ -21,7 +21,8 @@ A new version can add ids or change their English text, and since v1.4 its entry
 lists them. Your files replace this mod's files whole, so an id they lack should lose its text (not tested): build
 them again from the new version's files. Files made from v1.1 or earlier lack 74220023 and 74220024 (Flight sound
 volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
-74220029 (the percents), and from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row).
+74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5 or
+earlier also 74220034 and 74220035 (the mass relay).
 
 ## The files
 
@@ -85,6 +86,8 @@ description, 74220031, names the Off word too: keep the two the same.
 | 74220031 | its description | Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it. |
 | 74220032 | the value of Mass relay movie when it plays | On |
 | 74220033 | the value of Mass relay movie when it does not | Off |
+| 74220034 | the mass relay's name: the banner beside the relay in system view; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
+| 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there, which no test has shown on screen yet | Plot Mass Relay Jump |
 
 In 74220028 and 74220029, `{0}` is the number. Write a percent as the game does in your language: English writes 100%,
 French 100 % with a no-break space (U+00A0) before the %. Never use U+202F, the narrow no-break space: the game's fonts
@@ -93,7 +96,13 @@ lack it.
 As the subtitle of a step page, the mod's name has a line about 459 pixels wide: keep it about as long as "Galaxy Map
 Normandy".
 
-Ids 74220034 to 74229999 are kept for this mod's later strings: leave them out of your files.
+The relay's banners grow to fit 74220034, as the game's own name banners do. The Enter button grows up to a quarter
+wider for a long label, so 74220025 to 74220027 and 74220035 can be a little longer than the English. Past that, the
+code lets the words run over the button's edges (not tested). When a label changes the button's width, the game log
+has the line `Enter button: '<label>' is <n> units wide, art widened <x> times`.
+
+Ids 74220036 to 74229999 are kept for this mod's later strings, and 74220020 is retired: leave them out of your
+files.
 
 ## When a string is missing
 
@@ -101,8 +110,12 @@ This section comes from the code and has not been tested. The game log is `Logs\
 `Binaries\Win64`, which a logger ASI such as LE1DebugLogger writes.
 
 If 74220028 or 74220029 has no `{0}`, the pages use the English pattern, and the log has a line with
-`Percent pattern`. If 74220025, 74220026 or 74220027 is empty or missing from the file the game reads, the button
-shows the English word, and the log has a line with `Enter button: strings`. The Enter button narrows down the cause:
+`Percent pattern`. If 74220034 is empty, the relay's banners show `Mass Relay`, and the log has the line
+`Relay look: string 74220034 gave '': English stands in (Mass Relay)`. If 74220035 is empty, the button on the relay
+shows `Plot Mass Relay Jump`, and the log has the line `Enter button: string 74220035 gave nothing: English stands in`.
+
+If 74220025, 74220026 or 74220027 is empty or missing from the file the game reads, the button shows the English word,
+and the log has a line with `Enter button: strings`. The Enter button narrows down the cause:
 
 - English words and that log line: the file the game read lacks those ids or leaves them empty, as files made from
   v1.2 or earlier do.
@@ -131,6 +144,9 @@ On 2026-11-09, in LE1:
 On 2026-11-10, in a French game, the Mass relay movie row showed its French name, its description and its two
 values, and the mod's row in Mod Settings showed its new French description.
 
+On 2026-11-12, in a French game, the mass relay showed this mod's French words: "Relais cosmodésique" on the banner in
+system view and in the box at cluster level, and "Saut cosmodésique" on the Enter button.
+
 On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 
 - Without a translation mod, a Russian game showed this mod's Russian words on the Enter button, at both levels.
@@ -142,5 +158,6 @@ On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 - An English game with the same test mod showed this mod's English words.
 
 Still untested: the Mass relay movie row in languages other than English, French and Russian, its description and On
-value in Russian, the Scan word with a translation, the cases under
+value in Russian, the relay's words in languages other than English and French, the controller's A prompt on the relay
+in any language, the Scan word with a translation, the cases under
 [When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as untested.

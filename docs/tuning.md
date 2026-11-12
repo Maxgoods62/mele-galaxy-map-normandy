@@ -14,7 +14,7 @@ with the height of your screen.
 
 The Galaxy Map Normandy page of the Mod Settings Menu has four settings for each map level, and Flight sound volume for
 both. Each one multiplies a director value. The page's Mass relay movie row is not a director value: it changes the
-map's travel scene ([The jump](#the-jump)).
+map's travel scene ([Mass relays](#mass-relays)).
 
 | Setting | At cluster level | In system view |
 |---|---|---|
@@ -376,7 +376,8 @@ what the A prompt does. On something still to scan, it scans.
 The words are the mod's strings 74220025 (Enter System), 74220026 (Enter Orbit) and 74220027 (Scan), in the game's text
 language. They hold Mass Effect 2's words for these buttons. The director reads them when it makes the ship.
 `OrbitLabel`, `SystemLabel` and `ScanLabel` are used only when a string gives nothing. The game log then has a line
-that contains `Enter button: strings`.
+that contains `Enter button: strings`. On the mass relay the button reads string 74220035, Plot Mass Relay Jump
+([Mass relays](#mass-relays)).
 
 The rest of the button's values describe LE1's movie: `ButtonSymbol`, `ButtonName`, `ButtonArtLeft`, `ButtonArtTop`,
 `ButtonArtWidth`, `ButtonArtHeight`, `ButtonYScale`, `ButtonFieldMid`, `ButtonFieldScale`, `ButtonMouseOffFrame` and
@@ -414,32 +415,86 @@ than the controller. The limiter scales the counts down and caps their rate.
 | `MouseScale` | `0.4` | factor | Factor on the raw mouse counts |
 | `MouseMaxRate` | `480.0` | counts/s | Cap on the scaled counts |
 
-## The jump
+## Mass relays
 
-At galaxy level, a pick of another cluster sends the Normandy there through the map's own travel, with the relay
-movie, and the map comes back at cluster level. [how-it-works.md](how-it-works.md#the-jump-to-another-cluster) says
-how.
+Each cluster has one mass relay. A press on it pulls the map out to galaxy level, a pick of another cluster there is
+the jump, and the map then dives into that cluster's relay system and parks the ship beside the relay.
+[how-it-works.md](how-it-works.md#mass-relays) says how.
 
 | Value | Default | Unit | What it does |
 |---|---|---|---|
-| `bClusterJump` | `TRUE` | on or off | Makes a pick of another cluster the jump. Off, the pick only zooms in |
+| `bClusterJump` | `TRUE` | on or off | Turns the relays and the jump on. Off, the map travels as in the normal game, apart from the Mass relay movie setting |
 | `ClusterHosts` | 22 numbers | system numbers | The relay system of each cluster |
-| `JumpSentTimeout` | `2.0` | seconds | Longest wait for the travel to start |
-| `TravelScenePath` | the `TravelScene` sequence | object path | Where the Mass relay movie setting changes the links |
+| `RelayBearings` | 22 numbers | degrees | The relay's direction from the star of its system, for each cluster: 0 is +X and 90 is +Y in the map's world |
+| `RelayOrbitShare` | `1.1` | factor | How far out the relay sits, in widest orbits of its system |
+| `HoverRadius` | `20.0` | units | The cursor is on the relay within this distance |
+| `ParkDistance` | `32.0` | units | How far beside the relay the ship parks |
+| `ParkSide` | `1.0` | 1 or -1 | Which side of the relay the ship parks on |
+| `RelayYaw` | `-12800` | 65536 a turn | The relay model's yaw: the parked ship faces it plus a quarter turn |
+| `TripTimeout` | `6.0` | seconds | Longest time for the pull-out, the dive or the parking |
+| `JumpSentTimeout` | `2.0` | seconds | Longest wait for the jump's travel to start |
+| `RiseMode` | `0` | 0 or 1 | 0 cuts the pull-out to its galaxy half at once; 1 starts it with the game's own zoom out of system view |
+| `RiseChainAt` | `0.05` | seconds | With `RiseMode` 1, the cut comes when the zoom's first half has this long left |
+| `DiveClusterTime` | `0.3` | seconds | Longest wait at cluster level, during the dive, for the map's own pause there |
+| `RelayLabel` | `"Plot Mass Relay Jump"` | text | The Enter button and the A prompt on the relay if string 74220035 is empty |
+| `TravelScenePath` | the `TravelScene` sequence | object path | Where the director changes the movie and flyby links |
+| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame, with the camera, the trip and the gate, for this long at 60 frames a second |
 
 `ClusterHosts` has one number per cluster, in the order of the cluster numbers, counted from 0: the number at index
-8 is for `Cluster08`. Each number is the system the Normandy arrives at, the 02 of `System02`. The defaults are the
-systems that hold the clusters' mass relays: the first system of most clusters, and another one in six clusters, such
-as system 7 in cluster 9. For a cluster with no entry, or with 0, the director takes the cluster's first system from the
-map's tables. A cluster that another mod adds is in that case. An entry of -1 turns the jump off for that cluster: a
-pick only zooms in. So does a cluster with no system in the tables, and the game log then gets a line that contains
+8 is for `Cluster08`. Each number is the relay system, the 02 of `System02`: the system where the relay shows and the
+Normandy arrives after a jump. The defaults are the systems that hold the clusters' mass relays: the first system of
+most clusters, and another one in six clusters, such as system 7 in cluster 9. For a cluster with no entry, or with 0,
+the jump goes to the cluster's first system in the map's tables, and the relay shows in the lowest-numbered system that
+the map shows. A cluster that another mod adds is in that case. An entry of -1 gives the cluster no relay and no jump:
+a pick only zooms in. So does a cluster with no system in the tables, and the game log then gets a line that contains
 `No system to arrive at`. The director checks that the system has a row in the map's tables, not that the map shows
 it: in the normal game and with LE1CP every relay system shows when its cluster does.
 
-The director reads `bClusterJump` each frame and `ClusterHosts` at each pick, so a live change shows at the next pick.
-It reads `TravelScenePath` when the map opens. The timeout counts seconds of open map. When it runs out, the jump is
-dropped, the game zooms into the cluster as in the normal game, and the game log gets a line that contains
-`Jump to Active_World`.
+`RelayBearings` has one number per cluster in the same order. The defaults put the relay on the screen and away from
+the planets in each cluster's relay system; they were checked in game in the clusters a test save could reach
+(2026-11-12).
+
+The director reads `bClusterJump`, `ClusterHosts`, `RelayBearings` and `HoverRadius` each frame, `ParkDistance` and
+`ParkSide` at the parking and `RiseMode` at the press. It reads `TravelScenePath` each time the map becomes active. The
+timeouts count seconds of open map. When `TripTimeout` runs out, the trip ends where the map is, and the director
+puts back what the trip wrote. When `JumpSentTimeout` runs out, the jump is dropped, the game zooms into the cluster as in the
+normal game, and the game log gets a line that contains `the map did not pause for the travel`. Every change of a
+trip logs a line that starts with `Trip:`.
+
+### The relay's look
+
+The relay's model, flare, glow and banners belong to a second object, of the class `GalaxyMapNormandyRelay` in
+[`src/GalaxyMapNormandyRelay.uc`](../src/GalaxyMapNormandyRelay.uc). Its defaults are at the end of that file. The
+director makes the object the first time the map opens, and it stays until the Normandy's level loads again. Its path
+for `live_get` and `live_set` is:
+
+```
+GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.GalaxyMapNormandyRelay_0
+```
+
+| Value | Default | Unit | What it does |
+|---|---|---|---|
+| `BodyScale` | `0.02` | factor | Size of the relay model |
+| `BodyRotation` | yaw `-12800` | rotator | Turn of the relay model |
+| `BodyGlow` | (0.2, 0.22, 0.38) | colour | Ambient glow of the relay model |
+| `FlareScale` | `0.03` | factor | Size of the flare |
+| `FlareRows` | six rows | sprite, tint, intensity, scale, distance | The flare's rows: halo, ring, hot core, star rays, then the streak twice |
+| `GlowScale` | `0.026` | factor | Size of the ring glow |
+| `FrontShare` | `0.42` | share | How far the flare and the glow stand from the relay toward the camera |
+| `FadeStep` | `0.03` | share | Smallest change of a fading row's intensity |
+| `TagRestFrame` | `4` | banner frame | The relay's banner at rest (blue) |
+| `TagHoverFrame` | `5` | banner frame | The relay's banner with the cursor on it (orange) |
+| `ClipAttachTries` | `3` | count | Failed attaches in a row before a banner is left out |
+| `ClipAttachDelay` | `1.0` | seconds | Wait between two tries |
+| `RelayLabel` | `"Mass Relay"` | text | The relay's banners if string 74220034 is empty |
+
+The ring row, the second of `FlareRows`, has a `FullDistance` of 160: when the camera is closer to the relay than that,
+the row dims with the square of the distance. The other rows have 0, so they always draw at their intensity.
+
+The scales, `FrontShare`, `FullDistance` and the banner frames apply at once. The model, the glow and the rest of the
+flare's rows are set when the relay is made, the first time it shows after the map opens or comes back from a pause.
+Close the map and open it again to see a change there. When a banner is left out, the game log has a line that
+contains `made no clip`.
 
 ## Values to read
 
@@ -460,7 +515,11 @@ its level loads again.
 | `FlySpeed` | Speed of the heading model, in units/s |
 | `VirtualStickX`, `VirtualStickY` | The virtual stick before its cap (1 is a full stick) |
 | `LoadedFlightSound` | The flight sound now loaded, -1 while the map is closed |
-| `JumpState` | Where a jump is: `EJS_None`, `EJS_Sent` or `EJS_Away` |
+| `Trip` | Where a trip through the relay is, from `RT_None` to `RT_Parking` |
+| `DiveStep` | The step of a dive: `DS_ToCluster`, `DS_WaitResume` or `DS_ToSystem` |
+| `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover` or `G_GalaxyReturn` |
+| `bSinkProven` | `true` once the sink's self-test has passed for the map's panel |
+| `bRelayHovered` | `true` while the cursor is on the relay |
 | `bRelayMovie` | `true` when the Mass relay movie setting is on, read when the map opens |
 
 A setting multiplier is the stored percent divided by 100, so 1.0 is 100%. `PeakSpeed` and `PeakMouseRate` keep
