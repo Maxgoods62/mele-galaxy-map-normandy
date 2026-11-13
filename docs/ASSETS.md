@@ -33,6 +33,8 @@ folders:
 | LE1 | `NOR10_01_DS2_Flyby_CIN.pcc` | export 86, a skeletal mesh | the mass relay's model |
 | LE1 | `BIOA_LOS50_06_LAY.pcc` | export 402, a particle system | the mass relay's glow |
 | LE2, its patch DLC | `BioA_Nor_103aGalaxyMap.pcc` | the pixels of two textures | the mass relay's flare |
+| LE3 | `BioA_Nor_203aGalaxyMap.pcc` | export 825, a static mesh, with its material | the arrows on a system's edge |
+| LE3 | `SFXGame.pcc` | the pixels of one texture | the arrows' material |
 | LE1 Community Patch | `CookedPCConsole\ModSettingsMenu.pcc` | the class `ModSettingsSubmenu` | base class of the settings pages |
 | LE1 Community Patch | `_metacmm.txt` | line 2, the patch version | `dist/build.stamp` |
 
@@ -397,6 +399,23 @@ LE1 cannot use LE2's materials, so the build takes only the pixels. LE2 loads it
 addtexture stores DXT5, one byte a pixel, and not sRGB, as LE1 draws its own flare sprites. The gamma step makes up
 for that. Each texture is 64 KB once loaded. Uncompressed art (`--argb`) would take four times as much.
 
+## The edge's arrow: `GMN_ExitArrow`
+
+The arrows on the green circle round a system ([how-it-works.md](how-it-works.md)) are Mass Effect 3's galaxy map arrow,
+the same one Mass Effect 2 draws. `lectool portfx` copies export 825 of LE3's `BioA_Nor_203aGalaxyMap.pcc`,
+`BioVFX_Env_Galaxymap.Meshes.Galaxy_Arrow`, into `GalaxyMapNormandy_SFX.pcc` as `GMN_ExitArrow`, with its material,
+`BioVFX_Env_Galaxymap.Materials.Galaxy_Arrow_mat`, and its shaders. The material's one texture,
+`BioVFX_Z_TEXTURES.Gradients.Gradient` in LE3's `SFXGame.pcc`, is 64x64 uncompressed there (4 bytes a pixel). So the
+build first takes its pixels (`lectool texpng`), darkens them by gamma 2.2 as for the flare sprites, makes a DXT5 copy
+with `lectool addtexture`, and puts it at the same path in the package with mele-mcp's `export_import`. The port then
+links the material to that copy and copies no texture. The build stops if the port copied anything of its own, if the
+copy does not read back as DXT5, or if the material does not use it. The arrow adds about 89 KB of DataSize, 82 KB of
+it shaders (measured 2026-11-13). The director loads it by path when it builds the edge, with the package already
+held by the ship.
+
+The circle itself is no asset: the director copies the map's own orbit line (the level's actor tagged
+`PlanetCircleTemplate`) at run time.
+
 ## The Enter Orbit button
 
 The button is not in the mod's packages. It is LE1's own Back button from the galaxy map's Scaleform movie
@@ -443,7 +462,8 @@ other packages hold only the mod's own work, and [how-it-works.md](how-it-works.
 - `EngineTrail`, with its materials, the beam mesh and textures;
 - `MassRelay_VEH` and `RelayGlow_PS`, with their materials and textures, `RelayRings_Mat` from LE3's galaxy map, with
   its own, the textures `RelayFlare_Rays` and `RelayFlare_Ring`, and `RelayCore`, the copy of
-  `EngineTrail`: the mass relay.
+  `EngineTrail`: the mass relay;
+- `GMN_ExitArrow`, with its material and the DXT5 `BioVFX_Z_TEXTURES.Gradients.Gradient`: the edge's arrows.
 
 A build puts all the packages in `dist/Galaxy Map Normandy/DLC_MOD_GalaxyMapNormandy/CookedPCConsole/`. The files made
 on the way stay in `build/sound`. The archive on Nexus Mods holds the same packages, from the

@@ -58,6 +58,8 @@ TRAIL_UINDEX=757
 RELAY_BODY_UINDEX=86
 RELAY_GLOW_UINDEX=402
 RELAY_RINGS_MAT_UINDEX=293
+# The edge's arrow in system view: BioVFX_Env_Galaxymap.Meshes.Galaxy_Arrow in LE3's BioA_Nor_203aGalaxyMap.pcc.
+ARROW_UINDEX=825
 RELAY_RAYS=EffectsLensFlares.ME_Flare_Rays
 RELAY_RING=EffectsLensFlares.FX_ME2_Flare_SoftHalo_METR
 
@@ -510,6 +512,39 @@ mcp export_get "$(json game LE1 package "$SFX" export RelayCore.ParticleModuleRe
 grep -qE '^ *bEnabled = False' "$BUILD/relaycore.req.txt" || die "RelayCore's beam is still on: no bEnabled false stored"
 lectool pkglist "$SFX"
 grep -qE '^[0-9]+	ParticleSystem	RelayCore	' "$OUT" || die "no ParticleSystem RelayCore in the SFX package"
+# The edge's arrows in system view (the director's MakeArrows loads GMN_ExitArrow by its path): ME3's galaxy map arrow,
+# Galaxy_Arrow, and its material. The material's one texture, BioVFX_Z_TEXTURES.Gradients.Gradient in LE3's SFXGame.pcc,
+# is 64x64 A8R8G8B8 there: a copy at the same path, made DXT5 by addtexture, goes in first, so the port links the
+# material to it and copies no art at 4 bytes a pixel. addtexture stores it not sRGB, so its pixels are darkened first
+# (gamma 2.2), as the relay's flare sprites are. The engine trail above brought the Gradients package.
+A="$BUILD/arrow"
+rm -rf "$A"
+mkdir -p "$A"
+LECGAME=LE3 lectool texpng "$LE3\\SFXGame.pcc" BioVFX_Z_TEXTURES.Gradients.Gradient "$(win "$A/gradient_le3.png")"
+[[ -f "$A/gradient_le3.png" ]] || die "lectool wrote no picture of BioVFX_Z_TEXTURES.Gradients.Gradient from LE3's SFXGame.pcc"
+ff -i "$A/gradient_le3.png" -vf "format=rgba,$UNDO" -pix_fmt rgba "$A/gradient.png"
+cp "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$A/gradient.pcc"
+lectool addtexture "$(win "$A/gradient.pcc")" Gradient "$(win "$A/gradient.png")"
+grep -E '^[0-9]+	Gradient	64x64	' "$OUT" || die "lectool added no Gradient: the toolkit needs addtexture"
+lectool pkglist "$SFX"
+grep -qE '^[0-9]+	Package	BioVFX_Z_TEXTURES\.Gradients	' "$OUT" \
+    || die "no BioVFX_Z_TEXTURES.Gradients in the SFX package: the engine trail's port changed"
+grep -qE '^[0-9]+	Texture2D	BioVFX_Z_TEXTURES\.Gradients\.Gradient	' "$OUT" \
+    && die "the SFX package already holds a BioVFX_Z_TEXTURES.Gradients.Gradient: the arrow's would not be ours"
+mcpe export_import "$(json game LE1 sourcePackage "$(win "$A/gradient.pcc")" export Gradient targetPackage "$SFX" \
+    targetParent BioVFX_Z_TEXTURES.Gradients)" > "$A/gradient.import.json" \
+    || { cat "$A/gradient.import.json" >&2; die "could not copy the arrow's Gradient into the SFX package"; }
+lectool portfx "$LE3\\BioA_Nor_203aGalaxyMap.pcc" "$ARROW_UINDEX" "$SFX" GMN_ExitArrow
+grep -E '^[0-9]+	StaticMesh	GMN_ExitArrow	' "$OUT" \
+    && grep -qE '^[0-9]+	Material	BioVFX_Env_Galaxymap\.Materials\.Galaxy_Arrow_mat	' "$OUT" \
+    || die "export $ARROW_UINDEX of LE3's BioA_Nor_203aGalaxyMap.pcc is not BioVFX_Env_Galaxymap.Meshes.Galaxy_Arrow"
+if grep -E '^copied ' "$OUT"; then die "the arrow's port copied art of its own: only the mesh and its material belong to it"; fi
+mcp export_get "$(json game LE1 package "$SFX" export BioVFX_Z_TEXTURES.Gradients.Gradient)" > "$A/gradient.get.txt" \
+    || die "could not read the arrow's Gradient back"
+grep -qE 'Format = EPixelFormat\.PF_DXT5' "$A/gradient.get.txt" || die "the arrow's Gradient is not DXT5 in the SFX package"
+mcp export_refs "$(json game LE1 package "$SFX" export BioVFX_Z_TEXTURES.Gradients.Gradient)" > "$A/gradient.refs.txt" \
+    || die "could not list what uses the arrow's Gradient"
+grep -q 'Galaxy_Arrow_mat' "$A/gradient.refs.txt" || die "Galaxy_Arrow_mat does not draw with the DXT5 Gradient: the port made its own"
 # The ship's materials and textures load under the game's own paths (BIOG_NOR.Base.VEH_NOR_Diff_Stack), as forced
 # exports, the way the game's levels store them. The game then uses its own copy when one is in memory, and a texture
 # override that repaints the Normandy (M3's .m3to, matched by full path, as in Alliance Vehicle Consistency) reaches

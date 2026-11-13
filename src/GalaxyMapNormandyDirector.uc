@@ -73,7 +73,23 @@ enum EGate
     G_Vanilla,
     G_ClusterClose,
     G_RelayHover,
-    G_GalaxyReturn
+    G_GalaxyReturn,
+    G_SystemClose
+};
+
+// The system's edge, as in ME2 (UpdateEdge): in system view a green circle EdgeShare times the widest orbit out, with a
+// green arrow on it toward each other system of the cluster under a banner naming it; the ship flown out past the
+// circle goes up to cluster view; a system entered from cluster view starts with the ship just inside the circle, on the
+// side it came from; Back closes the map. Off: none of it. Building: the circle and the arrows being made (one tick).
+// Armed: up, the cursor's reach raised past the circle. Leaving: the way out sent, until cluster view settles.
+// Entering: a system picked at cluster view, until its system view settles. SetEdge makes each change.
+enum EEdge
+{
+    EG_Off,
+    EG_Building,
+    EG_Armed,
+    EG_Leaving,
+    EG_Entering
 };
 
 var transient BioCameraBehaviorGalaxy GalaxyCam;
@@ -203,6 +219,11 @@ var transient BioSFPanel GatePanel;
 var transient string GateBackNow;
 var transient string GateSelectNow;
 var transient string GateClickNow;
+// The controller's B label this panel was last given (SetGate): the game's own "Exit" while Back closes the map, else
+// its own "Zoom Out". Both are the movie's own string ids (its X and B labels), so the game translates them.
+var transient string GateBLabelNow;
+var string BackCloseLabel;
+var string BackVanillaLabel;
 var transient BioSFPanel OpenPanel;
 var transient bool bVanillaOpening;
 var transient GalaxyMapNormandyRelay Relay;
@@ -217,6 +238,27 @@ var transient Actor HostActor;
 var transient int FallbackHostCluster;
 var transient int FallbackHostSystem;
 var transient int LoggedHostMiss;
+// The edge (EEdge, SetEdge). EdgeOrbit is the system's widest orbit as the map set it (TrueOrbit), EdgeRaised what
+// Armed writes into the camera's m_fMaxOrbitDistance (0 while nothing is written), EdgeWorld the camera's Active_World
+// / 100 the edge was built for, EdgeFailedWorld the one a build failed for (no new try until the level changes).
+// EdgeSpots, EdgeNames and EdgeRelayArrow are the arrows' points, their systems' name ids and the arrow of the
+// cluster's relay system (-1: none), for the banners. EntryYaw is the ship's heading at the pick (Entering), and
+// EntryFromWorld the camera's Active_World / 100 then: the system the ship came from.
+var transient EEdge Edge;
+var transient float EdgeTime;
+var transient float EdgeOrbit;
+var transient float EdgeRaised;
+var transient int EdgeWorld;
+var transient int EdgeFailedWorld;
+var transient BioSFPanel EdgePanel;
+var transient DynamicSMActor_Spawnable EdgeCircle;
+var transient array<DynamicSMActor_Spawnable> EdgeArrows;
+var transient array<Vector> EdgeSpots;
+var transient array<int> EdgeNames;
+var transient int EdgeRelayArrow;
+var transient int EntryYaw;
+var transient int EntryFromWorld;
+var transient StaticMesh ArrowMesh;
 // Seconds of trace: one log line per tick with the camera's state, for tests (0: off). Counted in ticks of 1/60 s.
 var float TraceTime;
 
@@ -371,6 +413,28 @@ var byte SinkGalaxyBack;
 var byte SinkClusterPick;
 var byte SinkSelfTestCommand;
 var string RelayLabel;
+// The edge (UpdateEdge), part of the relays' travel (off with bClusterJump; bSystemEdge turns it off alone). The circle
+// is EdgeShare times the system's widest orbit out (ME2's 1.5), a copy of the map's own orbit line (the level's actor
+// tagged CircleTemplateTag) in EdgeColour, its line Width EdgeWidthShare times its scale (LE1's own orbits: 3). With the
+// edge up the cursor reaches EdgeReach times the widest orbit (the map's own reach is 1.2). A system entered from cluster
+// view starts with the ship EntryShare times the widest orbit out, toward the system it came from (EntrySide), turned by
+// EntryTurnStep (in rotation units) until clear of the relay and the planets. The arrows are ArrowMeshPath at DrawScale
+// ArrowScale in every system, as ME2 draws them (about three ship lengths; user, 2026-11-13). Leaving waits at most
+// EdgeLeaveTimeout seconds of open map for cluster view, Entering EntryTimeout for
+// system view. EdgeExitMode 1 leaves with the map's own zoom out (its blur), 0 cuts to cluster level.
+var bool bSystemEdge;
+var float EdgeShare;
+var float EdgeReach;
+var float EntryShare;
+var float ArrowScale;
+var float EdgeWidthShare;
+var LinearColor EdgeColour;
+var float EdgeLeaveTimeout;
+var float EntryTimeout;
+var int EdgeExitMode;
+var int EntryTurnStep;
+var string ArrowMeshPath;
+var Name CircleTemplateTag;
 
 // After the player controller has read this frame's input, before the camera moves the cursor (LimitMouse).
 public event function PostBeginPlay()
@@ -399,6 +463,7 @@ public event function Tick(float DeltaTime)
     if (Mode == None || !Mode.bIsActive || Mode.GalaxyCam == None)
     {
         TripInactive();
+        EdgeInactive();
         if (LinksPanel != None && !PanelLive(LinksPanel))
         {
             UpdateTravelLinks(TRUE);
@@ -447,6 +512,11 @@ public event function Tick(float DeltaTime)
     }
     UpdateRelay();
     UpdatePrompt();
+    if (UpdateEdge(DeltaTime))
+    {
+        LevelChanged();
+        return;
+    }
     UpdateGate();
     UpdatePadPrompt();
     // 1 galaxy, 2 cluster, 3 system, 4 planet; the ship only flies at cluster and system level.
@@ -581,6 +651,10 @@ public function LeaveShipLevels()
 // otherwise leave the next input the vanilla Back, which closes the map at galaxy level.
 public function LevelChanged()
 {
+    if (GalaxyCam.m_nCurrentState != 3 && (Edge == EEdge.EG_Building || Edge == EEdge.EG_Armed))
+    {
+        SetEdge(EEdge.EG_Off, "the map left system view");
+    }
     if (Trip == ERelayTrip.RT_Rising && GalaxyCam.m_nCurrentState == 1)
     {
         UpdateGate();
@@ -1403,7 +1477,8 @@ public function DrawPointer(BioHUD H)
     {
         PointerWorld = Origin + Direction * (((Ring.Location - Origin) Dot Z) / Denom);
     }
-    // The native control keeps the cursor within 1.2 orbit distances of the centre object; so does the target.
+    // The native control keeps the cursor within 1.2 orbit distances of the centre object; so does the target. With the
+    // edge up that is EdgeReach times the widest orbit (UpdateEdge raises the camera's value), so the ship can fly out.
     if (GalaxyCam.m_pCenterObject != None && GalaxyCam.m_fMaxOrbitDistance > 0.0)
     {
         Offset = PointerWorld - GalaxyCam.m_pCenterObject.Location;
@@ -2617,7 +2692,7 @@ public function Park()
     Spot0 = Spot - Centre;
     Spot0 -= Z * (Spot0 Dot Z);
     Across = Normal(Z Cross Spot0) * ParkSide;
-    Reach = 1.2 * GalaxyCam.m_fMaxOrbitDistance;
+    Reach = 1.2 * TrueOrbit();
     for (Try = 0; Try < 12; Try++)
     {
         Place = Spot + Across * (ParkDistance * RelayScale()) - Normal(Spot0) * (ParkStep * RelayScale() * float(Try));
@@ -2673,6 +2748,11 @@ public function SetTrip(ERelayTrip NewTrip, string Why)
     Trip = NewTrip;
     TripTime = 0.0;
     LogInternal("Trip: " $ GetEnum(Enum'ERelayTrip', OldTrip) $ " -> " $ GetEnum(Enum'ERelayTrip', NewTrip) $ " (" $ Why $ ")", 'GalaxyMapNormandy');
+    // The trip wins over the edge: no edge while a trip runs, and the parking's spot beside the relay stays.
+    if (NewTrip != ERelayTrip.RT_None)
+    {
+        SetEdge(EEdge.EG_Off, "a relay trip");
+    }
     if (NewTrip == ERelayTrip.RT_None)
     {
         if (OldTrip == ERelayTrip.RT_Sent || OldTrip == ERelayTrip.RT_Away)
@@ -2831,7 +2911,7 @@ public function bool RelaySpot(out Vector Spot)
     local float Bearing;
     local int Cluster;
 
-    if (GalaxyCam.m_pCenterObject == None || GalaxyCam.m_fMaxOrbitDistance <= 0.0 || Ring == None)
+    if (GalaxyCam.m_pCenterObject == None || TrueOrbit() <= 0.0 || Ring == None)
     {
         return FALSE;
     }
@@ -2842,7 +2922,7 @@ public function bool RelaySpot(out Vector Spot)
     }
     Direction.X = Cos(Bearing);
     Direction.Y = Sin(Bearing);
-    Spot = GalaxyCam.m_pCenterObject.Location + Direction * (RelayOrbitShare * GalaxyCam.m_fMaxOrbitDistance);
+    Spot = GalaxyCam.m_pCenterObject.Location + Direction * (RelayOrbitShare * TrueOrbit());
     PlaneAxes(X, Y, Z);
     Spot -= Z * ((Spot - Ring.Location) Dot Z);
     return TRUE;
@@ -3016,6 +3096,620 @@ public function Actor OtherSystemSelected()
     return Item;
 }
 
+// The edge, on each active tick of the open map, before the gate (UpdateGate reads it). TRUE when it moved the map to
+// another level in this tick (the way out cut to cluster level).
+// Off: a settled system view, once the ship holds GalaxyMapNormandy_SFX (the arrows' mesh is in it), builds the edge
+// (BuildEdge); a zoom from cluster view into a system the player picked is an entry (BeginEntry).
+// Armed: each settled tick the cursor's reach is raised again (the map writes its own on every level change) and the
+// banners are shown; the ship past the circle with nothing selected leaves (LeaveSystem); a zoom, a pause, a trip or
+// another system takes the edge down, and the next settled system view builds it again.
+// Leaving: until cluster view settles. Entering: at the first settled tick of system view the ship goes in at the edge
+// (PlaceEntry), then the edge is built.
+// Fail open: with no edge, Back keeps the map's own way up to cluster view (UpdateGate).
+public function bool UpdateEdge(float DeltaTime)
+{
+    local bool bSettled;
+
+    if (GalaxyCam.m_nCurrentState != 3)
+    {
+        EdgeFailedWorld = 0;
+    }
+    if (!bSystemEdge || !RelayWanted() || Trip != ERelayTrip.RT_None)
+    {
+        SetEdge(EEdge.EG_Off, "no relays in this opening, or a relay trip runs");
+        return FALSE;
+    }
+    if (Edge == EEdge.EG_Entering && Handler.oPanel != EdgePanel)
+    {
+        SetEdge(EEdge.EG_Off, "the map opened again");
+    }
+    bSettled = GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0 && !GalaxyCam.m_bPaused;
+    if (Edge == EEdge.EG_Armed)
+    {
+        if (!bSettled)
+        {
+            SetEdge(EEdge.EG_Off, "the map left settled system view (level " $ GalaxyCam.m_nCurrentState $ ", zoom "
+                $ GalaxyCam.m_fZoomTime $ ")");
+        }
+        else if (GalaxyCam.m_nActiveWorld / 100 != EdgeWorld || EdgeCircle == None || EdgeCircle.bDeleteMe)
+        {
+            SetEdge(EEdge.EG_Off, "another system, or the circle is gone");
+        }
+        else
+        {
+            GalaxyCam.m_fMaxOrbitDistance = EdgeRaised;
+            Relay.ShowEdge(EdgeSpots, EdgeNames, EdgeRelayArrow);
+            if (ShipOutside())
+            {
+                return LeaveSystem(DeltaTime);
+            }
+            return FALSE;
+        }
+    }
+    if (Edge == EEdge.EG_Leaving)
+    {
+        EdgeTime += DeltaTime;
+        if (GalaxyCam.m_nCurrentState == 2 && GalaxyCam.m_fZoomTime == 0.0)
+        {
+            SetEdge(EEdge.EG_Off, "at cluster view");
+        }
+        else if (EdgeTime > EdgeLeaveTimeout)
+        {
+            SetEdge(EEdge.EG_Off, "the watchdog: " $ EdgeLeaveTimeout $ " s of open map without cluster view");
+        }
+        else if (bSettled)
+        {
+            SetEdge(EEdge.EG_Off, "the zoom out of system view did not run");
+        }
+        return FALSE;
+    }
+    if (Edge == EEdge.EG_Entering)
+    {
+        EdgeTime += DeltaTime;
+        if (GalaxyCam.m_nCurrentState == 1 || GalaxyCam.m_nCurrentState == 4)
+        {
+            SetEdge(EEdge.EG_Off, "the map went to level " $ GalaxyCam.m_nCurrentState $ ", not into the system");
+            return FALSE;
+        }
+        if (EdgeTime > EntryTimeout)
+        {
+            SetEdge(EEdge.EG_Off, "the watchdog: " $ EntryTimeout $ " s of open map without system view");
+            return FALSE;
+        }
+        if (!bSettled || !PlaceEntry())
+        {
+            return FALSE;
+        }
+        BuildEdge();
+        return FALSE;
+    }
+    if (GalaxyCam.m_nCurrentState == 2 && GalaxyCam.m_fZoomTime != 0.0 && GalaxyCam.m_bTransitionDown
+        && GalaxyCam.m_bFirstStage)
+    {
+        BeginEntry("zoom from cluster view into a system");
+        return FALSE;
+    }
+    if (bSettled && SFXState == ESFXState.ESS_Held && EdgeFailedWorld != GalaxyCam.m_nActiveWorld / 100)
+    {
+        BuildEdge();
+    }
+    return FALSE;
+}
+
+// The only writer of Edge. Each change logs one line and restarts the state's timer. Leaving the edge up (Building or
+// Armed, to anything but Armed) takes down all it wrote (DropEdge). Armed raises the cursor's reach at once, before the
+// camera's tick of this frame would pull a cursor past the map's own reach back in.
+public function SetEdge(EEdge NewEdge, string Why)
+{
+    local EEdge OldEdge;
+
+    if (NewEdge == Edge)
+    {
+        return;
+    }
+    OldEdge = Edge;
+    Edge = NewEdge;
+    EdgeTime = 0.0;
+    LogInternal("Edge: " $ GetEnum(Enum'EEdge', OldEdge) $ " -> " $ GetEnum(Enum'EEdge', NewEdge) $ " (" $ Why $ ")",
+        'GalaxyMapNormandy');
+    if ((OldEdge == EEdge.EG_Building || OldEdge == EEdge.EG_Armed) && NewEdge != EEdge.EG_Armed)
+    {
+        DropEdge();
+    }
+    if (NewEdge == EEdge.EG_Armed && GalaxyCam != None)
+    {
+        EdgeRaised = EdgeReach * EdgeOrbit / 1.2;
+        GalaxyCam.m_fMaxOrbitDistance = EdgeRaised;
+    }
+    EdgePanel = None;
+    if (NewEdge == EEdge.EG_Entering && Handler != None)
+    {
+        EdgePanel = Handler.oPanel;
+    }
+}
+
+// What the edge wrote, undone: the circle and the arrows destroyed, their banners hidden, the camera's reach back to the
+// map's own (only while it still holds ours: the map writes its own at each level change).
+public function DropEdge()
+{
+    local DynamicSMActor_Spawnable Arrow;
+
+    if (EdgeCircle != None && !EdgeCircle.bDeleteMe)
+    {
+        EdgeCircle.Destroy();
+    }
+    EdgeCircle = None;
+    foreach EdgeArrows(Arrow)
+    {
+        if (Arrow != None && !Arrow.bDeleteMe)
+        {
+            Arrow.Destroy();
+        }
+    }
+    EdgeArrows.Length = 0;
+    EdgeSpots.Length = 0;
+    EdgeNames.Length = 0;
+    EdgeRelayArrow = -1;
+    if (Relay != None)
+    {
+        Relay.HideEdge();
+    }
+    if (EdgeRaised > 0.0 && GalaxyCam != None && GalaxyCam.m_fMaxOrbitDistance == EdgeRaised)
+    {
+        GalaxyCam.m_fMaxOrbitDistance = EdgeOrbit;
+    }
+    EdgeRaised = 0.0;
+}
+
+// The map is not active (a Kismet pause, or closed): a system picked at cluster view waits through the pause of its
+// travel for its system view, while its panel is still open; anything else of the edge comes down.
+public function EdgeInactive()
+{
+    if (Edge == EEdge.EG_Entering && PanelLive(EdgePanel))
+    {
+        return;
+    }
+    SetEdge(EEdge.EG_Off, "the map paused or closed");
+}
+
+// The system's widest orbit as the map set it: the camera's m_fMaxOrbitDistance, or, while that holds the edge's raised
+// reach, the value it held before. The relay's spot, the parking and the edge measure from it.
+public function float TrueOrbit()
+{
+    if (EdgeRaised > 0.0 && GalaxyCam.m_fMaxOrbitDistance == EdgeRaised)
+    {
+        return EdgeOrbit;
+    }
+    return GalaxyCam.m_fMaxOrbitDistance;
+}
+
+// The circle, then the arrows, round the system the camera shows. Armed with the circle, even with no arrow (a system
+// alone in its cluster). No circle: Off, and no new try in this system view (fail open).
+public function BuildEdge()
+{
+    local string Note;
+
+    SetEdge(EEdge.EG_Building, "system view of Active_World " $ GalaxyCam.m_nActiveWorld);
+    EdgeOrbit = TrueOrbit();
+    EdgeWorld = GalaxyCam.m_nActiveWorld / 100;
+    if (GalaxyCam.m_pCenterObject == None || EdgeOrbit <= 0.0)
+    {
+        FailEdge("no centre object or no orbit (" $ EdgeOrbit $ ")");
+        return;
+    }
+    if (!MakeCircle(GalaxyCam.m_pCenterObject.Location))
+    {
+        FailEdge("no circle: no actor tagged " $ CircleTemplateTag $ " with a mesh, or the spawn failed");
+        return;
+    }
+    Note = MakeArrows(GalaxyCam.m_pCenterObject.Location);
+    SetEdge(EEdge.EG_Armed, "circle " $ EdgeShare * EdgeOrbit $ " out (widest orbit " $ EdgeOrbit $ "), "
+        $ EdgeArrows.Length $ " arrows" $ Note);
+}
+
+public function FailEdge(string Why)
+{
+    EdgeFailedWorld = GalaxyCam.m_nActiveWorld / 100;
+    SetEdge(EEdge.EG_Off, "fail open, " $ Why);
+}
+
+// A copy of the map's own orbit line (the level's template actor, found by its tag as the map's own code finds it; no
+// reference to the level's assets), round the star at EdgeShare times the widest orbit: the map scales the ring mesh by
+// a tenth of an orbit's radius and gives its line a Width of three times that, in a new instance of the template's
+// material. Ours is EdgeColour, its Width EdgeWidthShare times its scale, drawn in the template's depth group.
+public function bool MakeCircle(Vector Centre)
+{
+    local InterpActor Template;
+    local InterpActor Item;
+    local MaterialInstanceConstant Line;
+    local float Scale;
+
+    foreach DynamicActors(Class'InterpActor', Item)
+    {
+        if (Item.Tag == CircleTemplateTag && Item.StaticMeshComponent != None && Item.StaticMeshComponent.StaticMesh != None)
+        {
+            Template = Item;
+            break;
+        }
+    }
+    if (Template == None)
+    {
+        return FALSE;
+    }
+    EdgeCircle = Spawn(Class'DynamicSMActor_Spawnable', , , Centre, Template.Rotation, , , TRUE);
+    if (EdgeCircle == None)
+    {
+        return FALSE;
+    }
+    EdgeCircle.SetCollision(FALSE, FALSE, FALSE);
+    EdgeCircle.SetStaticMesh(Template.StaticMeshComponent.StaticMesh);
+    Scale = 0.1 * EdgeShare * EdgeOrbit;
+    EdgeCircle.SetDrawScale3D(vect(1.0, 1.0, 1.0) * Scale);
+    EdgeCircle.StaticMeshComponent.SetDepthPriorityGroup(Template.StaticMeshComponent.DepthPriorityGroup);
+    EdgeCircle.StaticMeshComponent.SetMaterial(0, Template.StaticMeshComponent.GetMaterial(0));
+    Line = EdgeCircle.StaticMeshComponent.CreateAndSetMaterialInstanceConstant(0);
+    if (Line != None)
+    {
+        Line.SetVectorParameterValue('Colour', EdgeColour);
+        Line.SetScalarParameterValue('Width', EdgeWidthShare * Scale);
+        Line.SetScalarParameterValue('Intensity', 1.0);
+    }
+    return TRUE;
+}
+
+// One arrow on the circle toward each other system of the cluster that the map shows at cluster view: the table rows of
+// the camera's cluster, each one's live actor found among the map's objects by its tag and the Name of its row (as
+// HostActorAt finds the relay system), shown and selectable (a hidden system gets no arrow, as in ME2). The bearing is
+// the one the two systems have at cluster view: from the systems' actors, which stay where the cluster laid them out,
+// else from the table's X and Y (the layout places a system at X * 630, Y * 630). The arrow's tip points out (ME2: yaw
+// 90 degrees less than the bearing). Returns a note for the log, one entry per row.
+public function string MakeArrows(Vector Centre)
+{
+    local Bio2DA Systems;
+    local DynamicSMActor_Spawnable Arrow;
+    local Actor Here;
+    local Actor There;
+    local Name Label;
+    local Vector Spot;
+    local Rotator Facing;
+    local string Note;
+    local float HereX;
+    local float HereY;
+    local float ThereX;
+    local float ThereY;
+    local float Bearing;
+    local float TableBearing;
+    local int ClusterNumber;
+    local int ClusterRow;
+    local int Current;
+    local int HostNumber;
+    local int Row;
+    local int Cluster;
+    local int Number;
+    local int NameRef;
+    local int HereName;
+
+    EdgeRelayArrow = -1;
+    Systems = GalaxyCam.m_pSystemTable;
+    ClusterNumber = GalaxyCam.m_nActiveWorld / 10000;
+    ClusterRow = ClusterRowOf(ClusterNumber);
+    Current = (GalaxyCam.m_nActiveWorld / 100) % 100;
+    if (Systems == None || ClusterRow < 0 || Current <= 0
+        || !EdgeTableRow(Systems, ClusterRow, Current, HereX, HereY, HereName))
+    {
+        return ", no table row for Active_World " $ GalaxyCam.m_nActiveWorld;
+    }
+    if (ArrowMesh == None)
+    {
+        ArrowMesh = StaticMesh(DynamicLoadObject(ArrowMeshPath, Class'StaticMesh'));
+    }
+    if (ArrowMesh == None)
+    {
+        return ", no arrow mesh at " $ ArrowMeshPath;
+    }
+    HostNumber = (HostWorldOf(ClusterNumber) / 100) % 100;
+    Here = EdgeSystemActor(Current, HereName, FALSE);
+    for (Row = 0; Row < Systems.GetNumRows(); Row++)
+    {
+        if (!Systems.GetIntEntryIN(Row, 'Cluster', Cluster) || Cluster != ClusterRow || !Systems.GetNameEntryIN(Row, 'Label', Label)
+            || !(Left(string(Label), 6) ~= "System"))
+        {
+            continue;
+        }
+        Number = int(Mid(string(Label), 6));
+        if (Number <= 0 || Number == Current || !Systems.GetIntEntryIN(Row, 'Name', NameRef))
+        {
+            continue;
+        }
+        There = EdgeSystemActor(Number, NameRef, TRUE);
+        if (There == None)
+        {
+            Note = Note $ "; " $ string(Label) $ " not shown";
+            continue;
+        }
+        TableBearing = 0.0;
+        if (Systems.GetFloatEntryIN(Row, 'X', ThereX) && Systems.GetFloatEntryIN(Row, 'Y', ThereY))
+        {
+            TableBearing = Atan2(ThereY - HereY, ThereX - HereX);
+        }
+        Bearing = TableBearing;
+        if (Here != None)
+        {
+            Bearing = Atan2(There.Location.Y - Here.Location.Y, There.Location.X - Here.Location.X);
+        }
+        Spot = Centre;
+        Spot.X += Cos(Bearing) * EdgeShare * EdgeOrbit;
+        Spot.Y += Sin(Bearing) * EdgeShare * EdgeOrbit;
+        Facing.Yaw = int(Bearing * 32768.0 / 3.14159265) - 16384;
+        Arrow = Spawn(Class'DynamicSMActor_Spawnable', , , Spot, Facing, , , TRUE);
+        if (Arrow == None)
+        {
+            Note = Note $ "; " $ string(Label) $ " arrow spawn failed";
+            continue;
+        }
+        Arrow.SetCollision(FALSE, FALSE, FALSE);
+        Arrow.SetStaticMesh(ArrowMesh);
+        Arrow.SetDrawScale(ArrowScale);
+        EdgeArrows.AddItem(Arrow);
+        EdgeSpots.AddItem(Spot);
+        EdgeNames.AddItem(NameRef);
+        if (Number == HostNumber)
+        {
+            EdgeRelayArrow = EdgeArrows.Length - 1;
+        }
+        Note = Note $ "; " $ string(Label) $ " (" $ NameRef $ (Number == HostNumber ? ", relay" : "") $ ") at "
+            $ int(Bearing * 180.0 / 3.14159265) $ " deg (table " $ int(TableBearing * 180.0 / 3.14159265) $ ")";
+    }
+    return Note;
+}
+
+// The X, Y and Name of the system table's row for system Number of the cluster table's row ClusterRow.
+public function bool EdgeTableRow(Bio2DA Systems, int ClusterRow, int Number, out float X, out float Y, out int NameRef)
+{
+    local Name Label;
+    local int Row;
+    local int Cluster;
+
+    for (Row = 0; Row < Systems.GetNumRows(); Row++)
+    {
+        if (Systems.GetIntEntryIN(Row, 'Cluster', Cluster) && Cluster == ClusterRow && Systems.GetNameEntryIN(Row, 'Label', Label)
+            && string(Label) ~= ("System" $ TwoDigits(Number)))
+        {
+            return Systems.GetFloatEntryIN(Row, 'X', X) && Systems.GetFloatEntryIN(Row, 'Y', Y)
+                && Systems.GetIntEntryIN(Row, 'Name', NameRef);
+        }
+    }
+    return FALSE;
+}
+
+// The live actor of system Number among the map's objects, by its tag and its row's Name string id; with bShown, only
+// one the map shows at cluster view (EdgeSystemShown).
+public function Actor EdgeSystemActor(int Number, int NameRef, bool bShown)
+{
+    local Actor Item;
+    local string Wanted;
+    local string ActorName;
+
+    Wanted = "System" $ TwoDigits(Number);
+    foreach GalaxyCam.m_pDynamicObjects(Item)
+    {
+        if (Item == None || Item.bDeleteMe || !(string(Item.Tag) ~= Wanted) || (bShown && !EdgeSystemShown(Item)))
+        {
+            continue;
+        }
+        ActorName = string(Item.Name);
+        if (ActorName == string(NameRef) || Left(ActorName, Len(string(NameRef)) + 1) == (string(NameRef) $ "_"))
+        {
+            return Item;
+        }
+    }
+    return None;
+}
+
+// A system the map shows at cluster view and lets the player pick (SelectableActor).
+public function bool EdgeSystemShown(Actor Item)
+{
+    return SelectableActor(Item);
+}
+
+// The ship (or the cursor, with no ship shown) is past the circle, measured flat from the star, and nothing is selected.
+public function bool ShipOutside()
+{
+    local Actor Item;
+    local Vector Offset;
+
+    Item = Ship;
+    if (Item == None || Item.bHidden)
+    {
+        Item = Ring;
+    }
+    if (Item == None || GalaxyCam.m_pCenterObject == None || GalaxyCam.m_pSelectedObject != None || bRelayHovered)
+    {
+        return FALSE;
+    }
+    Offset = Item.Location - GalaxyCam.m_pCenterObject.Location;
+    Offset.Z = 0.0;
+    return VSize(Offset) > EdgeShare * EdgeOrbit;
+}
+
+// Out of the system to cluster view, the ship on the system it left (the map's own way up puts the cursor there): the
+// map's own Back, sent as the movie sends it (its zoom out with its blur), or with EdgeExitMode 0, or when the map did
+// not start its zoom, a cut to cluster level (CamStep). TRUE when the level changed in this tick.
+public function bool LeaveSystem(float DeltaTime)
+{
+    local Vector Offset;
+
+    Offset = (Ship != None ? Ship.Location : Ring.Location) - GalaxyCam.m_pCenterObject.Location;
+    Offset.Z = 0.0;
+    SetEdge(EEdge.EG_Leaving, "the ship is " $ VSize(Offset) $ " from the star, past the edge at " $ EdgeShare * EdgeOrbit);
+    SetGate(EGate.G_Vanilla, FALSE);
+    if (EdgeExitMode == 1 && SendMovieCommand(Handler.oPanel, VanillaBack()) && GalaxyCam.m_nCurrentState == 3
+        && GalaxyCam.m_fZoomTime != 0.0 && !GalaxyCam.m_bTransitionDown)
+    {
+        LogInternal("Edge: out by the map's own zoom", 'GalaxyMapNormandy');
+        return FALSE;
+    }
+    if (GalaxyCam.m_nCurrentState != 3 || GalaxyCam.m_fZoomTime != 0.0)
+    {
+        LogInternal("Edge: after Back, level " $ GalaxyCam.m_nCurrentState $ ", zoom " $ GalaxyCam.m_fZoomTime
+            $ (GalaxyCam.m_bTransitionDown ? " down" : " up"), 'GalaxyMapNormandy');
+        return GalaxyCam.m_nCurrentState != 3;
+    }
+    CamStep(TRUE, FALSE, DeltaTime);
+    LogInternal("Edge: out by a cut to level " $ GalaxyCam.m_nCurrentState $ ", zoom " $ GalaxyCam.m_fZoomTime,
+        'GalaxyMapNormandy');
+    return TRUE;
+}
+
+// A system picked at cluster view (the travel prompt answered, or the map's zoom into a system seen): its system view
+// starts with the ship at the edge on the side it came from, so the ship's heading now is kept (EntryYaw).
+public function BeginEntry(string Why)
+{
+    if ((Edge != EEdge.EG_Off && Edge != EEdge.EG_Leaving) || !bSystemEdge || !RelayWanted() || Trip != ERelayTrip.RT_None)
+    {
+        return;
+    }
+    if (Ship == None || Ship.bHidden)
+    {
+        LogInternal("Edge: no ship heading for the entry (" $ Why $ "): the system starts where the map puts the cursor",
+            'GalaxyMapNormandy');
+        return;
+    }
+    EntryYaw = Ship.Rotation.Yaw - YawOffset;
+    EntryFromWorld = GalaxyCam.m_nActiveWorld / 100;
+    SetEdge(EEdge.EG_Entering, Why $ ", heading " $ int(float(EntryYaw) * 360.0 / 65536.0) $ " deg, from Active_World "
+        $ GalaxyCam.m_nActiveWorld);
+}
+
+// The first settled tick of the picked system's view: the cursor and the ship EntryShare times the widest orbit out from
+// the star, on the side it came from, on the cursor's plane, facing the star; nothing selected. The side is toward the
+// system the ship came from, as the two lie at cluster view (EntrySide): the ship's own heading at the pick can point
+// anywhere once it has flown past the system it picked. With no such system (a system picked again, or the cluster's
+// first), the side is opposite the ship's heading. A spot on the relay or within a planet's selection radius turns by EntryTurnStep, either way in
+// turn, until clear (as Park steps). FALSE when there is no star, orbit or ship yet.
+public function bool PlaceEntry()
+{
+    local Actor Item;
+    local Vector Centre;
+    local Vector Spot;
+    local Vector RelayAt;
+    local Vector X;
+    local Vector Y;
+    local Vector Z;
+    local Rotator Side;
+    local Rotator Facing;
+    local float Orbit;
+    local float Nearest;
+    local string Why;
+    local int SideYaw;
+    local int Try;
+    local bool bRelay;
+    local bool bClear;
+
+    Orbit = TrueOrbit();
+    if (GalaxyCam.m_pCenterObject == None || Orbit <= 0.0 || Ring == None)
+    {
+        return FALSE;
+    }
+    if (Ship == None && !SpawnShip())
+    {
+        return FALSE;
+    }
+    Centre = GalaxyCam.m_pCenterObject.Location;
+    bRelay = RelayWanted() && InRelaySystem() && RelaySpot(RelayAt);
+    PlaneAxes(X, Y, Z);
+    if (EntrySide(SideYaw))
+    {
+        Why = "toward Active_World " $ EntryFromWorld $ "xx";
+    }
+    else
+    {
+        SideYaw = EntryYaw + 32768;
+        Why = "opposite the heading " $ int(float(EntryYaw & 65535) * 360.0 / 65536.0) $ " deg";
+    }
+    for (Try = 0; Try < 18; Try++)
+    {
+        Side.Yaw = SideYaw + EntryTurnStep * ((Try + 1) / 2) * (Try % 2 == 1 ? 1 : -1);
+        // On the orbits' plane through the star: at the first settled tick the map's cursor can still be off it.
+        Spot = Centre + Vector(Side) * (EntryShare * Orbit);
+        Spot -= Z * ((Spot - Centre) Dot Z);
+        bClear = !bRelay || VSize(Spot - RelayAt) > HoverRadius * RelayScale();
+        Nearest = 1000000.0;
+        foreach GalaxyCam.m_pDynamicObjects(Item)
+        {
+            if (Item != None && !Item.bDeleteMe && Left(string(Item.Tag), 6) ~= "Planet")
+            {
+                Nearest = FMin(Nearest, VSize(Spot - Item.Location));
+            }
+        }
+        if (Nearest * Nearest < float(GalaxyCam.m_nScanRange))
+        {
+            bClear = FALSE;
+        }
+        if (bClear)
+        {
+            break;
+        }
+    }
+    LogInternal("Edge: entry " $ EntryShare * Orbit $ " from the star at " $ int(float(Side.Yaw & 65535) * 360.0 / 65536.0)
+        $ " deg (" $ Why $ "), " $ Nearest
+        $ " from the nearest planet, try " $ Try $ (bClear ? "" : ", NOT CLEAR"), 'GalaxyMapNormandy');
+    GalaxyCam.m_pSelectedObject = None;
+    Ring.SetLocation(Spot);
+    Ship.SetLocation(Spot);
+    LastShipLocation = Spot;
+    Facing.Yaw = SideYaw + 32768 + YawOffset;
+    Ship.SetRotation(Facing);
+    bPointerPlaced = FALSE;
+    bHeadingSet = FALSE;
+    FlySpeed = 0.0;
+    return TRUE;
+}
+
+// The yaw, from the star of the system now shown, toward the system the ship came from (EntryFromWorld), as the two lie
+// at cluster view: from their actors, else from the table's X and Y (as MakeArrows). FALSE when the ship came from no
+// other system of this cluster.
+public function bool EntrySide(out int Yaw)
+{
+    local Bio2DA Systems;
+    local Actor Here;
+    local Actor There;
+    local float HereX;
+    local float HereY;
+    local float ThereX;
+    local float ThereY;
+    local int ClusterRow;
+    local int Current;
+    local int From;
+    local int HereName;
+    local int FromName;
+
+    Systems = GalaxyCam.m_pSystemTable;
+    Current = (GalaxyCam.m_nActiveWorld / 100) % 100;
+    From = EntryFromWorld % 100;
+    if (Systems == None || EntryFromWorld / 100 != GalaxyCam.m_nActiveWorld / 10000 || From <= 0 || From == Current)
+    {
+        return FALSE;
+    }
+    ClusterRow = ClusterRowOf(GalaxyCam.m_nActiveWorld / 10000);
+    if (ClusterRow < 0 || !EdgeTableRow(Systems, ClusterRow, Current, HereX, HereY, HereName)
+        || !EdgeTableRow(Systems, ClusterRow, From, ThereX, ThereY, FromName))
+    {
+        return FALSE;
+    }
+    Here = EdgeSystemActor(Current, HereName, FALSE);
+    There = EdgeSystemActor(From, FromName, FALSE);
+    if (Here != None && There != None)
+    {
+        HereX = Here.Location.X;
+        HereY = Here.Location.Y;
+        ThereX = There.Location.X;
+        ThereY = There.Location.Y;
+    }
+    Yaw = int(Atan2(ThereY - HereY, ThereX - HereX) * 32768.0 / 3.14159265);
+    return TRUE;
+}
+
 // Whether Panel is still one of the game's open panels: a closed map's panel leaves the list (a Kismet pause keeps it).
 public function bool PanelLive(BioSFPanel Panel)
 {
@@ -3051,8 +3745,10 @@ public function NoteOpening()
 // Which gate the map needs now (EGate): cluster view of the Normandy's cluster with a relay, settled: Back closes the map
 // and a pick of another system travels with no prompt. System view with the cursor on the relay: Back closes, Select is
 // the relay press. Galaxy view reached through the relay: Back returns to the relay, as a pick of the Normandy's own
-// cluster does. Every gate but the vanilla one needs the sink's self-test passed (fail open): without it Back at
-// cluster view goes up to galaxy view as in the game, since a pad or keyboard player could reach the relay no other way.
+// cluster does. System view with the edge up (UpdateEdge): Back closes the map, as the way out is past the edge; this
+// one needs no sink, and a system with no edge keeps the vanilla Back, up to cluster view. Every other gate but the
+// vanilla one needs the sink's self-test passed (fail open): without it Back at cluster view goes up to galaxy view as
+// in the game, since a pad or keyboard player could reach the relay no other way.
 // The pick inside the cluster needs no sink and stays prompt-free (Press, ClusterPick, UpdatePrompt).
 // Galaxy view is settled for every gate but one: in the pull-out (RT_Rising), Back returns to the relay from the zoom's
 // first frame at galaxy level on. Its press is refused while the zoom runs (PressAllowed), as the game refuses its own
@@ -3064,18 +3760,25 @@ public function UpdateGate()
     local bool bSinkSelect;
 
     Wanted = EGate.G_Vanilla;
-    if (RelayWanted() && bSinkProven && !Handler.m_bWaitingForMsgBox && !GalaxyCam.m_bPaused)
+    if (RelayWanted() && !Handler.m_bWaitingForMsgBox && !GalaxyCam.m_bPaused)
     {
-        if (Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0 && bRelayHovered)
+        if (bSinkProven && Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0
+            && bRelayHovered)
         {
             Wanted = EGate.G_RelayHover;
         }
-        else if (AtOwnCluster())
+        else if (Edge == EEdge.EG_Armed && Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 3
+            && GalaxyCam.m_fZoomTime == 0.0)
+        {
+            // The way out of the system is past its edge: Back closes the map, as in ME2. It needs no sink.
+            Wanted = EGate.G_SystemClose;
+        }
+        else if (bSinkProven && AtOwnCluster())
         {
             Wanted = EGate.G_ClusterClose;
             bSinkSelect = OtherSystemSelected() != None;
         }
-        else if (GalaxyCam.m_nCurrentState == 1
+        else if (bSinkProven && GalaxyCam.m_nCurrentState == 1
             && ((Trip == ERelayTrip.RT_Galaxy && GalaxyCam.m_fZoomTime == 0.0) || Trip == ERelayTrip.RT_Rising))
         {
             Wanted = EGate.G_GalaxyReturn;
@@ -3107,6 +3810,7 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
     local string Back;
     local string Select;
     local string Click;
+    local string BLabel;
     local Actor Selected;
 
     if (Handler == None || Handler.oPanel == None)
@@ -3121,6 +3825,7 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
         GateBackNow = VanillaBack();
         GateSelectNow = VanillaSelect();
         GateClickNow = VanillaSelect();
+        GateBLabelNow = BackVanillaLabel;
         Gate = EGate.G_Vanilla;
     }
     Back = VanillaBack();
@@ -3137,6 +3842,10 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
     {
         Back = CloseMessage();
         Select = SinkMessage(SinkRelayPress);
+    }
+    else if (NewGate == EGate.G_SystemClose)
+    {
+        Back = CloseMessage();
     }
     else if (NewGate == EGate.G_GalaxyReturn)
     {
@@ -3172,6 +3881,27 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
         Panel.SetVariableString("_root.leftClickAction", Click);
         GateClickNow = Click;
     }
+    // The controller's B says what B does: "Exit" (the X label's own string) while Back closes the map.
+    BLabel = Back == CloseMessage() ? BackCloseLabel : BackVanillaLabel;
+    if (BLabel != GateBLabelNow)
+    {
+        SetPadText(Panel, "B", BLabel);
+        GateBLabelNow = BLabel;
+    }
+}
+
+// One label of the controller's button bar (the movie's own setButtonText, which takes a "$<string id>" as the game's
+// labels are).
+public function SetPadText(BioSFPanel Panel, string Key, string Text)
+{
+    local array<ASParams> Args;
+
+    Args.Length = 2;
+    Args[0].Type = ASParamTypes.ASParam_String;
+    Args[0].sVar = Key;
+    Args[1].Type = ASParamTypes.ASParam_String;
+    Args[1].sVar = Text;
+    Panel.InvokeMethodArgs("_root.controller.setButtonText", Args);
 }
 
 // Cleanup (a pause or a close): a live panel gets the vanilla messages back; a closed one is only forgotten.
@@ -3195,6 +3925,10 @@ public function DropGate()
         {
             SetPadButton(GatePanel, FALSE);
         }
+        if (GateBLabelNow != "" && GateBLabelNow != BackVanillaLabel)
+        {
+            SetPadText(GatePanel, "B", BackVanillaLabel);
+        }
     }
     if (Gate != EGate.G_Vanilla)
     {
@@ -3202,6 +3936,7 @@ public function DropGate()
     }
     Gate = EGate.G_Vanilla;
     GatePanel = None;
+    GateBLabelNow = "";
     bPadPromptSet = FALSE;
 }
 
@@ -3274,7 +4009,8 @@ public function SetPadButton(BioSFPanel Panel, bool bShow)
 // (the relay press).
 public function bool Press(string Source)
 {
-    if (Gate == EGate.G_RelayHover || (Gate == EGate.G_Vanilla && bRelayHovered && !bSinkProven))
+    if (Gate == EGate.G_RelayHover
+        || (bRelayHovered && !bSinkProven && (Gate == EGate.G_Vanilla || Gate == EGate.G_SystemClose)))
     {
         return RelayPress(Source);
     }
@@ -3378,6 +4114,7 @@ public function bool RelayPress(string Source)
         return FALSE;
     }
     TripPanel = Handler.oPanel;
+    // SetTrip takes the edge down (the camera's reach back to the map's own) before the pull-out starts.
     SetTrip(ERelayTrip.RT_Rising, "relay pressed (" $ Source $ ")");
     SetRelayHovered(FALSE);
     Relay.HideAll();
@@ -3427,7 +4164,10 @@ public function ClusterPick(string Source)
     }
     if (Handler.m_bWaitingForMsgBox)
     {
-        AcceptPrompt("pick of " $ Target);
+        if (AcceptPrompt("pick of " $ Target))
+        {
+            BeginEntry("pick of " $ Target);
+        }
         bWasWaitingForBox = FALSE;
     }
     else
@@ -3449,6 +4189,7 @@ public function UpdatePrompt()
         if (AcceptPrompt("backstop"))
         {
             bWaiting = FALSE;
+            BeginEntry("travel prompt answered");
         }
     }
     bWasWaitingForBox = bWaiting;
@@ -4051,7 +4792,7 @@ public function TraceTick(SFXGameModeGalaxy Mode, float DeltaTime)
         $ " sel " $ Sel $ (Sel != None && Sel.bDeleteMe ? "(deleted)" : "") $ " clu " $ Cam.m_pSelectedCluster $ " sys "
         $ Cam.m_pSelectedSystem $ " camWorld " $ Cam.m_nActiveWorld $ " exit " $ Cam.m_nExitMap $ " hl "
         $ Cam.m_nHighlightWorld $ " 13 " $ Globals.GetInt(13) $ " 45 " $ Globals.GetInt(45) $ " trip " $ Trip $ " dive "
-        $ DiveStep $ " gate " $ Gate $ " hover " $ bRelayHovered $ " ring "
+        $ DiveStep $ " gate " $ Gate $ " edge " $ Edge $ " reach " $ Cam.m_fMaxOrbitDistance $ " hover " $ bRelayHovered $ " ring "
         $ (Cam.m_pCrossHairObject != None ? string(Cam.m_pCrossHairObject.Location) : "none"), 'GalaxyMapNormandy');
 }
 
@@ -4215,6 +4956,12 @@ public function SetRingMeshHidden(bool bNewHidden)
 
 public function Cleanup()
 {
+    // The edge comes down (its circle and arrows, the camera's reach); only a system picked at cluster view waits through
+    // the pause for its system view (EdgeInactive).
+    if (Edge != EEdge.EG_Entering)
+    {
+        SetEdge(EEdge.EG_Off, "the map paused or closed");
+    }
     // The button drops to None, which hides the clip only while its panel is still the map's (LiveButtonPanel): once the
     // map is closed, the movie and the clip are gone and no call is made. Then the panel is forgotten.
     SetEnterButton(EEnterButtonState.EBS_None);
@@ -4288,6 +5035,7 @@ public function SetSFXState(ESFXState NewState)
     if (NewState == ESFXState.ESS_Fading)
     {
         ShipMesh = None;
+        ArrowMesh = None;
         EngineFX = None;
         WhooshCue = None;
         LoopCue = None;
@@ -4332,6 +5080,7 @@ public event function Destroyed()
     {
         SetTrip(ERelayTrip.RT_None, "the director is destroyed");
     }
+    SetEdge(EEdge.EG_Off, "the director is destroyed");
     Cleanup();
     if (LinksPanel != None)
     {
@@ -4348,6 +5097,8 @@ public event function Destroyed()
 
 defaultproperties
 {
+    BackCloseLabel = "$136915"
+    BackVanillaLabel = "$136914"
     ShipScale = 0.06
     SystemShipScale = 0.0375
     ChaseSpeed = 10.0
@@ -4467,6 +5218,20 @@ defaultproperties
     SinkClusterPick = 12
     SinkSelfTestCommand = 99
     RelayLabel = "Plot Mass Relay Jump"
+    bSystemEdge = TRUE
+    EdgeShare = 1.5
+    EdgeReach = 1.6
+    EntryShare = 1.25
+    ArrowScale = 0.35
+    EdgeWidthShare = 3.0
+    EdgeColour = {R = 0.0, G = 1.0, B = 0.0, A = 1.0}
+    EdgeLeaveTimeout = 3.0
+    EntryTimeout = 6.0
+    EdgeExitMode = 1
+    EntryTurnStep = 1820
+    ArrowMeshPath = "GalaxyMapNormandy_SFX.GMN_ExitArrow"
+    CircleTemplateTag = 'PlanetCircleTemplate'
+    EdgeRelayArrow = -1
     TravelScenePath = "BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene."
     ButtonWiden = 1.0
     SpeedScale = 1.0

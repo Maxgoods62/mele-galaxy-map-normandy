@@ -104,6 +104,11 @@ const TagClip = 0;
 const SubClip = 1;
 const HostClip = 2;
 const PlanetClip = 3;
+// The edge's banners in system view (the director's UpdateEdge): one per arrow, EdgeClip to EdgeClip + EdgeClipCount - 1,
+// each with the name of the system its arrow points at, and the "Mass Relay" box under the relay system's one.
+const EdgeClip = 4;
+const EdgeClipCount = 8;
+const EdgeSubClip = 12;
 
 var GalaxyMapNormandyDirector Director;
 
@@ -132,6 +137,12 @@ var transient EmitterSpawnable Core;
 var transient EmitterSpawnable Glow;
 // Our words in the map's banners now, and the panel they are in. SyncSwaps and RestoreNatives are the only writers.
 var transient array<NativeSwap> Swaps;
+// The edge's banners asked for at the director's last ShowEdge: the arrows' points, their systems' names (string ids,
+// read once each into EdgeTexts), and the arrow of the relay system (-1 for none). Empty: no edge banner.
+var transient array<Vector> EdgeSpots;
+var transient array<int> EdgeRefs;
+var transient array<string> EdgeTexts;
+var transient int EdgeRelay;
 var transient BioSFPanel SwapPanel;
 
 // Tuning; all can be changed live on this object while the map is open.
@@ -177,6 +188,8 @@ var int TagRestFrame;
 var int TagHoverFrame;
 var int SubFrame;
 var int HostFrame;
+// The frame of the edge's banners (4: blue, as the map's banner of an unselected system).
+var int EdgeFrame;
 var float ClipScale;
 var float TagFieldY;
 var array<Vector2D> SubOffsets;
@@ -244,6 +257,70 @@ public function ShowInCluster(Actor HostSystem, int HostNameRef)
     }
 }
 
+// System view with the edge up, every settled tick (the director's UpdateEdge): a banner at each arrow's point, its tip on
+// the point as the map's planet banners are, naming the system the arrow points at (the game's own string, NameRefs);
+// under the relay system's one, the "Mass Relay" box. A system with no name gets no banner. Draw places them.
+public function ShowEdge(array<Vector> Spots, array<int> NameRefs, int RelayIndex)
+{
+    local int I;
+
+    if (EdgeRefs.Length != NameRefs.Length)
+    {
+        EdgeTexts.Length = 0;
+    }
+    for (I = 0; I < NameRefs.Length; I++)
+    {
+        if (I >= EdgeTexts.Length || I >= EdgeRefs.Length || EdgeRefs[I] != NameRefs[I])
+        {
+            EdgeTexts[I] = NameRefs[I] > 0 ? string(stringref(NameRefs[I])) : "";
+            if (EdgeTexts[I] == "")
+            {
+                LogInternal("Relay look: edge banner " $ I $ ", string " $ NameRefs[I] $ " gave '': no banner",
+                    'GalaxyMapNormandy');
+            }
+        }
+    }
+    EdgeSpots = Spots;
+    EdgeRefs = NameRefs;
+    EdgeRelay = RelayIndex;
+    for (I = 0; I < EdgeClipCount; I++)
+    {
+        if (I < EdgeSpots.Length && EdgeTexts[I] != "")
+        {
+            WantClip(EdgeClip + I, EdgeFrame, EdgeTexts[I]);
+        }
+        else
+        {
+            HideClip(EdgeClip + I);
+        }
+    }
+    if (EdgeRelay >= 0 && EdgeRelay < EdgeClipCount && EdgeRelay < EdgeSpots.Length && EdgeTexts[EdgeRelay] != "")
+    {
+        ReadRelayText();
+        WantClip(EdgeSubClip, SubFrame, RelayText);
+    }
+    else
+    {
+        HideClip(EdgeSubClip);
+    }
+}
+
+// The edge is down: its banners hidden (their clips stay attached for the next system view; ReleaseAll removes them).
+public function HideEdge()
+{
+    local int I;
+
+    EdgeSpots.Length = 0;
+    EdgeRefs.Length = 0;
+    EdgeTexts.Length = 0;
+    EdgeRelay = -1;
+    for (I = 0; I < EdgeClipCount; I++)
+    {
+        HideClip(EdgeClip + I);
+    }
+    HideClip(EdgeSubClip);
+}
+
 // Nothing drawn: zooming, galaxy level, planet view, a trip under way, the map paused. What is loaded stays.
 public function HideAll()
 {
@@ -264,6 +341,10 @@ public function ReleaseAll()
         SetClip(I, EClipState.CS_None);
     }
     ClipPanel = None;
+    EdgeSpots.Length = 0;
+    EdgeRefs.Length = 0;
+    EdgeTexts.Length = 0;
+    EdgeRelay = -1;
     // The attach tries belong to a panel (BindPanel), not to a release: a pause releases, the panel stays.
     if (!IsLivePanel(AttachPanel))
     {
@@ -283,7 +364,7 @@ public function Draw(Canvas C)
 {
     local BioSFPanel Panel;
 
-    if (C == None || View == ERelayView.RV_Hidden)
+    if (C == None)
     {
         return;
     }
@@ -291,6 +372,10 @@ public function Draw(Canvas C)
     if (Panel == None)
     {
         return;
+    }
+    if (EdgeSpots.Length > 0)
+    {
+        PlaceEdgeBanners(C, Panel);
     }
     if (View == ERelayView.RV_System)
     {
@@ -1263,6 +1348,57 @@ public function PlaceTag(Canvas C, BioSFPanel Panel)
     SetClip(TagClip, EClipState.CS_Shown);
 }
 
+// System view with the edge up: each arrow's banner with its tip on the arrow's point, as PlaceTag places the relay's,
+// and the "Mass Relay" box under the relay system's one. Hidden in a frame where a zoom or pause started, as PlaceTag.
+public function PlaceEdgeBanners(Canvas C, BioSFPanel Panel)
+{
+    local BioCameraBehaviorGalaxy Cam;
+    local float X;
+    local float Y;
+    local float MinX;
+    local float MaxX;
+    local float MinY;
+    local float MaxY;
+    local int I;
+    local bool bRelayShown;
+
+    Cam = Director.GalaxyCam;
+    if (Cam == None || Cam.m_fZoomTime != 0.0 || Cam.m_bPaused || Cam.m_nCurrentState != 3
+        || !StageBounds(C, MinX, MaxX, MinY, MaxY))
+    {
+        for (I = 0; I < EdgeClipCount; I++)
+        {
+            HideClip(EdgeClip + I);
+        }
+        HideClip(EdgeSubClip);
+        return;
+    }
+    for (I = 0; I < EdgeClipCount; I++)
+    {
+        if (I >= EdgeSpots.Length || Clips[EdgeClip + I].State == EClipState.CS_None || Clips[EdgeClip + I].Frame == 0)
+        {
+            continue;
+        }
+        if (!ToStage(C, EdgeSpots[I], X, Y))
+        {
+            HideClip(EdgeClip + I);
+            continue;
+        }
+        X = float(int(FClamp(X, MinX - StageWidth, MaxX + StageWidth)));
+        Y = float(int(FClamp(Y, MinY - StageHeight, MaxY + StageHeight)));
+        Panel.SetClipLocation(ClipPath(EdgeClip + I), X, Y);
+        SetClip(EdgeClip + I, EClipState.CS_Shown);
+        if (I == EdgeRelay)
+        {
+            bRelayShown = PlaceBox(Panel, EdgeSubClip, "", X, Y, EdgeFrame, ClipScale, ClipScale);
+        }
+    }
+    if (!bRelayShown)
+    {
+        HideClip(EdgeSubClip);
+    }
+}
+
 // Cluster view, LE2's order under the relay system: its name, "Mass Relay", then its notable planet when it has one.
 // The map draws one banner clip per slot of m_pScaleformObjects that holds the system (MainNativeBanner): the
 // selected system's name, on frame 3 with the planet in a box under it (Pax: Noveria), else on frame 1 or 5; an
@@ -1706,7 +1842,7 @@ public function string ClipStateName(EClipState S)
 
 defaultproperties
 {
-    Clips = ({Name = "gmnRelayTag", Depth = 1040000, bFlip = TRUE}, {Name = "gmnRelaySub", Depth = 1040001, bFlip = FALSE}, {Name = "gmnRelayHost", Depth = 1040002, bFlip = FALSE}, {Name = "gmnRelayPlanet", Depth = 1040003, bFlip = FALSE})
+    Clips = ({Name = "gmnRelayTag", Depth = 1040000, bFlip = TRUE}, {Name = "gmnRelaySub", Depth = 1040001, bFlip = FALSE}, {Name = "gmnRelayHost", Depth = 1040002, bFlip = FALSE}, {Name = "gmnRelayPlanet", Depth = 1040003, bFlip = FALSE}, {Name = "gmnEdge0", Depth = 1040004, bFlip = FALSE}, {Name = "gmnEdge1", Depth = 1040005, bFlip = FALSE}, {Name = "gmnEdge2", Depth = 1040006, bFlip = FALSE}, {Name = "gmnEdge3", Depth = 1040007, bFlip = FALSE}, {Name = "gmnEdge4", Depth = 1040008, bFlip = FALSE}, {Name = "gmnEdge5", Depth = 1040009, bFlip = FALSE}, {Name = "gmnEdge6", Depth = 1040010, bFlip = FALSE}, {Name = "gmnEdge7", Depth = 1040011, bFlip = FALSE}, {Name = "gmnEdgeSub", Depth = 1040012, bFlip = FALSE})
     BodyMeshPath = "GalaxyMapNormandy_SFX.MassRelay_VEH"
     CorePath = "GalaxyMapNormandy_SFX.RelayCore"
     SunSpritePath = "EffectsLensFlares.fx_flare04b"
@@ -1731,6 +1867,8 @@ defaultproperties
     TagHoverFrame = 5
     SubFrame = 3
     HostFrame = 4
+    EdgeFrame = 4
+    EdgeRelay = -1
     ClipScale = 60.0
     TagFieldY = 41.3
     SubOffsets = ({X = 0.0, Y = 0.0}, {X = 0.0, Y = 0.0}, {X = 0.0, Y = 35.0}, {X = -33.0, Y = 46.0}, {X = -33.0, Y = 46.0})

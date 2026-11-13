@@ -14,8 +14,13 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   comes back in system view, with the ship parked beside that cluster's relay. In v1.5 galaxy level was open from
   anywhere, and the jump arrived at cluster level.
 - At galaxy level after the relay, Back or a pick of your own cluster takes you back down to your relay, with no movie.
-- Back at cluster level closes the map. Before, it went up to galaxy level. Back in system view still goes up to cluster
-  level, except with the cursor on the relay, where it closes the map.
+- Back at cluster level closes the map. Before, it went up to galaxy level.
+- A system's edge, as in Mass Effect 2: a thin green circle round the system, half as far again as its widest orbit,
+  with a green arrow on it toward each other system of the cluster that cluster view shows, under a blue banner with
+  that system's name (and Mass Relay under the relay system's name). Fly the ship past the circle and the map zooms out
+  to cluster view, the ship on the system it left. A system entered from cluster view starts with the ship just inside
+  the circle, on the side of the system it came from. Back in system view closes the map; Back in planet view still
+  goes up to system view. Wherever Back closes the map, the controller's B reads Exit, the game's own word.
 - Inside a cluster, a move to another system has no travel prompt and no flyby movie, docked or not. A docked
   Normandy still plays the scene of it leaving dock.
 - At cluster level, the relay system's banner reads its name, Mass Relay, then its notable planet, selected or not.
