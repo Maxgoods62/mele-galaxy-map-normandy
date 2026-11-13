@@ -487,10 +487,10 @@ GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.Gal
 | `Rings` | two rows | bone, control name, axis, turns a second | The two rings that turn: the outer one on `RingBone01`, the inner one on `RingBone02`, each 0.5 turns a second |
 | `CorePath` | `GalaxyMapNormandy_SFX.RelayCore` | object path | The steady core's particle system |
 | `CoreScale` | `1.6` | factor | Size of the steady core in the hub; 0 turns it off |
-| `CoreFront` | `3.0` | units | How far the glow stands from the hub's centre toward the camera. Nearer, the glow and the core cover the rings; at 0 the hub hides much of them |
-| `CoreAhead` | `1.0` | units | How much nearer the camera the core stands than the glow, so that the game always draws it after the glow; at 0 the hub's white centre comes and goes ([how-it-works.md](how-it-works.md)) |
-| `GlowPath` | `GalaxyMapNormandy_SFX.RelayGlow_PS` | object path | The breathing glow's particle system |
-| `GlowShare` | `0.3386` | share | Size of the breathing glow as a share of `BodyScale` (LE2's share); 0 turns it off |
+| `CoreFront` | `3.0` | units | How far the growing rings stand from the hub's centre toward the camera. Nearer, they and the core cover the turning rings; at 0 the hub hides much of them |
+| `CoreAhead` | `1.0` | units | How much nearer the camera the core stands than the growing rings, so that the game always draws it after them ([how-it-works.md](how-it-works.md)) |
+| `GlowPath` | `GalaxyMapNormandy_SFX.RelayGlow_PS` | object path | The growing rings' particle system |
+| `GlowShare` | `0.3386` | share | Size of the growing rings as a share of `BodyScale` (LE2's share); 0 turns them off |
 | `FrontShare` | `0.42` | share | How far the flare stands from the relay toward the camera |
 | `FadeStep` | `0.03` | share | Smallest change of a fading row's intensity |
 | `TagRestFrame` | `4` | banner frame | The relay's banner at rest (blue) |
@@ -500,21 +500,21 @@ GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.Gal
 | `RelayLabel` | `"Mass Relay"` | text | The relay's banners if string 74220034 is empty |
 
 The first three rows of `FlareRows`, the halo, the ring and the hot core, are off (intensity 0): the core and the
-glow light the hub instead. The star rays have a `FullDistance` of 176, and the two streak rows 128: when the camera is
+growing rings light the hub instead. The star rays have a `FullDistance` of 176, and the two streak rows 128: when the camera is
 closer to the relay than that, the row dims with the square of the distance.
 
 The Mass relay size setting multiplies `BodyScale`, `FlareScale`, `CoreScale`, `CoreFront`, `CoreAhead` and every
-`FullDistance`, and so the glow too (`BodyScale` times `GlowShare`). The values in the table are for 100%.
+`FullDistance`, and so the growing rings too (`BodyScale` times `GlowShare`). The values in the table are for 100%.
 
 The core's colours are not values here: the build sets them in its copy of the engine trail (`build.sh`, step 6), and
 they can be changed live on `GalaxyMapNormandy_SFX.RelayCore.ParticleModuleColorOverLife_0` (the wide halo) and
 `ParticleModuleColorOverLife_2` (the bright ball), `ColorOverLifeRw.LookupTable[0]`, while the map is open.
 
-The glow's values are LE2's, set by the build on its copy of Ilos's glow (`build.sh`, step 6), but for one: its
-sprites' alpha is half LE2's, as LE1 draws them white (see [how-it-works.md](how-it-works.md)). Live, on
-`GalaxyMapNormandy_SFX.RelayGlow_PS`: `ParticleModuleColorOverLife_0.AlphaOverLife.LookupTable` is the soft sprites'
-fade (its first two entries are the range), and `ParticleModuleColorOverLife_3.ColorOverLifeRw.LookupTable[0]` and
-`[1]` the two ends of the rings' colour. New sprites take a change; the glow's sprites live up to five seconds.
+The growing rings' values are LE2's, set by the build on its copy of Ilos's glow (`build.sh`, step 6). Live, on
+`GalaxyMapNormandy_SFX.RelayGlow_PS`: `ParticleModuleColorOverLife_3.ColorOverLifeRw.LookupTable[0]` and `[1]` are the
+two ends of the rings' colour. New sprites take a change; they live up to two seconds. The soft glow LE2 also draws,
+`ParticleSpriteEmitter_0`, is off: live, `bEnabled` true on its two LOD levels (`ParticleLODLevel_0` and
+`ParticleLODLevel_1342`) brings it back, white, until the effect loads again (see [how-it-works.md](how-it-works.md)).
 
 The scales, `GlowShare`, `CoreFront`, `CoreAhead`, `FrontShare`, `FullDistance`, the rings' turns and the banner frames
 apply at once. The model, `CorePath`, `GlowPath`, whether there is a core or a glow at all (`CoreScale` or `GlowShare`

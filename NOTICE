@@ -15,8 +15,8 @@ travel sound from LE3's SFXGame.pcc, and the engine trail of the Mass Effect 3 g
 Normandy_Engine_Trails, export 757 of LE3's BioA_Nor_203aGalaxyMap.pcc, with its beam mesh, materials and textures. One
 of those materials and four of the textures come from LE3's SFXGame.pcc and Startup.pcc. The mass relay is LE1's relay
 model from NOR10_01_DS2_Flyby_CIN.pcc and a glow from LE1's BIOA_LOS50_06_LAY.pcc, with their materials and textures;
-the two materials the Mass Effect 2 and 3 galaxy maps draw the relay's glow with, 01_RingGlow_INST and 02_rings_INST
-(exports 292 and 293 of LE3's BioA_Nor_203aGalaxyMap.pcc), with their parent materials and textures; and the pixels of
+the material the Mass Effect 2 and 3 galaxy maps draw the relay's growing rings with, 02_rings_INST (export 293 of
+LE3's BioA_Nor_203aGalaxyMap.pcc), with its parent material and textures; and the pixels of
 two flare sprites from LE2's BioA_Nor_103aGalaxyMap.pcc. Its steady core is a copy of that engine trail.
 docs/ASSETS.md lists what it takes and what it does with each file.
 

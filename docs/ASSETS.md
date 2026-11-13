@@ -328,10 +328,10 @@ LE3, so the build takes LE3's copy.
 
 ## The mass relay
 
-The relay in system view has its model, a glow with two materials, and two flare sprites from the games, all in
-`GalaxyMapNormandy_SFX.pcc`, and a steady core copied from the ship's engine trail. The director loads them by path
-when the relay first shows ([how-it-works.md](how-it-works.md#the-relays-look)). Together they add about 2.2 MB to the
-package once loaded, 1.9 MB of it the glow's two materials (DataSize, measured 2026-11-12). They load only with the
+The relay in system view has its model, growing rings with their material, and two flare sprites from the games, all
+in `GalaxyMapNormandy_SFX.pcc`, and a steady core copied from the ship's engine trail. The director loads them by path
+when the relay first shows ([how-it-works.md](how-it-works.md#the-relays-look)). Together they add about 1.8 MB to the
+package once loaded, 1.5 MB of it the rings' material (DataSize, measured 2026-11-13). They load only with the
 galaxy map, never at game start.
 
 ### The model: `MassRelay_VEH`
@@ -344,39 +344,41 @@ says nothing about the source, so that package is the check that export 86 is st
 
 ### The core: `RelayCore`
 
-The steady core in the relay's hub, under the glow, is a copy of `EngineTrail`, made by the build in
+The steady core in the relay's hub, over the growing rings, is a copy of `EngineTrail`, made by the build in
 `GalaxyMapNormandy_SFX.pcc` with mele-mcp's `export_clone`, then renamed `RelayCore`. Nothing new is ported: it draws
-with the trail's own material and textures. `export_set_batch` then turns off both LOD levels of its third emitter, the
-beam, and recolours the other two, the wide halo and the bright hot core, from the engines' deep blue to a paler
+with the trail's own material and textures. `export_set_batch` then turns off its third emitter, the beam (`bEnabled`
+false on its `RequiredModule`, which LE1 copies into the emitter's LOD levels when the file loads), and recolours the other two, the wide halo and the bright hot core, from the engines' deep blue to a paler
 cyan-white. It takes about 7 KB once loaded (DataSize). mele-mcp keeps a copy of the file before each edit, in
 `build/mcp-backups`.
 
-### The breathing glow: `RelayGlow_PS`, `RelayGlow_Mat` and `RelayRings_Mat`
+### The growing rings: `RelayGlow_PS` and `RelayRings_Mat`
 
 `lectool portmesh` copies export 402 of LE1's `BIOA_LOS50_06_LAY.pcc` as `RelayGlow_PS`, with the same checks, here on
 the package `BIOG_V_Cin_MassRelay`. Export 402 is `BIOG_V_Cin_MassRelay.Particles.RingActivation`, the glow on the hub
 of the relay on Ilos. LE2's galaxy map draws its relay's core with `Mass_Relay_Mini` (in LE2's
 `BioA_Nor_103aGalaxyMap.pcc`, and in LE3's), whose two sprite emitters are this glow's first and third, rescaled.
-The build then turns Ilos's glow into LE2's, with mele-mcp's `export_set_batch`:
+The build then turns Ilos's glow into LE2's rings, with mele-mcp's `export_set_batch`:
 
-- The sparks and the second ring flipbook, its second and fourth emitters, have both LOD levels off.
-- The soft glow and the rings take LE2's values where Ilos's differ: sprites 200 to 400 units wide at birth, the rings
-  five a second instead of eight, and the rings' overbright blue. The rest (lifetimes, growth, drift, the glow's
-  colours and fade) is already LE2's. The values were read module by module from both games.
-- The soft glow's alpha is half LE2's. LE1 draws its material with the particles' alpha but not their colour, so its
-  sprites are white, and at LE2's alpha the white covers twice the area of LE2's white centre.
-- The two emitters draw with LE2's own materials. LE1 can't load LE2's shaders, so `lectool portfx` copies them from
-  LE3's `BioA_Nor_203aGalaxyMap.pcc`, which holds the same ones: export 292, `01_RingGlow_INST`, as `RelayGlow_Mat`,
-  and export 293, `02_rings_INST`, as `RelayRings_Mat`, with their parents (`BioVFX_Cin_MassRelay.Materials`),
-  textures and shaders. Their `Depth` is set to -1, as LE2's map sets it. Ilos's own two materials fade a sprite
-  wherever something solid stands within some tens of units behind it, which at the map's scale is the whole hub, so
-  the glow showed only round the model's outline. The build stops if a copy is not the expected material, or if the
-  `Depth` of -1 does not read back.
+- The soft glow, its first emitter, is off. LE2 draws it too, but LE1 draws LE2's material white whatever the
+  particles' colour, and the hub read as a white disc. It is turned off by `bEnabled` false on its `RequiredModule`:
+  when the file loads, LE1 copies that flag into the emitter's LOD levels, so their own `bEnabled` in the file counts
+  for nothing. The build reads the flag back and stops if it is not there.
+- The second ring flipbook and the sparks stay on, as Ilos has them. Every look of the relay tested had them; off, they
+  make the hub whiter.
+- The rings take LE2's values where Ilos's differ: sprites 200 to 400 units wide at birth, five a second instead of
+  eight, and LE2's overbright blue. The rest (lifetime, growth, fade) is already LE2's. The values were read module by
+  module from both games.
+- The rings draw with LE2's own material. LE1 can't load LE2's shaders, so `lectool portfx` copies it from LE3's
+  `BioA_Nor_203aGalaxyMap.pcc`, which holds the same one: export 293, `02_rings_INST`, as `RelayRings_Mat`, with its
+  parent (`BioVFX_Cin_MassRelay.Materials.02_rings`), textures and shaders. Its `Depth` is set to -1, as LE2's map sets
+  it. Ilos's own material fades a sprite wherever something solid stands within some tens of units behind it, which at
+  the map's scale is the whole hub, so the rings showed only round the model's outline. The build stops if the copy is
+  not the expected material, or if the `Depth` of -1 does not read back.
 
-The two materials bring about 1.9 MB of DataSize: the flipbook `DistortFB02_SLOW` (700 KB), `AlphaRing_CLAMPED_Relay`
-(700 KB), `THeal_frame1024` (350 KB), `DotHiRez` (44 KB) and their shaders (345 KB), all with their mips in the
-package. Ilos's own two materials and those of the two emitters that are off stay in the file, about 7 KB, and nothing
-loads them; nor the three textures in `BIOG_V_Z_TEXTURES_A_Z` that stay references to the game's own.
+The material brings about 1.5 MB of DataSize: the flipbook `DistortFB02_SLOW` (700 KB), `AlphaRing_CLAMPED_Relay`
+(700 KB) and its shaders (about 80 KB), with the textures' mips in the package. Ilos's own materials for the soft glow and the rings stay in
+the file, about 1 KB; the soft glow's still loads with the effect, its textures references to the game's own in
+`BIOG_V_Z_TEXTURES_A_Z`, which LE1 keeps loaded.
 
 ### The flare sprites: `RelayFlare_Rays` and `RelayFlare_Ring`
 
@@ -439,8 +441,8 @@ other packages hold only the mod's own work, and [how-it-works.md](how-it-works.
   and `c_flight5_drive_system`;
 - `SR1_Normandy`, with its materials and textures;
 - `EngineTrail`, with its materials, the beam mesh and textures;
-- `MassRelay_VEH` and `RelayGlow_PS`, with their materials and textures, `RelayGlow_Mat` and `RelayRings_Mat` from
-  LE3's galaxy map, with theirs, the textures `RelayFlare_Rays` and `RelayFlare_Ring`, and `RelayCore`, the copy of
+- `MassRelay_VEH` and `RelayGlow_PS`, with their materials and textures, `RelayRings_Mat` from LE3's galaxy map, with
+  its own, the textures `RelayFlare_Rays` and `RelayFlare_Ring`, and `RelayCore`, the copy of
   `EngineTrail`: the mass relay.
 
 A build puts all the packages in `dist/Galaxy Map Normandy/DLC_MOD_GalaxyMapNormandy/CookedPCConsole/`. The files made

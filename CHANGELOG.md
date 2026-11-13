@@ -33,13 +33,13 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   relay size row was run at 50%, 100% and 200% in Pax, Sol and Knossos, with the cursor on the relay, jumps and the
   parking at each size, Restore defaults, a stray value in slot 110 and the French page. Shots with the hub's glow on
   and off, the rings held still, differ only round the relay.
-- The glow in the relay's hub breathes as Mass Effect 2's does: soft sprites that grow and fade over four to five
-  seconds, white where they overlap, and blue rings that grow out of the centre, over a steady blue core that stands
-  just in front of it, so that the hub's white centre stays lit. It is the effect Mass Effect 2's galaxy map draws
-  there, with its values and its two materials (taken from LE3, which has the same ones), built from the glow of the
-  relay on Ilos. LE1 draws one of those materials white, so its sprites are at half of Mass Effect 2's strength. It
-  follows the Mass relay size, stops with a game pause, and goes with the relay when the map closes or the ship jumps.
-- Tested in LE1 on 2026-11-12 for the breathing glow: Pax and Knossos at 50%, 100% and 200%, a jump, closing and
+- The relay's hub pulses as Mass Effect 2's does: blue rings grow out of a steady blue core, five a second, each
+  fading in and out in one to two seconds. They are the rings Mass Effect 2's galaxy map draws there, with its values
+  and its material (taken from LE3, which has the same one), built from the glow of the relay on Ilos. Mass Effect 2
+  also draws a soft glow there, but LE1 draws its material white and the hub read as a white disc, so it is off. The
+  rings follow the Mass relay size, stop with a game pause, and go with the relay when the map closes or the ship
+  jumps.
+- Tested in LE1 on 2026-11-12 for the breathing glow (the soft glow and the rings, before the soft glow was removed): Pax and Knossos at 50%, 100% and 200%, a jump, closing and
   reopening the map, a game pause, and shots with the glow on and off with the rings held still (with the glow off the
   hub does not move at all). Measured in Pax against a Mass Effect 2 capture at the same ring size, with the rings held
   still: the glow's edge moves about as much as Mass Effect 2's, its white centre less, and its bright part reaches
@@ -48,15 +48,16 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   at the same spot as the glow, the game sometimes drew the core first and the white went out, rings moving or not. With
   the core one unit in front, Pax at 100% kept a white centre in every frame of 5 seconds, and 200% in every frame of 4;
   at 50% and 75% a ring's near edge dims it for one to four frames each half turn. Knossos, a game pause, and closing
-  and reopening the map were run again.
+  and reopening the map were run again. On 2026-11-13 the soft glow was turned off live in Pax and Antaeus: the hub
+  stayed blue in every shot.
 - For translators: new ids 74220034 (Mass Relay) and 74220035 (Plot Mass Relay Jump), Mass Effect 2's words for the
   relay, 74220036 and 74220037 (the Mass relay size row), and new English text in 74220022 (the description of the
   mod's row in Mod Settings). A translation mod made from an earlier version lacks the new ids: build its files again
   from this version's.
 - What the mod loads at game start, its classes and its English strings, takes about 147 KB instead of 72 KB. The relay
-  adds about 2.2 MB to what loads with the galaxy map, 5.3 MB in all; 1.9 MB of it is the glow's two materials. The
+  adds about 1.8 MB to what loads with the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The
   mod lets go of it with the rest when the map closes: 75 seconds after the map closed, a test found the package, the
-  relay's model, its core and its glow gone from memory.
+  relay's model, its core and its rings gone from memory.
 - Building the mod needs LE2 installed beside LE1 and LE3: the relay's flare uses two sprites of LE2's galaxy map.
 
 ## v1.5.1 (2026-12-13)

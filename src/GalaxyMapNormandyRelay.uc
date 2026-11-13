@@ -3,8 +3,9 @@ Class GalaxyMapNormandyRelay extends Object;
 // Galaxy Map Normandy's mass relay, the part the player sees (docs/how-it-works.md). The director decides what shows and
 // where (the trip, the gate, the hover test, the parking); this object draws what it is told, every tick:
 // - ShowInSystem: system view of a cluster's relay system. The relay as LE2 draws it: LE1's relay model, its two rings
-//   turning (MakeRings) round a soft glowing core in the hub (MakeCore), with faint rays and the long horizontal streak
-//   the user OK'd on 2026-11-01 (build 0.26), from a copy of the map's own star flare. The user asked on 2026-11-12 for
+//   turning (MakeRings) round a soft glowing core in the hub (MakeCore) that blue rings grow out of (MakeGlow), with
+//   faint rays and the long horizontal streak the user OK'd on 2026-11-01 (build 0.26), from a copy of the map's own
+//   star flare. The user asked on 2026-11-12 for
 //   the rings to turn and the flare to be far fainter: the 0.26 halo, soft ring and hot core, drawn over everything,
 //   read as pasted on the model, so they are off, and the core glow, which the model hides where it is in front, took
 //   their place. The same day they asked for a relay about as big next to the ship and the planets as LE2's, with a
@@ -127,7 +128,7 @@ var transient SkeletalMeshActorSpawnable Body;
 var transient array<SkelControlSingleBone> RingControls;
 // The glowing core in the hub (MakeCore); None when it is off or did not load.
 var transient EmitterSpawnable Core;
-// The breathing glow in the hub (MakeGlow); None when it is off or did not load.
+// The rings that grow out of the core (MakeGlow); None when they are off or did not load.
 var transient EmitterSpawnable Glow;
 // Our words in the map's banners now, and the panel they are in. SyncSwaps and RestoreNatives are the only writers.
 var transient array<NativeSwap> Swaps;
@@ -157,8 +158,8 @@ var array<RelayRing> Rings;
 var float CoreScale;
 var float CoreFront;
 var float CoreAhead;
-// The breathing glow: its effect, and its size as a share of the model's (LE2's: its relay's glow is 0.3386 of its
-// model's scale). 0: no glow, MakeGlow loads nothing.
+// The rings that grow out of the core: their effect, and its size as a share of the model's (LE2's: its relay's glow is
+// 0.3386 of its model's scale). 0: no rings, MakeGlow loads nothing.
 var string GlowPath;
 var float GlowShare;
 var float FrontShare;
@@ -690,9 +691,8 @@ public function bool SetFlareRow(BioSunFlareComponent Row, RelayFlareRow Look)
     return TRUE;
 }
 
-// The steady core in the hub, under the breathing glow (MakeGlow): a soft cyan-blue disk about as wide as the rings,
-// with a white-hot centre, just in front of the glow (CoreSpot). It gives the hub the blue of LE2's relay glow, which
-// the glow's own material doesn't take in LE1 (build.sh says why). Its effect, CorePath, is a copy of the ship's engine
+// The steady core in the hub: a soft cyan-blue disk about as wide as the rings, with a brighter centre, just in front of
+// the rings that grow out of it (MakeGlow, CoreSpot). Its effect, CorePath, is a copy of the ship's engine
 // glow (a wide faint halo and a small bright ball, its beam turned off and both turned from deep blue to a paler
 // cyan-white) that build.sh makes in the package that loads with the ship. Unlike the flare, it is drawn where it is:
 // the parts of the model nearer the camera hide it, so the turning rings pass in front of it. FALSE in SetTemplate
@@ -762,14 +762,13 @@ public function string EffectLack(string Path, out ParticleSystem Template)
     return "";
 }
 
-// The breathing glow in the hub, as LE2's galaxy map draws its relay's core: soft sprites, five a second, that grow to
-// three times their size over four to five seconds while they fade in and out, white where they overlap, and blue
-// rings, five a second, that grow out of the centre in one to two seconds. Some twenty sprites of different ages
-// overlap, so the glow keeps about the same size while it moves inside, as LE2's does. Its effect, GlowPath, is Ilos's
-// relay glow that build.sh trims to LE2's values and draws with LE2's own two materials, which build.sh brings with
-// their textures (so nothing here depends on what the game has loaded). It warms up for five seconds when it starts, so
-// it is full the moment the relay shows. It stands at GlowSpot, just behind the core, and is drawn where it is: the
-// parts of the model nearer the camera cut it, so the rings pass in front of it. FALSE in SetTemplate keeps the actor
+// The rings that grow out of the core, as LE2's galaxy map draws them in its relay's hub: blue rings, five a second,
+// that grow out of the centre in one to two seconds while they fade in and out, so the core seems to pulse. Its
+// effect, GlowPath, is Ilos's relay glow that build.sh trims to LE2's rings and draws with LE2's own material, which
+// build.sh brings with its textures (so nothing here depends on what the game has loaded). LE2 also draws a soft glow
+// there; LE1 draws that one's material white, and the user had it removed (2026-11-13). The effect warms up for five
+// seconds when it starts, so it is full the moment the relay shows. It stands at GlowSpot, just behind the core, and is
+// drawn where it is: the parts of the model nearer the camera cut it, so the turning rings pass in front of it. FALSE in SetTemplate keeps the actor
 // when its system ends. A glow that is missing is logged once (LogGlow); the relay draws without it. Says what it did,
 // for SetRelay's log line.
 public function string MakeGlow()
@@ -830,12 +829,11 @@ public function Vector GlowSpot(Vector Spot, float Size)
     return TowardCamera(Spot, CoreFront * Size);
 }
 
-// Where the core goes: CoreAhead world units (times Size) nearer the camera than the glow, on the same point of the
-// screen. Both are see-through, and the game draws such things one after the other, the farthest first. The hub's white
-// centre shows only while the core is drawn after the glow: with the core first, the glow's white is lost and the hub
-// reads plain blue. At the same spot as the glow, the core kept swapping places with it in that order (the glow's
-// bounds move a little with its sprites, up to about a sixth of a unit at the 100% size), so the white centre went out
-// for a few frames at a time, whatever the rings did (tested 2026-11-13). CoreAhead in front, it is always drawn last.
+// Where the core goes: CoreAhead world units (times Size) nearer the camera than the growing rings, on the same point of
+// the screen. Both are see-through, and the game draws such things one after the other, the farthest first. At the
+// same spot they kept swapping places in that order (the rings' bounds move a little with their sprites, up to about a
+// sixth of a unit at the 100% size), and while LE2's soft glow was drawn too the hub flickered from white to blue
+// (2026-11-13). CoreAhead in front, the core is always drawn last, and the hub looks the same from frame to frame.
 public function Vector CoreSpot(Vector Spot, float Size)
 {
     return TowardCamera(Spot, (CoreFront + CoreAhead) * Size);

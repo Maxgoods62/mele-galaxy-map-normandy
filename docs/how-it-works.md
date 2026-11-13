@@ -282,38 +282,32 @@ In system view the relay has four parts:
   `SkelControlSingleBone` per ring bone (`RingBone01`, `RingBone02`), and each tick sets its angle from the world's
   clock (`Rings`: 0.5 turns a second each). The inner ring hangs in the outer one, so the pair tumbles like a
   gyroscope. The rest of the model keeps its pose, and no asset loads for this.
-- A steady core in the hub, under the glow below: a particle system, `RelayCore`, spawned in an `EmitterSpawnable`
-  (`CoreScale` 1.6). It gives the hub the blue of LE2's relay glow, which the glow's own material doesn't take in LE1.
-  It is a copy of the ship's engine trail that the build makes (see [ASSETS.md](ASSETS.md)): a wide faint halo and a
+- A steady core in the hub, over the growing rings below: a particle system, `RelayCore`, spawned in an
+  `EmitterSpawnable` (`CoreScale` 1.6). It is a copy of the ship's engine trail that the build makes (see [ASSETS.md](ASSETS.md)): a wide faint halo and a
   small bright ball, cyan-white, with the trail's beam turned off. It stands on the hub's centre, which is the model's
   origin, where both ring bones sit, moved toward the camera by `CoreFront` (3) plus `CoreAhead` (1): one unit in front
-  of the glow below, on the same point of the screen. Its sprites are additive and depth-tested: the parts of the rings
+  of the rings below, on the same point of the screen. Its sprites are additive and depth-tested: the parts of the rings
   nearer the camera than the core pass in front of it and the rest pass behind, so the rings read as dark outlines
   turning through the glow. With the rings held still, shots with the core on and off differ only round the relay. The
   core loads by its path when the relay is made, only while the ship holds `GalaxyMapNormandy_SFX.pcc`, and goes with
   the model. When it does not load, or one of its emitters has no material, one log line says why and the relay draws
   without it. `CoreScale` 0 turns it off and loads nothing.
-- A breathing glow in the hub, as LE2's galaxy map draws its relay's core: a particle system, `RelayGlow_PS`, spawned in
-  its own `EmitterSpawnable` `CoreFront` (3) in front of the hub's centre, one unit behind the core. It is Ilos's relay
-  glow (`RingActivation`) trimmed by the build to LE2's `Mass_Relay_Mini` (see [ASSETS.md](ASSETS.md)): soft sprites,
-  five a second, that grow to three times their size over four to five seconds while they fade in and out, and blue
-  rings, five a second, that grow out of the centre in one to two seconds. Some twenty sprites of different ages
-  overlap, so the glow keeps about the same size while it moves inside: that is the slow growing and shrinking of LE2's
-  core. They draw with LE2's own two materials (from LE3's map), whose `Depth` of -1 lets them draw over the model
-  behind them, while the parts nearer the camera still cut them. LE1 draws the glow material with the particles' alpha
-  but not their colour, so the sprites are white; the build halves their alpha, and the white centre shrinks to about
-  LE2's over the core's blue. Its size is `GlowShare` (LE2's 0.3386) of the model's scale. It warms up for five seconds
-  when it is made, so it is full when the relay shows, and it goes with the model. A glow that does not load is logged
-  once and the relay draws without it. `GlowShare` 0 turns it off and loads nothing.
+- Blue rings that grow out of the hub, as LE2's galaxy map draws them in its relay's core: a particle system,
+  `RelayGlow_PS`, spawned in its own `EmitterSpawnable` `CoreFront` (3) in front of the hub's centre, one unit behind
+  the core. It is Ilos's relay glow (`RingActivation`) trimmed by the build to the rings of LE2's `Mass_Relay_Mini` (see
+  [ASSETS.md](ASSETS.md)): rings, five a second, that grow out of the centre in one to two seconds while they fade in
+  and out, so the core seems to pulse. They draw with LE2's own material (from LE3's map), whose `Depth` of -1 lets
+  them draw over the model behind them, while the parts nearer the camera still cut them. Ilos's second ring flipbook and sparks
+  stay on, as Ilos has them. LE2 also draws a soft glow there, sprites that grow and fade over four to five seconds;
+  LE1 draws that glow's material white whatever the particles' colour, so the hub read as a white disc, and it is off. Its size is `GlowShare` (LE2's 0.3386) of the
+  model's scale. It warms up for five seconds when it is made, so it is full when the relay shows, and it goes with the
+  model. Rings that do not load are logged once and the relay draws without them. `GlowShare` 0 turns them off and
+  loads nothing.
 
-The core and the glow are both see-through, and the game draws such things one after the other, the farthest first. The
-hub's white centre shows only while the core is drawn after the glow: when the core is drawn first, the glow's white is
-lost and the hub reads plain blue (why, inside the game's renderer, is not known: the glow's material ships without its
-node graph). With both at the same spot, the order changed by itself, as the glow's bounds move a little with its
-sprites, and the white centre went out for a few frames at a time, whatever the rings did. One unit in front, the core
-is always drawn last (tested in LE1, 2026-11-13: with the rings held still, the core one unit behind the glow gave a
-steady blue hub, one unit in front a steady white one). The rings still pass in front of the centre: at some camera
-angles, as in Pax at the 50% size, a ring's near edge dims it for a few frames each half turn.
+The core and the rings are both see-through, and the game draws such things one after the other, the farthest first.
+At the same spot the order changed by itself, as the rings' bounds move a little with their sprites; while LE2's soft
+glow was drawn too, the hub flickered from white to blue (tested in LE1, 2026-11-13). The core stands one unit in front,
+so it is always drawn last.
 
 The flare stands `FrontShare` (0.42) of the way from the relay toward the camera, on the same point of the screen: a
 solid model at the flare's point would fade it.
