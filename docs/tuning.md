@@ -439,7 +439,7 @@ the jump, and the map then dives into that cluster's relay system and parks the 
 | `DiveClusterTime` | `0.3` | seconds | Longest wait at cluster level, during the dive, for the map's own pause there |
 | `RelayLabel` | `"Plot Mass Relay Jump"` | text | The Enter button and the A prompt on the relay if string 74220035 is empty |
 | `TravelScenePath` | the `TravelScene` sequence | object path | Where the director changes the movie and flyby links |
-| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame, with the camera, the trip and the gate, for this long at 60 frames a second |
+| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame, with the camera, the trip, the gate and the edge, for this long at 60 frames a second |
 
 `ClusterHosts` has one number per cluster, in the order of the cluster numbers, counted from 0: the number at index
 8 is for `Cluster08`. Each number is the relay system, the 02 of `System02`: the system where the relay shows and the
@@ -465,6 +465,47 @@ becomes active. The timeouts count seconds of open map. When `TripTimeout` runs 
 and the director puts back what the trip wrote. When `JumpSentTimeout` runs out, the jump is dropped, the game zooms
 into the cluster as in the normal game, and the game log gets a line that contains `the map did not pause for the
 travel`. Every change of a trip logs a line that starts with `Trip:`.
+
+### The system's edge
+
+In system view a green circle marks the system's edge, with an arrow toward each other system of the cluster. The ship
+leaves the system past the circle, and a system picked at cluster level starts with the ship just inside it.
+[how-it-works.md](how-it-works.md#the-systems-edge) says how. There is no edge while the relays are off
+(`bClusterJump`).
+
+| Value | Default | Unit | What it does |
+|---|---|---|---|
+| `bSystemEdge` | `TRUE` | on or off | Turns the edge on. Off, Back in system view goes up to cluster level, as in the normal game |
+| `EdgeShare` | `1.5` | factor | Radius of the circle, in widest orbits of the system: Mass Effect 2's ratio. The arrows stand on the circle, and the ship leaves past it |
+| `EdgeReach` | `1.6` | factor | How far from the star the cursor can go while the edge is up, in widest orbits. The map's own reach is 1.2 |
+| `EdgeColour` | (0, 1, 0) | colour | Colour of the circle |
+| `EdgeWidthShare` | `3.0` | factor | Width of the circle's line, as a multiple of the circle's scale. The map's own orbit lines use 3 |
+| `CircleTemplateTag` | `PlanetCircleTemplate` | actor tag | The level's orbit line actor that the circle is a copy of |
+| `ArrowScale` | `0.35` | factor | Size of the arrows, the same in every system |
+| `ArrowMeshPath` | `GalaxyMapNormandy_SFX.GMN_ExitArrow` | object path | The arrow's mesh |
+| `EdgeExitMode` | `1` | 0 or 1 | 1 leaves the system with the game's own zoom out and its blur; 0 cuts to cluster level |
+| `EdgeLeaveTimeout` | `3.0` | seconds | Longest wait for cluster level after the ship has left |
+| `EntryShare` | `1.25` | factor | How far from the star the ship starts in a system picked at cluster level, in widest orbits |
+| `EntryTurnStep` | `1820` | 65536 a turn | How far the start spot turns round the star at each try, one way then the other, until it is clear of the relay and the planets: 10 degrees |
+| `EntryTimeout` | `6.0` | seconds | Longest wait for system view after a system is picked |
+| `BackCloseLabel` | `"$136915"` | string id | The controller's B label while Back closes the map: the game's Exit |
+| `BackVanillaLabel` | `"$136914"` | string id | The B label the rest of the time: the game's Zoom Out |
+
+Keep `EdgeReach` above `EdgeShare`, or the cursor stops short of the circle and the ship cannot leave. Keep
+`EntryShare` below `EdgeShare`, or the ship starts outside the circle and leaves at once. Both come from the code and
+were not tried.
+
+The director makes the circle and the arrows each time system view settles: after a zoom into the system, on the way
+back from a planet, after a pause. A change of `EdgeShare`, `EdgeReach`, `EdgeColour`, `EdgeWidthShare` or
+`ArrowScale` shows the next time it does. `EdgeShare` is also read each frame for the way out, so until then the ship
+leaves at the new distance while the circle still shows the old one. `ArrowMeshPath` is read when the mesh loads: once
+per opening of the map, and again after a pause. The arrows take their green from their own material, and no value
+here changes it.
+
+`bSystemEdge` is read each frame, `EdgeExitMode` when the ship leaves, and `EntryShare` and `EntryTurnStep` when the
+ship is placed in a picked system. The two timeouts count seconds of open map. When one runs out, the edge goes back
+to `EG_Off`, and the next settled system view builds it again. Every change of the edge logs a line that starts with
+`Edge:`.
 
 ### The relay's look
 
@@ -543,7 +584,8 @@ its level loads again.
 | `LoadedFlightSound` | The flight sound now loaded, -1 while the map is closed |
 | `Trip` | Where a trip through the relay is, from `RT_None` to `RT_Parking` |
 | `DiveStep` | The step of a dive: `DS_ToCluster`, `DS_WaitResume` or `DS_ToSystem` |
-| `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover` or `G_GalaxyReturn` |
+| `Edge` | Where the system's edge is, from `EG_Off` to `EG_Entering` |
+| `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover`, `G_GalaxyReturn` or `G_SystemClose` |
 | `bSinkProven` | `true` once the sink's self-test has passed for the map's panel |
 | `bRelayHovered` | `true` while the cursor is on the relay |
 | `bRelayMovie` | `true` when the Mass relay movie setting is on, read when the map opens |

@@ -14,6 +14,8 @@ levels, and the way you travel from one cluster to another:
 - The mouse works as in Mass Effect 2, with an arrow pointer and the Enter Orbit button.
 - The mass relays work as in Mass Effect 2 and 3: you leave a cluster through its relay
   ([Mass relays](#mass-relays)).
+- A system has an edge, as in Mass Effect 2: a green circle that you fly past to leave the system
+  ([The system's edge](#the-systems-edge)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
 ship flies. The name labels stay. At galaxy level and in planet view, there is no ship: the marker shows at galaxy
@@ -26,8 +28,9 @@ as in Mass Effect 2 and 3.
 
 ### Leave a cluster
 
-1. Go to the relay system. At cluster level, its banner shows Mass Relay under the system's name. Pick it as you
-   would any other system, and the Normandy travels there.
+1. Go to the relay system. From another system, first fly out past the green circle to cluster level
+   ([The system's edge](#the-systems-edge)). There, the relay system's banner shows Mass Relay under the system's
+   name. Pick it as you would any other system, and the Normandy travels there.
 2. In system view, the relay is LE1's relay model, with a soft blue glow in its hub that blue rings grow out of, its
    two rings turning through the glow, and a faint blue streak, under a Mass Relay banner. When the relay is off the screen, its banner
    goes off with it, as a planet's does. Move the cursor onto the relay: the banner turns orange, and the Enter Orbit
@@ -40,14 +43,32 @@ as in Mass Effect 2 and 3.
 At galaxy level, Back or a pick of your own cluster takes you back down to your relay, with no movie. The galaxy level
 can only be reached through a relay.
 
+### The system's edge
+
+In system view, a thin green circle runs round the system, half as far again from the star as the widest orbit, as in
+Mass Effect 2. Fly the ship past the circle, and the map zooms out to cluster level with the ship on the system you
+left. That is how you go up from a system, since Back closes the map there ([Back](#back)).
+
+On the circle, a green arrow points toward each other system of the cluster that cluster level shows. Each arrow has
+a blue banner with that system's name, and the banner of the relay system's arrow reads Mass Relay under the name. A
+system that the map hides at cluster level gets no arrow. The arrows only show the way: to go to a system, fly out and
+pick it at cluster level.
+
+When you pick another system at cluster level, its view starts with the ship just inside the circle, on the side of
+the system you came from, with nothing selected. If the relay or a planet is in the way there, the ship starts a
+little further round the circle. After a jump through a relay, the ship still parks beside the relay.
+
 ### Back
 
 | Where | Back (Esc, or B on a controller) |
 |---|---|
 | Galaxy level, after the relay | back down to your relay |
 | Cluster level | closes the map |
-| System view | up to cluster level, as in the normal game |
-| System view, with the cursor on the relay | closes the map |
+| System view | closes the map |
+| Planet view | up to system view, as in the normal game |
+
+Wherever Back closes the map, the controller's B prompt reads Exit, the game's own word. To go up from a system, fly
+out past its green circle ([The system's edge](#the-systems-edge)).
 
 ### Inside a cluster
 
@@ -59,7 +80,7 @@ and 3. A docked Normandy still plays the scene of it leaving dock.
 At cluster level, the relay system's banner reads from the top: its name, Mass Relay, then its notable planet when it
 has one, such as Pax, Mass Relay, Noveria. It reads the same whether the system is selected or not, as in Mass
 Effect 2. In system view, the relay's banner is LE1's own planet banner: blue, and orange while the cursor is on the
-relay, as LE1's banners do.
+relay, as LE1's banners do. The banners of the green arrows are the same banner, and they stay blue.
 
 ### Clusters from other mods
 
@@ -88,6 +109,12 @@ controller's buttons were sent to the game as input events. Not run: the Citadel
 (so the A prompt on the relay was never seen), the Enter key on the relay, and the clusters that were still locked in
 the test save. The Mass relay size setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the
 cursor on the relay, jumps and the parking at each size.
+
+The system's edge was tested in LE1 on 2026-11-13, in the Pax and Strenuus systems, in English: the way out past the
+circle, the side the ship starts on, a start after an arrival scene, Back in system view and in planet view, the map
+closed and opened again, a trip through the relay, a hidden system that gets no arrow, Mass Relay under the relay
+system's arrow banner, and the B prompt in system view. Not run: a cluster with only one system, the way out with the controller's stick, and the B prompt at cluster
+level and in planet view.
 
 ## Controls
 
@@ -172,13 +199,14 @@ Only the English and French words were seen in the game.
 ### Controller
 
 The controller keeps the normal game's controls, apart from the mass relays: A on the relay pulls out to galaxy level,
-and Back works as in the [Back](#back) table. On the relay, the A prompt should read Plot Mass Relay Jump. That prompt
-was never seen, since no controller was used in the tests.
+and Back works as in the [Back](#back) table. Where B closes the map, its prompt reads Exit. On the relay, the A
+prompt should read Plot Mass Relay Jump. That prompt was never seen, since no controller was used in the tests.
 
 The stick moves the map cursor, and the ship follows it. The Flight
 speed setting changes how fast the stick moves the cursor. At 100%, the map cursor moves at a little over half its
 speed in the normal game at cluster level, and at about three quarters of it in system view. 200% at cluster level
-and 125% in system view are close to the normal speed.
+and 125% in system view are close to the normal speed. In system view the stick should take the ship out past the
+green circle as the mouse does, but that was not tested.
 
 When you move the stick, the arrow hides until you move the mouse again. As soon as you touch the controller, the game
 shows its controller prompts and the Enter Orbit button hides. A click or a key press brings the button back, but a
@@ -309,7 +337,14 @@ prompt. With a logger ASI, the game log has a line that contains `Jump to Active
 In that opening of the map, the mod could not take over Back and Select, so they work as in the normal game: Back goes
 up to galaxy level, and picks there are the normal game's. Another mod that uses the same handler number on the map
 would cause this. With a logger ASI, the game log has a line that contains `Sink:`. This case was tested by forcing it
-in a running game. A click on the relay should still pull out to galaxy level, but that was not tested.
+in a running game. A click on the relay should still pull out to galaxy level, but that was not tested. The system's
+edge does not use that handler, so Back in system view should still close the map (not tested either).
+
+### No green circle in system view
+
+Without the circle, Back in system view goes up to cluster level, as in the normal game, so you can still leave the
+system. With a logger ASI, the game log has a line that contains `fail open` when the mod tried to make the circle and
+could not. This case was not tested.
 
 ### Report a problem
 

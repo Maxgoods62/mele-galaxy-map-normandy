@@ -86,7 +86,7 @@ description, 74220031, names the Off word too: keep the two the same.
 | 74220031 | its description | Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it. |
 | 74220032 | the value of Mass relay movie when it plays | On |
 | 74220033 | the value of Mass relay movie when it does not | Off |
-| 74220034 | the mass relay's name: the banner beside the relay in system view; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
+| 74220034 | the mass relay's name: the banner beside the relay in system view; in the cluster's other systems, the box under the relay system's name on the banner of the arrow that points to it; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there, which no test has shown on screen yet | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |
 | 74220037 | its description | Size of the mass relay in system view. |
@@ -102,6 +102,9 @@ The relay's banners grow to fit 74220034, as the game's own name banners do. The
 wider for a long label, so 74220025 to 74220027 and 74220035 can be a little longer than the English. Past that, the
 code lets the words run over the button's edges (not tested). When a label changes the button's width, the game log
 has the line `Enter button: '<label>' is <n> units wide, art widened <x> times`.
+
+The controller's B label and the system names on the arrows' banners are the game's own strings, so they need no
+string of this mod: B reads 136915 (Exit) where Back closes the map, and 136914 (Zoom Out) elsewhere.
 
 Ids 74220038 to 74229999 are kept for this mod's later strings, and 74220020 is retired: leave them out of your
 files.
@@ -150,6 +153,9 @@ On 2026-11-12, in a French game, the mass relay showed this mod's French words: 
 system view and in the box at cluster level, and "Saut cosmodésique" on the Enter button. The same day the Mass relay
 size row showed its French name, its description and its French percents on the page and on its step page.
 
+On 2026-11-13, in an English game, an arrow's banner showed its system's name in system view, and the controller's B
+label read Exit there.
+
 On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 
 - Without a translation mod, a Russian game showed this mod's Russian words on the Enter button, at both levels.
@@ -162,5 +168,6 @@ On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 
 Still untested: the Mass relay movie row in languages other than English, French and Russian, its description and On
 value in Russian, the Mass relay size row and the relay's words in languages other than English and French, the
-controller's A prompt on the relay in any language, the Scan word with a translation, the cases under
-[When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as untested.
+arrows' banners and the B label in languages other than English, the controller's A prompt on the relay in any
+language, the Scan word with a translation, the cases under [When a string is missing](#when-a-string-is-missing), and
+what the toolkit page lists as untested.

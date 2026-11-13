@@ -14,7 +14,7 @@ The build makes these packages (`.pcc` files, which hold the game's objects):
 | `Startup_MOD_GalaxyMapNormandy` | the director, the relay's look, the sink handler, the ship light, the settings helper | at startup |
 | `DLC_MOD_GalaxyMapNormandy_GlobalTlk*` | the mod's name, the settings strings, the number patterns, the button's words and the relay's words, one per language code, with two talk tables each (`GlobalTlk_tlk` and `GlobalTlk_tlk_M`) | at startup |
 | `GalaxyMapNormandy_NOR10` | an empty level with one director actor | with the Normandy's levels |
-| `GalaxyMapNormandy_SFX` | the SR-1 mesh, the engine trail, the sound cues, the relay's model, core, glow and flare sprites | by the director, while the galaxy map is open: it lets go when the map closes, once the flight sounds have faded, and the game frees the package at its next garbage collection |
+| `GalaxyMapNormandy_SFX` | the SR-1 mesh, the engine trail, the sound cues, the relay's model, core, glow and flare sprites, the arrow of the system's edge | by the director, while the galaxy map is open: it lets go when the map closes, once the flight sounds have faded, and the game frees the package at its next garbage collection |
 | `ModSettings_Submenus_GalaxyMapNormandy` | the settings pages | when the player opens them |
 
 `AutoLoad.ini` names the startup package and the talk table, the game's string table. Its `NameStrRef` is 74220000,
@@ -75,10 +75,10 @@ The director logs each label it hides.
 `ClusterHosts` names ([tuning.md](tuning.md#mass-relays)), or, for a cluster with no entry there, such as one another
 mod adds, its first system. The relay is not an object of the map but a point in the relay system's view
 (`RelaySpot`). `RelayBearings` gives its direction from the star for each cluster, and it sits `RelayOrbitShare` (1.1)
-times the system's widest orbit out, inside the cursor's reach of 1.2 times that orbit. The cursor is on the relay
-when the ring is within `HoverRadius` (32) of that point and nothing is selected. The map never selects the relay, so
-the director tests the hover and takes the press itself. The Mass relay size setting scales the hover radius and the
-parking with the model: at 200% the cursor is on the relay within 64 units.
+times the system's widest orbit out, inside the map's own cursor reach of 1.2 times that orbit. The cursor is on the
+relay when the ring is within `HoverRadius` (32) of that point and nothing is selected. The map never selects the
+relay, so the director tests the hover and takes the press itself. The Mass relay size setting scales the hover radius
+and the parking with the model: at 200% the cursor is on the relay within 64 units.
 
 The director tracks a trip through the relay in one state, `ERelayTrip`. `SetTrip` is its only writer. Each change
 logs a line that starts with `Trip:`, and the change back to `RT_None` puts back what the trip wrote.
@@ -99,8 +99,8 @@ and the movie outlasts any timeout. A trip also ends when the map closes (its pa
 or opens again with a new panel. Each way out leaves the map as the game would have it.
 
 A map that opens at galaxy level, because the game found no cluster for the Normandy, stays as in the normal game for
-that whole opening: no relay, no gate and no jump (`NoteOpening`, not tested). With `bClusterJump` off, the map
-travels as in the normal game, apart from the Mass relay movie setting.
+that whole opening: no relay, no gate, no jump and no edge round a system (`NoteOpening`, not tested). With
+`bClusterJump` off, the map travels as in the normal game, apart from the Mass relay movie setting.
 
 #### Moving between levels
 
@@ -148,10 +148,10 @@ was not checked in game.
 
 The parking (`Park`) waits for a settled, active system view with the ship spawned. It puts the cursor and the ship
 `ParkDistance` (51.2) across the relay's bearing, on the `ParkSide` side, then steps them `ParkStep` (12.8) at a
-time toward the star until they are outside the hover radius, inside the cursor's reach and outside every planet's scan
-range. All three distances are times the Mass relay size setting, so a bigger relay parks the ship farther out. The
-ship faces `RelayYaw` plus a quarter turn, and nothing is selected. The game log gets a line that starts with
-`Relay: parked`, with the three distances.
+time toward the star until they are outside the hover radius, inside the map's own cursor reach and outside every
+planet's scan range. All three distances are times the Mass relay size setting, so a bigger relay parks the ship
+farther out. The ship faces `RelayYaw` plus a quarter turn, and nothing is selected. The game log gets a line that
+starts with `Relay: parked`, with the three distances.
 
 #### The jump
 
@@ -208,11 +208,18 @@ puts the game's strings back on a panel that is still live (`DropGate`).
 | `G_Vanilla` | any other time | the game's | the game's |
 | `G_ClusterClose` | cluster view of the Normandy's cluster, settled, its relay system found | closes the map | to the sink (12) while another system is selected |
 | `G_RelayHover` | system view, settled, cursor on the relay | closes the map | to the sink (10): the relay press |
+| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold | closes the map | the game's |
 | `G_GalaxyReturn` | galaxy level, reached through the relay | to the sink (11): back to the relay | to the sink (11) while the Normandy's cluster is selected |
 
 `leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. In
 `G_RelayHover` the director also turns on the controller's A prompt with string 74220035 (`setButtonActive`,
 `setButtonText`). No controller was used in the tests, so that prompt was never seen.
+
+`SetGate` also writes the controller's B label (`_root.controller.setButtonText`). While Back holds the Close message,
+in `G_ClusterClose`, `G_RelayHover` and `G_SystemClose`, B reads the game's string 136915, Exit, which the movie
+already shows beside X. The rest of the time B reads 136914, Zoom Out, the movie's own B label. The game translates
+both, so the mod has no string for them. `DropGate` puts 136914 back on a live panel. Exit was seen on B in system view
+(2026-11-13). The label at cluster level and in planet view was not checked.
 
 The sink is `GalaxyMapNormandySink`, a `BioSFHandler` with handler id 90. The director adds it once to each new map
 panel, at the end of its handler list, because the camera reads the first handler. The game hands a command to the
@@ -222,10 +229,12 @@ acts on it at the top of its next tick (`TakeSinkCommand`). The sink's `HandleIn
 
 To send a command as the movie would, the director swaps the movie's `CloseGalaxyMapGui` string for it, calls
 `_root.exitGalaxyMap`, which sends that string, and puts the Close back (`SendMovieCommand`). The handler runs inside
-the call. When the sink is added, a self-test sends it command 99 this way. Until that command has come back, every
-gate stays `G_Vanilla`, so the map fails open: Back at cluster level goes up to galaxy level as in the game. If another
-handler on the panel already has id 90, the sink stays out for that opening. Both cases log a line that starts with
-`Sink:`. The self-test passed at every opening in the tests, and the failure was tested by forcing it (2026-11-12).
+the call. When the sink is added, a self-test sends it command 99 this way. Until that command has come back,
+`G_ClusterClose`, `G_RelayHover` and `G_GalaxyReturn` are not used, so the map fails open: Back at cluster level goes
+up to galaxy level as in the game. `G_SystemClose` does not wait for the self-test, since it sends nothing to the sink.
+If another handler on the panel already has id 90, the sink stays out for that opening. Both cases log a line that
+starts with `Sink:`. The self-test passed at every opening in the tests, and the failure was tested by forcing it
+(2026-11-12).
 
 Each press first passes `PressAllowed`: the map settled and not paused, no message box, the panel live, the target live
 in `m_pDynamicObjects`, and the trip in the state the press expects. A failure does nothing and logs a line that
@@ -344,6 +353,100 @@ The relay loads them by path the first time it shows, and only while the directo
 When the map pauses or closes, the director's cleanup releases the relay: its actors are destroyed, its clips leave
 the movie and its references go, so the package is freed with the ship's. No class default points at an asset.
 
+#### The system's edge
+
+[using.md](using.md#the-systems-edge) says what the player sees, and [tuning.md](tuning.md#the-systems-edge) has the
+values. The edge is part of the relays' travel: there is none with `bClusterJump` off, or in a map that opened at
+galaxy level. `bSystemEdge` turns it off alone.
+
+The director keeps the edge in one state, `EEdge`. `SetEdge` is its only writer, and each change logs a line that
+starts with `Edge:`.
+
+| State | What happens | What `SetEdge` undoes on the way out |
+|---|---|---|
+| `EG_Off` | no edge | nothing |
+| `EG_Building` | the circle and the arrows are made, within one tick | what was made, unless the edge arms |
+| `EG_Armed` | the edge is up: the cursor's reach is raised, the banners show and Back closes the map | the circle, the arrows, their banners and the raised reach (`DropEdge`) |
+| `EG_Leaving` | the ship flew out, until cluster view settles | nothing: the zoom is the map's own |
+| `EG_Entering` | a system was picked at cluster view, until its system view settles | its note of the panel the pick was made on |
+
+A settled system view builds the edge (`BuildEdge`), once the director holds `GalaxyMapNormandy_SFX` for the ship,
+because the arrow's mesh is in that package. A zoom, a pause, another system or the close of the map takes an armed
+edge down, and the next settled system view builds it again. A trip through the relay wins over the edge: `SetTrip`
+takes the edge down when a trip starts, no entry starts while one runs, and the parking's spot beside the relay stays.
+`G_SystemClose` holds only in `EG_Armed`, so Back is the game's own again as soon as the edge is down.
+
+The circle needs no asset. The level has a template actor for the map's orbit lines, tagged `PlanetCircleTemplate`,
+and `MakeCircle` finds it by that tag, as the map's own code does. It spawns an actor at the star with the template's
+mesh, rotation and depth group. The map scales that ring mesh by a tenth of an orbit's radius, so the circle's scale
+is a tenth of `EdgeShare` (1.5, Mass Effect 2's ratio) times the widest orbit. Its line is a new instance of the
+template's material, with `Colour` set to `EdgeColour` (green) and `Width` to `EdgeWidthShare` (3) times the scale,
+the map's own rule for an orbit's line.
+
+The game's camera keeps the cursor within 1.2 times its `m_fMaxOrbitDistance` of the star, and the map sets that
+value to the system's widest orbit at each level change. The circle is farther out than that. So while the edge is
+armed, the director writes `EdgeReach` (1.6) times the widest orbit, divided by 1.2, into that value, when it arms and
+again on each settled tick. The cursor then reaches 1.6 widest orbits, just past the circle, and the mouse's target is
+held to the same limit. `DropEdge` puts the map's value back if the camera still holds the raised one. The relay's
+spot, the parking and the edge itself still measure from the true widest orbit, which `TrueOrbit` returns while the
+raised value is in the camera. Measured from the raised value, the relay would sit a third farther out while the edge
+is armed.
+
+The ship is out when it is farther from the star than the circle, measured flat, with nothing selected and the cursor
+off the relay (`ShipOutside`). `LeaveSystem` then sets the gate back to `G_Vanilla` and sends the game's own Back
+through the movie (`SendMovieCommand`), so the map zooms out with its own blur and puts the cursor on the system it
+left. With `EdgeExitMode` 0, or when that Back starts no zoom, the director cuts to cluster level instead (`CamStep`).
+`EG_Leaving` ends when cluster view settles. It also ends after `EdgeLeaveTimeout` (3 s of open map), or when system
+view is settled again because no zoom ran.
+
+`MakeArrows` reads the rows of the camera's cluster in the map's system table. Each other system gets an arrow if its
+live actor is in `m_pDynamicObjects` (found by its tag and its name's string id, as the relay system is), shown and
+selectable. A system the map hides gets none, as in Mass Effect 2. The arrow's bearing is the one the two systems have
+at cluster view. It comes from the two actors, which stay where the cluster laid them out while the map shows a
+system. If the actor of the system on show is not found, it comes from the `X` and `Y` of the two rows. The arrow
+stands on the circle at that bearing with its tip turned outward, at `ArrowScale` (0.35) in every system.
+
+The mesh is Mass Effect 3's galaxy map arrow, `GMN_ExitArrow` in `GalaxyMapNormandy_SFX`
+([ASSETS.md](ASSETS.md#the-edges-arrow-gmn_exitarrow)). The director loads it by its path the first time it builds an
+edge after the map opens or comes back from a pause, and lets go of it with the ship's mesh when the map pauses or
+closes. It adds about 89 KB to that package and nothing to what loads at startup. With no table row or no mesh the
+edge still arms, with its circle and no arrow, and the `Edge:` line of the arming says which.
+
+The banners are nine more copies of the movie's `PlanetName` banner, in `GalaxyMapNormandyRelay`: `gmnEdge0` to
+`gmnEdge7` at depths 1040004 to 1040011, and `gmnEdgeSub` at 1040012. On each settled tick the director hands
+`ShowEdge` the arrows' points, their systems' name ids and the index of the relay system's arrow. Each banner is on
+frame 4 (blue) with the system's name, the game's own string, and `Draw` puts its tip on the arrow's point each frame,
+as for the relay's banner. `gmnEdgeSub` is the Mass Relay box (string 74220034) under the banner of the relay system's
+arrow. With eight clips, a ninth arrow would have no banner. A system whose name string is empty has none either, and
+that logs a line.
+
+An entry starts at the pick of a system at cluster view: when the travel prompt is answered (`ClusterPick`,
+`UpdatePrompt`), or when the director sees the map's zoom from cluster view down into a system. `BeginEntry` notes the
+ship's heading and the system the ship comes from, the camera's `m_nActiveWorld`. `EG_Entering` then waits for the new
+system view, through the pause of the travel, as long as the map's panel stays open. On the first settled tick there,
+`PlaceEntry` puts the cursor and the ship `EntryShare` (1.25) times the widest orbit from the star, clears the
+selection and turns the ship to face into the system. `BuildEdge` follows in the same tick.
+
+The side of the entry is the bearing from the star toward the system the ship came from, taken as the arrows' bearings
+are (`EntrySide`). The ship's heading at the pick was not reliable for this: once the ship has flown past the system
+it picked, its nose can point anywhere. Only when the ship came from no other system of the cluster, as when the
+player goes back into the system they just left, is the side the one opposite that heading (read in the code; the
+tests entered a system from another one). The spot is on the cursor's plane through the star, since the map's cursor
+can still be off that plane on the first settled tick. A spot within the relay's hover radius or a planet's selection
+range turns round the star by `EntryTurnStep` (10 degrees), one way then the other, for up to 18 tries.
+
+An entry is dropped when the map goes to galaxy level or planet view, closes, opens again on a new panel, or stays
+open for `EntryTimeout` (6 s) without a settled system view. A system view that comes after that starts with the ship
+where the map puts the cursor, and the edge is built as in any system view.
+
+The edge fails open. If the camera has no centre object or no orbit, if no actor with a mesh has the template's tag,
+or if the spawn fails, the state goes back to `EG_Off` with a log line that contains `fail open`, and the director
+does not try again until the map has left system view. Back then stays the game's own and goes up to cluster view, so
+the player is never shut in a system. These failures were not forced in a test.
+
+The edge was tested in LE1 on 2026-11-13, in Pax and Strenuus. [using.md](using.md#what-was-tested) lists what was
+run and what was not.
+
 ### Mouse and controller
 
 The controller keeps the game's own control, apart from what the gate changes ([Back and Select: the
@@ -444,7 +547,7 @@ plays a loop wave once, so the director restarts each loop with a crossfade. [tu
 | Path | What it holds | More |
 |---|---|---|
 | `src/GalaxyMapNormandyDirector.uc` | the director, with its values in `defaultproperties` | [tuning.md](tuning.md) |
-| `src/GalaxyMapNormandyRelay.uc` | the relay's look: model, flare, glow and banners | [tuning.md](tuning.md#the-relays-look) |
+| `src/GalaxyMapNormandyRelay.uc` | the relay's look: model, flare, glow and banners, and the banners of the system's edge | [tuning.md](tuning.md#the-relays-look) |
 | `src/GalaxyMapNormandySink.uc` | the handler that takes the movie's presses for the director | |
 | `src/GalaxyMapNormandyShipLight.uc` | the ship's sky light | |
 | `src/GalaxyMapNormandySettings.uc` | the settings in the gamer profile | |

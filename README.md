@@ -56,8 +56,11 @@ view, put the cursor on the relay and select it: the map pulls out to galaxy lev
 there. The relay movie plays, and you arrive in system view beside that cluster's relay. Back, or a pick of your own
 cluster, takes you back down to your relay.
 
-Inside a cluster, a move to another system has no travel prompt and no flyby movie. Back at cluster level closes the
-map. Details: [docs/using.md](docs/using.md#mass-relays).
+In system view, a thin green circle marks the system's edge, as in Mass Effect 2. Fly the ship past it to go up to
+cluster level. Green arrows on it point to the cluster's other systems.
+
+Inside a cluster, a move to another system has no travel prompt and no flyby movie. Back closes the map at cluster
+level and in system view. Details: [docs/using.md](docs/using.md#mass-relays).
 
 ## Settings
 
@@ -99,9 +102,10 @@ hold for every save and apply the next time the map opens. Details: [docs/using.
 ## Credits
 
 - BioWare and Electronic Arts, for Mass Effect Legendary Edition. The built mod holds content read from your games:
-  the SR-1 model, the mass relay model and its glow from LE1, two flare sprites from LE2, the travel sound and engine
-  trail from LE3 and two LE1 interface sounds used as templates ([docs/ASSETS.md](docs/ASSETS.md)). The Enter Orbit
-  button is LE1's own galaxy map button. Its words, and the relay's, are Mass Effect 2's.
+  the SR-1 model, the mass relay model and its glow from LE1, two flare sprites from LE2, the travel sound, the engine
+  trail and the edge's arrow from LE3 and two LE1 interface sounds used as templates
+  ([docs/ASSETS.md](docs/ASSETS.md)). The Enter Orbit button is LE1's own galaxy map button. Its words, and the
+  relay's, are Mass Effect 2's.
 - The LE1 Community Patch team, for the Sideloader and the Mod Settings Menu. The mod's settings pages include a copy
   of that menu's page code.
 - ME3Tweaks, for M3 and [Legendary Explorer](https://github.com/ME3Tweaks/LegendaryExplorer), whose core library the
