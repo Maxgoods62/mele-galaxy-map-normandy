@@ -430,6 +430,11 @@ the jump, and the map then dives into that cluster's relay system and parks the 
 | `RelayOrbitShare` | `1.15` | factor | How far out the relay sits where `RelayOrbitShares` has 0 or no entry |
 | `RelayTurnLimit` | `45` | degrees | How far the director may turn the relay from its bearing to keep it off a planet |
 | `RelayClearMargin` | `2.0` | units | Room kept between a planet's selection area and the relay's hover area |
+| `bRelayCircle` | `TRUE` | on or off | Draws the relay's orbit line in system view: a line round the star through the relay, as Mass Effect 2 draws one (Mass Effect 3 shows none) |
+| `bRelayCircleInNebula` | `FALSE` | on or off | Draws the orbit line in a system that shows a nebula too (Widow). Mass Effect 2 draws none there |
+| `RelayCircleWidthShare` | `3.0` | factor | Width of the orbit line, as a multiple of its scale. The map's own orbit lines use 3 |
+| `RelayCircleIntensity` | `1.0` | factor | Brightness of the orbit line. The map's own lines use 1 |
+| `RelayCircleLitIntensity` | `10.0` | factor | Brightness of the orbit line while the cursor is on the relay. The map lights a selected planet's line at 10 |
 | `HoverRadius` | `32.0` | units | The cursor is on the relay within this distance |
 | `ParkDistance` | `51.2` | units | How far beside the relay the ship parks |
 | `ParkStep` | `12.8` | units | How far the parking moves the ship toward the star at each try, until the spot is clear |
@@ -499,7 +504,11 @@ hover area and parks the ship farther out. The setting is read when the map open
 
 The director reads `bClusterJump`, `ClusterHosts`, `RelayBearings`, `RelayOrbitShares`, `RelayOrbitShare`,
 `RelayClearMargin`, `RelayTurnLimit` and `HoverRadius` each frame, and checks the relay against the planets again only
-when one of them, the relay size, the system or its number of objects changes. It reads `ParkDistance`, `ParkStep`,
+when one of them, the relay size, the system or its number of objects changes. It reads `bRelayCircle` and
+`bRelayCircleInNebula` each frame: turned off, the orbit line comes down at the next frame. `RelayCircleWidthShare` is
+read when the line is drawn, so a new width shows once the line is drawn again (another system, or the relay back in
+system view). `RelayCircleIntensity` and `RelayCircleLitIntensity` are read when the line is drawn and each time the
+cursor comes on or off the relay. It reads `ParkDistance`, `ParkStep`,
 `ParkSide`, `ParkEdgeMargin`, `ParkSwingStep` and `ParkSwingShare` at the parking and `RiseMode` at the press. It reads
 `TravelScenePath` each time the map becomes active. The timeouts count seconds of open map. When `TripTimeout` runs out,
 the trip ends where the map is, and the director puts back what the trip wrote. When `JumpSentTimeout` runs out, the

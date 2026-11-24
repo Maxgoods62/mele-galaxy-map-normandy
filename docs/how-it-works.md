@@ -89,6 +89,22 @@ ring is within `HoverRadius` (32) of that point and nothing is selected. The map
 director tests the hover and takes the press itself. The Mass relay size setting scales the hover radius and the parking
 with the model: at 200% the cursor is on the relay within 64 units.
 
+While the relay shows in system view, the director also draws its orbit line, as Mass Effect 2 does
+(`PlanetMassRelayCircle`; Mass Effect 3's code has a "Mass Relay Circle" too, but its map shows no line through the
+relay): a copy of the map's own orbit line (`OrbitLine`, the template the edge's circle copies too,
+[below](#the-systems-edge)), centred on the star, through the relay. It keeps the template's colour, as LE1's own lines
+do, with a Width of `RelayCircleWidthShare` (3) times its scale and an Intensity of `RelayCircleIntensity` (1), as the
+map gives its own. While the cursor is on the relay its Intensity is `RelayCircleLitIntensity` (10), as the map lights
+the line of the planet it selects (`SetRelayCircleLit`, from `SetRelayHovered`). The radius is measured flat, as the
+planets' orbits are (`WorkOutShownOrbit`).
+`UpdateRelayCircle` runs at the end of `UpdateRelay` each active tick. It draws the line again only when the star, the
+system or the relay's distance from the star changes, and `DropRelayCircle` takes it down whenever the relay stops
+showing in system view (a zoom, a trip, cluster view), at the relay press, when the map has no panel, and when the map
+pauses or closes (`Cleanup`). A system whose row in the map's system table sets `ShowNebula` (in LE1 only Widow) gets no
+line, as in Mass Effect 2, unless `bRelayCircleInNebula`. The game log gets `Relay: orbit line <distance> from the star` each time it is drawn,
+`Relay: orbit line down (<why>)` when it comes down, and `Relay: no orbit line …` for a nebula system or a failed copy;
+after a failed copy the director tries again only once the relay has left system view.
+
 #### The widest orbit the map shows
 
 The map's own widest orbit, the camera's `m_fMaxOrbitDistance`, comes from every Planet row of the system in its

@@ -18,6 +18,9 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   Widow's relay now sits a little past the Citadel, instead of twice as far out. Where a planet would be in the way, the
   relay turns off it. Tested in LE1 on 2026-11-23 in the relay system of every cluster at 75%, in eight of them at 100%
   and in ten at 200%, and in Hong and Utopia at 150% and 175% too.
+- The relay sits on its own orbit line, as in Mass Effect 2: a line round the star through the relay, in the colour
+  and width of the map's own orbit lines, lit while the cursor is on the relay as a planet's line is. Widow has none, as
+  in Mass Effect 2, which draws none in a system with a nebula. Mass Effect 3 shows no such line.
 - At galaxy level after the relay, Back or a pick of your own cluster takes you back down to your relay, with no movie.
 - Back at cluster level closes the map. Before, it went up to galaxy level.
 - A system's edge, as in Mass Effect 2: a thin green circle round the system, half as far again as the widest orbit the

@@ -254,6 +254,21 @@ var transient int RelayKeyBearing;
 var transient float RelayKeyShare;
 var transient float RelayKeyClearance;
 var transient int RelayKeyTurnLimit;
+// The relay's orbit line (UpdateRelayCircle): drawn while the relay shows in system view, round the star through the
+// relay. RelayCircleLine is its material instance (its Intensity follows the hover, SetRelayCircleLit). RelayCircleCentre,
+// RelayCircleRadius and RelayCircleWorld are what it was drawn for (the star, the relay's distance from it,
+// Active_World / 100); a change of any of them draws it again. bRelayCircleSkip says that the system RelayCircleSkipRead
+// names (0: none read yet) shows a nebula (its ShowNebula is set in the map's system table): no line there, as Mass
+// Effect 2 draws none. RelayCircleFailWorld is the system where no line could be made, not tried again until the relay
+// leaves system view (0: none).
+var transient DynamicSMActor_Spawnable RelayCircle;
+var transient MaterialInstanceConstant RelayCircleLine;
+var transient Actor RelayCircleCentre;
+var transient float RelayCircleRadius;
+var transient int RelayCircleWorld;
+var transient int RelayCircleSkipRead;
+var transient bool bRelayCircleSkip;
+var transient int RelayCircleFailWorld;
 // The widest orbit the map can show in this system view (ShownOrbit), worked out from the inputs ShownKey* hold: the
 // system (Active_World / 100), the star, the number of objects in the map's list, the map's own widest orbit
 // (TrueOrbit), its planet, system and cluster tables (the rows and the viewed system's row come from them), the farthest
@@ -453,6 +468,16 @@ var array<float> RelayOrbitShares;
 var float RelayOrbitShare;
 var int RelayTurnLimit;
 var float RelayClearMargin;
+// The relay's orbit line, as Mass Effect 2 draws one through its relays (Mass Effect 3 shows none): a copy of the map's
+// own orbit line in its own colour, its line Width RelayCircleWidthShare times its scale (3, as LE1's own orbits), at
+// Intensity RelayCircleIntensity, and RelayCircleLitIntensity while the cursor is on the relay (LE1 lights the line of
+// the object it selects at 10, the others at 1). bRelayCircle draws it, bRelayCircleInNebula also in a system that shows
+// a nebula (Widow; Mass Effect 2 draws none there).
+var bool bRelayCircle;
+var bool bRelayCircleInNebula;
+var float RelayCircleWidthShare;
+var float RelayCircleIntensity;
+var float RelayCircleLitIntensity;
 var float HoverRadius;
 var float ParkDistance;
 var float ParkStep;
@@ -540,6 +565,8 @@ public event function Tick(float DeltaTime)
     UpdateLocationMarker(GalaxyCam.m_nCurrentState);
     if (Handler == None || Handler.oPanel == None)
     {
+        // No map panel while the mode is still active: the relay's orbit line has no relay to go with.
+        DropRelayCircle("no map panel");
         return;
     }
     NoteOpening();
@@ -2929,17 +2956,19 @@ public function TripInactive()
 
 // What the cursor and the map show of the relay (GalaxyMapNormandyRelay), each active tick. System view of the relay
 // system, settled, no trip (or the parking's last ticks): the relay at RelaySpot, hovered while the cursor is within
-// HoverRadius (times RelayScale) of it and nothing else is selected. Cluster view, settled, no trip: the banner of the
-// relay system (HostActorAt). Anything else hides it all.
+// HoverRadius (times RelayScale) of it and nothing else is selected, and its orbit line (UpdateRelayCircle). Cluster
+// view, settled, no trip: the banner of the relay system (HostActorAt). Anything else hides it all.
 public function UpdateRelay()
 {
     local Actor Host;
     local Vector Spot;
     local bool bShown;
+    local bool bInSystem;
     local bool bHover;
 
     if (Relay == None)
     {
+        DropRelayCircle("no relay");
         return;
     }
     // Shown only while the ship holds GalaxyMapNormandy_SFX (SpawnShip): the relay loads its pieces from it by path, and a
@@ -2955,6 +2984,7 @@ public function UpdateRelay()
             SetRelayHovered(bHover);
             Relay.ShowInSystem(Spot, bHover);
             bShown = TRUE;
+            bInSystem = TRUE;
         }
         else if (GalaxyCam.m_nCurrentState == 2 && Trip == ERelayTrip.RT_None)
         {
@@ -2972,6 +3002,99 @@ public function UpdateRelay()
         SetRelayHovered(FALSE);
         Relay.HideAll();
     }
+    UpdateRelayCircle(bInSystem, Spot);
+}
+
+// The relay's orbit line, each active tick: while the relay shows in system view (bWanted, at Spot), a copy of the map's
+// own orbit line round the star through the relay, in the map's own colour and width, as Mass Effect 2 draws its own.
+// Drawn again only when the star, the system or the relay's distance from the star changes; anything else takes it down
+// (DropRelayCircle). None in a system whose table row sets ShowNebula (Widow), unless bRelayCircleInNebula. The distance
+// is measured flat, as WorkOutShownOrbit measures the planets' orbits: the copy lies flat at the star, as the map's own
+// lines do. Lit while the cursor is on the relay (SetRelayCircleLit). When no line can be made (no template actor), the
+// system is not tried again until the relay leaves system view.
+public function UpdateRelayCircle(bool bWanted, Vector Spot)
+{
+    local Actor Centre;
+    local Vector Delta;
+    local float Radius;
+    local int World;
+
+    Centre = None;
+    if (bWanted && bRelayCircle && GalaxyCam != None)
+    {
+        Centre = GalaxyCam.m_pCenterObject;
+    }
+    if (Centre == None)
+    {
+        DropRelayCircle("the relay left system view");
+        RelayCircleFailWorld = 0;
+        return;
+    }
+    World = GalaxyCam.m_nActiveWorld / 100;
+    if (RelayCircleSkipRead != World)
+    {
+        RelayCircleSkipRead = World;
+        bRelayCircleSkip = ViewedSystemShowsNebula();
+        if (bRelayCircleSkip)
+        {
+            LogInternal("Relay: no orbit line in Active_World " $ World $ "xx, its system shows a nebula"
+                $ (bRelayCircleInNebula ? " (drawn anyway: bRelayCircleInNebula)" : ""), 'GalaxyMapNormandy');
+        }
+    }
+    if ((bRelayCircleSkip && !bRelayCircleInNebula) || RelayCircleFailWorld == World)
+    {
+        DropRelayCircle("no line in this system");
+        return;
+    }
+    Delta = Spot - Centre.Location;
+    Delta.Z = 0.0;
+    Radius = VSize(Delta);
+    if (RelayCircle != None && !RelayCircle.bDeleteMe && RelayCircleCentre == Centre && RelayCircleWorld == World
+        && Abs(Radius - RelayCircleRadius) < 0.01)
+    {
+        return;
+    }
+    DropRelayCircle("");
+    RelayCircle = OrbitLine(Centre.Location, Radius, RelayCircleWidthShare,
+        bRelayHovered ? RelayCircleLitIntensity : RelayCircleIntensity, FALSE, EdgeColour, RelayCircleLine);
+    if (RelayCircle == None)
+    {
+        RelayCircleFailWorld = World;
+        LogInternal("Relay: no orbit line: no actor tagged " $ CircleTemplateTag $ " with a mesh, or the spawn failed",
+            'GalaxyMapNormandy');
+        return;
+    }
+    RelayCircleCentre = Centre;
+    RelayCircleRadius = Radius;
+    RelayCircleWorld = World;
+    LogInternal("Relay: orbit line " $ Radius $ " from the star in Active_World " $ World $ "xx", 'GalaxyMapNormandy');
+}
+
+// The only place the relay's orbit line is destroyed. Why is logged when a line was up ("" logs nothing).
+public function DropRelayCircle(string Why)
+{
+    if (RelayCircle != None && !RelayCircle.bDeleteMe)
+    {
+        RelayCircle.Destroy();
+        if (Why != "")
+        {
+            LogInternal("Relay: orbit line down (" $ Why $ ")", 'GalaxyMapNormandy');
+        }
+    }
+    RelayCircle = None;
+    RelayCircleLine = None;
+    RelayCircleCentre = None;
+    RelayCircleRadius = 0.0;
+    RelayCircleWorld = 0;
+}
+
+// The relay's orbit line lit (the cursor on the relay) or not, as LE1 lights the line of the planet it selects.
+public function SetRelayCircleLit(bool bLit)
+{
+    if (RelayCircleLine != None && RelayCircle != None && !RelayCircle.bDeleteMe)
+    {
+        RelayCircleLine.SetScalarParameterValue('Intensity', bLit ? RelayCircleLitIntensity : RelayCircleIntensity);
+    }
 }
 
 public function SetRelayHovered(bool bNewHovered)
@@ -2981,6 +3104,7 @@ public function SetRelayHovered(bool bNewHovered)
         return;
     }
     bRelayHovered = bNewHovered;
+    SetRelayCircleLit(bNewHovered);
     LogInternal("Relay: cursor " $ (bNewHovered ? "on" : "off") $ " the relay", 'GalaxyMapNormandy');
 }
 
@@ -3759,8 +3883,21 @@ public function int PlanetRowOf(Bio2DA Planets, Name Tag, int SystemRow)
 }
 
 // The row number, in the map's system table, of the system the camera shows (its Planet rows name it in their System
-// column), -1 for none: SystemNameRef's loop, returning the row's number.
+// column), -1 for none.
 public function int ViewedSystemRow()
+{
+    local int Index;
+
+    Index = ViewedSystemIndex();
+    if (Index < 0)
+    {
+        return -1;
+    }
+    return GalaxyCam.m_pSystemTable.GetRowNumber(Index);
+}
+
+// The index, in the map's system table, of the system the camera shows, -1 for none: SystemNameRef's loop.
+public function int ViewedSystemIndex()
 {
     local Bio2DA Systems;
     local string Wanted;
@@ -3781,10 +3918,21 @@ public function int ViewedSystemRow()
         if (Systems.GetNameEntryIN(Row, 'Label', Label) && string(Label) ~= Wanted
             && Systems.GetIntEntryIN(Row, 'Cluster', Cluster) && Cluster == ClusterRow)
         {
-            return Systems.GetRowNumber(Row);
+            return Row;
         }
     }
     return -1;
+}
+
+// The system the camera shows has ShowNebula set in the map's system table (the map then draws its nebula: in LE1 only
+// Widow). FALSE when it cannot be read.
+public function bool ViewedSystemShowsNebula()
+{
+    local int Index;
+    local int Nebula;
+
+    Index = ViewedSystemIndex();
+    return Index >= 0 && GalaxyCam.m_pSystemTable.GetIntEntryIN(Index, 'ShowNebula', Nebula) && Nebula == 1;
 }
 
 // The circle, then the arrows, round the system the camera shows, EdgeShare widest orbits the map can show out. Armed
@@ -3827,17 +3975,31 @@ public function FailEdge(string Why)
     SetEdge(EEdge.EG_Off, "fail open, " $ Why);
 }
 
-// A copy of the map's own orbit line (the level's template actor, found by its tag as the map's own code finds it; no
-// reference to the level's assets), round the star at EdgeShare times the widest orbit the map can show (EdgeOrbit):
-// the map scales the ring mesh by a tenth of an orbit's radius and gives its line a Width of three times that, in a new
-// instance of the template's material. Ours is EdgeColour, its Width EdgeWidthShare times its scale, drawn in the
-// template's depth group.
+// The edge's circle: an orbit line (OrbitLine) round the star at EdgeShare times the widest orbit the map can show
+// (EdgeOrbit), in EdgeColour, its Width EdgeWidthShare times its scale.
 public function bool MakeCircle(Vector Centre)
 {
+    local MaterialInstanceConstant Line;
+
+    EdgeCircle = OrbitLine(Centre, EdgeShare * EdgeOrbit, EdgeWidthShare, 1.0, TRUE, EdgeColour, Line);
+    return EdgeCircle != None;
+}
+
+// A copy of the map's own orbit line (the level's template actor, found by its tag as the map's own code finds it; no
+// reference to the level's assets), round Centre at Radius: the map scales the ring mesh by a tenth of an orbit's radius
+// and gives its line a Width of three times that and an Intensity of 1, in a new instance of the template's material.
+// Ours has a Width of WidthShare times its scale, the given Intensity, Tint as its Colour when bTint (else the template's
+// own colour, as the map's own lines), and is drawn in the template's depth group. Line is the new material instance
+// (None if none was made). None when there is no template or the spawn failed.
+public function DynamicSMActor_Spawnable OrbitLine(Vector Centre, float Radius, float WidthShare, float Intensity,
+    bool bTint, LinearColor Tint, out MaterialInstanceConstant Line)
+{
+    local DynamicSMActor_Spawnable Copy;
     local InterpActor Template;
     local InterpActor Item;
-    local MaterialInstanceConstant Line;
     local float Scale;
+
+    Line = None;
 
     foreach DynamicActors(Class'InterpActor', Item)
     {
@@ -3849,27 +4011,30 @@ public function bool MakeCircle(Vector Centre)
     }
     if (Template == None)
     {
-        return FALSE;
+        return None;
     }
-    EdgeCircle = Spawn(Class'DynamicSMActor_Spawnable', , , Centre, Template.Rotation, , , TRUE);
-    if (EdgeCircle == None)
+    Copy = Spawn(Class'DynamicSMActor_Spawnable', , , Centre, Template.Rotation, , , TRUE);
+    if (Copy == None)
     {
-        return FALSE;
+        return None;
     }
-    EdgeCircle.SetCollision(FALSE, FALSE, FALSE);
-    EdgeCircle.SetStaticMesh(Template.StaticMeshComponent.StaticMesh);
-    Scale = 0.1 * EdgeShare * EdgeOrbit;
-    EdgeCircle.SetDrawScale3D(vect(1.0, 1.0, 1.0) * Scale);
-    EdgeCircle.StaticMeshComponent.SetDepthPriorityGroup(Template.StaticMeshComponent.DepthPriorityGroup);
-    EdgeCircle.StaticMeshComponent.SetMaterial(0, Template.StaticMeshComponent.GetMaterial(0));
-    Line = EdgeCircle.StaticMeshComponent.CreateAndSetMaterialInstanceConstant(0);
+    Copy.SetCollision(FALSE, FALSE, FALSE);
+    Copy.SetStaticMesh(Template.StaticMeshComponent.StaticMesh);
+    Scale = 0.1 * Radius;
+    Copy.SetDrawScale3D(vect(1.0, 1.0, 1.0) * Scale);
+    Copy.StaticMeshComponent.SetDepthPriorityGroup(Template.StaticMeshComponent.DepthPriorityGroup);
+    Copy.StaticMeshComponent.SetMaterial(0, Template.StaticMeshComponent.GetMaterial(0));
+    Line = Copy.StaticMeshComponent.CreateAndSetMaterialInstanceConstant(0);
     if (Line != None)
     {
-        Line.SetVectorParameterValue('Colour', EdgeColour);
-        Line.SetScalarParameterValue('Width', EdgeWidthShare * Scale);
-        Line.SetScalarParameterValue('Intensity', 1.0);
+        if (bTint)
+        {
+            Line.SetVectorParameterValue('Colour', Tint);
+        }
+        Line.SetScalarParameterValue('Width', WidthShare * Scale);
+        Line.SetScalarParameterValue('Intensity', Intensity);
     }
-    return TRUE;
+    return Copy;
 }
 
 // One arrow on the circle toward each other system of the cluster that the map shows at cluster view: the table rows of
@@ -4651,6 +4816,7 @@ public function bool RelayPress(string Source)
     SetTrip(ERelayTrip.RT_Rising, "relay pressed (" $ Source $ ")");
     SetRelayHovered(FALSE);
     Relay.HideAll();
+    DropRelayCircle("relay pressed");
     SetGate(EGate.G_Vanilla, FALSE);
     if (RiseMode == 1 && SendMovieCommand(Handler.oPanel, VanillaBack()) && GalaxyCam.m_nCurrentState == 3
         && GalaxyCam.m_fZoomTime != 0.0 && !GalaxyCam.m_bTransitionDown)
@@ -5501,6 +5667,9 @@ public function Cleanup()
     ButtonPanel = None;
     DropGate();
     SetRelayHovered(FALSE);
+    DropRelayCircle("the map paused or closed");
+    RelayCircleFailWorld = 0;
+    RelayCircleSkipRead = 0;
     if (Relay != None)
     {
         Relay.ReleaseAll();
@@ -5740,6 +5909,11 @@ defaultproperties
     RelayOrbitShare = 1.15
     RelayTurnLimit = 45
     RelayClearMargin = 2.0
+    bRelayCircle = TRUE
+    bRelayCircleInNebula = FALSE
+    RelayCircleWidthShare = 3.0
+    RelayCircleIntensity = 1.0
+    RelayCircleLitIntensity = 10.0
     HoverRadius = 32.0
     ParkDistance = 51.2
     ParkStep = 12.8
