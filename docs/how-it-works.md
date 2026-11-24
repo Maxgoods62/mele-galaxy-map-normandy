@@ -73,12 +73,44 @@ The director logs each label it hides.
 
 [using.md](using.md#mass-relays) says what the player sees. Each cluster has one relay system: the system that
 `ClusterHosts` names ([tuning.md](tuning.md#mass-relays)), or, for a cluster with no entry there, such as one another
-mod adds, its first system. The relay is not an object of the map but a point in the relay system's view
-(`RelaySpot`). `RelayBearings` gives its direction from the star for each cluster, and it sits `RelayOrbitShare` (1.1)
-times the system's widest orbit out, inside the map's own cursor reach of 1.2 times that orbit. The cursor is on the
-relay when the ring is within `HoverRadius` (32) of that point and nothing is selected. The map never selects the
-relay, so the director tests the hover and takes the press itself. The Mass relay size setting scales the hover radius
-and the parking with the model: at 200% the cursor is on the relay within 64 units.
+mod adds, its first system. The relay is not an object of the map but a point in the relay system's view (`RelaySpot`).
+As in Mass Effect 2 and 3, it sits right of the star on the screen, 1.15 times the widest orbit the map shows in the
+system out ([below](#the-widest-orbit-the-map-shows), `RelayOrbitShare`). `RelayBearings` and `RelayOrbitShares` give a
+cluster its own direction and distance where Mass Effect 3 puts that relay elsewhere, a planet is in the way, or an
+arrow of the system's edge would be under the tips of the relay's prongs at the bigger sizes (Hong). If a planet's
+selection area still comes within the hover radius plus `RelayClearMargin` (2) of that point, the director turns the
+bearing a degree at a time, either way in turn, up to `RelayTurnLimit` (45 degrees). It works the point out again only
+when the system (a planet's `Active_World`, kept after a planet view or while docked there, counts as its system), the
+number of its objects, its widest orbit, the cluster's entries, `RelayOrbitShare`, `HoverRadius`, `RelayClearMargin`,
+`RelayTurnLimit` or the relay size change, and logs a line that starts with `Relay: cluster` each time. The relay sits
+up to 1.237 times the widest orbit out (Vetus): past the map's own cursor reach of 1.2 times that orbit, but within the
+hover radius of it, so the cursor still reaches the relay with the edge turned off. The cursor is on the relay when the
+ring is within `HoverRadius` (32) of that point and nothing is selected. The map never selects the relay, so the
+director tests the hover and takes the press itself. The Mass relay size setting scales the hover radius and the parking
+with the model: at 200% the cursor is on the relay within 64 units.
+
+#### The widest orbit the map shows
+
+The map's own widest orbit, the camera's `m_fMaxOrbitDistance`, comes from every Planet row of the system in its
+tables, rows it never shows included. Widow has one: its Planet02 is a placeholder twice as far out as the Citadel
+(117.1 against 55.9), hidden and never selectable. So the relay, the parking, the edge's circle, arrows and reach, and
+the entry measure from the widest orbit the map can show instead (`ShownOrbit`). That is the farthest Planet actor of
+the system view, measured flat, leaving out a hidden actor whose row the map never shows. A row never shows when its
+`OrbitRing` is not 2 and both its visible and its usable condition are function 975, which is always false, or -1
+(`NeverShownRow`). The director finds an actor's row by the actor's name, `<name id>_<index>`, and checks that row's
+name, label and system, else it looks the row up by its system and label. A row it cannot read counts, so a failed
+read gives the map's own widest orbit, as before. The director also keeps the map's own value when it finds no Planet
+row, when the farthest row is not at the map's widest orbit (the list is not the one the map measured), and when the
+row it would leave out is not the farthest, or every row would be left out.
+
+The director works the value out again only when the system, the star, the number of objects, the map's orbit, the
+planet, system or cluster table, the farthest Planet actor, its index or whether it is hidden change, and logs a line
+that starts with `Orbit:` each time. In Widow the line says `the widest orbit the map can show is` and names the
+Citadel's orbit and the placeholder's row. Elsewhere it says `every row can show`. The other cases have their own
+words: `is not the farthest of its` for a list that does not match the map's orbit, and `a row the map never shows,
+but not the farthest` for a left-out row that changes nothing; both end with `the edge measures from the map's`. Of
+the 317 Planet rows of the game's tables, with LE1CP and the Spectre Expansion Mod's rows merged in, only Widow's
+placeholder never shows (read on 2026-11-23). So every other system measures from the map's own orbit, as before.
 
 The director tracks a trip through the relay in one state, `ERelayTrip`. `SetTrip` is its only writer. Each change
 logs a line that starts with `Trip:`, and the change back to `RT_None` puts back what the trip wrote.
@@ -148,10 +180,24 @@ was not checked in game.
 
 The parking (`Park`) waits for a settled, active system view with the ship spawned. It puts the cursor and the ship
 `ParkDistance` (51.2) across the relay's bearing, on the `ParkSide` side, then steps them `ParkStep` (12.8) at a
-time toward the star until they are outside the hover radius, inside the map's own cursor reach and outside every
-planet's scan range. All three distances are times the Mass relay size setting, so a bigger relay parks the ship
-farther out. The ship faces `RelayYaw` plus a quarter turn, and nothing is selected. The game log gets a line that
-starts with `Relay: parked`, with the three distances.
+time toward the star, for up to 12 tries, until the spot is clear (`ParkClear`): outside the hover radius, outside the
+scan range of every planet and of the star, and within the parking's limit. The limit is the smaller of the map's own
+cursor reach (1.2 times its widest orbit) and `EdgeShare` (1.5) minus `ParkEdgeMargin` (0.25), so 1.25 times the
+widest orbit the map shows: the ship stops at least a quarter of an orbit inside the edge's circle. When no step is
+clear, the spot turns round the relay `ParkSwingStep` (15 degrees) at a time from across the bearing toward the star,
+up to 180 degrees, `ParkSwingShare` (1.1) times the hover radius from the relay: just outside the hover area, so the
+ship stays beside the relay. At `ParkDistance` the turn would put it beside the star instead. When none of those is
+clear either, the ship goes on the star side of the relay, within the limit. All the distances but the limit are
+times the Mass relay size setting, so a bigger relay parks the ship farther out. The ship faces `RelayYaw` plus a
+quarter turn, and nothing is selected.
+
+The game log gets a line that starts with `Relay: parked`. It gives the distance from the relay (with the hover
+radius), from the star (with the limit and the circle), from the nearest planet (with the scan radius), the try that
+was taken (`try N`, `swung N deg round the relay`, or `nothing clear: on the star side of the relay`, followed by
+`NOT CLEAR` when even that spot is not clear), the relay's bearing (and the table's), and its share of the widest orbit
+the map shows (with the map's own). Only Widow needs more than the steps today: from 150% every step lies
+`ParkDistance` times the size (76.8 at 150%) off the relay's line, farther from the star than the parking's limit
+(69.9), so the ship parks 30 degrees round the relay. Checked in game at every size from 50% to 200% on 2026-11-23.
 
 #### The jump
 
@@ -365,39 +411,52 @@ starts with `Edge:`.
 | State | What happens | What `SetEdge` undoes on the way out |
 |---|---|---|
 | `EG_Off` | no edge | nothing |
-| `EG_Building` | the circle and the arrows are made, within one tick | what was made, unless the edge arms |
-| `EG_Armed` | the edge is up: the cursor's reach is raised, the banners show and Back closes the map | the circle, the arrows, their banners and the raised reach (`DropEdge`) |
+| `EG_Building` | the circle and the arrows are made, within one tick | what was made, unless the edge arms or waits |
+| `EG_Armed` | the edge is up: the cursor's reach is written, the banners show and Back closes the map | the circle, the arrows, their banners and the written reach (`DropEdge`) |
+| `EG_Waiting` | as `EG_Armed`, but the ship was already past the circle when the edge was built, so the way out stays shut until the ship or the cursor has been inside | as `EG_Armed` |
 | `EG_Leaving` | the ship flew out, until cluster view settles | nothing: the zoom is the map's own |
 | `EG_Entering` | a system was picked at cluster view, until its system view settles | its note of the panel the pick was made on |
 
 A settled system view builds the edge (`BuildEdge`), once the director holds `GalaxyMapNormandy_SFX` for the ship,
-because the arrow's mesh is in that package. A zoom, a pause, another system or the close of the map takes an armed
-edge down, and the next settled system view builds it again. A trip through the relay wins over the edge: `SetTrip`
-takes the edge down when a trip starts, no entry starts while one runs, and the parking's spot beside the relay stays.
-`G_SystemClose` holds only in `EG_Armed`, so Back is the game's own again as soon as the edge is down.
+because the arrow's mesh is in that package. A zoom, a pause, another system or the close of the map takes an armed edge
+down, and the next settled system view builds it again. So does a change of the widest orbit the map shows: `UpdateEdge`
+compares it with the one the circle was drawn for (`EdgeOrbit`) on each settled tick. A trip through the relay wins over
+the edge: `SetTrip` takes the edge down when a trip starts, no entry starts while one runs, and the parking's spot
+beside the relay stays. `G_SystemClose` holds only in `EG_Armed` and `EG_Waiting`, so Back is the game's own again as
+soon as the edge is down.
 
-The circle needs no asset. The level has a template actor for the map's orbit lines, tagged `PlanetCircleTemplate`,
-and `MakeCircle` finds it by that tag, as the map's own code does. It spawns an actor at the star with the template's
-mesh, rotation and depth group. The map scales that ring mesh by a tenth of an orbit's radius, so the circle's scale
-is a tenth of `EdgeShare` (1.5, Mass Effect 2's ratio) times the widest orbit. Its line is a new instance of the
-template's material, with `Colour` set to `EdgeColour` (green) and `Width` to `EdgeWidthShare` (3) times the scale,
-the map's own rule for an orbit's line.
+`BuildEdge` goes to `EG_Waiting` instead of `EG_Armed` when the ship and the cursor are both past the circle
+(`ShipPastCircle`): with the edge turned on while the ship is out there, or when a pause ends there. Without it the ship
+would leave at once. `EG_Waiting` does each tick what `EG_Armed` does but the way out, and arms once the ship or the
+cursor is inside the circle. A switch between the two keeps the circle and the reach. While it waits, the cursor can go
+no farther than the edge's reach, just past the line, and the ship rests there until the player brings the cursor in.
+The director does not pull the cursor in itself: the edge would arm as soon as the cursor is inside, and a mouse pointer
+or a stick still held outward would then take the ship straight out.
+
+The circle needs no asset. The level has a template actor for the map's orbit lines, tagged `PlanetCircleTemplate`, and
+`MakeCircle` finds it by that tag, as the map's own code does. It spawns an actor at the star with the template's mesh,
+rotation and depth group. The map scales that ring mesh by a tenth of an orbit's radius, so the circle's scale is a
+tenth of `EdgeShare` (1.5, Mass Effect 2's ratio) times the widest orbit the map shows (`EdgeOrbit`). Its line is a new
+instance of the template's material, with `Colour` set to `EdgeColour` (green) and `Width` to `EdgeWidthShare` (3) times
+the scale, the map's own rule for an orbit's line.
 
 The game's camera keeps the cursor within 1.2 times its `m_fMaxOrbitDistance` of the star, and the map sets that
-value to the system's widest orbit at each level change. The circle is farther out than that. So while the edge is
-armed, the director writes `EdgeReach` (1.6) times the widest orbit, divided by 1.2, into that value, when it arms and
-again on each settled tick. The cursor then reaches 1.6 widest orbits, just past the circle, and the mouse's target is
-held to the same limit. `DropEdge` puts the map's value back if the camera still holds the raised one. The relay's
-spot, the parking and the edge itself still measure from the true widest orbit, which `TrueOrbit` returns while the
-raised value is in the camera. Measured from the raised value, the relay would sit a third farther out while the edge
-is armed.
+value to its own widest orbit at each level change. While the edge is up, the director writes `EdgeReach` (1.6) times
+the widest orbit the map shows, divided by 1.2, into that value, when the edge arms and again on each settled tick.
+The cursor then reaches 1.6 shown orbits, just past the circle, and the mouse's target is held to the same limit. In
+most systems that raises the value. In Widow it lowers it, from 117.1 to 74.5, so the cursor stops at 89.5 and can no
+longer reach the placeholder's spot, which the map would select with nothing drawn there. The camera's view with the
+cursor on the Citadel was the same with either value (checked 2026-11-23). `BuildEdge` notes the map's value
+(`EdgeMapOrbit`), and `DropEdge` puts it back if the camera still holds the written one. `TrueOrbit` returns the map's
+value while the written one is in the camera, so nothing measures from the written value.
 
-The ship is out when it is farther from the star than the circle, measured flat, with nothing selected and the cursor
-off the relay (`ShipOutside`). `LeaveSystem` then sets the gate back to `G_Vanilla` and sends the game's own Back
-through the movie (`SendMovieCommand`), so the map zooms out with its own blur and puts the cursor on the system it
-left. With `EdgeExitMode` 0, or when that Back starts no zoom, the director cuts to cluster level instead (`CamStep`).
-`EG_Leaving` ends when cluster view settles. It also ends after `EdgeLeaveTimeout` (3 s of open map), or when system
-view is settled again because no zoom ran.
+The ship is out when both it and the cursor are farther from the star than the circle, measured flat (`ShipPastCircle`),
+with nothing selected and the cursor off the relay (`ShipOutside`). The cursor's test keeps the ship, which trails the
+cursor, from leaving as the cursor comes back in off the relay. `LeaveSystem` then sets the gate back to `G_Vanilla` and
+sends the game's own Back through the movie (`SendMovieCommand`), so the map zooms out with its own blur and puts the
+cursor on the system it left. With `EdgeExitMode` 0, or when that Back starts no zoom, the director cuts to cluster
+level instead (`CamStep`). `EG_Leaving` ends when cluster view settles. It also ends after `EdgeLeaveTimeout` (3 s of
+open map), or when system view is settled again because no zoom ran.
 
 `MakeArrows` reads the rows of the camera's cluster in the map's system table. Each other system gets an arrow if its
 live actor is in `m_pDynamicObjects` (found by its tag and its name's string id, as the relay system is), shown and
@@ -424,16 +483,18 @@ An entry starts at the pick of a system at cluster view: when the travel prompt 
 `UpdatePrompt`), or when the director sees the map's zoom from cluster view down into a system. `BeginEntry` notes the
 ship's heading and the system the ship comes from, the camera's `m_nActiveWorld`. `EG_Entering` then waits for the new
 system view, through the pause of the travel, as long as the map's panel stays open. On the first settled tick there,
-`PlaceEntry` puts the cursor and the ship `EntryShare` (1.25) times the widest orbit from the star, clears the
-selection and turns the ship to face into the system. `BuildEdge` follows in the same tick.
+`PlaceEntry` puts the cursor and the ship `EntryShare` (1.25) times the widest orbit the map shows from the star, clears
+the selection and turns the ship to face into the system. `BuildEdge` follows in the same tick.
 
 The side of the entry is the bearing from the star toward the system the ship came from, taken as the arrows' bearings
 are (`EntrySide`). The ship's heading at the pick was not reliable for this: once the ship has flown past the system
 it picked, its nose can point anywhere. Only when the ship came from no other system of the cluster, as when the
 player goes back into the system they just left, is the side the one opposite that heading (read in the code; the
 tests entered a system from another one). The spot is on the cursor's plane through the star, since the map's cursor
-can still be off that plane on the first settled tick. A spot within the relay's hover radius or a planet's selection
-range turns round the star by `EntryTurnStep` (10 degrees), one way then the other, for up to 18 tries.
+can still be off that plane on the first settled tick. A spot within `EntryRelayShare` (1.25) times the relay's hover
+radius, or within a planet's selection range, turns round the star by `EntryTurnStep` (10 degrees), one way then the
+other, for up to 18 tries. The hover radius is a flat disc, but the relay's model reaches about one hover radius toward
+the camera, below its hub on the screen, so a spot just outside the disc could put the ship on the relay's foot.
 
 An entry is dropped when the map goes to galaxy level or planet view, closes, opens again on a new panel, or stays
 open for `EntryTimeout` (6 s) without a settled system view. A system view that comes after that starts with the ship
@@ -444,8 +505,9 @@ or if the spawn fails, the state goes back to `EG_Off` with a log line that cont
 does not try again until the map has left system view. Back then stays the game's own and goes up to cluster view, so
 the player is never shut in a system. These failures were not forced in a test.
 
-The edge was tested in LE1 on 2026-11-13, in Pax and Strenuus. [using.md](using.md#what-was-tested) lists what was
-run and what was not.
+The edge was tested in LE1 on 2026-11-13, in Pax and Strenuus, and in Widow on 2026-11-23 with the widest orbit the
+map shows, `EG_Waiting` and the parking's limit. [using.md](using.md#what-was-tested) lists what was run and what was
+not.
 
 ### Mouse and controller
 

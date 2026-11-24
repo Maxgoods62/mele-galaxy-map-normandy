@@ -425,11 +425,17 @@ the jump, and the map then dives into that cluster's relay system and parks the 
 |---|---|---|---|
 | `bClusterJump` | `TRUE` | on or off | Turns the relays and the jump on. Off, the map travels as in the normal game, apart from the Mass relay movie setting |
 | `ClusterHosts` | 22 numbers | system numbers | The relay system of each cluster |
-| `RelayBearings` | 22 numbers | degrees | The relay's direction from the star of its system, for each cluster: 0 is +X and 90 is +Y in the map's world |
-| `RelayOrbitShare` | `1.1` | factor | How far out the relay sits, in widest orbits of its system |
+| `RelayBearings` | 60 numbers | degrees | The relay's direction from the star of its system, for each cluster: 0 is +X in the map's world, right of the star on the screen, and 90 is +Y |
+| `RelayOrbitShares` | 60 numbers | factor | How far out the relay sits for each cluster, in widest orbits the map shows in its system; 0 takes `RelayOrbitShare` |
+| `RelayOrbitShare` | `1.15` | factor | How far out the relay sits where `RelayOrbitShares` has 0 or no entry |
+| `RelayTurnLimit` | `45` | degrees | How far the director may turn the relay from its bearing to keep it off a planet |
+| `RelayClearMargin` | `2.0` | units | Room kept between a planet's selection area and the relay's hover area |
 | `HoverRadius` | `32.0` | units | The cursor is on the relay within this distance |
 | `ParkDistance` | `51.2` | units | How far beside the relay the ship parks |
 | `ParkStep` | `12.8` | units | How far the parking moves the ship toward the star at each try, until the spot is clear |
+| `ParkEdgeMargin` | `0.25` | factor | How far inside the edge circle the ship parks at least, in widest orbits the map shows: the parked ship stays within `EdgeShare` minus this, and within the map's own cursor reach |
+| `ParkSwingStep` | `15` | degrees | When no step toward the star is clear, how far the parking turns the spot round the relay at each try, up to 180; 0 turns that off |
+| `ParkSwingShare` | `1.1` | factor | How far from the relay the parking turns the spot, in hover radii |
 | `ParkSide` | `1.0` | 1 or -1 | Which side of the relay the ship parks on |
 | `RelayYaw` | `-12800` | 65536 a turn | The relay model's yaw: the parked ship faces it plus a quarter turn |
 | `TripTimeout` | `6.0` | seconds | Longest time for the pull-out, the dive or the parking |
@@ -451,20 +457,54 @@ a pick only zooms in. So does a cluster with no system in the tables, and the ga
 `No system to arrive at`. The director checks that the system has a row in the map's tables, not that the map shows
 it: in the normal game and with LE1CP every relay system shows when its cluster does.
 
-`RelayBearings` has one number per cluster in the same order. The defaults put the relay on the screen and away from
-the planets in each cluster's relay system; they were checked in game in the clusters a test save could reach
-(2026-11-12).
+`RelayBearings` and `RelayOrbitShares` have one number per cluster in the same order. The relay sits where Mass Effect 2
+and 3 put theirs: right of the star on the screen, 1.15 times the widest orbit the map shows out (`RelayOrbitShare`).
+Thirteen clusters have their own entries:
+
+- Where Mass Effect 3 has the same relay system, its bearing and share, such as 6 degrees and 1.101 in Arcturus.
+  Hercules keeps 1.21, not Mass Effect 3's 1.265, so that the relay's hover area stays inside the edge circle at 100%.
+- A bearing turned off a planet, so that the relay stays clear of it up to the 200% size: 18 degrees in Utopia, 358 in
+  Newton, 330 in Acheron, 333 in Vetus and 353 in Pranas. At 18 degrees Utopia's relay clears the arrow toward Asgard
+  up to 150%; the tips of its prongs come within a few pixels of it at 175% and cross it at 200%. 28 degrees clears it
+  at every size, 10 degrees further from Mass Effect 3's bearing.
+- Sol: 20 degrees, toward Pluto, which the sequels' relay sits next to (LE1's Pluto is lower down).
+- Hong: 8 degrees. Mass Effect 3 has no Hong; at 0 degrees the tips of the relay's prongs come within a few pixels of
+  the arrow toward Vamshi from 150% and reach the line to its banner at 200%.
+- Widow has none. The widest orbit in its tables comes from a row the map never shows, twice as far out as the
+  Citadel. The director measures from the widest orbit the map shows, the Citadel's, so the default 1.15 puts the relay
+  where the sequels have it ([how-it-works.md](how-it-works.md#the-widest-orbit-the-map-shows)).
+
+If a planet's selection area still comes within the relay's hover area plus `RelayClearMargin`, as it can in a system
+that another mod adds, the director turns the relay a degree at a time, either way in turn, up to `RelayTurnLimit`. Each
+time it works the relay's spot out, the game log gets a line that starts with `Relay: cluster` and names the nearest
+planet and any turn. Above 100% the hover area can reach past the edge circle: in Hercules, Newton, Refuge and Vetus at
+125%, and in most systems at 200%. In Widow it does from 75%. While the cursor is on the relay, the ship does not leave
+the system. The defaults were checked in game in every cluster's relay system on 2026-11-23.
+
+The parking keeps the ship inside the edge circle, at least `ParkEdgeMargin` widest orbits from it. When no step
+toward the star is clear, it turns the spot round the relay `ParkSwingStep` degrees at a time, `ParkSwingShare` hover
+radii from it, and when none of those is clear either, it puts the ship on the star side of the relay. Only Widow
+needs that today: from 150% every step lies `ParkDistance` times the size (76.8 at 150%) off the relay's line, farther
+from the star than the parking's limit (69.9), so the ship parks 30 degrees round the relay (seen in LE1 at 150%, 175%
+and 200%). `ParkEdgeMargin` and `ParkDistance` decide that; `HoverRadius` does not. The game log's `Relay: parked` line
+says which try the parking took.
+
+Keep `ParkEdgeMargin` between 0 and `EdgeShare`: at `EdgeShare` or above, the limit is 0 or less and no spot is clear
+(the `Relay: parked` line then ends with `NOT CLEAR`). Keep `ParkSwingShare` above 1, or every turned spot is on the
+relay. Both come from the code and were not tried.
 
 `HoverRadius`, `ParkDistance` and `ParkStep` are for the relay at the 100% Mass relay size. The director multiplies
 them by the setting (`RelayScale`, 0.5 to 2), as the relay multiplies its own sizes, so a bigger relay has a bigger
 hover area and parks the ship farther out. The setting is read when the map opens.
 
-The director reads `bClusterJump`, `ClusterHosts`, `RelayBearings` and `HoverRadius` each frame, `ParkDistance`,
-`ParkStep` and `ParkSide` at the parking and `RiseMode` at the press. It reads `TravelScenePath` each time the map
-becomes active. The timeouts count seconds of open map. When `TripTimeout` runs out, the trip ends where the map is,
-and the director puts back what the trip wrote. When `JumpSentTimeout` runs out, the jump is dropped, the game zooms
-into the cluster as in the normal game, and the game log gets a line that contains `the map did not pause for the
-travel`. Every change of a trip logs a line that starts with `Trip:`.
+The director reads `bClusterJump`, `ClusterHosts`, `RelayBearings`, `RelayOrbitShares`, `RelayOrbitShare`,
+`RelayClearMargin`, `RelayTurnLimit` and `HoverRadius` each frame, and checks the relay against the planets again only
+when one of them, the relay size, the system or its number of objects changes. It reads `ParkDistance`, `ParkStep`,
+`ParkSide`, `ParkEdgeMargin`, `ParkSwingStep` and `ParkSwingShare` at the parking and `RiseMode` at the press. It reads
+`TravelScenePath` each time the map becomes active. The timeouts count seconds of open map. When `TripTimeout` runs out,
+the trip ends where the map is, and the director puts back what the trip wrote. When `JumpSentTimeout` runs out, the
+jump is dropped, the game zooms into the cluster as in the normal game, and the game log gets a line that contains `the
+map did not pause for the travel`. Every change of a trip logs a line that starts with `Trip:`.
 
 ### The system's edge
 
@@ -476,8 +516,8 @@ leaves the system past the circle, and a system picked at cluster level starts w
 | Value | Default | Unit | What it does |
 |---|---|---|---|
 | `bSystemEdge` | `TRUE` | on or off | Turns the edge on. Off, Back in system view goes up to cluster level, as in the normal game |
-| `EdgeShare` | `1.5` | factor | Radius of the circle, in widest orbits of the system: Mass Effect 2's ratio. The arrows stand on the circle, and the ship leaves past it |
-| `EdgeReach` | `1.6` | factor | How far from the star the cursor can go while the edge is up, in widest orbits. The map's own reach is 1.2 |
+| `EdgeShare` | `1.5` | factor | Radius of the circle, in widest orbits the map shows in the system: Mass Effect 2's ratio. The arrows stand on the circle, and the ship leaves past it |
+| `EdgeReach` | `1.6` | factor | How far from the star the cursor can go while the edge is up, in widest orbits the map shows. The map's own reach is 1.2 of its own widest orbit |
 | `EdgeColour` | (0, 1, 0) | colour | Colour of the circle |
 | `EdgeWidthShare` | `3.0` | factor | Width of the circle's line, as a multiple of the circle's scale. The map's own orbit lines use 3 |
 | `CircleTemplateTag` | `PlanetCircleTemplate` | actor tag | The level's orbit line actor that the circle is a copy of |
@@ -485,15 +525,23 @@ leaves the system past the circle, and a system picked at cluster level starts w
 | `ArrowMeshPath` | `GalaxyMapNormandy_SFX.GMN_ExitArrow` | object path | The arrow's mesh |
 | `EdgeExitMode` | `1` | 0 or 1 | 1 leaves the system with the game's own zoom out and its blur; 0 cuts to cluster level |
 | `EdgeLeaveTimeout` | `3.0` | seconds | Longest wait for cluster level after the ship has left |
-| `EntryShare` | `1.25` | factor | How far from the star the ship starts in a system picked at cluster level, in widest orbits |
+| `EntryShare` | `1.25` | factor | How far from the star the ship starts in a system picked at cluster level, in widest orbits the map shows |
+| `EntryRelayShare` | `1.25` | factor | How far from the relay the start spot has to be, in hover radii: the relay's model reaches about one hover radius toward the camera, below its hub |
 | `EntryTurnStep` | `1820` | 65536 a turn | How far the start spot turns round the star at each try, one way then the other, until it is clear of the relay and the planets: 10 degrees |
 | `EntryTimeout` | `6.0` | seconds | Longest wait for system view after a system is picked |
 | `BackCloseLabel` | `"$136915"` | string id | The controller's B label while Back closes the map: the game's Exit |
 | `BackVanillaLabel` | `"$136914"` | string id | The B label the rest of the time: the game's Zoom Out |
 
+The widest orbit the map shows is the farthest planet the system view can show. It differs from the map's own widest
+orbit only in Widow, where the map's comes from a row it never draws: 117.1 against the Citadel's 55.9
+([how-it-works.md](how-it-works.md#the-widest-orbit-the-map-shows)). So Widow's circle is 83.9 from the star, and its
+cursor stops at 89.5 while the edge is up.
+
 Keep `EdgeReach` above `EdgeShare`, or the cursor stops short of the circle and the ship cannot leave. Keep
-`EntryShare` below `EdgeShare`, or the ship starts outside the circle and leaves at once. Both come from the code and
-were not tried.
+`EntryShare` below `EdgeShare`, or the ship starts outside the circle and leaves at once. Keep `EntryRelayShare` at 1
+or above, or the ship can start with the cursor on the relay. All three come from the code and were not tried. A
+bigger `EntryRelayShare` turns the start spot farther from the side the ship came from: at 1.25 and 200%, a ship that
+comes into Widow from the relay's side starts 80 degrees round the star from it (seen in LE1).
 
 The director makes the circle and the arrows each time system view settles: after a zoom into the system, on the way
 back from a planet, after a pause. A change of `EdgeShare`, `EdgeReach`, `EdgeColour`, `EdgeWidthShare` or
@@ -502,10 +550,10 @@ leaves at the new distance while the circle still shows the old one. `ArrowMeshP
 per opening of the map, and again after a pause. The arrows take their green from their own material, and no value
 here changes it.
 
-`bSystemEdge` is read each frame, `EdgeExitMode` when the ship leaves, and `EntryShare` and `EntryTurnStep` when the
-ship is placed in a picked system. The two timeouts count seconds of open map. When one runs out, the edge goes back
-to `EG_Off`, and the next settled system view builds it again. Every change of the edge logs a line that starts with
-`Edge:`.
+`bSystemEdge` is read each frame, `EdgeExitMode` when the ship leaves, and `EntryShare`, `EntryRelayShare` and
+`EntryTurnStep` when the ship is placed in a picked system. The two timeouts count seconds of open map. When one runs
+out, the edge goes back to `EG_Off`, and the next settled system view builds it again. Every change of the edge logs a
+line that starts with `Edge:`.
 
 ### The relay's look
 

@@ -45,9 +45,10 @@ can only be reached through a relay.
 
 ### The system's edge
 
-In system view, a thin green circle runs round the system, half as far again from the star as the widest orbit, as in
-Mass Effect 2. Fly the ship past the circle, and the map zooms out to cluster level with the ship on the system you
-left. That is how you go up from a system, since Back closes the map there ([Back](#back)).
+In system view, a thin green circle runs round the system, half as far again from the star as the widest orbit the map
+shows (in Widow, the Citadel's), as in Mass Effect 2. Fly the ship past the circle, and the map zooms out to cluster
+level with the ship on the system you left. That is how you go up from a system, since Back closes the map there
+([Back](#back)).
 
 On the circle, a green arrow points toward each other system of the cluster that cluster level shows. Each arrow has
 a blue banner with that system's name, and the banner of the relay system's arrow reads Mass Relay under the name. A
@@ -56,7 +57,10 @@ pick it at cluster level.
 
 When you pick another system at cluster level, its view starts with the ship just inside the circle, on the side of
 the system you came from, with nothing selected. If the relay or a planet is in the way there, the ship starts a
-little further round the circle. After a jump through a relay, the ship still parks beside the relay.
+little further round the circle. The ship keeps clear of the whole relay, so at big relay sizes a start from the relay's
+side can be well round the circle: in Widow at 200%, about 80 degrees. After a jump through a relay, the ship still
+parks beside the relay, inside the circle. In Widow from 150%, where the big relay nearly reaches the circle, the ship
+parks a little round the relay, on the star's side of it.
 
 ### Back
 
@@ -97,9 +101,9 @@ plays the scene of it leaving dock. Moves inside a cluster have no flyby movie, 
 The setting makes the relay smaller or bigger in system view, from 50% to 200%. At 100% the relay is a little
 smaller next to the ship than Mass Effect 2 draws its relay; 125% is about its size. The area where the cursor is on
 the relay, and the distance at which the ship parks beside it after a jump, grow and shrink with the relay. At 200%
-the whole relay still fits on the screen in Pax, with the ship parked beside it. In Knossos the relay sits near the
-edge of the system: at 200% it is below the screen when the ship parks, and with the cursor on it the bottom of the
-relay runs off the screen.
+the whole relay is on the screen when the ship parks beside it, in each of the ten systems tried at that size, and
+with the cursor on it in Pax and Knossos. In Utopia, from 175%, the tips of the relay's prongs reach the arrow toward
+Asgard.
 
 ### What was tested
 
@@ -110,11 +114,26 @@ controller's buttons were sent to the game as input events. Not run: the Citadel
 the test save. The Mass relay size setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the
 cursor on the relay, jumps and the parking at each size.
 
+The relay's place was tested in LE1 on 2026-11-23, in English, in the relay system of each of the 27 clusters (the
+game's and the Spectre Expansion Mod's): an arrival, the cursor on the relay and the cursor on the star, at 75%, in
+eight of them at 100% and ten at 200%, and in Hong and Utopia at 150% and 175% too. Each relay sat on its spot, the
+cursor on it took the relay and not a planet, and none had to turn. A test edit that put a relay on a planet turned it
+clear; with a turn limit too small for that, the relay stayed on the planet and the game log said so. Entering Utopia
+from Asgard and picking Sol again started the ship clear of the relay. Not run: other languages, a real controller, and
+the 50% and 125% sizes with the new places.
+
 The system's edge was tested in LE1 on 2026-11-13, in the Pax and Strenuus systems, in English: the way out past the
 circle, the side the ship starts on, a start after an arrival scene, Back in system view and in planet view, the map
 closed and opened again, a trip through the relay, a hidden system that gets no arrow, Mass Relay under the relay
-system's arrow banner, and the B prompt in system view. Not run: a cluster with only one system, the way out with the controller's stick, and the B prompt at cluster
-level and in planet view.
+system's arrow banner, and the B prompt in system view. In Widow on 2026-11-23: the circle, the relay and the entry
+measured from the Citadel's orbit, the parking at every size from 50% to 200% inside the circle, the way out past the
+circle, entries from two sides at 75% and 200%, the edge turned on with the ship outside the circle (it waits until the
+ship has been inside), Back from planet view, the map closed and opened again, the map's pause flag set by hand (a
+pause from a game scene was not run), and Back closing the map. Widow is the only system its cluster shows, so it has
+no arrow. Later that day, in Widow: the parking at 150% to 200% beside the relay on the star's side, entries from the
+relay's side at 75% to 200% (and in Hercules at 200%) clear of the relay, the way out at 200% with the cursor over the
+relay, and the circle drawn again when a planet the map hides was shown. Not run: the way out with the controller's
+stick, and the B prompt at cluster level and in planet view.
 
 ## Controls
 
