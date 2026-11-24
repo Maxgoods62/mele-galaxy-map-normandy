@@ -77,19 +77,24 @@ enum EGate
     G_SystemClose
 };
 
-// The system's edge, as in ME2 (UpdateEdge): in system view a green circle EdgeShare times the widest orbit out, with a
-// green arrow on it toward each other system of the cluster under a banner naming it; the ship flown out past the
-// circle goes up to cluster view; a system entered from cluster view starts with the ship just inside the circle, on the
-// side it came from; Back closes the map. Off: none of it. Building: the circle and the arrows being made (one tick).
-// Armed: up, the cursor's reach raised past the circle. Leaving: the way out sent, until cluster view settles.
-// Entering: a system picked at cluster view, until its system view settles. SetEdge makes each change.
+// The system's edge, as in ME2 (UpdateEdge): in system view a green circle EdgeShare times the widest orbit the map can
+// show out (ShownOrbit), with a green arrow on it toward each other system of the cluster under a banner naming it; the
+// ship flown out past the circle goes up to cluster view; a system entered from cluster view starts with the ship just
+// inside the circle, on the side it came from; Back closes the map. Off: none of it. Building: the circle and the arrows
+// being made (one tick). Armed: up, the cursor's reach set just past the circle. Waiting: up as in Armed, but the ship
+// was already past the circle when the edge was built (the map's own reach can be wider than the edge's: Widow's), so
+// the way out stays closed until the ship or the cursor has been inside the circle (it rests past the line until the
+// player brings the cursor in). Leaving: the way out sent, until cluster view settles. Entering: a system picked at
+// cluster view, until its system view settles. SetEdge makes each change. EG_Waiting comes last so the other states keep
+// their numbers.
 enum EEdge
 {
     EG_Off,
     EG_Building,
     EG_Armed,
     EG_Leaving,
-    EG_Entering
+    EG_Entering,
+    EG_Waiting
 };
 
 var transient BioCameraBehaviorGalaxy GalaxyCam;
@@ -233,20 +238,58 @@ var transient bool bPointerEngaged;
 var transient bool bWasWaitingForBox;
 var transient bool bPadPromptSet;
 var transient string RelayText;
+// The relay's bearing in this system view (RelaySpot), in degrees: the table's, or the one RelayClearBearing turned it
+// to. RelayKey* are the inputs it was worked out from: the system (Active_World / 100, so a planet's Active_World, kept
+// after a planet view or while docked there, counts as its system), the star, the number of objects in the map's list,
+// the widest orbit the map can show (ShownOrbit), the table's bearing, the share, the clearance and the turn limit.
+// RelaySpot works it out again whenever one of them differs, so nothing has to clear it (an orbit of 0 matches no real
+// input). The planets' places are not in the key: they are taken as fixed while the system and the number of objects
+// stay the same (LE1's planets do not move in system view).
+var transient int RelayBearingNow;
+var transient int RelayKeyWorld;
+var transient Actor RelayKeyCentre;
+var transient int RelayKeyObjects;
+var transient float RelayKeyOrbit;
+var transient int RelayKeyBearing;
+var transient float RelayKeyShare;
+var transient float RelayKeyClearance;
+var transient int RelayKeyTurnLimit;
+// The widest orbit the map can show in this system view (ShownOrbit), worked out from the inputs ShownKey* hold: the
+// system (Active_World / 100), the star, the number of objects in the map's list, the map's own widest orbit
+// (TrueOrbit), its planet, system and cluster tables (the rows and the viewed system's row come from them), the farthest
+// Planet row's actor with its index in that list (None and -1 for none), so each rebuild of the system's actors works it
+// out again, and whether that actor is hidden: a zoom into a planet and back keeps the same actors and the map sets
+// their bHidden again. ShownOrbit works it out again whenever one of them differs, so nothing has to clear it (an orbit
+// of 0 matches no real input).
+var transient float ShownOrbitNow;
+var transient int ShownKeyWorld;
+var transient Actor ShownKeyCentre;
+var transient int ShownKeyObjects;
+var transient float ShownKeyOrbit;
+var transient Bio2DA ShownKeyTable;
+var transient Bio2DA ShownKeySystems;
+var transient Bio2DA ShownKeyClusters;
+var transient Actor ShownKeyFarthest;
+var transient int ShownKeyFarthestAt;
+var transient bool ShownKeyFarthestHidden;
 var transient int HostTick;
 var transient Actor HostActor;
 var transient int FallbackHostCluster;
 var transient int FallbackHostSystem;
 var transient int LoggedHostMiss;
-// The edge (EEdge, SetEdge). EdgeOrbit is the system's widest orbit as the map set it (TrueOrbit), EdgeRaised what
-// Armed writes into the camera's m_fMaxOrbitDistance (0 while nothing is written), EdgeWorld the camera's Active_World
-// / 100 the edge was built for, EdgeFailedWorld the one a build failed for (no new try until the level changes).
+// The edge (EEdge, SetEdge). EdgeOrbit is the widest orbit the map can show in the system (ShownOrbit) and EdgeMapOrbit
+// the widest orbit as the map set it (TrueOrbit), both when the edge was built: the circle, the arrows, the reach and
+// the way out measure from EdgeOrbit, and DropEdge puts EdgeMapOrbit back into the camera. EdgeRaised is what Armed and
+// Waiting write into the camera's m_fMaxOrbitDistance (0 while nothing is written): more than the map's value in most
+// systems, less in Widow. EdgeWorld is the camera's Active_World / 100 the edge was built for, EdgeFailedWorld the one a
+// build failed for (no new try until the level changes).
 // EdgeSpots, EdgeNames and EdgeRelayArrow are the arrows' points, their systems' name ids and the arrow of the
 // cluster's relay system (-1: none), for the banners. EntryYaw is the ship's heading at the pick (Entering), and
 // EntryFromWorld the camera's Active_World / 100 then: the system the ship came from.
 var transient EEdge Edge;
 var transient float EdgeTime;
 var transient float EdgeOrbit;
+var transient float EdgeMapOrbit;
 var transient float EdgeRaised;
 var transient int EdgeWorld;
 var transient int EdgeFailedWorld;
@@ -385,21 +428,37 @@ var bool bClusterJump;
 var array<int> ClusterHosts;
 var float JumpSentTimeout;
 var string TravelScenePath;
-// The relay. RelayBearings gives, for each cluster number, the direction of the relay from the star of its
-// relay system, in degrees in the map's world (0 is +X, 90 is +Y); it sits RelayOrbitShare times the system's widest
-// orbit out, inside the cursor's reach (1.2 times). The cursor is on it within HoverRadius. Parking puts the cursor and
-// the ship ParkDistance beside it, across the bearing (ParkSide picks the side), outside the hover radius and away from
-// planets, stepping ParkStep toward the star until it finds such a spot; HoverRadius, ParkDistance and ParkStep are for
-// the 100% relay size and scale with the Mass relay size setting (RelayScale). The ship then faces RelayYaw (the relay's
-// own yaw) plus a quarter turn. TripTimeout is the longest time, in seconds of open map, of each machine-paced step of a
-// trip. RiseMode 1 starts the pull-out with the map's own zoom out of system view (its blur) and cuts the cluster level
-// when that half is RiseChainAt seconds from its end; 0 cuts at once.
+// The relay. RelayBearings gives, for each cluster number, the direction of the relay from the star of its relay
+// system, in degrees in the map's world (0 is +X, 90 is +Y; 0 is right of the star on the screen, where Mass Effect 2
+// and 3 put their relays), and RelayOrbitShares how far out it sits, in widest orbits the map can show in that system
+// (ShownOrbit); 0, or no entry, takes RelayOrbitShare (1.15, as in both sequels). A cluster has other entries where Mass
+// Effect 3 puts that relay elsewhere, or where a planet would be in the way (or an edge arrow, under the relay's spike
+// at the bigger sizes). When a planet still comes within RelayClearMargin of the relay's hover radius plus the map's
+// selection radius (one that another mod adds, or one in another mod's cluster), the relay turns round the star a degree
+// at a time, either way in turn, up to RelayTurnLimit degrees, to the first clear bearing (RelayClearBearing). It can
+// sit up to about 1.24 times the widest orbit out: past the map's own cursor reach (1.2 times), but within the hover
+// radius of it. The cursor is on it within HoverRadius. Parking puts the cursor and the ship ParkDistance beside it,
+// across the bearing (ParkSide picks the side), outside the hover radius and away from planets, stepping ParkStep toward
+// the star until it finds such a spot, within the map's own reach and ParkEdgeMargin widest orbits shown inside the
+// edge's circle; with none clear it swings round the relay ParkSwingStep degrees a try, ParkSwingShare hover radii from
+// it (Park). HoverRadius, ParkDistance and ParkStep are for the 100% relay size and scale with the Mass relay size
+// setting (RelayScale). The
+// ship then faces RelayYaw (the relay's own yaw) plus a quarter turn. TripTimeout is the longest
+// time, in seconds of open map, of each machine-paced step of a trip. RiseMode 1 starts the pull-out with the map's own
+// zoom out of system view (its blur) and cuts the cluster level when that half is RiseChainAt seconds from its end; 0
+// cuts at once.
 // DiveClusterTime is the longest wait at cluster level for the map's own pause there before the dive goes on.
 var array<int> RelayBearings;
+var array<float> RelayOrbitShares;
 var float RelayOrbitShare;
+var int RelayTurnLimit;
+var float RelayClearMargin;
 var float HoverRadius;
 var float ParkDistance;
 var float ParkStep;
+var float ParkEdgeMargin;
+var int ParkSwingStep;
+var float ParkSwingShare;
 var float ParkSide;
 var int RelayYaw;
 var float TripTimeout;
@@ -413,12 +472,13 @@ var byte SinkGalaxyBack;
 var byte SinkClusterPick;
 var byte SinkSelfTestCommand;
 var string RelayLabel;
-// The edge (UpdateEdge), part of the relays' travel (off with bClusterJump; bSystemEdge turns it off alone). The circle
-// is EdgeShare times the system's widest orbit out (ME2's 1.5), a copy of the map's own orbit line (the level's actor
-// tagged CircleTemplateTag) in EdgeColour, its line Width EdgeWidthShare times its scale (LE1's own orbits: 3). With the
-// edge up the cursor reaches EdgeReach times the widest orbit (the map's own reach is 1.2). A system entered from cluster
-// view starts with the ship EntryShare times the widest orbit out, toward the system it came from (EntrySide), turned by
-// EntryTurnStep (in rotation units) until clear of the relay and the planets. The arrows are ArrowMeshPath at DrawScale
+// The edge (UpdateEdge), part of the relays' travel (off with bClusterJump; bSystemEdge turns it off alone). EdgeShare,
+// EdgeReach and EntryShare are in widest orbits the map can show (ShownOrbit). The circle is EdgeShare of them out (ME2's
+// 1.5), a copy of the map's own orbit line (the level's actor tagged CircleTemplateTag) in EdgeColour, its line Width
+// EdgeWidthShare times its scale (LE1's own orbits: 3). With the edge up the cursor reaches EdgeReach of them (the map's
+// own reach is 1.2 of its own widest orbit). A system entered from cluster view starts with the ship EntryShare of them
+// out, toward the system it came from (EntrySide), turned by EntryTurnStep (in rotation units) until it is more than
+// EntryRelayShare hover radii from the relay and clear of the planets. The arrows are ArrowMeshPath at DrawScale
 // ArrowScale in every system, as ME2 draws them (about three ship lengths; user, 2026-11-13). Leaving waits at most
 // EdgeLeaveTimeout seconds of open map for cluster view, Entering EntryTimeout for
 // system view. EdgeExitMode 1 leaves with the map's own zoom out (its blur), 0 cuts to cluster level.
@@ -426,6 +486,7 @@ var bool bSystemEdge;
 var float EdgeShare;
 var float EdgeReach;
 var float EntryShare;
+var float EntryRelayShare;
 var float ArrowScale;
 var float EdgeWidthShare;
 var LinearColor EdgeColour;
@@ -651,7 +712,8 @@ public function LeaveShipLevels()
 // otherwise leave the next input the vanilla Back, which closes the map at galaxy level.
 public function LevelChanged()
 {
-    if (GalaxyCam.m_nCurrentState != 3 && (Edge == EEdge.EG_Building || Edge == EEdge.EG_Armed))
+    if (GalaxyCam.m_nCurrentState != 3
+        && (Edge == EEdge.EG_Building || Edge == EEdge.EG_Waiting || Edge == EEdge.EG_Armed))
     {
         SetEdge(EEdge.EG_Off, "the map left system view");
     }
@@ -1478,7 +1540,8 @@ public function DrawPointer(BioHUD H)
         PointerWorld = Origin + Direction * (((Ring.Location - Origin) Dot Z) / Denom);
     }
     // The native control keeps the cursor within 1.2 orbit distances of the centre object; so does the target. With the
-    // edge up that is EdgeReach times the widest orbit (UpdateEdge raises the camera's value), so the ship can fly out.
+    // edge up that is EdgeReach times the widest orbit the map can show (UpdateEdge writes the camera's value), so the
+    // ship can fly just past the circle.
     if (GalaxyCam.m_pCenterObject != None && GalaxyCam.m_fMaxOrbitDistance > 0.0)
     {
         Offset = PointerWorld - GalaxyCam.m_pCenterObject.Location;
@@ -2662,24 +2725,38 @@ public function KeepHighlight()
     }
 }
 
-// The ship and the cursor beside the relay, across its bearing, outside the hover radius, inside the cursor's reach and
-// away from any planet's selection radius; stepped toward the star until all hold. Nothing selected. The distance, the
-// hover radius and the step follow the relay's size (RelayScale): a bigger relay parks the ship farther out.
+// The ship and the cursor beside the relay, outside its hover radius, off the star and outside every planet's selection
+// radius, and within Limit of the star (ParkClear). Limit is the map's own cursor reach (1.2 times TrueOrbit: where the
+// cursor can go while the edge is down) and ParkEdgeMargin widest orbits inside the edge's circle (EdgeShare -
+// ParkEdgeMargin times ShownOrbit), so the edge never takes the ship out on arrival. First ParkDistance across the
+// relay's bearing, stepped ParkStep toward the star, 12 tries. None clear (a small system, a big relay: every step is
+// ParkDistance off the relay's line, past the limit): ParkSwingShare hover radii from the relay, just outside the hover
+// radius, swung from across toward the star ParkSwingStep degrees a try, up to 180, so the ship stays by the relay (at
+// ParkDistance the swing would put it beside the star). Still none: on the relay's line, on the star's side, just
+// outside the hover radius (behind the star when that spot is within the star's selection radius), within the limit;
+// logged NOT CLEAR when even that fails. Nothing selected. The distances, the hover radius and the step follow the
+// relay's size (RelayScale): a bigger relay parks the ship farther out.
 public function Park()
 {
-    local Actor Item;
     local Vector Spot;
     local Vector Centre;
     local Vector Across;
     local Vector Spot0;
+    local Vector Unit;
     local Vector X;
     local Vector Y;
     local Vector Z;
     local Vector Place;
     local Rotator Facing;
-    local float Reach;
+    local float Limit;
+    local float Hover;
+    local float Keep;
+    local float Along;
+    local float Angle;
     local float Nearest;
+    local string How;
     local int Try;
+    local int Swing;
     local bool bClear;
 
     if (!RelaySpot(Spot) || GalaxyCam.m_pCenterObject == None)
@@ -2691,32 +2768,43 @@ public function Park()
     PlaneAxes(X, Y, Z);
     Spot0 = Spot - Centre;
     Spot0 -= Z * (Spot0 Dot Z);
+    Unit = Normal(Spot0);
     Across = Normal(Z Cross Spot0) * ParkSide;
-    Reach = 1.2 * TrueOrbit();
-    for (Try = 0; Try < 12; Try++)
+    Limit = FMin(1.2 * TrueOrbit(), (EdgeShare - ParkEdgeMargin) * ShownOrbit());
+    Hover = HoverRadius * RelayScale();
+    for (Try = 0; Try < 12 && !bClear; Try++)
     {
-        Place = Spot + Across * (ParkDistance * RelayScale()) - Normal(Spot0) * (ParkStep * RelayScale() * float(Try));
-        bClear = VSize(Place - Centre) <= Reach && VSize(Place - Spot) > HoverRadius * RelayScale();
-        Nearest = 1000000.0;
-        foreach GalaxyCam.m_pDynamicObjects(Item)
-        {
-            if (Item != None && !Item.bDeleteMe && Left(string(Item.Tag), 6) ~= "Planet")
-            {
-                Nearest = FMin(Nearest, VSize(Place - Item.Location));
-            }
-        }
-        if (Nearest * Nearest < float(GalaxyCam.m_nScanRange))
-        {
-            bClear = FALSE;
-        }
-        if (bClear)
-        {
-            break;
-        }
+        Place = Spot + Across * (ParkDistance * RelayScale()) - Unit * (ParkStep * RelayScale() * float(Try));
+        bClear = ParkClear(Place, Spot, Centre, Limit, Hover, Nearest);
+        How = "try " $ Try;
     }
-    LogInternal("Relay: parked " $ VSize(Place - Spot) $ " from the relay (hover radius " $ HoverRadius * RelayScale() $ "), "
-        $ VSize(Place - Centre) $ " from the star (reach " $ Reach $ "), " $ Nearest $ " from the nearest planet (scan "
-        $ Sqrt(float(GalaxyCam.m_nScanRange)) $ "), try " $ Try $ (bClear ? "" : ", NOT CLEAR"), 'GalaxyMapNormandy');
+    for (Swing = ParkSwingStep; !bClear && ParkSwingStep > 0 && Swing <= 180; Swing += ParkSwingStep)
+    {
+        Angle = float(Swing) * 3.14159265 / 180.0;
+        Place = Spot + (Across * Cos(Angle) - Unit * Sin(Angle)) * (ParkSwingShare * Hover);
+        bClear = ParkClear(Place, Spot, Centre, Limit, Hover, Nearest);
+        How = "swung " $ Swing $ " deg round the relay";
+    }
+    if (!bClear)
+    {
+        // Along: from the star toward the relay, on its line.
+        Keep = Sqrt(float(GalaxyCam.m_nScanRange)) + RelayClearMargin;
+        Along = VSize(Spot0) - (Hover + RelayClearMargin);
+        if (Abs(Along) < Keep)
+        {
+            Along = -Keep;
+        }
+        Along = FClamp(Along, -Limit, Limit);
+        Place = Spot - Unit * (VSize(Spot0) - Along);
+        bClear = ParkClear(Place, Spot, Centre, Limit, Hover, Nearest);
+        How = "nothing clear: on the star side of the relay";
+    }
+    LogInternal("Relay: parked " $ VSize(Place - Spot) $ " from the relay (hover radius " $ Hover $ "), "
+        $ VSize(Place - Centre) $ " from the star (limit " $ Limit $ ", circle " $ EdgeShare * ShownOrbit() $ "), "
+        $ Nearest $ " from the nearest planet (scan " $ Sqrt(float(GalaxyCam.m_nScanRange)) $ "), " $ How
+        $ (bClear ? "" : ", NOT CLEAR") $ "; the relay at " $ RelayBearingNow $ " deg (table " $ RelayKeyBearing $ "), "
+        $ RelayKeyShare $ " times the widest orbit shown " $ ShownOrbit() $ " (the map's " $ TrueOrbit() $ ")",
+        'GalaxyMapNormandy');
     GalaxyCam.m_pSelectedObject = None;
     Ring.SetLocation(Place);
     Ship.SetLocation(Place);
@@ -2731,6 +2819,28 @@ public function Park()
         GalaxyCam.m_nHighlightWorld = SavedHighlight;
         LogInternal("Relay: highlight " $ SavedHighlight $ " put back", 'GalaxyMapNormandy');
     }
+}
+
+// A parking spot within Limit of the star, more than Hover from the relay, and at least the map's selection radius
+// (the square root of m_nScanRange) from the star and from every actor tagged Planet in the map's list: hidden ones too,
+// a row the map never shows included, as the cursor would select them without a sound. Nearest: the nearest of those
+// actors, for the log (the orbit lines are among them, at the star).
+public function bool ParkClear(Vector Place, Vector Spot, Vector Centre, float Limit, float Hover, out float Nearest)
+{
+    local Actor Item;
+    local float Scan;
+
+    Nearest = 1000000.0;
+    foreach GalaxyCam.m_pDynamicObjects(Item)
+    {
+        if (Item != None && !Item.bDeleteMe && Left(string(Item.Tag), 6) ~= "Planet")
+        {
+            Nearest = FMin(Nearest, VSize(Place - Item.Location));
+        }
+    }
+    Scan = float(GalaxyCam.m_nScanRange);
+    return VSize(Place - Centre) <= Limit && VSize(Place - Spot) > Hover && Nearest * Nearest >= Scan
+        && VSize(Place - Centre) * VSize(Place - Centre) >= Scan;
 }
 
 // The only writer of Trip. Each change logs one line, restarts the state's timer and clears what the old state held; on
@@ -2900,32 +3010,161 @@ public function bool InRelaySystem()
     return World % 10000 != 0 && HostWorldOf(World / 10000) == World && GalaxyCam.m_nActiveWorld / 100 * 100 == World;
 }
 
-// The relay's point: from the system's star, RelayBearings out RelayOrbitShare times the widest orbit, on the cursor's
-// plane through the cursor, so the hover test and the parking measure in that plane.
+// The relay's point: from the system's star, the cluster's bearing (RelayBearings, turned by RelayClearBearing when a
+// planet is in the way) out its share (RelayOrbitShares, else RelayOrbitShare) of the widest orbit the map can show
+// (ShownOrbit), on the cursor's plane through the cursor, so the hover test and the parking measure in that plane. Runs
+// every frame: the bearing is worked out again only when one of its inputs changes (RelayKey*; RelayKeyOrbit is that
+// shown orbit), and ShownOrbit only when one of its own does.
 public function bool RelaySpot(out Vector Spot)
 {
     local Vector X;
     local Vector Y;
     local Vector Z;
     local Vector Direction;
+    local float Orbit;
+    local float Share;
+    local float Clearance;
     local float Bearing;
     local int Cluster;
+    local int TableBearing;
 
-    if (GalaxyCam.m_pCenterObject == None || TrueOrbit() <= 0.0 || Ring == None)
+    Orbit = ShownOrbit();
+    if (GalaxyCam.m_pCenterObject == None || Orbit <= 0.0 || Ring == None)
     {
         return FALSE;
     }
     Cluster = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000;
+    TableBearing = 0;
     if (Cluster >= 0 && Cluster < RelayBearings.Length)
     {
-        Bearing = float(RelayBearings[Cluster]) * 3.14159265 / 180.0;
+        TableBearing = RelayBearings[Cluster];
     }
+    Share = RelayOrbitShare;
+    if (Cluster >= 0 && Cluster < RelayOrbitShares.Length && RelayOrbitShares[Cluster] > 0.0)
+    {
+        Share = RelayOrbitShares[Cluster];
+    }
+    Clearance = HoverRadius * RelayScale() + Sqrt(float(GalaxyCam.m_nScanRange)) + RelayClearMargin;
+    if (RelayKeyWorld != GalaxyCam.m_nActiveWorld / 100 || RelayKeyCentre != GalaxyCam.m_pCenterObject
+        || RelayKeyObjects != GalaxyCam.m_pDynamicObjects.Length || RelayKeyOrbit != Orbit
+        || RelayKeyBearing != TableBearing || RelayKeyShare != Share || RelayKeyClearance != Clearance
+        || RelayKeyTurnLimit != RelayTurnLimit)
+    {
+        RelayKeyWorld = GalaxyCam.m_nActiveWorld / 100;
+        RelayKeyCentre = GalaxyCam.m_pCenterObject;
+        RelayKeyObjects = GalaxyCam.m_pDynamicObjects.Length;
+        RelayKeyOrbit = Orbit;
+        RelayKeyBearing = TableBearing;
+        RelayKeyShare = Share;
+        RelayKeyClearance = Clearance;
+        RelayKeyTurnLimit = RelayTurnLimit;
+        RelayBearingNow = RelayClearBearing(Cluster, TableBearing, Share * Orbit, Clearance);
+    }
+    Bearing = float(RelayBearingNow) * 3.14159265 / 180.0;
     Direction.X = Cos(Bearing);
     Direction.Y = Sin(Bearing);
-    Spot = GalaxyCam.m_pCenterObject.Location + Direction * (RelayOrbitShare * TrueOrbit());
+    Spot = GalaxyCam.m_pCenterObject.Location + Direction * (Share * Orbit);
     PlaneAxes(X, Y, Z);
     Spot -= Z * ((Spot - Ring.Location) Dot Z);
     return TRUE;
+}
+
+// The relay's bearing, in degrees: the table's Bearing, unless an actor tagged Planet in the map's list (hidden ones
+// too, as a planet hidden until scanned shows later) is closer than Clearance to the spot Distance out from the star
+// there: then the first bearing that is clear of them all, turned a degree at a time, one way then the other, up to
+// RelayTurnLimit degrees. The orbit lines (Planet-tagged actors at the star) do not count, nor would an entry whose name
+// holds a space (a guard copied from the study's dump tool: no actor's name holds one). None clear: the table's
+// bearing. Measured on the orbits' plane. Logs one line each time: the spot and its nearest planet, the turn, or that
+// nothing is clear. RelaySpot calls it only when its inputs change.
+public function int RelayClearBearing(int Cluster, int Bearing, float Distance, float Clearance)
+{
+    local Actor Item;
+    local array<Vector> Planets;
+    local array<string> PlanetNames;
+    local Vector Centre;
+    local Vector Spot;
+    local Vector Delta;
+    local float Nearest;
+    local float TableNearest;
+    local string Closest;
+    local string TableClosest;
+    local int Try;
+    local int Turned;
+    local int Index;
+
+    Centre = GalaxyCam.m_pCenterObject.Location;
+    foreach GalaxyCam.m_pDynamicObjects(Item)
+    {
+        if (Item == None || Item.bDeleteMe || !(Left(string(Item.Tag), 6) ~= "Planet")
+            || InStr(string(Item.Name), " ") != -1)
+        {
+            continue;
+        }
+        Delta = Item.Location - Centre;
+        Delta.Z = 0.0;
+        if (VSize(Delta) < 1.0)
+        {
+            continue;
+        }
+        Planets.AddItem(Item.Location);
+        PlanetNames.AddItem(string(Item.Tag) $ " (" $ string(Item.Name) $ ")");
+    }
+    for (Try = 0; Try <= 2 * RelayTurnLimit; Try++)
+    {
+        Turned = Bearing + ((Try + 1) / 2) * (Try % 2 == 1 ? 1 : -1);
+        Spot = Centre;
+        Spot.X += Cos(float(Turned) * 3.14159265 / 180.0) * Distance;
+        Spot.Y += Sin(float(Turned) * 3.14159265 / 180.0) * Distance;
+        Nearest = 1000000.0;
+        Closest = "none";
+        for (Index = 0; Index < Planets.Length; Index++)
+        {
+            Delta = Planets[Index] - Spot;
+            Delta.Z = 0.0;
+            if (VSize(Delta) < Nearest)
+            {
+                Nearest = VSize(Delta);
+                Closest = PlanetNames[Index];
+            }
+        }
+        if (Try == 0)
+        {
+            TableNearest = Nearest;
+            TableClosest = Closest;
+        }
+        if (Nearest >= Clearance)
+        {
+            if (Try == 0)
+            {
+                LogInternal("Relay: cluster " $ Cluster $ ", Active_World " $ GalaxyCam.m_nActiveWorld $ ": at "
+                    $ Bearing $ " deg, " $ Distance $ " from the star, " $ Nearest $ " from the nearest planet, "
+                    $ Closest $ " (clearance " $ Clearance $ ")", 'GalaxyMapNormandy');
+            }
+            else
+            {
+                LogInternal("Relay: cluster " $ Cluster $ ", Active_World " $ GalaxyCam.m_nActiveWorld $ ": "
+                    $ TableClosest $ " is " $ TableNearest $ " from the relay at " $ Bearing $ " deg (clearance "
+                    $ Clearance $ "), turned to " $ WrapDegrees(Turned) $ " deg, " $ Nearest $ " from " $ Closest,
+                    'GalaxyMapNormandy');
+            }
+            return WrapDegrees(Turned);
+        }
+    }
+    LogInternal("Relay: cluster " $ Cluster $ ", Active_World " $ GalaxyCam.m_nActiveWorld $ ": " $ TableClosest $ " is "
+        $ TableNearest $ " from the relay at " $ Bearing $ " deg (clearance " $ Clearance $ ") and no bearing within "
+        $ RelayTurnLimit $ " deg is clear: the relay stays there", 'GalaxyMapNormandy');
+    return Bearing;
+}
+
+// Degrees into 0 to 359.
+public function int WrapDegrees(int Degrees)
+{
+    Degrees = Degrees % 360;
+    if (Degrees < 0)
+    {
+        Degrees += 360;
+    }
+    return Degrees;
 }
 
 // The Active_World of the relay system of cluster Number (cc ss 00), 0 for none: ClusterHosts, else the cluster's first
@@ -3100,9 +3339,11 @@ public function Actor OtherSystemSelected()
 // another level in this tick (the way out cut to cluster level).
 // Off: a settled system view, once the ship holds GalaxyMapNormandy_SFX (the arrows' mesh is in it), builds the edge
 // (BuildEdge); a zoom from cluster view into a system the player picked is an entry (BeginEntry).
-// Armed: each settled tick the cursor's reach is raised again (the map writes its own on every level change) and the
-// banners are shown; the ship past the circle with nothing selected leaves (LeaveSystem); a zoom, a pause, a trip or
-// another system takes the edge down, and the next settled system view builds it again.
+// Armed: each settled tick the edge's cursor reach is written again (the map writes its own on every level change) and
+// the banners are shown; the ship past the circle with nothing selected leaves (LeaveSystem); a zoom, a pause, a trip,
+// another system or a change of the widest orbit shown (ShownOrbit against the circle's EdgeOrbit) takes the edge down,
+// and the next settled system view builds it again. Waiting: the same writes, but no way out; Armed once the ship or
+// the cursor is inside the circle (ShipPastCircle).
 // Leaving: until cluster view settles. Entering: at the first settled tick of system view the ship goes in at the edge
 // (PlaceEntry), then the edge is built.
 // Fail open: with no edge, Back keeps the map's own way up to cluster view (UpdateGate).
@@ -3124,7 +3365,7 @@ public function bool UpdateEdge(float DeltaTime)
         SetEdge(EEdge.EG_Off, "the map opened again");
     }
     bSettled = GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0 && !GalaxyCam.m_bPaused;
-    if (Edge == EEdge.EG_Armed)
+    if (Edge == EEdge.EG_Armed || Edge == EEdge.EG_Waiting)
     {
         if (!bSettled)
         {
@@ -3135,10 +3376,25 @@ public function bool UpdateEdge(float DeltaTime)
         {
             SetEdge(EEdge.EG_Off, "another system, or the circle is gone");
         }
+        else if (ShownOrbit() != EdgeOrbit)
+        {
+            // ShownOrbit is cached and measures from the map's value (TrueOrbit) while the reach is written, so this
+            // holds still unless one of its inputs changed.
+            SetEdge(EEdge.EG_Off, "the widest orbit shown changed: " $ ShownOrbit() $ ", the circle's " $ EdgeOrbit);
+        }
         else
         {
             GalaxyCam.m_fMaxOrbitDistance = EdgeRaised;
             Relay.ShowEdge(EdgeSpots, EdgeNames, EdgeRelayArrow);
+            if (Edge == EEdge.EG_Waiting)
+            {
+                if (!ShipPastCircle())
+                {
+                    SetEdge(EEdge.EG_Armed, "the ship or the cursor is inside the circle at " $ EdgeShare * EdgeOrbit
+                        $ ": the way out is open");
+                }
+                return FALSE;
+            }
             if (ShipOutside())
             {
                 return LeaveSystem(DeltaTime);
@@ -3196,9 +3452,11 @@ public function bool UpdateEdge(float DeltaTime)
     return FALSE;
 }
 
-// The only writer of Edge. Each change logs one line and restarts the state's timer. Leaving the edge up (Building or
-// Armed, to anything but Armed) takes down all it wrote (DropEdge). Armed raises the cursor's reach at once, before the
-// camera's tick of this frame would pull a cursor past the map's own reach back in.
+// The only writer of Edge. Each change logs one line and restarts the state's timer. Leaving the edge up (Building,
+// Waiting or Armed, to anything but Waiting or Armed) takes down all it wrote (DropEdge). Waiting and Armed write the
+// edge's cursor reach at once, before the camera's tick of this frame would pull a cursor past the map's own reach back
+// in: EdgeReach widest orbits the map can show, so in Widow less than the map's own reach (1.6 times 55.91 against 1.2
+// times 117.09), and the camera's tick then pulls a cursor out there in to the edge's reach.
 public function SetEdge(EEdge NewEdge, string Why)
 {
     local EEdge OldEdge;
@@ -3212,11 +3470,12 @@ public function SetEdge(EEdge NewEdge, string Why)
     EdgeTime = 0.0;
     LogInternal("Edge: " $ GetEnum(Enum'EEdge', OldEdge) $ " -> " $ GetEnum(Enum'EEdge', NewEdge) $ " (" $ Why $ ")",
         'GalaxyMapNormandy');
-    if ((OldEdge == EEdge.EG_Building || OldEdge == EEdge.EG_Armed) && NewEdge != EEdge.EG_Armed)
+    if ((OldEdge == EEdge.EG_Building || OldEdge == EEdge.EG_Waiting || OldEdge == EEdge.EG_Armed)
+        && NewEdge != EEdge.EG_Waiting && NewEdge != EEdge.EG_Armed)
     {
         DropEdge();
     }
-    if (NewEdge == EEdge.EG_Armed && GalaxyCam != None)
+    if ((NewEdge == EEdge.EG_Waiting || NewEdge == EEdge.EG_Armed) && GalaxyCam != None)
     {
         EdgeRaised = EdgeReach * EdgeOrbit / 1.2;
         GalaxyCam.m_fMaxOrbitDistance = EdgeRaised;
@@ -3229,7 +3488,7 @@ public function SetEdge(EEdge NewEdge, string Why)
 }
 
 // What the edge wrote, undone: the circle and the arrows destroyed, their banners hidden, the camera's reach back to the
-// map's own (only while it still holds ours: the map writes its own at each level change).
+// map's own, EdgeMapOrbit (only while it still holds ours: the map writes its own at each level change).
 public function DropEdge()
 {
     local DynamicSMActor_Spawnable Arrow;
@@ -3256,7 +3515,7 @@ public function DropEdge()
     }
     if (EdgeRaised > 0.0 && GalaxyCam != None && GalaxyCam.m_fMaxOrbitDistance == EdgeRaised)
     {
-        GalaxyCam.m_fMaxOrbitDistance = EdgeOrbit;
+        GalaxyCam.m_fMaxOrbitDistance = EdgeMapOrbit;
     }
     EdgeRaised = 0.0;
 }
@@ -3272,29 +3531,277 @@ public function EdgeInactive()
     SetEdge(EEdge.EG_Off, "the map paused or closed");
 }
 
-// The system's widest orbit as the map set it: the camera's m_fMaxOrbitDistance, or, while that holds the edge's raised
-// reach, the value it held before. The relay's spot, the parking and the edge measure from it.
+// The system's widest orbit as the map set it: the camera's m_fMaxOrbitDistance, or, while that holds the edge's
+// reach, the value it held before (EdgeMapOrbit). The map's own cursor reach is 1.2 times it: the parking stays within
+// that, DropEdge puts it back, and ShownOrbit starts from it.
 public function float TrueOrbit()
 {
     if (EdgeRaised > 0.0 && GalaxyCam.m_fMaxOrbitDistance == EdgeRaised)
     {
-        return EdgeOrbit;
+        return EdgeMapOrbit;
     }
     return GalaxyCam.m_fMaxOrbitDistance;
 }
 
-// The circle, then the arrows, round the system the camera shows. Armed with the circle, even with no arrow (a system
-// alone in its cluster). No circle: Off, and no new try in this system view (fail open).
+// The widest orbit the map can show: TrueOrbit without the Planet rows the map never shows (WorkOutShownOrbit). The
+// relay's spot, the circle, the arrows, the entry, the edge's reach and the way out measure from it, and an armed edge
+// whose circle no longer matches it is built again (UpdateEdge). Anything but a system view with a star and an orbit
+// gives TrueOrbit itself. Worked out again only when one of its inputs changes (ShownKey*), so it is cheap to call every
+// frame.
+public function float ShownOrbit()
+{
+    local Actor Farthest;
+    local float Orbit;
+    local int FarthestAt;
+
+    Orbit = TrueOrbit();
+    if (GalaxyCam.m_nCurrentState != 3 || GalaxyCam.m_pCenterObject == None || Orbit <= 0.0)
+    {
+        return Orbit;
+    }
+    if (ShownKeyWorld != GalaxyCam.m_nActiveWorld / 100 || ShownKeyCentre != GalaxyCam.m_pCenterObject
+        || ShownKeyObjects != GalaxyCam.m_pDynamicObjects.Length || ShownKeyOrbit != Orbit
+        || ShownKeyTable != GalaxyCam.m_pPlanetTable || ShownKeySystems != GalaxyCam.m_pSystemTable
+        || ShownKeyClusters != GalaxyCam.m_pClusterTable || ShownKeyFarthest != DynamicObjectAt(ShownKeyFarthestAt)
+        || (ShownKeyFarthest != None
+            && (ShownKeyFarthest.bDeleteMe || ShownKeyFarthest.bHidden != ShownKeyFarthestHidden)))
+    {
+        ShownKeyWorld = GalaxyCam.m_nActiveWorld / 100;
+        ShownKeyCentre = GalaxyCam.m_pCenterObject;
+        ShownKeyObjects = GalaxyCam.m_pDynamicObjects.Length;
+        ShownKeyOrbit = Orbit;
+        ShownKeyTable = GalaxyCam.m_pPlanetTable;
+        ShownKeySystems = GalaxyCam.m_pSystemTable;
+        ShownKeyClusters = GalaxyCam.m_pClusterTable;
+        ShownOrbitNow = WorkOutShownOrbit(Orbit, Farthest, FarthestAt);
+        ShownKeyFarthest = Farthest;
+        ShownKeyFarthestAt = FarthestAt;
+        ShownKeyFarthestHidden = Farthest != None && Farthest.bHidden;
+    }
+    return ShownOrbitNow;
+}
+
+// The map's list entry at Index, None when Index is not in the list.
+public function Actor DynamicObjectAt(int Index)
+{
+    if (Index < 0 || Index >= GalaxyCam.m_pDynamicObjects.Length)
+    {
+        return None;
+    }
+    return GalaxyCam.m_pDynamicObjects[Index];
+}
+
+// The distance from the star to the farthest Planet row's actor, measured flat, over the rows the map can show: only a
+// hidden actor can be a row it never shows (NeverShownRow), and a shown one always counts. Orbit (the map's own widest
+// orbit) when no row is left out, when a left-out row is not the farthest, when every row is left out, or when the rows'
+// farthest is not the map's own widest orbit (the list is not the one the map measured): fail open. Farthest and
+// FarthestAt give the farthest row's actor and its index in the list (None and -1 for none), for ShownOrbit's key. Logs
+// one line each time it runs, which ShownOrbit makes once per change of its inputs.
+public function float WorkOutShownOrbit(float Orbit, out Actor Farthest, out int FarthestAt)
+{
+    local Actor Item;
+    local Bio2DA Planets;
+    local Vector Delta;
+    local float Distance;
+    local float Widest;
+    local float FarthestDistance;
+    local float LeftOut;
+    local string Prefix;
+    local string WidestNote;
+    local string LeftNote;
+    local int SystemRow;
+    local int RowId;
+    local int Rows;
+    local int Index;
+
+    Farthest = None;
+    FarthestAt = -1;
+    Planets = GalaxyCam.m_pPlanetTable;
+    SystemRow = ViewedSystemRow();
+    Prefix = "Orbit: Active_World " $ GalaxyCam.m_nActiveWorld $ ": ";
+    for (Index = 0; Index < GalaxyCam.m_pDynamicObjects.Length; Index++)
+    {
+        Item = GalaxyCam.m_pDynamicObjects[Index];
+        // The map's own test of a Planet row's actor: "Planet" and two characters ("PlanetNN Circle" and "PlanetNN
+        // Ring" fail it).
+        if (Item == None || Item.bDeleteMe || Len(string(Item.Tag)) != 8 || !(Left(string(Item.Tag), 6) ~= "Planet"))
+        {
+            continue;
+        }
+        Delta = Item.Location - GalaxyCam.m_pCenterObject.Location;
+        Delta.Z = 0.0;
+        Distance = VSize(Delta);
+        Rows++;
+        if (Farthest == None || Distance > FarthestDistance)
+        {
+            Farthest = Item;
+            FarthestAt = Index;
+            FarthestDistance = Distance;
+        }
+        if (Item.bHidden && NeverShownRow(Item, Planets, SystemRow, RowId))
+        {
+            if (Distance > LeftOut)
+            {
+                LeftOut = Distance;
+                LeftNote = string(Item.Tag) $ " " $ string(Item.Name) $ " (row " $ RowId $ ") at " $ Distance;
+            }
+            continue;
+        }
+        if (Distance > Widest)
+        {
+            Widest = Distance;
+            WidestNote = string(Item.Tag) $ " " $ string(Item.Name);
+        }
+    }
+    if (Rows == 0 || Abs(FarthestDistance - Orbit) > 0.5)
+    {
+        LogInternal(Prefix $ "the map's widest orbit " $ Orbit $ " is not the farthest of its " $ Rows
+            $ " Planet rows (" $ FarthestDistance $ "): the edge measures from the map's", 'GalaxyMapNormandy');
+        return Orbit;
+    }
+    if (LeftOut <= Widest + 0.5 || Widest <= 0.0)
+    {
+        if (LeftOut > 0.0)
+        {
+            LogInternal(Prefix $ "widest orbit " $ Orbit $ " (" $ WidestNote $ "); " $ LeftNote
+                $ " is a row the map never shows, but not the farthest (or every row is one): the edge measures"
+                $ " from the map's", 'GalaxyMapNormandy');
+        }
+        else
+        {
+            LogInternal(Prefix $ "widest orbit " $ Orbit $ " (" $ WidestNote $ "), every row can show",
+                'GalaxyMapNormandy');
+        }
+        return Orbit;
+    }
+    LogInternal(Prefix $ "the widest orbit the map can show is " $ Widest $ " (" $ WidestNote $ "); the map's own "
+        $ Orbit $ " comes from " $ LeftNote $ ", a row it never shows", 'GalaxyMapNormandy');
+    return Widest;
+}
+
+// A Planet row the map never shows: not an asteroid belt (OrbitRing 2 draws its ring), and both its Visible and its
+// Usable tests "never": a conditional (its ...Conditional column not 0) whose function is -1 or 975 (the plot manager's
+// F975 returns FALSE). The scan cannot show such a row either, as it needs a usable one. The row is the one the actor's
+// name gives ("<Name string id>_<row index>", as the map names the actors it makes), checked against the table, else the
+// viewed system's row with the actor's tag (the map's own lookup when it scans). FALSE when anything cannot be read: the
+// row then counts. RowId is the row's number, for the log.
+public function bool NeverShownRow(Actor Item, Bio2DA Planets, int SystemRow, out int RowId)
+{
+    local string Text;
+    local int Under;
+    local int Index;
+    local int Ring;
+    local int VisibleCond;
+    local int VisibleFunc;
+    local int UsableCond;
+    local int UsableFunc;
+
+    if (Planets == None || SystemRow < 0)
+    {
+        return FALSE;
+    }
+    Index = -1;
+    Text = string(Item.Name);
+    Under = InStr(Text, "_");
+    if (Under > 0 && PlanetRowIs(Planets, int(Mid(Text, Under + 1)), int(Left(Text, Under)), Item.Tag, SystemRow))
+    {
+        Index = int(Mid(Text, Under + 1));
+    }
+    if (Index < 0)
+    {
+        Index = PlanetRowOf(Planets, Item.Tag, SystemRow);
+    }
+    if (Index < 0 || !Planets.GetIntEntryIN(Index, 'OrbitRing', Ring)
+        || !Planets.GetIntEntryIN(Index, 'VisibleConditional', VisibleCond)
+        || !Planets.GetIntEntryIN(Index, 'VisibleFunction', VisibleFunc)
+        || !Planets.GetIntEntryIN(Index, 'UsableConditional', UsableCond)
+        || !Planets.GetIntEntryIN(Index, 'UsableFunction', UsableFunc))
+    {
+        return FALSE;
+    }
+    RowId = Planets.GetRowNumber(Index);
+    return Ring != 2 && VisibleCond != 0 && (VisibleFunc == 975 || VisibleFunc == -1) && UsableCond != 0
+        && (UsableFunc == 975 || UsableFunc == -1);
+}
+
+// Index Index of the planet table is this actor's row: its Name string id, its Label (the actor's tag) and its system.
+public function bool PlanetRowIs(Bio2DA Planets, int Index, int NameRef, Name Tag, int SystemRow)
+{
+    local name Label;
+    local int Value;
+
+    if (Index < 0 || Index >= Planets.GetNumRows())
+    {
+        return FALSE;
+    }
+    return Planets.GetIntEntryIN(Index, 'Name', Value) && Value == NameRef
+        && Planets.GetNameEntryIN(Index, 'Label', Label) && string(Label) ~= string(Tag)
+        && Planets.GetIntEntryIN(Index, 'System', Value) && Value == SystemRow;
+}
+
+// The planet table's index of the row with this Label in system SystemRow, -1 for none: the map's own lookup when it
+// scans (System and Label together are unique in every row LE1 loads).
+public function int PlanetRowOf(Bio2DA Planets, Name Tag, int SystemRow)
+{
+    local name Label;
+    local int Row;
+    local int Value;
+
+    for (Row = 0; Row < Planets.GetNumRows(); Row++)
+    {
+        if (Planets.GetIntEntryIN(Row, 'System', Value) && Value == SystemRow
+            && Planets.GetNameEntryIN(Row, 'Label', Label) && string(Label) ~= string(Tag))
+        {
+            return Row;
+        }
+    }
+    return -1;
+}
+
+// The row number, in the map's system table, of the system the camera shows (its Planet rows name it in their System
+// column), -1 for none: SystemNameRef's loop, returning the row's number.
+public function int ViewedSystemRow()
+{
+    local Bio2DA Systems;
+    local string Wanted;
+    local name Label;
+    local int ClusterRow;
+    local int Row;
+    local int Cluster;
+
+    Systems = GalaxyCam.m_pSystemTable;
+    if (Systems == None || (GalaxyCam.m_nActiveWorld / 100) % 100 == 0)
+    {
+        return -1;
+    }
+    ClusterRow = ClusterRowOf(GalaxyCam.m_nActiveWorld / 10000);
+    Wanted = "System" $ TwoDigits((GalaxyCam.m_nActiveWorld / 100) % 100);
+    for (Row = 0; ClusterRow >= 0 && Row < Systems.GetNumRows(); Row++)
+    {
+        if (Systems.GetNameEntryIN(Row, 'Label', Label) && string(Label) ~= Wanted
+            && Systems.GetIntEntryIN(Row, 'Cluster', Cluster) && Cluster == ClusterRow)
+        {
+            return Systems.GetRowNumber(Row);
+        }
+    }
+    return -1;
+}
+
+// The circle, then the arrows, round the system the camera shows, EdgeShare widest orbits the map can show out. Armed
+// with the circle, even with no arrow (a system alone in its cluster); Waiting when the ship is already past the circle.
+// No circle: Off, and no new try in this system view (fail open).
 public function BuildEdge()
 {
     local string Note;
+    local string Why;
 
     SetEdge(EEdge.EG_Building, "system view of Active_World " $ GalaxyCam.m_nActiveWorld);
-    EdgeOrbit = TrueOrbit();
+    EdgeMapOrbit = TrueOrbit();
+    EdgeOrbit = ShownOrbit();
     EdgeWorld = GalaxyCam.m_nActiveWorld / 100;
-    if (GalaxyCam.m_pCenterObject == None || EdgeOrbit <= 0.0)
+    if (GalaxyCam.m_pCenterObject == None || EdgeOrbit <= 0.0 || EdgeMapOrbit <= 0.0)
     {
-        FailEdge("no centre object or no orbit (" $ EdgeOrbit $ ")");
+        FailEdge("no centre object or no orbit (" $ EdgeOrbit $ ", the map's " $ EdgeMapOrbit $ ")");
         return;
     }
     if (!MakeCircle(GalaxyCam.m_pCenterObject.Location))
@@ -3303,8 +3810,15 @@ public function BuildEdge()
         return;
     }
     Note = MakeArrows(GalaxyCam.m_pCenterObject.Location);
-    SetEdge(EEdge.EG_Armed, "circle " $ EdgeShare * EdgeOrbit $ " out (widest orbit " $ EdgeOrbit $ "), "
-        $ EdgeArrows.Length $ " arrows" $ Note);
+    Why = "circle " $ EdgeShare * EdgeOrbit $ " out (widest orbit shown " $ EdgeOrbit $ ", the map's " $ EdgeMapOrbit
+        $ "), " $ EdgeArrows.Length $ " arrows" $ Note;
+    if (ShipPastCircle())
+    {
+        SetEdge(EEdge.EG_Waiting, Why
+            $ "; the ship is already past the circle: the way out opens once the ship or the cursor has been inside");
+        return;
+    }
+    SetEdge(EEdge.EG_Armed, Why);
 }
 
 public function FailEdge(string Why)
@@ -3314,9 +3828,10 @@ public function FailEdge(string Why)
 }
 
 // A copy of the map's own orbit line (the level's template actor, found by its tag as the map's own code finds it; no
-// reference to the level's assets), round the star at EdgeShare times the widest orbit: the map scales the ring mesh by
-// a tenth of an orbit's radius and gives its line a Width of three times that, in a new instance of the template's
-// material. Ours is EdgeColour, its Width EdgeWidthShare times its scale, drawn in the template's depth group.
+// reference to the level's assets), round the star at EdgeShare times the widest orbit the map can show (EdgeOrbit):
+// the map scales the ring mesh by a tenth of an orbit's radius and gives its line a Width of three times that, in a new
+// instance of the template's material. Ours is EdgeColour, its Width EdgeWidthShare times its scale, drawn in the
+// template's depth group.
 public function bool MakeCircle(Vector Centre)
 {
     local InterpActor Template;
@@ -3512,22 +4027,37 @@ public function bool EdgeSystemShown(Actor Item)
     return SelectableActor(Item);
 }
 
-// The ship (or the cursor, with no ship shown) is past the circle, measured flat from the star, and nothing is selected.
+// The way out (Armed): the ship is past the circle (ShipPastCircle), nothing is selected and the cursor is off the relay.
 public function bool ShipOutside()
 {
-    local Actor Item;
-    local Vector Offset;
-
-    Item = Ship;
-    if (Item == None || Item.bHidden)
-    {
-        Item = Ring;
-    }
-    if (Item == None || GalaxyCam.m_pCenterObject == None || GalaxyCam.m_pSelectedObject != None || bRelayHovered)
+    if (GalaxyCam.m_pSelectedObject != None || bRelayHovered)
     {
         return FALSE;
     }
-    Offset = Item.Location - GalaxyCam.m_pCenterObject.Location;
+    return ShipPastCircle();
+}
+
+// Both the cursor and the ship (when it is shown) are past the circle, measured flat from the star. Going out the cursor
+// leads, so this waits for the ship; coming in, the cursor inside is enough. Waiting turns to Armed once it is FALSE.
+public function bool ShipPastCircle()
+{
+    local Vector Offset;
+
+    if (Ring == None || GalaxyCam.m_pCenterObject == None)
+    {
+        return FALSE;
+    }
+    Offset = Ring.Location - GalaxyCam.m_pCenterObject.Location;
+    Offset.Z = 0.0;
+    if (VSize(Offset) <= EdgeShare * EdgeOrbit)
+    {
+        return FALSE;
+    }
+    if (Ship == None || Ship.bHidden)
+    {
+        return TRUE;
+    }
+    Offset = Ship.Location - GalaxyCam.m_pCenterObject.Location;
     Offset.Z = 0.0;
     return VSize(Offset) > EdgeShare * EdgeOrbit;
 }
@@ -3581,12 +4111,15 @@ public function BeginEntry(string Why)
         $ GalaxyCam.m_nActiveWorld);
 }
 
-// The first settled tick of the picked system's view: the cursor and the ship EntryShare times the widest orbit out from
-// the star, on the side it came from, on the cursor's plane, facing the star; nothing selected. The side is toward the
-// system the ship came from, as the two lie at cluster view (EntrySide): the ship's own heading at the pick can point
-// anywhere once it has flown past the system it picked. With no such system (a system picked again, or the cluster's
-// first), the side is opposite the ship's heading. A spot on the relay or within a planet's selection radius turns by EntryTurnStep, either way in
-// turn, until clear (as Park steps). FALSE when there is no star, orbit or ship yet.
+// The first settled tick of the picked system's view: the cursor and the ship EntryShare times the widest orbit the map
+// can show (ShownOrbit) out from the star, on the side it came from, on the cursor's plane, facing the star; nothing
+// selected. The side is toward the system the ship came from, as the two lie at cluster view (EntrySide): the ship's own
+// heading at the pick can point anywhere once it has flown past the system it picked. With no such system (a system
+// picked again, or the cluster's first), the side is opposite the ship's heading. A spot within EntryRelayShare hover
+// radii of the relay or within a planet's selection radius turns by EntryTurnStep, either way in turn, until clear (as
+// Park steps). The hover radius is a flat disc, but the relay's model reaches about one hover radius toward the camera
+// below its hub on the screen: a spot just outside the disc can put the ship on the relay's foot. FALSE when there is
+// no star, orbit or ship yet.
 public function bool PlaceEntry()
 {
     local Actor Item;
@@ -3606,7 +4139,7 @@ public function bool PlaceEntry()
     local bool bRelay;
     local bool bClear;
 
-    Orbit = TrueOrbit();
+    Orbit = ShownOrbit();
     if (GalaxyCam.m_pCenterObject == None || Orbit <= 0.0 || Ring == None)
     {
         return FALSE;
@@ -3633,7 +4166,7 @@ public function bool PlaceEntry()
         // On the orbits' plane through the star: at the first settled tick the map's cursor can still be off it.
         Spot = Centre + Vector(Side) * (EntryShare * Orbit);
         Spot -= Z * ((Spot - Centre) Dot Z);
-        bClear = !bRelay || VSize(Spot - RelayAt) > HoverRadius * RelayScale();
+        bClear = !bRelay || VSize(Spot - RelayAt) > EntryRelayShare * HoverRadius * RelayScale();
         Nearest = 1000000.0;
         foreach GalaxyCam.m_pDynamicObjects(Item)
         {
@@ -3767,8 +4300,8 @@ public function UpdateGate()
         {
             Wanted = EGate.G_RelayHover;
         }
-        else if (Edge == EEdge.EG_Armed && Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 3
-            && GalaxyCam.m_fZoomTime == 0.0)
+        else if ((Edge == EEdge.EG_Armed || Edge == EEdge.EG_Waiting) && Trip == ERelayTrip.RT_None
+            && GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0)
         {
             // The way out of the system is past its edge: Back closes the map, as in ME2. It needs no sink.
             Wanted = EGate.G_SystemClose;
@@ -5202,11 +5735,17 @@ defaultproperties
     bClusterJump = TRUE
     ClusterHosts = (0, 1, 0, 1, 0, 0, 0, 1, 1, 7, 1, 3, 1, 1, 4, 5, 2, 2, 1, 1, 1, 1)
     JumpSentTimeout = 2.0
-    RelayBearings = (0, 0, 0, 25, 0, 0, 0, 75, 0, 0, 105, 315, 225, 0, 75, 0, 105, 90, 0, 315, 150, 105)
-    RelayOrbitShare = 1.1
+    RelayBearings = (0, 0, 0, 20, 0, 0, 0, 18, 0, 0, 0, 359, 0, 0, 0, 8, 0, 0, 0, 358, 330, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 333, 2, 353, 0, 0, 357, 0, 0, 358)
+    RelayOrbitShares = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.153, 0.0, 1.139, 0.0, 1.21, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.101, 1.237, 1.099, 1.138, 0.0, 0.0, 1.099, 0.0, 0.0, 1.1)
+    RelayOrbitShare = 1.15
+    RelayTurnLimit = 45
+    RelayClearMargin = 2.0
     HoverRadius = 32.0
     ParkDistance = 51.2
     ParkStep = 12.8
+    ParkEdgeMargin = 0.25
+    ParkSwingStep = 15
+    ParkSwingShare = 1.1
     ParkSide = 1.0
     RelayYaw = -12800
     TripTimeout = 6.0
@@ -5222,6 +5761,7 @@ defaultproperties
     EdgeShare = 1.5
     EdgeReach = 1.6
     EntryShare = 1.25
+    EntryRelayShare = 1.25
     ArrowScale = 0.35
     EdgeWidthShare = 3.0
     EdgeColour = {R = 0.0, G = 1.0, B = 0.0, A = 1.0}
@@ -5232,6 +5772,7 @@ defaultproperties
     ArrowMeshPath = "GalaxyMapNormandy_SFX.GMN_ExitArrow"
     CircleTemplateTag = 'PlanetCircleTemplate'
     EdgeRelayArrow = -1
+    ShownKeyFarthestAt = -1
     TravelScenePath = "BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene."
     ButtonWiden = 1.0
     SpeedScale = 1.0

@@ -13,14 +13,24 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   pulls out to galaxy level in half a second. Pick another cluster to jump there: the relay movie plays, and the map
   comes back in system view, with the ship parked beside that cluster's relay. In v1.5 galaxy level was open from
   anywhere, and the jump arrived at cluster level.
+- The relay sits where Mass Effect 2 and 3 put it: right of the star on the screen, a little past the outermost planet
+  (1.15 times the widest orbit; in nine systems that Mass Effect 3 also has, about as many widest orbits out as there).
+  Widow's relay now sits a little past the Citadel, instead of twice as far out. Where a planet would be in the way, the
+  relay turns off it. Tested in LE1 on 2026-11-23 in the relay system of every cluster at 75%, in eight of them at 100%
+  and in ten at 200%, and in Hong and Utopia at 150% and 175% too.
 - At galaxy level after the relay, Back or a pick of your own cluster takes you back down to your relay, with no movie.
 - Back at cluster level closes the map. Before, it went up to galaxy level.
-- A system's edge, as in Mass Effect 2: a thin green circle round the system, half as far again as its widest orbit,
-  with a green arrow on it toward each other system of the cluster that cluster view shows, under a blue banner with
-  that system's name (and Mass Relay under the relay system's name). Fly the ship past the circle and the map zooms out
-  to cluster view, the ship on the system it left. A system entered from cluster view starts with the ship just inside
-  the circle, on the side of the system it came from. Back in system view closes the map; Back in planet view still
-  goes up to system view. Wherever Back closes the map, the controller's B reads Exit, the game's own word.
+- A system's edge, as in Mass Effect 2: a thin green circle round the system, half as far again as the widest orbit the
+  map shows, with a green arrow on it toward each other system of the cluster that cluster view shows, under a blue
+  banner with that system's name (and Mass Relay under the relay system's name). Fly the ship past the circle and the
+  map zooms out to cluster view, the ship on the system it left. A system entered from cluster view starts with the ship
+  just inside the circle, on the side of the system it came from. Back in system view closes the map; Back in planet
+  view still goes up to system view. Wherever Back closes the map, the controller's B reads Exit, the game's own word.
+- In Widow the circle, the start spot and the relay measure from the Citadel's orbit, the widest the map shows. The
+  map's own widest orbit there comes from a placeholder row it never draws, twice as far out. After a jump the ship
+  parks inside the circle at every relay size, from 150% a little round the relay on the star's side.
+- A system entered from cluster view starts with the ship clear of the whole relay, not only of the area where the
+  cursor takes it, so the ship no longer touches the foot of a big relay.
 - Inside a cluster, a move to another system has no travel prompt and no flyby movie, docked or not. A docked
   Normandy still plays the scene of it leaving dock.
 - At cluster level, the relay system's banner reads its name, Mass Relay, then its notable planet, selected or not.
