@@ -77,6 +77,12 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   mod lets go of it with the rest when the map closes: 75 seconds after the map closed, a test found the package, the
   relay's model, its core and its rings gone from memory.
 - Building the mod needs LE2 installed beside LE1 and LE3: the relay's flare uses two sprites of LE2's galaxy map.
+- The map opens where you left it, as in Mass Effect 2. Close it in system or cluster view, and it opens there again,
+  with the ship on the same spot and facing the same way. When the Normandy is docked, the map leaves the planet view
+  the game opens it in, and removes the planet's panel that the game shows a moment later. A travel, a jump, a save
+  load or leaving the Normandy forgets the spot. Close the map in the view of a planet you picked, and it opens in
+  system view with the cursor on that planet, as in the game. Tested in LE1 on 2026-11-25, docked at the Citadel and
+  Noveria and in space, the removal of the late planet panel included, but not the zoom sounds or the controller.
 
 ## v1.5.1 (2026-12-13)
 

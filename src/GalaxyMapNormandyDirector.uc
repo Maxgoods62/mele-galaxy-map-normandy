@@ -18,6 +18,9 @@ Class GalaxyMapNormandyDirector extends Actor
 // to the relay. Inside a cluster there is no travel prompt and no flyby, and Back at cluster view closes the map, as
 // galaxy view is reached only through a relay. The trip (ERelayTrip, SetTrip) and the movie's Back and Select messages
 // (EGate, SetGate) are the two lifecycles; the movie's presses reach the director through GalaxyMapNormandySink.
+// The map opens where the ship was left, as in ME2 (EKeptSpot, SetKeptSpot): the director notes the ship's spot at
+// cluster and system view of the Normandy's place, and the next opening with the same Active_World cuts there
+// (UpdateKeptSpot).
 // The player can scale speed, turn rate, response and size per level, set the flight sound volume and turn the relay
 // cinematic off, in LE1CP's Mod Settings Menu (ReadSettings, UpdateTravelLinks).
 // The flight sound is the variant that FlightSound names, or the original sound if that variant does not load. build.sh
@@ -95,6 +98,19 @@ enum EEdge
     EG_Leaving,
     EG_Entering,
     EG_Waiting
+};
+
+// Where the map opens, as in ME2 (UpdateKeptSpot): None: no spot, the map opens where the game puts it. Noted: a spot at
+// cluster or system view of the Normandy's own place, noted again on each settled tick (NoteKeptSpot). Waiting: the map
+// opened again with the same Active_World; the ship stays hidden until the map's first settled tick puts it back (a
+// Kismet pause of that opening keeps it waiting). Placed: that tick, from the placement to the reach check after the edge
+// (ClampKept). SetKeptSpot makes each change.
+enum EKeptSpot
+{
+    KS_None,
+    KS_Noted,
+    KS_Waiting,
+    KS_Placed
 };
 
 var transient BioCameraBehaviorGalaxy GalaxyCam;
@@ -317,6 +333,22 @@ var transient int EdgeRelayArrow;
 var transient int EntryYaw;
 var transient int EntryFromWorld;
 var transient StaticMesh ArrowMesh;
+// Where the map opens (EKeptSpot, SetKeptSpot): the level (2 cluster, 3 system), the ship's offset from that level's
+// centre object, its yaw (YawOffset in) and int 13 (Active_World) when it was noted. KeptTime: seconds of open,
+// paused or zooming map in KS_Waiting. bSpotThisOpening: this opening noted the spot or put it back (NoteOpening clears
+// it), so a planet view the map is in later was picked from there (KeptSpotInactive).
+var transient EKeptSpot KeptSpot;
+var transient int KeptLevel;
+var transient Vector KeptOffset;
+var transient int KeptYaw;
+var transient int KeptWorld;
+var transient float KeptTime;
+var transient bool bSpotThisOpening;
+// The late planet panel (WatchLatePanel): the panel of an opening that LeavePlanetView took out of planet view, watched
+// for the game's own planet panel, which its opening queued and the movie runs after the cut. None: no watch
+// (SetLatePanelWatch is the only writer). LateWatchStart: WorldInfo.RealTimeSeconds at the cut.
+var transient BioSFPanel LatePanelWatch;
+var transient float LateWatchStart;
 // Seconds of trace: one log line per tick with the camera's state, for tests (0: off). Counted in ticks of 1/60 s.
 var float TraceTime;
 
@@ -521,6 +553,12 @@ var int EdgeExitMode;
 var int EntryTurnStep;
 var string ArrowMeshPath;
 var Name CircleTemplateTag;
+// Where the map opens (UpdateKeptSpot): bRememberSpot opens the map again where the ship was left at cluster or system
+// view; bSpotFromPlanetView lets a docked or in-orbit opening (planet view) leave for that spot; SpotTimeout is the
+// longest wait, in seconds of open map, for the map's first settled tick.
+var bool bRememberSpot;
+var bool bSpotFromPlanetView;
+var float SpotTimeout;
 
 // After the player controller has read this frame's input, before the camera moves the cursor (LimitMouse).
 public event function PostBeginPlay()
@@ -546,10 +584,17 @@ public event function Tick(float DeltaTime)
     TickDelta = DeltaTime;
     Mode = FindGalaxyMode();
     TraceTick(Mode, DeltaTime);
+    DropStaleSpot();
     if (Mode == None || !Mode.bIsActive || Mode.GalaxyCam == None)
     {
         TripInactive();
         EdgeInactive();
+        KeptSpotInactive();
+        // A Kismet pause keeps the panel, and the watch goes on after the Resume; a close ends it.
+        if (LatePanelWatch != None && !PanelLive(LatePanelWatch))
+        {
+            SetLatePanelWatch(None, "the map closed with no late planet panel");
+        }
         if (LinksPanel != None && !PanelLive(LinksPanel))
         {
             UpdateTravelLinks(TRUE);
@@ -570,6 +615,8 @@ public event function Tick(float DeltaTime)
         return;
     }
     NoteOpening();
+    // Before the trip and the restore: a trip's ticks return early, and the tick of the cut is never the one checked.
+    WatchLatePanel();
     if (!bSettingsRead)
     {
         ReadSettings();
@@ -598,6 +645,7 @@ public event function Tick(float DeltaTime)
         LevelChanged();
         return;
     }
+    UpdateKeptSpot(DeltaTime);
     UpdateRelay();
     UpdatePrompt();
     if (UpdateEdge(DeltaTime))
@@ -605,6 +653,7 @@ public event function Tick(float DeltaTime)
         LevelChanged();
         return;
     }
+    ClampKept();
     UpdateGate();
     UpdatePadPrompt();
     // 1 galaxy, 2 cluster, 3 system, 4 planet; the ship only flies at cluster and system level.
@@ -666,6 +715,12 @@ public event function Tick(float DeltaTime)
         LimitMouse(DeltaTime);
     }
     Ship.SetDrawScale(Scale * Ring.DrawScale / 1.5);
+    // Until the map's first settled tick puts the kept spot back (UpdateKeptSpot), the ship stays hidden: it never
+    // shows on the map's own cursor first.
+    if (KeptSpot == EKeptSpot.KS_Waiting)
+    {
+        return;
+    }
     if (GalaxyCam.m_nCurrentState != LastState || Ship.bHidden || DeltaTime <= 0.0)
     {
         // New level of the map: start on the cursor instead of flying in from the old scene.
@@ -712,6 +767,7 @@ public event function Tick(float DeltaTime)
     }
     UpdateFlightSound(DeltaTime);
     UpdateEngines(DeltaTime);
+    NoteKeptSpot();
 }
 
 // Outside cluster and system view (galaxy and planet view, or no cursor): no ship, the map's own ring, no pointer and no
@@ -4408,6 +4464,531 @@ public function bool EntrySide(out int Yaw)
     return TRUE;
 }
 
+// The only writer of KeptSpot. Each change logs one line that starts with "Spot:" and restarts the wait's timer. None
+// clears the spot's values. The memory changes nothing in the game: its only effect is the ship kept hidden while
+// Waiting (Tick returns before its snap branch), and the next tick that reaches the ship after Waiting shows it on the
+// cursor, so no state needs more to undo.
+public function SetKeptSpot(EKeptSpot NewSpot, string Why)
+{
+    local EKeptSpot OldSpot;
+
+    if (NewSpot == KeptSpot)
+    {
+        return;
+    }
+    OldSpot = KeptSpot;
+    KeptSpot = NewSpot;
+    KeptTime = 0.0;
+    LogInternal("Spot: " $ GetEnum(Enum'EKeptSpot', OldSpot) $ " -> " $ GetEnum(Enum'EKeptSpot', NewSpot) $ " (" $ Why
+        $ ")", 'GalaxyMapNormandy');
+    if (NewSpot == EKeptSpot.KS_None)
+    {
+        KeptLevel = 0;
+        KeptOffset = vect(0.0, 0.0, 0.0);
+        KeptYaw = 0;
+        KeptWorld = 0;
+    }
+}
+
+// "level 3, 41.2 from the centre at bearing 130 deg, facing 85 deg, Active_World 80101"
+public function string KeptText()
+{
+    local Rotator Bearing;
+
+    Bearing = Rotator(KeptOffset);
+    return "level " $ KeptLevel $ ", " $ VSize(KeptOffset) $ " from the centre at bearing "
+        $ int(float(Bearing.Yaw & 65535) * 360.0 / 65536.0) $ " deg, facing "
+        $ int(float((KeptYaw - YawOffset) & 65535) * 360.0 / 65536.0) $ " deg, Active_World " $ KeptWorld;
+}
+
+// Any change of int 13, open or closed (a travel to another system, a jump, a plot change), drops the spot. A pick of a
+// planet leaves int 13 as it was (tested 2026-11-25: 80200 before a pick of Yunthorl, after it and after the close).
+public function DropStaleSpot()
+{
+    local BioGlobalVariableTable Globals;
+    local int World;
+
+    if (KeptSpot == EKeptSpot.KS_None)
+    {
+        return;
+    }
+    Globals = BioWorldInfo(WorldInfo).GetGlobalVariables();
+    if (Globals == None)
+    {
+        return;
+    }
+    World = Globals.GetInt(13);
+    if (World != KeptWorld)
+    {
+        SetKeptSpot(EKeptSpot.KS_None, "Active_World " $ KeptWorld $ " -> " $ World $ ": the Normandy travelled");
+    }
+}
+
+// The last line of a normal flying tick at cluster or system level (the snap, level-change and state-gate returns all
+// leave Tick earlier): a settled map (no zoom, no pause, no message box, no relay trip, the edge not being built, left
+// or entered, the ship shown) at the Normandy's own place (its system in system view, its cluster at cluster view) notes
+// the ship's spot. A close by Back, X or the gate's close comes within a frame of the last noted tick. One line when a
+// spot is first noted, one on each level change.
+public function NoteKeptSpot()
+{
+    local int World;
+    local int Level;
+    local bool bNewLevel;
+
+    if (KeptSpot == EKeptSpot.KS_Waiting || KeptSpot == EKeptSpot.KS_Placed)
+    {
+        return;
+    }
+    if (!bRememberSpot || bVanillaOpening)
+    {
+        SetKeptSpot(EKeptSpot.KS_None, !bRememberSpot ? "bRememberSpot is off" : "vanilla map in this opening");
+        return;
+    }
+    if (GalaxyCam.m_fZoomTime != 0.0 || GalaxyCam.m_bPaused || Handler.m_bWaitingForMsgBox
+        || Trip != ERelayTrip.RT_None || Edge == EEdge.EG_Building || Edge == EEdge.EG_Leaving
+        || Edge == EEdge.EG_Entering || bCheckZoomEnd || Ship == None || Ship.bHidden || Ring == None
+        || GalaxyCam.m_pCenterObject == None)
+    {
+        return;
+    }
+    Level = GalaxyCam.m_nCurrentState;
+    World = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+    // Only the Normandy's own place: its system in system view, its cluster at cluster view.
+    if ((Level != 2 && Level != 3) || (Level == 3 && GalaxyCam.m_nActiveWorld / 100 != World / 100)
+        || (Level == 2 && ViewedCluster() != World / 10000))
+    {
+        return;
+    }
+    bNewLevel = KeptSpot == EKeptSpot.KS_Noted && KeptLevel != Level;
+    bSpotThisOpening = TRUE;
+    KeptLevel = Level;
+    KeptOffset = Ship.Location - GalaxyCam.m_pCenterObject.Location;
+    KeptYaw = Ship.Rotation.Yaw;
+    KeptWorld = World;
+    if (KeptSpot == EKeptSpot.KS_None)
+    {
+        SetKeptSpot(EKeptSpot.KS_Noted, KeptText());
+    }
+    else if (bNewLevel)
+    {
+        LogInternal("Spot: now noting " $ KeptText(), 'GalaxyMapNormandy');
+    }
+}
+
+// The map paused or closed. A restore not ended: a close (the opening's panel is gone from the game's list) goes back to
+// the noted spot; a Kismet pause keeps KS_Waiting, and the first settled tick after its Resume puts the spot back (the
+// same panel, so no new opening arms it again; SpotTimeout still bounds the wait). A planet view the player picked after
+// this opening noted the spot or put it back (the last active tick was at level 4: LeaveShipLevels writes LastState on
+// each tick there) drops the spot: that planet is where the ship was left. A pick leaves int 13 as it was, and the
+// game's own next opening is system view with the cursor on the last planet picked (tested 2026-11-25), not that
+// planet's planet view. A planet view the game opened, where a restore failed open, keeps the spot for the next
+// opening. One line on the first inactive tick (GalaxyCam is still set only then: Cleanup clears it), so once per close
+// or pause.
+public function KeptSpotInactive()
+{
+    if (KeptSpot == EKeptSpot.KS_Placed)
+    {
+        SetKeptSpot(EKeptSpot.KS_Noted, "the map paused or closed in the tick of the restore");
+    }
+    else if (KeptSpot == EKeptSpot.KS_Waiting && !PanelLive(OpenPanel))
+    {
+        SetKeptSpot(EKeptSpot.KS_Noted, "the map closed before the spot was put back; kept " $ KeptText());
+        return;
+    }
+    if (GalaxyCam == None)
+    {
+        return;
+    }
+    if (KeptSpot == EKeptSpot.KS_Noted && LastState == 4 && bSpotThisOpening)
+    {
+        SetKeptSpot(EKeptSpot.KS_None, "the map paused or closed in a planet view picked after the spot was noted: the game "
+            $ "opens the map with the cursor on that planet");
+    }
+    else if (KeptSpot == EKeptSpot.KS_Waiting)
+    {
+        LogInternal("Spot: the map paused before the spot was put back; it waits for the Resume", 'GalaxyMapNormandy');
+    }
+    else if (KeptSpot == EKeptSpot.KS_Noted)
+    {
+        LogInternal("Spot: kept " $ KeptText(), 'GalaxyMapNormandy');
+    }
+}
+
+// A new opening (NoteOpening, new panel). The game always opens the map at Active_World: planet view when it names a
+// planet (docked), else system view with the cursor on the last planet picked or on its start spot. A spot noted with
+// the same Active_World waits for the map's first settled tick (UpdateKeptSpot); any other opening drops it.
+public function ArmKeptSpot()
+{
+    local int World;
+
+    if (KeptSpot == EKeptSpot.KS_Waiting || KeptSpot == EKeptSpot.KS_Placed)
+    {
+        SetKeptSpot(EKeptSpot.KS_Noted, "the map opened again before the spot was put back");
+    }
+    if (KeptSpot != EKeptSpot.KS_Noted)
+    {
+        return;
+    }
+    World = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+    if (!bRememberSpot)
+    {
+        SetKeptSpot(EKeptSpot.KS_None, "bRememberSpot is off");
+    }
+    else if (bVanillaOpening)
+    {
+        SetKeptSpot(EKeptSpot.KS_None, "vanilla map in this opening");
+    }
+    else if (World != KeptWorld)
+    {
+        SetKeptSpot(EKeptSpot.KS_None, "Active_World " $ World $ ", the spot's " $ KeptWorld);
+    }
+    else if (GalaxyCam.m_nCurrentState == 4 && !bSpotFromPlanetView)
+    {
+        SetKeptSpot(EKeptSpot.KS_None, "the map opened in planet view and bSpotFromPlanetView is off");
+    }
+    else
+    {
+        SetKeptSpot(EKeptSpot.KS_Waiting, "map opened at level " $ GalaxyCam.m_nCurrentState $ ", Active_World " $ World
+            $ ": back to " $ KeptText());
+    }
+}
+
+// On each active tick, after the trip and before the relay, the edge and the gate. While Waiting: the map's own opening
+// runs paused (ActivateGalaxyMap sets m_bPaused; the movie's first frame sends Initialize, which clears it, and in planet
+// view also sets the camera's eased place and the handler's planet panel bits, so the restore comes after it). The first
+// settled tick takes the spot back: out of planet view (LeavePlanetView), up to cluster view for a cluster spot
+// (CutToCluster), then the cursor and the ship on the spot (PlaceKept). No early return after it: the rest of the tick
+// (the relay, the edge, ClampKept, the gate, the marker, the ship's snap) works on the new level, and the camera's own
+// tick, after the director's in the same frame, draws it. Any failure fails open (KeptFail).
+public function UpdateKeptSpot(float DeltaTime)
+{
+    local int Opened;
+    local string Why;
+
+    if (KeptSpot == EKeptSpot.KS_Placed)
+    {
+        // Only if last tick returned between the placement and ClampKept (cannot happen: the edge was Off).
+        SetKeptSpot(EKeptSpot.KS_Noted, "restored, the reach was not checked");
+        return;
+    }
+    if (KeptSpot != EKeptSpot.KS_Waiting)
+    {
+        return;
+    }
+    if (GalaxyCam.m_bPaused || GalaxyCam.m_fZoomTime != 0.0)
+    {
+        KeptTime += DeltaTime;
+        if (KeptTime > SpotTimeout)
+        {
+            KeptFail("the map did not settle in " $ SpotTimeout $ " s");
+        }
+        return;
+    }
+    Opened = GalaxyCam.m_nCurrentState;
+    Why = KeptBlocked(Opened);
+    if (Why != "")
+    {
+        KeptFail(Why);
+        return;
+    }
+    if (Opened == 4 && !LeavePlanetView(DeltaTime))
+    {
+        KeptFail("planet view did not end: level " $ GalaxyCam.m_nCurrentState $ ", zoom " $ GalaxyCam.m_fZoomTime);
+        return;
+    }
+    if (KeptLevel == 2 && !CutToCluster(DeltaTime))
+    {
+        KeptFail("the cut to cluster view did not end: level " $ GalaxyCam.m_nCurrentState $ ", zoom "
+            $ GalaxyCam.m_fZoomTime);
+        return;
+    }
+    TakeKeptRing();
+    if (Ring == None || GalaxyCam.m_pCenterObject == None || GalaxyCam.m_pCameraObject == None)
+    {
+        KeptFail("no cursor, centre or camera object at level " $ GalaxyCam.m_nCurrentState);
+        return;
+    }
+    if (Ship == None && !SpawnShip())
+    {
+        KeptFail("no ship");
+        return;
+    }
+    PlaceKept();
+    UpdateLocationMarker(GalaxyCam.m_nCurrentState);
+    HostTick = 0;
+    HostActor = None;
+    SetKeptSpot(EKeptSpot.KS_Placed, KeptText() $ ", from level " $ Opened $ " after " $ KeptTime $ " s");
+}
+
+// Why this opening cannot take the spot back, or "" when it can.
+public function string KeptBlocked(int Opened)
+{
+    if (!bRememberSpot)
+    {
+        return "bRememberSpot is off";
+    }
+    if (Trip != ERelayTrip.RT_None)
+    {
+        return "a relay trip runs";
+    }
+    if (Edge != EEdge.EG_Off)
+    {
+        return "the edge is " $ GetEnum(Enum'EEdge', Edge);
+    }
+    if (Handler.m_bWaitingForMsgBox)
+    {
+        return "a message box is open";
+    }
+    if (Opened != 3 && Opened != 4)
+    {
+        return "the map is at level " $ Opened;
+    }
+    if (Opened == 4 && !bSpotFromPlanetView)
+    {
+        return "planet view and bSpotFromPlanetView is off";
+    }
+    if (GalaxyCam.m_nActiveWorld / 100 != KeptWorld / 100)
+    {
+        return "the map shows Active_World " $ GalaxyCam.m_nActiveWorld $ ", the spot's is " $ KeptWorld;
+    }
+    if (KeptLevel != 2 && KeptLevel != 3)
+    {
+        return "no level kept";
+    }
+    return "";
+}
+
+// The level's cursor, as Tick takes it (the crosshair is the same actor at levels 1 to 3, None in planet view).
+public function TakeKeptRing()
+{
+    if (GalaxyCam.m_pCrossHairObject != Ring)
+    {
+        ShowRing();
+        Ring = GalaxyCam.m_pCrossHairObject;
+    }
+}
+
+// The cursor and the ship on the kept spot, on the cursor's plane through the centre (PlaneAxes), nothing selected,
+// the ship facing as it did. The camera eases its place toward the camera object plus half the cursor's offset from
+// the centre (read in the camera's native tick, one path for every level; proven live at cluster level, 2026-11-07),
+// and a cut leaves its eased place (m_vLastCameraLocation) where the zoom ended: put it where it would have settled, so
+// the view does not pan to the spot. The ship stays hidden, so this tick's snap branch shows it on the spot; and the ship
+// code takes this level as its own: LastState may still hold the last opening's level (1 after a close at galaxy
+// level), and a change from 1 to 2 would make the check after a zoom in from galaxy level (CheckZoomEnd) move the cursor
+// and the ship to the Normandy's system.
+public function PlaceKept()
+{
+    local Vector Centre;
+    local Vector Spot;
+    local Vector X;
+    local Vector Y;
+    local Vector Z;
+    local Rotator Facing;
+
+    Centre = GalaxyCam.m_pCenterObject.Location;
+    PlaneAxes(X, Y, Z);
+    Spot = Centre + KeptOffset;
+    Spot -= Z * ((Spot - Centre) Dot Z);
+    GalaxyCam.m_pSelectedObject = None;
+    Ring.SetLocation(Spot);
+    Ship.SetLocation(Spot);
+    LastShipLocation = Spot;
+    Facing.Yaw = KeptYaw;
+    Ship.SetRotation(Facing);
+    Ship.SetHidden(TRUE);
+    LastState = GalaxyCam.m_nCurrentState;
+    bSpotThisOpening = TRUE;
+    bCheckZoomEnd = FALSE;
+    bPointerPlaced = FALSE;
+    bHeadingSet = FALSE;
+    FlySpeed = 0.0;
+    GalaxyCam.m_vLastCameraLocation = GalaxyCam.m_pCameraObject.Location + 0.5 * (Spot - Centre);
+}
+
+// The restore tick, after the edge: a spot past the cursor's reach now (1.2 times m_fMaxOrbitDistance, which holds the
+// edge's reach while the edge is up) is pulled in to it, as the camera's own clamp would pull the cursor this frame
+// while the ship stayed out. Then the spot is noted again.
+public function ClampKept()
+{
+    local Vector Centre;
+    local Vector Offset;
+    local float Reach;
+    local float Far;
+
+    if (KeptSpot != EKeptSpot.KS_Placed)
+    {
+        return;
+    }
+    if (Ring != None && Ship != None && GalaxyCam.m_pCenterObject != None && GalaxyCam.m_pCameraObject != None)
+    {
+        Centre = GalaxyCam.m_pCenterObject.Location;
+        Offset = Ring.Location - Centre;
+        Far = VSize(Offset);
+        Reach = 1.2 * GalaxyCam.m_fMaxOrbitDistance;
+        if (Reach > 0.0 && Far > Reach)
+        {
+            Offset *= Reach / Far;
+            Ring.SetLocation(Centre + Offset);
+            Ship.SetLocation(Centre + Offset);
+            LastShipLocation = Centre + Offset;
+            GalaxyCam.m_vLastCameraLocation = GalaxyCam.m_pCameraObject.Location + 0.5 * Offset;
+            LogInternal("Spot: pulled in from " $ Far $ " to " $ Reach $ " from the centre, the cursor's reach now",
+                'GalaxyMapNormandy');
+        }
+    }
+    SetKeptSpot(EKeptSpot.KS_Noted, "restored");
+}
+
+// System view to cluster view in one tick, as RiseChain's first step: the Normandy's cluster and system selected first
+// (SetState 3->2 puts the selection and the cursor on m_pSelectedSystem), then both halves of the zoom cut. FALSE when
+// the camera did not get to a settled cluster view (a first half that did not change the level leaves no zoom behind).
+// Each level a cut crosses plays the map's zoom sound once (StartTransition, native).
+public function bool CutToCluster(float DeltaTime)
+{
+    local Actor Cluster;
+    local InterpActor Own;
+
+    Cluster = OwnClusterActor();
+    if (Cluster != None)
+    {
+        GalaxyCam.m_pSelectedCluster = Cluster;
+    }
+    Own = FindSystemActor(BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13));
+    if (Own != None)
+    {
+        GalaxyCam.m_pSelectedSystem = Own;
+    }
+    CamStep(TRUE, FALSE, DeltaTime);
+    if (GalaxyCam.m_nCurrentState != 2)
+    {
+        GalaxyCam.m_fZoomTime = 0.0;
+        return FALSE;
+    }
+    CamStep(FALSE, FALSE, DeltaTime);
+    return GalaxyCam.m_fZoomTime == 0.0;
+}
+
+// Planet view, where the game opens the map when int 13 names a planet (docked), to system view in one tick. The cut
+// skips the first half of the map's own zoom, which removes the planet panel, so DropPlanetPanel removes it. The game's own opening has queued a
+// display of that panel that the movie can run after the cut, so from the cut on WatchLatePanel watches for it, even
+// when a later half or the cut to cluster view fails open: the map is out of planet view then too. FALSE when the
+// camera did not get to a settled system view; when even the first half failed, nothing has changed, planet view stays
+// as the game opened it with its panel, and nothing is watched.
+public function bool LeavePlanetView(float DeltaTime)
+{
+    CamStep(TRUE, FALSE, DeltaTime);
+    if (GalaxyCam.m_nCurrentState != 3)
+    {
+        GalaxyCam.m_fZoomTime = 0.0;
+        return FALSE;
+    }
+    DropPlanetPanel();
+    SetLatePanelWatch(Handler.oPanel, "out of planet view, watching for the game's late planet panel");
+    CamStep(FALSE, FALSE, DeltaTime);
+    return GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0;
+}
+
+// The movie's planet panel goes, with no zoom: it is closed as Back closes it (closePlanetPanel: the movie's level
+// (guiLevel) goes back to '', the panel's OUT animation plays, the PC Back button and the survey button fade out), then
+// removed at once (hidePlanetPanel, a removeMovieClip): its OUT animation never reaches the frame that sends
+// ClosePlanet, which would start a zoom up from the level the map is at. The same removal covers a Back the player
+// pressed in planet view before the cut (the handler closed the panel and set m_bClosingPlanet). doneOpenPlanetPanel
+// turns the movie's keys on, as a second enable after the movie's first frame (com.Nav.enable removes, then adds the
+// listener: harmless); it matters only if the panel's startOpenPlanetPanel turned them off, since its own enable at the
+// end of the opening animation never comes once the panel is gone. The PC Back button (backAnim, Zoom Out) is then
+// hidden at once, as the movie's initializeGalaxyMap hides it at every level but planet: the game's late display has
+// just started its fade in, and the fade out that closePlanetPanel starts showed it for up to 0.2 s (2026-11-25). A
+// planet view's own display shows it again (displayPlanetPanel sets _visible). The handler's planet panel bits go back
+// to FALSE. Called only on the map's live panel (LeavePlanetView, WatchLatePanel).
+public function DropPlanetPanel()
+{
+    if (Handler.oPanel != None)
+    {
+        Handler.oPanel.InvokeMethod("_root.closePlanetPanel");
+        Handler.oPanel.InvokeMethod("_root.hidePlanetPanel");
+        Handler.oPanel.InvokeMethod("_root.doneOpenPlanetPanel");
+        Handler.oPanel.SetVariableFloat("_root.backAnim._visible", 0.0);
+    }
+    Handler.m_bInPlanetPanel = FALSE;
+    Handler.m_bClosingPlanet = FALSE;
+}
+
+// The only writer of LatePanelWatch. Each change logs one line that starts with "Spot:"; the end of a watch gives the
+// seconds since the cut. Nothing to undo: a watch only reads the movie until it removes one late panel.
+public function SetLatePanelWatch(BioSFPanel Panel, string Why)
+{
+    if (Panel == LatePanelWatch)
+    {
+        return;
+    }
+    if (Panel == None)
+    {
+        LogInternal("Spot: " $ Why $ ", " $ (WorldInfo.RealTimeSeconds - LateWatchStart) $ " s after the cut",
+            'GalaxyMapNormandy');
+    }
+    else
+    {
+        LogInternal("Spot: " $ Why, 'GalaxyMapNormandy');
+    }
+    LatePanelWatch = Panel;
+    LateWatchStart = WorldInfo.RealTimeSeconds;
+}
+
+// The late planet panel. A docked opening queues the planet panel (ActivateGalaxyMap calls the camera's
+// show-planet-panel, 0xc50180, which appends displayPlanetPanel to the panel's pending calls), and the movie ran it
+// about 0.1 s after the cut in the test of 2026-11-25: the panel then stayed over the restored view, with its Travel and
+// Zoom Out buttons. That display sets the movie's level (_root.guiLevel) to 'planet', which only planet view has: the
+// camera shows the panel only at the end of a zoom into a planet (level 4), and every way out of planet view sets the
+// level back. So on each active tick of the watch, before the trip and the restore (never in the tick of the cut), a
+// 'planet' level at galaxy, cluster or system level is removed as the cut removed it (DropPlanetPanel), once, and the
+// watch ends. A panel that came before the cut was removed by the cut: the watch then waits until the map closes. The
+// watch also ends at planet view (the player's own: its panel is the right one), on a new panel (NoteOpening) and when
+// the map closes (Tick's inactive branch); a Kismet pause keeps the same panel, and the watch goes on after the Resume.
+// A message box waits: doneOpenPlanetPanel turns the movie's keys on. A panel no longer live is never read: Get and Set
+// on a closed map's panel crash the game (GalaxyMapNormandyRelay.IsLivePanel).
+public function WatchLatePanel()
+{
+    local int Level;
+
+    if (LatePanelWatch == None)
+    {
+        return;
+    }
+    if (LatePanelWatch != Handler.oPanel || !PanelLive(LatePanelWatch))
+    {
+        SetLatePanelWatch(None, "the map's panel changed, with no late planet panel");
+        return;
+    }
+    Level = GalaxyCam.m_nCurrentState;
+    if (Level == 4)
+    {
+        SetLatePanelWatch(None, "a planet view of the player's own, the watch for a late planet panel ends");
+        return;
+    }
+    if (Level < 1 || Level > 3 || Handler.m_bWaitingForMsgBox
+        || LatePanelWatch.GetVariableString("_root.guiLevel") != "planet")
+    {
+        return;
+    }
+    DropPlanetPanel();
+    SetLatePanelWatch(None, "the game's planet panel came late at level " $ Level $ ", removed");
+}
+
+// Fail open: the map stays where it is now (where the game opened it, or the level a cut reached), the ship shows on
+// the map's own cursor at the next tick that reaches the ship code (Tick's snap branch), and the spot stays noted
+// until the next settled tick notes the new one. LastState is left alone: after a cut to cluster view from a close at
+// galaxy level, CheckZoomEnd then moves the cursor to the Normandy's system, which is the map's own place there.
+public function KeptFail(string Why)
+{
+    TakeKeptRing();
+    if (Ship != None)
+    {
+        Ship.SetHidden(TRUE);
+    }
+    UpdateLocationMarker(GalaxyCam.m_nCurrentState);
+    SetKeptSpot(EKeptSpot.KS_Noted, "fail open, " $ Why);
+}
+
 // Whether Panel is still one of the game's open panels: a closed map's panel leaves the list (a Kismet pause keeps it).
 public function bool PanelLive(BioSFPanel Panel)
 {
@@ -4432,12 +5013,15 @@ public function NoteOpening()
         return;
     }
     OpenPanel = Handler.oPanel;
+    SetLatePanelWatch(None, "a new opening, with no late planet panel in the last one");
     bVanillaOpening = GalaxyCam.m_nCurrentState == 1;
     bWasWaitingForBox = FALSE;
     bPadPromptSet = FALSE;
+    bSpotThisOpening = FALSE;
     LogInternal("Map opened at level " $ GalaxyCam.m_nCurrentState $ ", Active_World "
         $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) $ (bVanillaOpening ? ": vanilla map in this opening" : ""),
         'GalaxyMapNormandy');
+    ArmKeptSpot();
 }
 
 // Which gate the map needs now (EGate): cluster view of the Normandy's cluster with a relay, settled: Back closes the map
@@ -5491,8 +6075,9 @@ public function TraceTick(SFXGameModeGalaxy Mode, float DeltaTime)
         $ " sel " $ Sel $ (Sel != None && Sel.bDeleteMe ? "(deleted)" : "") $ " clu " $ Cam.m_pSelectedCluster $ " sys "
         $ Cam.m_pSelectedSystem $ " camWorld " $ Cam.m_nActiveWorld $ " exit " $ Cam.m_nExitMap $ " hl "
         $ Cam.m_nHighlightWorld $ " 13 " $ Globals.GetInt(13) $ " 45 " $ Globals.GetInt(45) $ " trip " $ Trip $ " dive "
-        $ DiveStep $ " gate " $ Gate $ " edge " $ Edge $ " reach " $ Cam.m_fMaxOrbitDistance $ " hover " $ bRelayHovered $ " ring "
-        $ (Cam.m_pCrossHairObject != None ? string(Cam.m_pCrossHairObject.Location) : "none"), 'GalaxyMapNormandy');
+        $ DiveStep $ " gate " $ Gate $ " edge " $ Edge $ " spot " $ KeptSpot $ " reach " $ Cam.m_fMaxOrbitDistance $ " hover "
+        $ bRelayHovered $ " ring " $ (Cam.m_pCrossHairObject != None ? string(Cam.m_pCrossHairObject.Location) : "none")
+        $ " pov " $ Cam.m_pov.Location, 'GalaxyMapNormandy');
 }
 
 public function string TwoDigits(int Number)
@@ -5783,6 +6368,8 @@ public event function Destroyed()
         SetTrip(ERelayTrip.RT_None, "the director is destroyed");
     }
     SetEdge(EEdge.EG_Off, "the director is destroyed");
+    SetKeptSpot(EKeptSpot.KS_None, "the director is destroyed");
+    SetLatePanelWatch(None, "the director is destroyed");
     Cleanup();
     if (LinksPanel != None)
     {
@@ -5941,6 +6528,9 @@ defaultproperties
     EdgeColour = {R = 0.0, G = 1.0, B = 0.0, A = 1.0}
     EdgeLeaveTimeout = 3.0
     EntryTimeout = 6.0
+    bRememberSpot = TRUE
+    bSpotFromPlanetView = TRUE
+    SpotTimeout = 2.0
     EdgeExitMode = 1
     EntryTurnStep = 1820
     ArrowMeshPath = "GalaxyMapNormandy_SFX.GMN_ExitArrow"
