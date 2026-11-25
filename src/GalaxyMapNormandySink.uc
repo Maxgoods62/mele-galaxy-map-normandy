@@ -7,7 +7,11 @@ Class GalaxyMapNormandySink extends BioSFHandler;
 // camera reads ScriptHandlers[0]) and points some of the movie's strings at it (SetGate). HandleEvent only notes the
 // command; the director acts on it in its next tick, so nothing runs inside the movie's callback.
 // The rest of BioSFHandler would act on the panel too, every frame or on each input event: the base HandleInputEvent
-// sends every mouse event to the movie again (a second click), so these are empty here.
+// sends every mouse event to the movie again (a second click), so Update and HandleButtonRefresh are empty here, and
+// HandleInputEvent only notes the device. The game calls each handler's HandleInputEvent before it sends the key to the
+// movie, in the same call (read in the exe), so the director knows which input a Back that reaches the sink came from:
+// the controller's B (BUTTON_B), or Esc (BUTTON_START, then KEY_ESCAPE) or the mouse's left click. Stick and other events
+// leave it as it is: the sticks send theirs every frame they move.
 
 var transient GalaxyMapNormandyDirector Director;
 
@@ -21,6 +25,19 @@ public event function HandleEvent(byte nCommand, const out array<string> lstArgu
 
 public event function HandleInputEvent(BioGuiEvents Event, optional float fValue = 1.0)
 {
+    if (Director == None)
+    {
+        return;
+    }
+    if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_B)
+    {
+        Director.NoteBackInput(TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_START || Event == BioGuiEvents.BIOGUI_EVENT_KEY_ESCAPE
+        || Event == BioGuiEvents.BIOGUI_EVENT_MOUSE_BUTTON_LEFT)
+    {
+        Director.NoteBackInput(FALSE);
+    }
 }
 
 public event function Update(float fDeltaT)

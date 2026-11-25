@@ -15,9 +15,10 @@ Class GalaxyMapNormandyDirector extends Actor
 // view it shows beside the star (GalaxyMapNormandyRelay draws it); with the cursor on it, Select goes up to galaxy view
 // in one short pull-out, and there a pick of another cluster is the jump: the mass relay cinematic, then system view of
 // that cluster's relay system, the ship parked beside the relay. Back, or a pick of the Normandy's own cluster, dives back
-// to the relay. Inside a cluster there is no travel prompt and no flyby, and Back at cluster view closes the map, as
-// galaxy view is reached only through a relay. The trip (ERelayTrip, SetTrip) and the movie's Back and Select messages
-// (EGate, SetGate) are the two lifecycles; the movie's presses reach the director through GalaxyMapNormandySink.
+// to the relay. Inside a cluster there is no travel prompt and no flyby, and Esc at cluster view closes the map, as
+// galaxy view is reached only through a relay; the controller's B does nothing there, and its prompt is hidden, as in
+// ME2 (EPadB, TakeBackClose). The trip (ERelayTrip, SetTrip) and the movie's Back and Select messages (EGate, SetGate)
+// are the two lifecycles; the movie's presses reach the director through GalaxyMapNormandySink.
 // The map opens where the ship was left, as in ME2 (EKeptSpot, SetKeptSpot): the director notes the ship's spot at
 // cluster and system view of the Normandy's place, and the next opening with the same Active_World cuts there
 // (UpdateKeptSpot).
@@ -80,16 +81,41 @@ enum EGate
     G_SystemClose
 };
 
+// The controller's B prompt (SetPadB), which follows what Back does in the gate (SetGate). Vanilla: the game's own, B
+// shown with its "Zoom Out". Hidden: B does nothing here (only Esc closes the map, TakeBackClose), so its prompt is gone,
+// icon and label. Cancel: galaxy view reached through the relay, where B goes back to the relay: B reads "Cancel", and X
+// reads "Exit" (the game leaves X blank at galaxy level, although X closes the map there). Exit: B closes the map with no
+// sink to tell it from Esc (system view with the edge up, the sink's self-test failed): B reads "Exit".
+enum EPadB
+{
+    PB_Vanilla,
+    PB_Hidden,
+    PB_Cancel,
+    PB_Exit
+};
+
+// The device of the last input that can send the movie's Back (NoteBackInput, from the sink, before the movie gets the
+// key): the controller's B, or another input (Esc, which sends BUTTON_START then KEY_ESCAPE, or the mouse's left click).
+// None: nothing seen since the last Back was taken, or since the map's panel changed. SetBackSource is the only writer.
+// The same values also say whose Back waits for the director's tick (BackPending, SetBackPending): None is no Back
+// waiting.
+enum EBackSource
+{
+    BS_None,
+    BS_Pad,
+    BS_Other
+};
+
 // The system's edge, as in ME2 (UpdateEdge): in system view a green circle EdgeShare times the widest orbit the map can
 // show out (ShownOrbit), with a green arrow on it toward each other system of the cluster under a banner naming it; the
 // ship flown out past the circle goes up to cluster view; a system entered from cluster view starts with the ship just
-// inside the circle, on the side it came from; Back closes the map. Off: none of it. Building: the circle and the arrows
-// being made (one tick). Armed: up, the cursor's reach set just past the circle. Waiting: up as in Armed, but the ship
-// was already past the circle when the edge was built (the map's own reach can be wider than the edge's: Widow's), so
-// the way out stays closed until the ship or the cursor has been inside the circle (it rests past the line until the
-// player brings the cursor in). Leaving: the way out sent, until cluster view settles. Entering: a system picked at
-// cluster view, until its system view settles. SetEdge makes each change. EG_Waiting comes last so the other states keep
-// their numbers.
+// inside the circle, on the side it came from; Esc closes the map (the controller's B does nothing). Off: none of it.
+// Building: the circle and the arrows being made (one tick). Armed: up, the cursor's reach set just past the circle.
+// Waiting: up as in Armed, but the ship was already past the circle when the edge was built (the map's own reach can be
+// wider than the edge's: Widow's), so the way out stays closed until the ship or the cursor has been inside the circle
+// (it rests past the line until the player brings the cursor in). Leaving: the way out sent, until cluster view
+// settles. Entering: a system picked at cluster view, until its system view settles. SetEdge makes each change.
+// EG_Waiting comes last so the other states keep their numbers.
 enum EEdge
 {
     EG_Off,
@@ -240,11 +266,23 @@ var transient BioSFPanel GatePanel;
 var transient string GateBackNow;
 var transient string GateSelectNow;
 var transient string GateClickNow;
-// The controller's B label this panel was last given (SetGate): the game's own "Exit" while Back closes the map, else
-// its own "Zoom Out". Both are the movie's own string ids (its X and B labels), so the game translates them.
-var transient string GateBLabelNow;
+// The controller's B prompt (EPadB, SetPadB) and the panel it was written to; PadExitLogged is the panel whose
+// fail-open B (PB_Exit) has had its one log line; PadXRepairs counts the times KeepPadB showed X again since PB_Cancel
+// began (at most PadXRepairsMax, so a write that does not take is not sent every tick). The labels are game strings, so the game translates them:
+// BackCloseLabel "Exit" (the movie's own X label), BackVanillaLabel "Zoom Out" (its own B label) and PadCancelLabel
+// "Cancel" (the B button of the game's squad selection box, BioSFHandler_PartySelection's srPartyCancel).
+var transient EPadB PadB;
+var transient BioSFPanel PadBPanel;
+var transient BioSFPanel PadExitLogged;
+var transient int PadXRepairs;
+var int PadXRepairsMax;
+var transient EBackSource BackSource;
+// A Back that reached the sink in a close gate, with the input it came from, until the director's tick takes it
+// (TakeBackClose). Kept apart from SinkLatched, so a Select in the same frame does not replace it.
+var transient EBackSource BackPending;
 var string BackCloseLabel;
 var string BackVanillaLabel;
+var string PadCancelLabel;
 var transient BioSFPanel OpenPanel;
 var transient bool bVanillaOpening;
 var transient GalaxyMapNormandyRelay Relay;
@@ -523,10 +561,11 @@ var int RiseMode;
 var float RiseChainAt;
 var float DiveClusterTime;
 // The sink's commands (GalaxyMapNormandySink): the relay press, back to the relay from galaxy view, a pick of another
-// system of the cluster, and the self-test.
+// system of the cluster, Back where only Esc closes the map (TakeBackClose), and the self-test.
 var byte SinkRelayPress;
 var byte SinkGalaxyBack;
 var byte SinkClusterPick;
+var byte SinkBackClose;
 var byte SinkSelfTestCommand;
 var string RelayLabel;
 // The edge (UpdateEdge), part of the relays' travel (off with bClusterJump; bSystemEdge turns it off alone). EdgeShare,
@@ -640,6 +679,12 @@ public event function Tick(float DeltaTime)
         Ring = NewRing;
     }
     PromoteRise();
+    // Esc where it closes the map: the game closes it inside this call, and the tick stops there, as when the movie
+    // closed the map before the tick.
+    if (TakeBackClose())
+    {
+        return;
+    }
     if (TakeSinkCommand(DeltaTime) || UpdateTrip(DeltaTime))
     {
         LevelChanged();
@@ -5024,13 +5069,15 @@ public function NoteOpening()
     ArmKeptSpot();
 }
 
-// Which gate the map needs now (EGate): cluster view of the Normandy's cluster with a relay, settled: Back closes the map
-// and a pick of another system travels with no prompt. System view with the cursor on the relay: Back closes, Select is
-// the relay press. Galaxy view reached through the relay: Back returns to the relay, as a pick of the Normandy's own
-// cluster does. System view with the edge up (UpdateEdge): Back closes the map, as the way out is past the edge; this
-// one needs no sink, and a system with no edge keeps the vanilla Back, up to cluster view. Every other gate but the
-// vanilla one needs the sink's self-test passed (fail open): without it Back at cluster view goes up to galaxy view as
-// in the game, since a pad or keyboard player could reach the relay no other way.
+// Which gate the map needs now (EGate): cluster view of the Normandy's cluster with a relay, settled: Esc closes the map
+// and a pick of another system travels with no prompt. System view with the cursor on the relay: Esc closes, Select is
+// the relay press. Galaxy view reached through the relay: Back (B and Esc) returns to the relay, as a pick of the
+// Normandy's own cluster does. System view with the edge up (UpdateEdge): Esc closes the map, as the way out is past the
+// edge; a system with no edge keeps the vanilla Back, up to cluster view. In those three close gates the controller's B
+// does nothing (TakeBackClose), which needs the sink to tell it from Esc: system view with the edge up and no sink keeps
+// Back closing the map for both. Every other gate but the vanilla one needs the sink's self-test passed (fail open):
+// without it Back at cluster view goes up to galaxy view as in the game, since a pad or keyboard player could reach the
+// relay no other way.
 // The pick inside the cluster needs no sink and stays prompt-free (Press, ClusterPick, UpdatePrompt).
 // Galaxy view is settled for every gate but one: in the pull-out (RT_Rising), Back returns to the relay from the zoom's
 // first frame at galaxy level on. Its press is refused while the zoom runs (PressAllowed), as the game refuses its own
@@ -5052,7 +5099,8 @@ public function UpdateGate()
         else if ((Edge == EEdge.EG_Armed || Edge == EEdge.EG_Waiting) && Trip == ERelayTrip.RT_None
             && GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0)
         {
-            // The way out of the system is past its edge: Back closes the map, as in ME2. It needs no sink.
+            // The way out of the system is past its edge: Esc closes the map, as in ME2, and the controller's B does
+            // nothing (with no sink to tell them apart, B closes too).
             Wanted = EGate.G_SystemClose;
         }
         else if (bSinkProven && AtOwnCluster())
@@ -5071,7 +5119,7 @@ public function UpdateGate()
 }
 
 // Cluster view of the Normandy's cluster, settled, no trip, no box up, and the cluster has a relay (HostActorAt, which
-// also needs relays on): Back closes the map there once the sink is proven (G_ClusterClose), and a pick of another system
+// also needs relays on): Esc closes the map there once the sink is proven (G_ClusterClose), and a pick of another system
 // travels with no prompt whether the sink is proven or not (ClusterPick).
 public function bool AtOwnCluster()
 {
@@ -5085,15 +5133,17 @@ public function bool AtOwnCluster()
 // changes). Each is written to the live panel only, and only when it changes from what this panel was last given. With
 // bSinkSelect, Select goes to the sink (G_ClusterClose: another system is selected; G_GalaxyReturn: the Normandy's
 // cluster is). Back and Select are read by the movie at each press. Leaving a gate, the click is ScanGalaxy when an
-// unscanned planet is selected, as the movie would have it; never written in planet view.
+// unscanned planet is selected, as the movie would have it; never written in planet view. The close gates send Back to
+// the sink (CloseBack), where the controller's B does nothing and Esc closes the map; the controller's B prompt follows
+// (SetPadB).
 public function SetGate(EGate NewGate, bool bSinkSelect)
 {
     local BioSFPanel Panel;
     local string Back;
     local string Select;
     local string Click;
-    local string BLabel;
     local Actor Selected;
+    local EPadB WantedPadB;
 
     if (Handler == None || Handler.oPanel == None)
     {
@@ -5107,14 +5157,13 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
         GateBackNow = VanillaBack();
         GateSelectNow = VanillaSelect();
         GateClickNow = VanillaSelect();
-        GateBLabelNow = BackVanillaLabel;
         Gate = EGate.G_Vanilla;
     }
     Back = VanillaBack();
     Select = VanillaSelect();
     if (NewGate == EGate.G_ClusterClose)
     {
-        Back = CloseMessage();
+        Back = CloseBack();
         if (bSinkSelect)
         {
             Select = SinkMessage(SinkClusterPick);
@@ -5122,12 +5171,12 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
     }
     else if (NewGate == EGate.G_RelayHover)
     {
-        Back = CloseMessage();
+        Back = CloseBack();
         Select = SinkMessage(SinkRelayPress);
     }
     else if (NewGate == EGate.G_SystemClose)
     {
-        Back = CloseMessage();
+        Back = CloseBack();
     }
     else if (NewGate == EGate.G_GalaxyReturn)
     {
@@ -5163,13 +5212,199 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
         Panel.SetVariableString("_root.leftClickAction", Click);
         GateClickNow = Click;
     }
-    // The controller's B says what B does: "Exit" (the X label's own string) while Back closes the map.
-    BLabel = Back == CloseMessage() ? BackCloseLabel : BackVanillaLabel;
-    if (BLabel != GateBLabelNow)
+    // The controller's B prompt says what B does here.
+    WantedPadB = EPadB.PB_Vanilla;
+    if (Back == SinkMessage(SinkBackClose))
     {
-        SetPadText(Panel, "B", BLabel);
-        GateBLabelNow = BLabel;
+        WantedPadB = EPadB.PB_Hidden;
     }
+    else if (Back == SinkMessage(SinkGalaxyBack))
+    {
+        WantedPadB = EPadB.PB_Cancel;
+    }
+    else if (Back == CloseMessage())
+    {
+        WantedPadB = EPadB.PB_Exit;
+    }
+    // While the map moves between spots where B is hidden (a zoom between cluster and system view, the relay's rise or
+    // dive, the ship's way out past the edge), B stays hidden: the game refuses B while a zoom runs, so showing it there
+    // only makes it blink. Cancel goes to hidden too, so B never reads "Cancel" where it zooms out. Planet view is
+    // outside this, so B comes back there.
+    if (WantedPadB == EPadB.PB_Vanilla && Panel == PadBPanel && (PadB == EPadB.PB_Hidden || PadB == EPadB.PB_Cancel)
+        && bSinkProven && RelayWanted() && GalaxyCam != None && GalaxyCam.m_nCurrentState >= 2
+        && GalaxyCam.m_nCurrentState <= 3
+        && (GalaxyCam.m_fZoomTime != 0.0 || Trip == ERelayTrip.RT_Rising || Trip == ERelayTrip.RT_Diving
+            || Trip == ERelayTrip.RT_Parking || Edge == EEdge.EG_Leaving))
+    {
+        WantedPadB = EPadB.PB_Hidden;
+    }
+    SetPadB(Panel, WantedPadB, string(GetEnum(Enum'EGate', NewGate)));
+}
+
+// Back in a close gate: to the sink while it is proven, which tells the controller's B from Esc (TakeBackClose); else
+// the map's own Close, for B and Esc alike (only G_SystemClose is used without the sink).
+public function string CloseBack()
+{
+    return bSinkProven ? SinkMessage(SinkBackClose) : CloseMessage();
+}
+
+// The only writer of PadB: the controller's B prompt (EPadB), and the X prompt that goes with Cancel. Panel is the map's
+// panel, or None to forget a closed one. A new panel holds the game's own bar (PB_Vanilla), and a closed one is only
+// forgotten. Each change is written once, and only after the movie has run its own InitializeGalaxyMapGui, which writes B
+// itself (until then the wanted state is tried again at the next call). B is hidden by its clip's _visible, which no code
+// of the game's writes (setButtonActive only dims the icon); its label and X go through the movie's own functions. While
+// the state stays, KeepPadB puts back what the game writes over it.
+public function SetPadB(BioSFPanel Panel, EPadB NewPadB, string Why)
+{
+    local EPadB OldPadB;
+    local string Clip;
+
+    if (Panel != PadBPanel)
+    {
+        if (PadB != EPadB.PB_Vanilla)
+        {
+            LogInternal("Pad B: " $ GetEnum(Enum'EPadB', PadB) $ " -> PB_Vanilla ("
+                $ (Panel == None ? Why : "a new map panel") $ ")", 'GalaxyMapNormandy');
+        }
+        PadBPanel = Panel;
+        PadB = EPadB.PB_Vanilla;
+    }
+    if (Panel == None)
+    {
+        return;
+    }
+    if (NewPadB == PadB)
+    {
+        KeepPadB(Panel);
+        return;
+    }
+    if (!Panel.GetVariableBool("_root.bInitializeGalaxy"))
+    {
+        return;
+    }
+    OldPadB = PadB;
+    PadB = NewPadB;
+    LogInternal("Pad B: " $ GetEnum(Enum'EPadB', OldPadB) $ " -> " $ GetEnum(Enum'EPadB', NewPadB) $ " (" $ Why $ ")",
+        'GalaxyMapNormandy');
+    if (NewPadB == EPadB.PB_Exit && PadExitLogged != Panel)
+    {
+        PadExitLogged = Panel;
+        LogInternal("Pad B: closes the map in system view, as Esc does: the sink's self-test failed in this map, so B "
+            $ "cannot be told from Esc", 'GalaxyMapNormandy');
+    }
+    Clip = PadClip(Panel, "B");
+    if (Panel.IsAvailable(Clip))
+    {
+        Panel.SetClipVisibility(Clip, NewPadB != EPadB.PB_Hidden);
+    }
+    else
+    {
+        LogInternal("Pad B: no controller clip " $ Clip $ " in the movie, its prompt left as it is", 'GalaxyMapNormandy');
+    }
+    if (PadBLabel(NewPadB) != PadBLabel(OldPadB))
+    {
+        SetPadText(Panel, "B", PadBLabel(NewPadB));
+    }
+    if (NewPadB == EPadB.PB_Cancel)
+    {
+        PadXRepairs = 0;
+        SetPadX(Panel, TRUE);
+    }
+    else if (OldPadB == EPadB.PB_Cancel)
+    {
+        // What the game's own SetState shows: no X at galaxy level, "Exit" at the others.
+        SetPadX(Panel, GalaxyCam != None && GalaxyCam.m_nCurrentState != 1);
+    }
+}
+
+// The game writes X at each change of level, blank at galaxy level (its SetState): in PB_Cancel, X is shown again when
+// the bar's X label is off (its Text clip hidden, which is what the game's blank does), up to PadXRepairsMax times. B's
+// label is written by the game only in InitializeGalaxyMapGui, which SetPadB waits for, and its clip's _visible by none
+// of its code.
+public function KeepPadB(BioSFPanel Panel)
+{
+    local string Text;
+
+    if (PadB != EPadB.PB_Cancel || PadXRepairs >= PadXRepairsMax)
+    {
+        return;
+    }
+    Text = PadClip(Panel, "X") $ ".Text";
+    if (!Panel.IsAvailable(Text) || Panel.GetVariableBool(Text $ "._visible"))
+    {
+        return;
+    }
+    PadXRepairs++;
+    LogInternal("Pad B: the game blanked X at galaxy view, \"Exit\" shown again (" $ PadXRepairs $ " of at most "
+        $ PadXRepairsMax $ ")", 'GalaxyMapNormandy');
+    SetPadX(Panel, TRUE);
+}
+
+// The B label of each state: the game's own Zoom Out under a hidden B too, so the bar holds the game's label whenever
+// B is not ours.
+public function string PadBLabel(EPadB State)
+{
+    if (State == EPadB.PB_Cancel)
+    {
+        return PadCancelLabel;
+    }
+    if (State == EPadB.PB_Exit)
+    {
+        return BackCloseLabel;
+    }
+    return BackVanillaLabel;
+}
+
+// The bar's clip for a button, found as the movie's controller finds it (getButton): its m_ButtonMap first, which swaps
+// A and B when the game swaps them (_global.bSwapXandO), then the face button of that name.
+public function string PadClip(BioSFPanel Panel, string Key)
+{
+    local string Mapped;
+
+    Mapped = Panel.GetVariableString("_root.controller.m_ButtonMap." $ Key);
+    if (Mapped != "A" && Mapped != "B" && Mapped != "X" && Mapped != "Y")
+    {
+        Mapped = Key;
+    }
+    return "_root.xControllerMC.Control" $ Mapped;
+}
+
+// The X prompt through the movie's own updateControllerButton, as the game writes it: "Exit", or blank (the button off).
+public function SetPadX(BioSFPanel Panel, bool bShow)
+{
+    local array<ASParams> Args;
+
+    Args.Length = 2;
+    Args[0].Type = ASParamTypes.ASParam_String;
+    Args[0].sVar = "X";
+    Args[1].Type = ASParamTypes.ASParam_String;
+    Args[1].sVar = bShow ? BackCloseLabel : "";
+    Panel.InvokeMethodArgs("_root.updateControllerButton", Args);
+}
+
+// The sink notes each input that can send the movie's Back, before the movie gets its key (GalaxyMapNormandySink).
+public function NoteBackInput(bool bPad)
+{
+    if (bPad)
+    {
+        SetBackSource(EBackSource.BS_Pad);
+    }
+    else
+    {
+        SetBackSource(EBackSource.BS_Other);
+    }
+}
+
+// The only writer of BackSource (EBackSource).
+public function SetBackSource(EBackSource NewSource)
+{
+    BackSource = NewSource;
+}
+
+// The only writer of BackPending: the Back waiting for TakeBackClose, and the input it came from (BS_None: none waits).
+public function SetBackPending(EBackSource NewPending)
+{
+    BackPending = NewPending;
 }
 
 // One label of the controller's button bar (the movie's own setButtonText, which takes a "$<string id>" as the game's
@@ -5186,7 +5421,8 @@ public function SetPadText(BioSFPanel Panel, string Key, string Text)
     Panel.InvokeMethodArgs("_root.controller.setButtonText", Args);
 }
 
-// Cleanup (a pause or a close): a live panel gets the vanilla messages back; a closed one is only forgotten.
+// Cleanup (a pause or a close): a live panel gets the vanilla messages and the game's own button bar back (B shown with
+// its Zoom Out, X as the game shows it at this level); a closed one is only forgotten. The Back source goes too.
 public function DropGate()
 {
     if (GatePanel != None && PanelLive(GatePanel))
@@ -5207,18 +5443,20 @@ public function DropGate()
         {
             SetPadButton(GatePanel, FALSE);
         }
-        if (GateBLabelNow != "" && GateBLabelNow != BackVanillaLabel)
+        if (GatePanel == PadBPanel)
         {
-            SetPadText(GatePanel, "B", BackVanillaLabel);
+            SetPadB(GatePanel, EPadB.PB_Vanilla, "the map paused or closed");
         }
     }
+    SetPadB(None, EPadB.PB_Vanilla, "the map paused or closed");
+    SetBackSource(EBackSource.BS_None);
+    SetBackPending(EBackSource.BS_None);
     if (Gate != EGate.G_Vanilla)
     {
         LogInternal("Gate: " $ GetEnum(Enum'EGate', Gate) $ " -> G_Vanilla (map paused or closed)", 'GalaxyMapNormandy');
     }
     Gate = EGate.G_Vanilla;
     GatePanel = None;
-    GateBLabelNow = "";
     bPadPromptSet = FALSE;
 }
 
@@ -5307,8 +5545,82 @@ public function bool Press(string Source)
     return FALSE;
 }
 
+// Back in a close gate (CloseBack: G_ClusterClose, G_RelayHover, G_SystemClose with the sink proven). The movie sends it
+// to the sink for the controller's B and for Esc alike; the sink saw which input came first (NoteBackInput), and
+// SinkCommand noted the Back with it (BackPending). The controller's B does nothing there, as in ME2, with one log line.
+// Anything else (Esc, or no input seen) closes the map as the movie's Back did before: the same Close message, sent
+// through the movie (SendMovieCommand), so the game closes the map in this call with its own checks (no box up, no zoom
+// running). A Back left from before a level change (the gate is another one now) does nothing; a pause or a close drops
+// it (DropGate). Taken before TakeSinkCommand, in the director's tick, so a Select of the same frame runs after it. TRUE
+// when the map closed: its panel then has no movie, so nothing in this tick may touch it, and a Select of the same frame
+// is dropped with the map. The next tick finds the map closed and cleans up, as after the movie's own Close.
+public function bool TakeBackClose()
+{
+    local EBackSource Source;
+    local BioSFPanel Panel;
+    local SFXGameModeGalaxy Mode;
+    local bool bSent;
+
+    if (BackPending == EBackSource.BS_None)
+    {
+        return FALSE;
+    }
+    Source = BackPending;
+    SetBackPending(EBackSource.BS_None);
+    SetBackSource(EBackSource.BS_None);
+    if (Gate != EGate.G_ClusterClose && Gate != EGate.G_RelayHover && Gate != EGate.G_SystemClose)
+    {
+        LogInternal("Back refused: the gate is " $ GetEnum(Enum'EGate', Gate) $ " now", 'GalaxyMapNormandy');
+        return FALSE;
+    }
+    if (Source == EBackSource.BS_Pad)
+    {
+        LogInternal("Pad B: does nothing at " $ GetEnum(Enum'EGate', Gate) $ " (Esc closes the map there)",
+            'GalaxyMapNormandy');
+        return FALSE;
+    }
+    // The panel is kept here: after the Close, Handler.oPanel may name nothing, and the closed panel has no movie.
+    Panel = Handler.oPanel;
+    if (!PanelLive(Panel))
+    {
+        LogInternal("Back (" $ GetEnum(Enum'EBackSource', Source) $ ") at " $ GetEnum(Enum'EGate', Gate)
+            $ ": the map's panel is already on its way out, nothing sent", 'GalaxyMapNormandy');
+        return BackClosed();
+    }
+    bSent = SendMovieCommand(Panel, CloseMessage());
+    if (!bSent)
+    {
+        LogInternal("Back (" $ GetEnum(Enum'EBackSource', Source) $ ") at " $ GetEnum(Enum'EGate', Gate)
+            $ ": the movie did not take the Close", 'GalaxyMapNormandy');
+        return FALSE;
+    }
+    // After the game's Close the panel is on its way out and the galaxy mode has ended: either one means the map closed.
+    Mode = FindGalaxyMode();
+    if (PanelLive(Panel) && Mode != None && Mode.bIsActive)
+    {
+        // As after the movie's own Close: the game refused it (a box up, a zoom running). The tick goes on.
+        LogInternal("Back (" $ GetEnum(Enum'EBackSource', Source) $ ") at " $ GetEnum(Enum'EGate', Gate)
+            $ ": Close sent, the map's panel still live", 'GalaxyMapNormandy');
+        return FALSE;
+    }
+    LogInternal("Back (" $ GetEnum(Enum'EBackSource', Source) $ ") at " $ GetEnum(Enum'EGate', Gate)
+        $ ": the map closed", 'GalaxyMapNormandy');
+    return BackClosed();
+}
+
+// The map closed in this tick (TakeBackClose). A Select of the same frame goes with it, and the map's drawing (the relay's
+// banners, the mouse arrow) stops before this frame is drawn, as Cleanup stops it in the frame of the movie's own Close.
+// Nothing here touches the panel; Cleanup does the rest at the next tick, which finds the map closed. Always TRUE.
+public function bool BackClosed()
+{
+    SinkLatched = 0;
+    UnregisterMapDraw();
+    return TRUE;
+}
+
 // The command the sink noted (GalaxyMapNormandySink), acted on here, in the director's tick. TRUE when it moved the map
-// to another level.
+// to another level. Back in a close gate (SinkBackClose) never reaches SinkLatched (SinkCommand notes it apart): it is
+// taken just before, by TakeBackClose.
 public function bool TakeSinkCommand(float DeltaTime)
 {
     local int Command;
@@ -5991,6 +6303,8 @@ public function UpdateSink()
     SinkPanel = Panel;
     bSinkProven = FALSE;
     SinkLatched = 0;
+    SetBackSource(EBackSource.BS_None);
+    SetBackPending(EBackSource.BS_None);
     Sink = None;
     foreach Panel.ScriptHandlers(Other)
     {
@@ -6012,28 +6326,48 @@ public function UpdateSink()
         'GalaxyMapNormandy');
 }
 
-// Called by the sink from inside the movie's call: only noted here (TakeSinkCommand acts on it).
+// Called by the sink from inside the movie's call: only noted here (TakeSinkCommand acts on it). Back in a close gate
+// is noted apart (BackPending), with the input it came from, so the other commands never replace it: the controller's B
+// only while every Back waiting came from it; any other input (or none seen) wins, so a press that closes the map is
+// never lost. BackSource stays as it is, for a second Back of the same frame.
 public function SinkCommand(byte Command)
 {
+    if (Command == SinkBackClose)
+    {
+        SetBackPending((BackSource == EBackSource.BS_Pad && BackPending != EBackSource.BS_Other)
+            ? EBackSource.BS_Pad : EBackSource.BS_Other);
+        return;
+    }
     SinkLatched = Command;
 }
 
 // Sends a message as if the movie had: the movie's exitGalaxyMap sends whatever its CloseGalaxyMapGui message holds, so
 // that message is swapped for this one around the call, checked before, and put back after (the X button reads it).
-// Whatever handler the message names runs inside this call. FALSE when the swap did not take.
+// Whatever handler the message names runs inside this call. FALSE when the swap did not take, or when the panel is
+// already on its way out.
+// The Close itself closes the map inside the call: the game marks the panel to be removed (bToBeRemoved) and lets its
+// movie go, and the panel object stays with no movie behind it, where any further write crashes the game (SetVariable*
+// has no null check). So nothing is written after the call when the command was the Close (the message already holds
+// it), or when the panel went away during the call; the next opening loads a new movie with the game's own Close in it.
 public function bool SendMovieCommand(BioSFPanel Panel, string Command)
 {
+    local bool bListed;
     local bool bSent;
 
-    if (Panel == None)
+    if (Panel == None || Panel.bToBeRemoved)
     {
         return FALSE;
     }
+    bListed = PanelLive(Panel);
     Panel.SetVariableString("_global.com.UnrealMessages.CloseGalaxyMapGui", Command);
     if (Panel.GetVariableString("_global.com.UnrealMessages.CloseGalaxyMapGui") == Command)
     {
         Panel.InvokeMethod("_root.exitGalaxyMap");
         bSent = TRUE;
+    }
+    if (Command == CloseMessage() || Panel.bToBeRemoved || (bListed && !PanelLive(Panel)))
+    {
+        return bSent;
     }
     Panel.SetVariableString("_global.com.UnrealMessages.CloseGalaxyMapGui", CloseMessage());
     return bSent;
@@ -6388,6 +6722,8 @@ defaultproperties
 {
     BackCloseLabel = "$136915"
     BackVanillaLabel = "$136914"
+    PadCancelLabel = "$168246"
+    PadXRepairsMax = 5
     ShipScale = 0.06
     SystemShipScale = 0.0375
     ChaseSpeed = 10.0
@@ -6516,6 +6852,7 @@ defaultproperties
     SinkRelayPress = 10
     SinkGalaxyBack = 11
     SinkClusterPick = 12
+    SinkBackClose = 13
     SinkSelfTestCommand = 99
     RelayLabel = "Plot Mass Relay Jump"
     bSystemEdge = TRUE
