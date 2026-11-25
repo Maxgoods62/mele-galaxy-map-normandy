@@ -62,11 +62,14 @@ system that the map hides at cluster level gets no arrow. The arrows only show t
 pick it at cluster level.
 
 When you pick another system at cluster level, its view starts with the ship just inside the circle, on the side of
-the system you came from, with nothing selected. If the relay or a planet is in the way there, the ship starts a
-little further round the circle. The ship keeps clear of the whole relay, so at big relay sizes a start from the relay's
-side can be well round the circle: in Widow at 200%, about 80 degrees. After a jump through a relay, the ship still
-parks beside the relay, inside the circle. In Widow from 150%, where the big relay nearly reaches the circle, the ship
-parks a little round the relay, on the star's side of it.
+the system you came from, with nothing selected. The view zooms straight in on the ship, as in Mass Effect 2: the ship
+is at that spot from the first frame of the system, the star stays off the middle of the screen, and the circle and
+the arrows are there from the start. The names come as the zoom ends, about a second after the pick, and the view
+then stays still. In Widow, a small system, the zoom is short. If the relay or a planet is in the way of the start
+spot, the ship starts a little further round the circle. The ship keeps clear of the whole relay, so at big relay
+sizes a start from the relay's side can be well round the circle: in Widow at 200%, about 80 degrees. After a jump
+through a relay, the ship still parks beside the relay, inside the circle. In Widow from 150%, where the big relay
+nearly reaches the circle, the ship parks a little round the relay, on the star's side of it.
 
 ### Back
 
@@ -180,6 +183,22 @@ the ship starts very small. With the game's zoom at galaxy level first, now the 
 the movie off were tested the same way, about a second each; a pick of your own cluster takes the same way as Back.
 The controller's buttons were sent to the game as input events. The sounds were checked by ear in game the same day.
 Not run: a real controller.
+
+The way into a system picked at cluster level was tested in LE1 on 2026-11-25, with frame captures and the mod's own
+trace, against the version before it. The picks were Strenuus from Pax, Pax from Strenuus, Strenuus again from inside
+it, Widow, Strenuus after leaving Noveria's dock (the undock scene and a call from Hackett came between cluster and
+system view), and Strenuus after a planet view in Pax. In each, the ship was at its start spot from the first frame of
+the system that the captures caught, and kept its place on the screen. Once the zoom ended, the view did not move. In
+Pax, Strenuus and after the dock, the star never came nearer the middle than about a sixth of the screen's width. In
+Widow the zoom is short, and the star starts about an eighth of the screen's width off. The version before showed the
+star in the middle for most of that zoom, then cut to the edge and eased there. Also run: the way out past the circle;
+Esc just after the zoom, which closed the map, and the map then opened again at the start spot; Esc during the zoom,
+which did nothing, and the zoom ended as usual; B sent as a controller button, which did nothing; the new zoom turned
+off, which gave one cut and no easing; and the edge turned off, which gave the game's own zoom. An arrival after a
+jump, the way back from a planet view and the map opening in system view were as before. The game ran at about 21
+frames a second in these tests and the captures caught about 13, so a single frame could fall between them. A travel
+that starts a plot conversation was played by hand the same day, and the ship was at its spot from the start. Not run:
+a game pause during the zoom, and a real controller.
 
 ## Where the map opens
 

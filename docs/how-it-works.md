@@ -285,10 +285,16 @@ the cursor.
 
 The star's track on the screen is a straight line out from the relay's place, and the farther out the zoom starts, the
 nearer the star starts to the screen's centre. Where the star would come within `DiveStarClear` (0.11) screen widths
-of the centre in some frame, `ClearReach` starts the zoom nearer the relay, down to `DiveReachMin` (0.25), and logs
-`Relay: the zoom starts nearer the relay`. Widow's relay sits 64 units from its star, the others 150 to 175. At a
-reach of 2 its star came within 0.04 screen widths of the centre (measured on screen), so Widow's zoom now starts at
-0.45. Hercules starts at 1.92. In the other systems tested, the reach stayed 2.
+of the centre, sideways, in some frame, `ClearReach` starts the zoom nearer the relay, down to `DiveReachMin` (0.25),
+and logs `Relay: the zoom starts nearer the relay`. Widow's relay sits 64 units from its star, the others 150 to 175.
+At the 75% relay size and a reach of 2, Widow's star came within 0.04 screen widths of the centre (measured on screen),
+so its zoom starts at 0.45 there, and Hercules's at 1.92. At 100% the ship parks farther from Widow's relay, and the
+zoom starts at the floor of 0.25, with the star 0.09 screen widths off the centre, under `DiveStarClear`
+(2026-11-25). In the other systems tested, the reach stayed 2.
+
+The zoom into a system picked at cluster view uses the same aim (`AimZoom`) and the same `ClearReach`, on the line
+through the ship ([The system's edge](#the-systems-edge)). It measures the star's distance from the centre in any
+direction, not only sideways, because there the star leaves the screen downward, past the centre.
 
 For that tick the ship is hidden and its level set to system level, as for the kept spot, so the same tick shows it on
 the cursor at system view's size. The relay is not drawn on that tick: its flare and glow face the view point of the
@@ -394,7 +400,7 @@ puts the game's strings back on a panel that is still live (`DropGate`).
 | `G_Vanilla` | any other time | the game's | the game's |
 | `G_ClusterClose` | cluster view of the Normandy's cluster, settled, its relay system found | to the sink (13): Esc closes the map, B does nothing | to the sink (12) while another system is selected |
 | `G_RelayHover` | system view, settled, cursor on the relay | to the sink (13), as above | to the sink (10): the relay press |
-| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold; also during the landing's zoom where the edge can come up ([The landing](#the-landing)) | to the sink (13) once the sink is proven, else the map's own Close | the game's |
+| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold; also during the landing's zoom where the edge can come up ([The landing](#the-landing)), and during the zoom into a system picked at cluster view (`EG_Landing`) | to the sink (13) once the sink is proven, else the map's own Close | the game's |
 | `G_GalaxyReturn` | galaxy level, reached through the relay | to the sink (11): back to the relay | to the sink (11) while the Normandy's cluster is selected |
 
 `leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. In
@@ -615,15 +621,17 @@ starts with `Edge:`.
 | `EG_Armed` | the edge is up: the cursor's reach is written, the banners show and Esc closes the map | the circle, the arrows, their banners and the written reach (`DropEdge`) |
 | `EG_Waiting` | as `EG_Armed`, but the ship was already past the circle when the edge was built, so the way out stays shut until the ship or the cursor has been inside | as `EG_Armed` |
 | `EG_Leaving` | the ship flew out, until cluster view settles | nothing: the zoom is the map's own |
-| `EG_Entering` | a system was picked at cluster view, until its system view settles | its note of the panel the pick was made on |
+| `EG_Entering` | a system was picked at cluster view, until its zoom into system view is aimed, or else until its system view settles | its note of the panel the pick was made on |
+| `EG_Landing` | the zoom into a system picked at cluster view is aimed at the entry spot; the circle and the arrows are up and the cursor's reach is written; no banners, no way out | as `EG_Armed`, unless it lands to `EG_Armed` or `EG_Waiting` |
 
-A settled system view builds the edge (`BuildEdge`), once the director holds `GalaxyMapNormandy_SFX` for the ship,
-because the arrow's mesh is in that package. A zoom, a pause, another system or the close of the map takes an armed edge
-down, and the next settled system view builds it again. So does a change of the widest orbit the map shows: `UpdateEdge`
-compares it with the one the circle was drawn for (`EdgeOrbit`) on each settled tick. A trip through the relay wins over
-the edge: `SetTrip` takes the edge down when a trip starts, no entry starts while one runs, and the parking's spot
-beside the relay stays. Apart from the landing ([The landing](#the-landing)), `G_SystemClose` holds only in `EG_Armed`
-and `EG_Waiting`, so Back is the game's own again as soon as the edge is down.
+A settled system view builds the edge (`BuildEdge`), and so does the aim of a picked system's zoom (below), once the
+director holds `GalaxyMapNormandy_SFX` for the ship, because the arrow's mesh is in that package. A zoom, a pause,
+another system or the close of the map takes an armed edge down, and the next settled system view builds it again. So
+does a change of the widest orbit the map shows: `UpdateEdge` compares it with the one the circle was drawn for
+(`EdgeOrbit`) on each settled tick. A trip through the relay wins over the edge: `SetTrip` takes the edge down when a
+trip starts, no entry starts while one runs, and the parking's spot beside the relay stays. Apart from the landing
+([The landing](#the-landing)), `G_SystemClose` holds only in `EG_Armed`, `EG_Waiting` and `EG_Landing`, so Back is the
+game's own again as soon as the edge is down.
 
 `BuildEdge` goes to `EG_Waiting` instead of `EG_Armed` when the ship and the cursor are both past the circle
 (`ShipPastCircle`): with the edge turned on while the ship is out there, or when a pause ends there. Without it the ship
@@ -681,24 +689,80 @@ that logs a line.
 
 An entry starts at the pick of a system at cluster view: when the travel prompt is answered (`ClusterPick`,
 `UpdatePrompt`), or when the director sees the map's zoom from cluster view down into a system. `BeginEntry` notes the
-ship's heading and the system the ship comes from, the camera's `m_nActiveWorld`. `EG_Entering` then waits for the new
-system view, through the pause of the travel, as long as the map's panel stays open. On the first settled tick there,
-`PlaceEntry` puts the cursor and the ship `EntryShare` (1.25) times the widest orbit the map shows from the star, clears
-the selection and turns the ship to face into the system. `BuildEdge` follows in the same tick.
+ship's heading and the system the ship comes from, the camera's `m_nActiveWorld`. `EG_Entering` then waits for the
+zoom's second half, at system level, through the pause of the travel, as long as the map's panel stays open.
+
+The camera starts that half in its own tick: it builds the system, sets the zoom's time to 0.5 s and aims the half at
+the star, in a frame that draws none of it. The director ticks before the camera, so its next tick is the one moment
+to change the half before any of it shows. `UpdateEdge` knows that tick by the zoom: system level, the second half, on
+the way down, the time still 0.5 and the map not paused. The camera's first tick of the half lowers the time, so this
+holds on one tick only, and an aim that failed is never tried again in the middle of the zoom. A paused map holds the
+time at 0.5, so after a scene of the travel (the undock scene, a call) the aim comes on the first tick after the map
+resumes. On that tick `AimEntry`:
+
+1. finds the entry spot (`EntrySpot`, below), `EntryShare` (1.25) times the widest orbit the map shows from the star,
+   and logs it in the `Edge: entry` line;
+2. aims the half at the settled framing for a cursor on that spot, on the line through the ship (`AimZoom`, as in
+   [The landing](#the-landing)), so the ship holds its place on the screen while the system grows round it;
+3. puts the cursor and the ship on the spot, clears the selection and turns the ship to face into the system
+   (`PutEntry`). The ship is hidden for that tick and its level set to system level, so the same tick shows it on the
+   cursor at system view's size;
+4. builds the circle and the arrows at once (`BuildEdge`), and the state is `EG_Landing`. That writes the cursor's
+   reach too, so the camera does not pull the cursor in from the spot when the zoom ends.
+
+The zoom starts `EntrySystemReach` (2) times the end distance out from the ship. Where the star would come within
+`EntryStarClear` (0.15) screen widths of the centre in some frame, in any direction, `ClearReach` starts it nearer the
+ship, down to `EntryReachMin` (0.25), and logs `Edge: the zoom starts nearer the ship`. The bar is never more than 0.8
+of the star's distance from the centre at the zoom's end. Without that cap, in a system whose star rests within 0.15
+screen widths of the centre, no shorter zoom would help, and the zoom would keep its full length. In Widow the star
+rests 0.17 off, so the bar is 0.13 there. In the tests the reach stayed 2 for Strenuus entered from Pax. It was 0.54
+for Pax entered from Strenuus, 0.55 for Strenuus picked again from inside it, and 0.25 in Widow, where the star starts
+0.12 screen widths off, under its bar. The `Edge: entry aimed` line gives the start, the end, the ship's place, the
+time, the reach, where the game's own half would have ended, and the camera's planar pitch.
+
+So the circle and the arrows show from the zoom's first frame, as Mass Effect 2 draws them, and the arrows' banners
+and the way out wait for its end. In the relay system the relay is drawn on the zoom's line from the second frame,
+never hovered, and its orbit line comes at the end, as in the dive (`bRelayInDive`).
+
+On the first settled tick, `LandEntry` checks the result. When the widest orbit shown, the system or the circle changed
+during the zoom, the edge comes down, the ship goes in again at the new spot with one cut of the camera
+(`PlaceEntry`), and the edge is built again, all in that tick. That did not happen in the tests. A cursor moved more
+than `LandTolerance` (2 units) is put back. The mouse arrow and the flight heading are set again from the landed
+framing, the log reads `Edge: landed, the camera <distance> from the entry framing`, and the state goes to `EG_Armed`,
+or `EG_Waiting` when the ship is past the circle. The banners show from the next tick. In the tests the camera ended
+less than 0.01 units from the entry framing and did not move afterwards.
+
+During the zoom the gate is already `G_SystemClose`. An Esc in the first settled frame reaches the director before the
+landing, so `TakeBackClose` lands the entry first and notes the spot, as for the dive (read in the code). In the test
+the Esc came just after the landing, and the map opened again on the entry spot. An Esc during the zoom is refused by
+the game, and the zoom goes on.
+
+When the zoom is not aimed (`bEntryAim` off, no cursor, centre or camera object, no orbit, no ship or no spot), the log
+says `Edge: the zoom into system view is not aimed` and why, and the game's own zoom runs. On the first settled tick
+`PlaceEntry` puts the ship on the spot and the camera's eased place (`m_vLastCameraLocation`) where the camera settles
+for it. So the view cuts once to the entry framing (`Edge: the camera cuts <distance> to the entry framing`), instead
+of easing there for two seconds while its rotation jumps at once. `BuildEdge` follows in the same tick. This was run
+with `bEntryAim` off. When the edge cannot be built at the aim, the spot is pulled in to 0.99 of the map's own cursor
+reach on the same bearing, and the zoom is aimed again in that tick, so the camera's clamp at the zoom's end moves
+nothing (`Edge: no edge, so the entry comes in`). That path was not run.
 
 The side of the entry is the bearing from the star toward the system the ship came from, taken as the arrows' bearings
 are (`EntrySide`). The ship's heading at the pick was not reliable for this: once the ship has flown past the system
 it picked, its nose can point anywhere. Only when the ship came from no other system of the cluster, as when the
-player goes back into the system they just left, is the side the one opposite that heading (read in the code; the
-tests entered a system from another one). The spot is on the cursor's plane through the star, since the map's cursor
-can still be off that plane on the first settled tick. A spot within `EntryRelayShare` (1.25) times the relay's hover
-radius, or within a planet's selection range, turns round the star by `EntryTurnStep` (10 degrees), one way then the
-other, for up to 18 tries. The hover radius is a flat disc, but the relay's model reaches about one hover radius toward
-the camera, below its hub on the screen, so a spot just outside the disc could put the ship on the relay's foot.
+player goes back into the system they just left, is the side the one opposite that heading (seen on 2026-11-25, with
+Strenuus picked again from inside it). The spot is on the cursor's plane through the star, since the map's cursor can
+still be off that plane at the aim or on the first settled tick. A spot within `EntryRelayShare` (1.25) times the
+relay's hover radius, or within a planet's selection range, turns round the star by `EntryTurnStep` (10 degrees), one
+way then the other, for up to 18 tries. The hover radius is a flat disc, but the relay's model reaches about one hover
+radius toward the camera, below its hub on the screen, so a spot just outside the disc could put the ship on the
+relay's foot.
 
 An entry is dropped when the map goes to galaxy level or planet view, closes, opens again on a new panel, or stays
-open for `EntryTimeout` (6 s) without a settled system view. A system view that comes after that starts with the ship
-where the map puts the cursor, and the edge is built as in any system view.
+open for `EntryTimeout` (6 s) without a settled system view. During its zoom (`EG_Landing`), the circle and the arrows
+come down with it when the map leaves system level, pauses or closes, a relay trip starts, `bSystemEdge` or the relays
+are turned off, no ship is there at the landing, or the zoom has not ended after `EntryTimeout`. If the map stays open,
+the zoom still ends on the ship. A system view that comes after that starts with the ship where the map puts the
+cursor, and the edge is built as in any system view. A pause during the zoom was not run.
 
 The edge fails open. If the camera has no centre object or no orbit, if no actor with a mesh has the template's tag,
 or if the spawn fails, the state goes back to `EG_Off` with a log line that contains `fail open`, and the director
@@ -706,8 +770,8 @@ does not try again until the map has left system view. Back then stays the game'
 the player is never shut in a system. These failures were not forced in a test.
 
 The edge was tested in LE1 on 2026-11-13, in Pax and Strenuus, and in Widow on 2026-11-23 with the widest orbit the
-map shows, `EG_Waiting` and the parking's limit. [using.md](using.md#what-was-tested) lists what was run and what was
-not.
+map shows, `EG_Waiting` and the parking's limit. The aimed entry was tested on 2026-11-25 in Pax, Strenuus and Widow,
+from Noveria's dock and in space. [using.md](using.md#what-was-tested) lists what was run and what was not.
 
 ### Where the map opens
 
@@ -719,9 +783,9 @@ picked, not where the cursor was. Mass Effect 2 opens its map where the ship was
 
 `NoteKeptSpot` keeps four things on each settled tick at cluster or system level: the level, the ship's offset from
 the level's centre object (the cluster's or the system's sphere), the ship's facing, and int 13. A settled tick has no
-zoom, no pause, no message box and no relay trip, the edge is not being built, left or entered, and the ship is shown.
-At cluster level only the Normandy's own cluster counts, and in system view only its own system. Galaxy level keeps
-what was noted last, because the ship has not moved.
+zoom, no pause, no message box and no relay trip, the edge is not being built, left or entered, no entry is waiting
+to land (`EG_Landing`), and the ship is shown. At cluster level only the Normandy's own cluster counts, and in system
+view only its own system. Galaxy level keeps what was noted last, because the ship has not moved.
 
 When the map opens again with the same int 13, the spot waits for the map's first settled tick: the first tick after
 the map clears its pause flag (`m_bPaused`), which the movie's first frame does. The ship stays hidden until then.

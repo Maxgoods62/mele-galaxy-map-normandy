@@ -455,12 +455,12 @@ the jump, and the map then dives into that cluster's relay system, with the ship
 | `DiveSystemReach` | `2.0` | factor | How far out that zoom starts, on the line through the relay, in multiples of the camera's end distance to the relay. 2 is the length of the game's own zoom; less puts the star farther off the centre at the start; 0 takes 2 |
 | `DiveStarClear` | `0.11` | screen widths | The least the star stays off the screen's centre, sideways, in every frame of that zoom. Where it would come nearer, the zoom starts nearer the relay. 0 turns that off |
 | `DiveReachMin` | `0.25` | factor | The nearest to the relay that `DiveStarClear` may start the zoom, in the unit of `DiveSystemReach` |
-| `LandTolerance` | `2.0` | units | How far the relay's spot or the cursor may move during that zoom before the landing parks the ship again |
-| `bRelayInDive` | `TRUE` | on or off | Draws the relay during that zoom, as Mass Effect 2 does. Off, it shows once the zoom ends |
+| `LandTolerance` | `2.0` | units | How far the relay's spot or the cursor may move during that zoom before the landing parks the ship again, or the cursor during the zoom into a system picked at cluster level before it is put back |
+| `bRelayInDive` | `TRUE` | on or off | Draws the relay during that zoom, and during the zoom into the relay system when it is picked at cluster level, as Mass Effect 2 does. Off, it shows once the zoom ends |
 | `GalaxyMapPath` | the `GalaxyMap` sequence | object path | Where the director reads the `ClusterTransition` event's Kismet |
 | `RelayLabel` | `"Plot Mass Relay Jump"` | text | The Enter button and the A prompt on the relay if string 74220035 is empty |
 | `TravelScenePath` | the `TravelScene` sequence | object path | Where the director changes the movie and flyby links |
-| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame for this long at 60 frames a second, with the camera and its place, the trip, the gate, the edge, the kept spot, the ship (`shown` or `hidden`, and where), the star (`centre`), the zoom's start, step and rotation (`zl`, `zd`, `zr`), the camera's eased place (`last`), the view's rotation (`povrot`), the `ClusterTransition` event's `bEnabled` and `TriggerCount` (`cte`), the landing's spot (`land`), the trip the dive came from (`dtrip`) and the camera's planar pitch (`pitch`) |
+| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame for this long at 60 frames a second, with the camera and its place, the trip, the gate, the edge, the kept spot, the ship (`shown` or `hidden`, and where), the star (`centre`), the zoom's start, step and rotation (`zl`, `zd`, `zr`), the camera's eased place (`last`), the view's rotation (`povrot`), the `ClusterTransition` event's `bEnabled` and `TriggerCount` (`cte`), the landing's spot (`land`), the entry's spot during its zoom (`eplace`), the map cursor's draw scale (`rscale`), the trip the dive came from (`dtrip`) and the camera's planar pitch (`pitch`) |
 
 `ClusterHosts` has one number per cluster, in the order of the cluster numbers, counted from 0: the number at index
 8 is for `Cluster08`. Each number is the relay system, the 02 of `System02`: the system where the relay shows and the
@@ -511,9 +511,10 @@ relay. Both come from the code and were not tried.
 The dive's zoom into system view ends on the ship parked beside the relay
 ([how-it-works.md](how-it-works.md#the-landing)). Where the star would come within `DiveStarClear` of the screen's
 centre, the zoom starts nearer the relay, and the game log has a line that starts with `Relay: the zoom starts nearer
-the relay`. In the tests that was Widow, at 0.45, and Hercules, at 1.92. `DiveMode` 1 and `bHoldClusterEvent` off
-were run in LE1 on 2026-11-25. Other values of `DiveSystemTime`, `DiveSystemReach`, `DiveStarClear`, `DiveReachMin`,
-`LandTolerance` and `bRelayInDive` were not tried.
+the relay`. In the tests at the 75% relay size that was Widow, at 0.45, and Hercules, at 1.92. At 100% Widow's zoom
+starts at `DiveReachMin`, 0.25. `DiveMode` 1 and `bHoldClusterEvent` off were run in LE1 on 2026-11-25. Other values
+of `DiveSystemTime`, `DiveSystemReach`, `DiveStarClear`, `DiveReachMin`, `LandTolerance` and `bRelayInDive` were not
+tried.
 
 `HoverRadius`, `ParkDistance` and `ParkStep` are for the relay at the 100% Mass relay size. The director multiplies
 them by the setting (`RelayScale`, 0.5 to 2), as the relay multiplies its own sizes, so a bigger relay has a bigger
@@ -557,7 +558,11 @@ leaves the system past the circle, and a system picked at cluster level starts w
 | `EntryShare` | `1.25` | factor | How far from the star the ship starts in a system picked at cluster level, in widest orbits the map shows |
 | `EntryRelayShare` | `1.25` | factor | How far from the relay the start spot has to be, in hover radii: the relay's model reaches about one hover radius toward the camera, below its hub |
 | `EntryTurnStep` | `1820` | 65536 a turn | How far the start spot turns round the star at each try, one way then the other, until it is clear of the relay and the planets: 10 degrees |
-| `EntryTimeout` | `6.0` | seconds | Longest wait for system view after a system is picked |
+| `EntryTimeout` | `6.0` | seconds | Longest wait for system view after a system is picked, and again for the end of its aimed zoom |
+| `bEntryAim` | `TRUE` | on or off | Aims the zoom into a system picked at cluster level at the ship's start spot: the view zooms straight in on the ship, already there, and nothing moves once the zoom ends. Off, the ship goes in once system view settles, with one cut of the view |
+| `EntrySystemReach` | `2.0` | factor | How far out that zoom starts, on the line through the ship, in multiples of the camera's end distance to the ship. 2 is the length of the game's own zoom; 0 takes 2 |
+| `EntryStarClear` | `0.15` | screen widths | The least the star stays off the screen's centre, in any direction, in every frame of that zoom. Where it would come nearer, the zoom starts nearer the ship. The bar is lowered to 0.8 of the star's distance at the zoom's end when that is less. 0 turns that off |
+| `EntryReachMin` | `0.25` | factor | The nearest to the ship that `EntryStarClear` may start the zoom, in the unit of `EntrySystemReach` |
 | `BackCloseLabel` | `"$136915"` | string id | The game's Exit: the controller's X label at galaxy level after the relay, and its B label in system view when the sink failed its self-test and B closes the map |
 | `BackVanillaLabel` | `"$136914"` | string id | The game's Zoom Out: the B label the director puts back when B is the game's again |
 | `PadCancelLabel` | `"$168246"` | string id | The game's Cancel: the B label at galaxy level after the relay, where B goes back to the relay |
@@ -574,17 +579,26 @@ or above, or the ship can start with the cursor on the relay. All three come fro
 bigger `EntryRelayShare` turns the start spot farther from the side the ship came from: at 1.25 and 200%, a ship that
 comes into Widow from the relay's side starts 80 degrees round the star from it (seen in LE1).
 
+The zoom into a system picked at cluster level ends on the ship at its start spot
+([how-it-works.md](how-it-works.md#the-systems-edge)). Where the star would come within `EntryStarClear` of the
+screen's centre, the zoom starts nearer the ship, and the game log has a line that starts with `Edge: the zoom starts
+nearer the ship`. In the tests that was Pax entered from Strenuus, at 0.54, Strenuus picked again from inside it, at
+0.55, and Widow, at `EntryReachMin`, 0.25: there the star starts 0.12 screen widths off the centre, under its bar of
+0.13. Strenuus entered from Pax kept 2. `bEntryAim` off was run in LE1 on 2026-11-25. Other values of
+`EntrySystemReach`, `EntryStarClear` and `EntryReachMin` were not tried.
+
 The director makes the circle and the arrows each time system view settles: after a zoom into the system, on the way
-back from a planet, after a pause. A change of `EdgeShare`, `EdgeReach`, `EdgeColour`, `EdgeWidthShare` or
-`ArrowScale` shows the next time it does. `EdgeShare` is also read each frame for the way out, so until then the ship
-leaves at the new distance while the circle still shows the old one. `ArrowMeshPath` is read when the mesh loads: once
-per opening of the map, and again after a pause. The arrows take their green from their own material, and no value
-here changes it.
+back from a planet, after a pause. In a system picked at cluster level it makes them when the zoom starts, so they
+show during it. A change of `EdgeShare`, `EdgeReach`, `EdgeColour`, `EdgeWidthShare` or `ArrowScale` shows the next
+time it does. `EdgeShare` is also read each frame for the way out, so until then the ship leaves at the new distance
+while the circle still shows the old one. `ArrowMeshPath` is read when the mesh loads: once per opening of the map,
+and again after a pause. The arrows take their green from their own material, and no value here changes it.
 
 `bSystemEdge` is read each frame, `EdgeExitMode` when the ship leaves, and `EntryShare`, `EntryRelayShare` and
-`EntryTurnStep` when the ship is placed in a picked system. The two timeouts count seconds of open map. When one runs
-out, the edge goes back to `EG_Off`, and the next settled system view builds it again. Every change of the edge logs a
-line that starts with `Edge:`.
+`EntryTurnStep` when the ship is placed in a picked system. `bEntryAim` is read on the first tick of the zoom into a
+picked system, `EntrySystemReach`, `EntryStarClear` and `EntryReachMin` when that zoom is aimed, and `LandTolerance`
+when it ends. The two timeouts count seconds of open map. When one runs out, the edge goes back to `EG_Off`, and the
+next settled system view builds it again. Every change of the edge logs a line that starts with `Edge:`.
 
 `BackCloseLabel`, `BackVanillaLabel` and `PadCancelLabel` are read when the controller's B prompt changes to a state
 that shows them, so a new value shows the next time that happens. Each change of the prompt logs a line that starts
@@ -678,7 +692,7 @@ its level loads again.
 | `LoadedFlightSound` | The flight sound now loaded, -1 while the map is closed |
 | `Trip` | Where a trip through the relay is, from `RT_None` to `RT_Landing` |
 | `DiveStep` | The step of a dive: `DS_ToCluster`, `DS_WaitResume` or `DS_ToSystem`. `DS_WaitResume` runs only when the cluster's own event runs |
-| `Edge` | Where the system's edge is, from `EG_Off` to `EG_Entering` |
+| `Edge` | Where the system's edge is, from `EG_Off` to `EG_Landing` |
 | `KeptSpot` | Where the kept spot is: `KS_None`, `KS_Noted`, `KS_Waiting` or `KS_Placed` |
 | `KeptLevel`, `KeptWorld` | The kept spot's level (2 cluster, 3 system) and the `Active_World` it was noted with |
 | `bSpotThisOpening` | `true` once this opening of the map noted the spot or put it back. A close in planet view then drops the spot |
