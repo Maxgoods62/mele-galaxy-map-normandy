@@ -178,8 +178,8 @@ it, and Esc pressed four times during the zoom closed the map once the zoom had 
 to its star, the zoom starts nearer the relay, so it is short. The relay shows from the second frame of the zoom, and
 the ship starts very small. With the game's zoom at galaxy level first, now the default, Back with B and a jump with
 the movie off were tested the same way, about a second each; a pick of your own cluster takes the same way as Back.
-The controller's buttons were sent to the game as input events. Not run: the sounds (the
-two zoom sounds should now play at once) and a real controller.
+The controller's buttons were sent to the game as input events. The sounds were checked by ear in game the same day.
+Not run: a real controller.
 
 ## Where the map opens
 

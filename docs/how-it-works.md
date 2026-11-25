@@ -170,7 +170,7 @@ end of its first half: 1.0 s, with the game's blur at system level.
 The dive is the same chain the other way round ([below](#the-dive)). In one director tick it steps into cluster
 level, ends that half, selects the relay system and starts the zoom into system view. The first frame drawn is already
 in that zoom, with no frame of cluster view. The map's zoom sounds of the two steps play in that one frame, where
-earlier builds played them 0.3 s apart. Nobody has listened to that in a test yet.
+earlier builds played them 0.3 s apart. They were checked by ear in game on 2026-11-25 and sound right.
 
 The camera settles at galaxy level in its own tick, after the director's, so the next frame's input reaches the map
 before the director sees the settled zoom. `PromoteRise` runs at the top of the director's tick, before the command

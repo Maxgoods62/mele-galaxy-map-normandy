@@ -30,7 +30,7 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   centred on the star, then moved the camera and the ship to the relay at once. The first visit to the Armstrong
   Nebula still stops at cluster level for Hackett's call, as in the normal game. Tested in LE1 on 2026-11-25 with Back,
   picks of your own cluster and jumps, from Noveria's dock and in space, in six systems and at relay sizes of 50% and
-  200%. Not run: the sounds and a real controller.
+  200%. The sounds were checked by ear in game the same day. Not run: a real controller.
 - Esc at cluster level closes the map. Before, it went up to galaxy level.
 - A system's edge, as in Mass Effect 2: a thin green circle round the system, half as far again as the widest orbit the
   map shows, with a green arrow on it toward each other system of the cluster that cluster view shows, under a blue
