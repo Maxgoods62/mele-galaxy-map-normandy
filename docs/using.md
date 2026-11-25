@@ -39,11 +39,15 @@ as in Mass Effect 2 and 3.
    button reads Plot Mass Relay Jump.
 3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
    second, with the cursor on your cluster.
-4. Pick another cluster. The Normandy leaves dock if it is docked, and the relay movie plays. The map comes back in
-   system view of that cluster's relay system, with the ship parked beside the relay and nothing selected.
+4. Pick another cluster. The Normandy leaves dock if it is docked, and the relay movie plays. Then the map goes
+   straight into system view of that cluster's relay system, as in Mass Effect 2: the view zooms in toward the relay,
+   with the ship already parked beside it, and stops there with nothing selected. The first time you reach the
+   Armstrong Nebula, the map stops at cluster level for Hackett's call first, as in the normal game.
 
 At galaxy level, Esc, B on a controller or a pick of your own cluster takes you back down to your relay, with no movie.
-The galaxy level can only be reached through a relay.
+The map zooms toward your cluster for half a second, as in Mass Effect 2, then goes straight into the relay system's
+view, with the ship already beside the relay: about a second in all. The galaxy level can only be reached through a
+relay.
 
 ### The system's edge
 
@@ -73,6 +77,7 @@ parks a little round the relay, on the star's side of it.
 | System view | closes the map | nothing; no B prompt shows |
 | Planet view | up to system view, as in the normal game | the same; its prompt reads Zoom Out |
 
+Back down to your relay goes straight from galaxy view into its system view ([Leave a cluster](#leave-a-cluster)).
 B works as in Mass Effect 2: where Esc closes the map, B does nothing. Close the map with X there, and go up from a
 system by flying out past its green circle ([The system's edge](#the-systems-edge)). X closes the map at every level, as
 in the normal game, and its prompt reads Exit at galaxy level too, where the normal game shows no X. Cancel, Zoom Out
@@ -161,6 +166,20 @@ in French). With the mod's handler forced to fail ([Back at cluster level goes u
 galaxy](#back-at-cluster-level-goes-up-to-the-galaxy)), B read Exit in system view and closed the map. The
 controller's buttons were sent to the game as input events, and its bar was switched on by script. The same day the
 rule was checked by hand with a real Xbox controller. Not run: the close sounds and the mouse.
+
+The way down to the relay was tested in LE1 on 2026-11-25, in English, with frame captures and the mod's own trace.
+Back with B and with Esc, a pick of your own cluster with the mouse and with A, jumps with the movie off and on, a jump
+from Noveria's dock, and the relay at 50% and 200% all went from galaxy view, or the movie, straight into system view:
+no frame showed cluster view, and none had the star in the middle of the screen. The tests ran in Pax, Utopia, Widow,
+Hercules, Hong and Arcturus. The first visit to the Armstrong Nebula played Hackett's call at cluster level, then went
+straight into the relay system's view. After each landing the view stayed still. The Hercules quest's highlight stayed
+after the arrival, the map opened again where it was closed, the green circle came up and the ship could leave past
+it, and Esc pressed four times during the zoom closed the map once the zoom had ended. In Widow, whose relay is close
+to its star, the zoom starts nearer the relay, so it is short. The relay shows from the second frame of the zoom, and
+the ship starts very small. With the game's zoom at galaxy level first, now the default, Back with B and a jump with
+the movie off were tested the same way, about a second each; a pick of your own cluster takes the same way as Back.
+The controller's buttons were sent to the game as input events. Not run: the sounds (the
+two zoom sounds should now play at once) and a real controller.
 
 ## Where the map opens
 

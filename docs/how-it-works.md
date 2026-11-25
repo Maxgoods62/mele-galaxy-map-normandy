@@ -139,12 +139,14 @@ logs a line that starts with `Trip:`, and the change back to `RT_None` puts back
 | `RT_Galaxy` | galaxy level, reached through the relay |
 | `RT_Sent` | the jump's travel event is sent |
 | `RT_Away` | the travel has paused the map |
-| `RT_Diving` | the way down into the relay system |
-| `RT_Parking` | system view settles, then the ship parks beside the relay |
+| `RT_Diving` | the way down from galaxy level into the zoom into the relay system's view |
+| `RT_Parking` | only when that zoom could not be aimed: system view settles, then the ship parks beside the relay |
+| `RT_Landing` | that zoom, aimed at the ship already parked beside the relay; it ends when the zoom does |
 
-`TripTimeout` (6 s of open map) ends a pull-out, a dive or a parking that stalls, and `RT_Sent` keeps v1.5's
-`JumpSentTimeout`. `RT_Galaxy` and `RT_Away` have no limit: the player can stay at galaxy level as long as they like,
-and the movie outlasts any timeout. A trip also ends when the map closes (its panel leaves the game's list of panels)
+`RT_Landing` comes last so that the other states keep their numbers in the trace. `TripTimeout` (6 s of open map)
+ends a pull-out, a dive, a landing or a parking that stalls, and `RT_Sent` keeps v1.5's `JumpSentTimeout`.
+`RT_Galaxy` and `RT_Away` have no limit: the player can stay at galaxy level as long as they like, and the movie
+outlasts any timeout. A trip also ends when the map closes (its panel leaves the game's list of panels)
 or opens again with a new panel. Each way out leaves the map as the game would have it.
 
 A map that opens at galaxy level, because the game found no cluster for the Normandy, stays as in the normal game for
@@ -165,56 +167,177 @@ cluster. Only the galaxy half of the zoom is left to run: 0.5 s, with no blur an
 2026-11-12). With `RiseMode` 1, the game's own Back starts the zoom instead, and the director cuts the rest near the
 end of its first half: 1.0 s, with the game's blur at system level.
 
+The dive is the same chain the other way round ([below](#the-dive)). In one director tick it steps into cluster
+level, ends that half, selects the relay system and starts the zoom into system view. The first frame drawn is already
+in that zoom, with no frame of cluster view. The map's zoom sounds of the two steps play in that one frame, where
+earlier builds played them 0.3 s apart. Nobody has listened to that in a test yet.
+
 The camera settles at galaxy level in its own tick, after the director's, so the next frame's input reaches the map
 before the director sees the settled zoom. `PromoteRise` runs at the top of the director's tick, before the command
 the sink noted, and moves the trip to `RT_Galaxy` once the zoom has settled or a pick has started the next one. From
 the press on, Back at galaxy level returns to the relay; a Back while the zoom runs is refused, as the game refuses its
 own Back then.
 
-The dive (`RT_Diving`) has three steps, `EDiveStep`:
+#### The dive
+
+The dive (`RT_Diving`, `UpdateDive`) follows Back at galaxy level, a pick of the Normandy's own cluster there, and the
+jump's travel. It has three steps, `EDiveStep`:
 
 1. `DS_ToCluster`: after the jump's travel, the map is back at galaxy level with the first half of the zoom still to
-   run, and v1.5's `EndGalaxyZoom` ends it. After Back, or a pick of the Normandy's own cluster, the director selects
-   that cluster and makes a step into it.
-2. `DS_WaitResume`: each zoom into a cluster starts the map's `ClusterTransition` event. Its Kismet pauses the map for
-   that cluster's own events, such as the call on the first visit to the Armstrong Nebula, then resumes it, and the
-   Resume rebuilds the map's actors. The dive waits for that, or for `DiveClusterTime` (0.3 s) of open map when no
-   pause comes, and looks up the actors again afterwards.
-3. `DS_ToSystem`: the director ends the zoom's half at cluster level, finds the relay system's actor in the map's
-   list of selectable objects (`m_pDynamicObjects`, by its tag and its name's string id), selects it and makes a step
-   into system view.
+   run, and v1.5's `EndGalaxyZoom` ends it. A pick of the Normandy's own cluster has started the game's zoom too, which
+   ends the same way. After Back, the director selects that cluster and makes a step into it.
+2. `DS_WaitResume`: only when the cluster's `ClusterTransition` event runs ([below](#the-clustertransition-event)).
+3. `DS_ToSystem`, in the same tick when there is no wait: the director ends the zoom's half at cluster level, finds the
+   relay system's actor in the map's list of selectable objects (`m_pDynamicObjects`, by its tag and its name's string
+   id), selects it and makes a step into system view. Then it aims that zoom at the ship
+   ([The landing](#the-landing)).
+
+When the director cuts a zoom that the game started (the own pick, a jump with the movie off), the game's blur
+Matinee of 1.09 s has started too ([The jump](#the-jump)), and it would peak over the zoom into system view. The
+director moves it to its end at the cut. Its Kismet may start later in that frame, so a Matinee that is not playing
+yet is tried again on each tick of the trip, until it is seen playing or the trip ends (`StartBlurSkip`,
+`RetryBlurSkip`). Each outcome logs a line that starts with `Dive:`. After the relay movie there is nothing to do: the
+blur was skipped when the travel paused the map.
+
+With `DiveMode` 1, the game's own zoom at galaxy level runs first, as in Mass Effect 2: on Back with the cursor on the
+Normandy's cluster (the director sends the game's own Select through the movie), on a pick of that cluster, and on a
+jump with the movie off. The dive cuts it `DiveChainAt` (0.05 s) before its end, never under two frames, and the blur
+plays. That takes about one second from the press instead of half a second. After the movie the cut comes at once in
+both modes, since Mass Effect 2 shows no galaxy frame after its movie. `DiveMode` 1 is the default; with 0 the dive
+cuts at once, in half a second.
 
 Docked, or after a planet view, the camera's `m_nActiveWorld` holds a planet. A zoom into that planet's system would
 then count as a travel there (`SystemTransition`, with its arrival events again). For the dive, the director writes
-the system's own value, and it puts plot int 13's value back at the parking and on every way out. A zoom into any
-other system than the camera's would be a second travel, so the dive stops at cluster view instead. That would happen
-in another mod's cluster whose lowest system in the tables is hidden: the jump went to that system, and the dive found
-another one. Tested only with a faked camera value (2026-11-12).
+the system's own value, and it puts plot int 13's value back when the trip ends. A zoom into any other system than the
+camera's would be a second travel, so the dive stops at cluster view instead. That would happen in another mod's
+cluster whose lowest system in the tables is hidden: the jump went to that system, and the dive found another one.
+Tested only with a faked camera value (2026-11-12).
 
 Every zoom start clears the map's highlighted world (`m_nHighlightWorld`), which an arrival event may just have set,
-such as the Hercules quest's 110301. The dive keeps it, and the parking puts it back if the map has none then. This
-was not checked in game.
+such as the Hercules quest's 110301. The dive keeps it, and the landing puts it back if the map has none then. Seen in
+game on 2026-11-25: after a Hercules arrival, 110301 stayed after the landing.
 
-The parking (`Park`) waits for a settled, active system view with the ship spawned. It puts the cursor and the ship
-`ParkDistance` (51.2) across the relay's bearing, on the `ParkSide` side, then steps them `ParkStep` (12.8) at a
-time toward the star, for up to 12 tries, until the spot is clear (`ParkClear`): outside the hover radius, outside the
-scan range of every planet and of the star, and within the parking's limit. The limit is the smaller of the map's own
-cursor reach (1.2 times its widest orbit) and `EdgeShare` (1.5) minus `ParkEdgeMargin` (0.25), so 1.25 times the
-widest orbit the map shows: the ship stops at least a quarter of an orbit inside the edge's circle. When no step is
-clear, the spot turns round the relay `ParkSwingStep` (15 degrees) at a time from across the bearing toward the star,
-up to 180 degrees, `ParkSwingShare` (1.1) times the hover radius from the relay: just outside the hover area, so the
-ship stays beside the relay. At `ParkDistance` the turn would put it beside the star instead. When none of those is
-clear either, the ship goes on the star side of the relay, within the limit. All the distances but the limit are
-times the Mass relay size setting, so a bigger relay parks the ship farther out. The ship faces `RelayYaw` plus a
-quarter turn, and nothing is selected.
+#### The ClusterTransition event
 
-The game log gets a line that starts with `Relay: parked`. It gives the distance from the relay (with the hover
-radius), from the star (with the limit and the circle), from the nearest planet (with the scan radius), the try that
-was taken (`try N`, `swung N deg round the relay`, or `nothing clear: on the star side of the relay`, followed by
-`NOT CLEAR` when even that spot is not clear), the relay's bearing (and the table's), and its share of the widest orbit
-the map shows (with the map's own). Only Widow needs more than the steps today: from 150% every step lies
-`ParkDistance` times the size (76.8 at 150%) off the relay's line, farther from the star than the parking's limit
-(69.9), so the ship parks 30 degrees round the relay. Checked in game at every size from 50% to 200% on 2026-11-23.
+Each step from galaxy into cluster level fires the map's `ClusterTransition` event (a `BioSeqEvt_GalaxyMap` in the
+`GalaxyMap` sequence of `BIOA_NOR10_03_DSG`). Its Kismet goes through `SeqAct_Gate_4`, pauses the map
+(`BioSeqAct_PauseGalaxyMap_3`), turns cinematic mode on (`BioSeqAct_BioToggleCinematicMode_5`), logs twice
+(`SeqAct_Log_2`, `SeqAct_Log_6`) and enters the `TransitionEvents` sequence by its Cluster input. There
+`BioSeqAct_PMCheckConditional_3` checks conditional 1064, "SP114 - entered Armstrong cluster". True plays Hackett's
+call on the first visit to the Armstrong Nebula. False finishes the sequence at once (`SeqAct_FinishSequence`). Then
+cinematic mode goes off (`BioSeqAct_BioToggleCinematicMode_7`) and the map resumes (`BioSeqAct_PauseGalaxyMap_6`),
+which rebuilds the map's actors. So apart from the call, the chain only pauses and resumes the map. Earlier builds
+waited 0.3 s at cluster view for it, and that cluster view showed.
+
+`StepToCluster` makes the director's step with the event turned off (`bEnabled` false) for that one native call, and
+turns it on again right after. Nothing runs between the two writes, so the event is never queued, and no frame, save,
+pause or close sees it off. `StepToCluster` is the only writer of `bEnabled`. A held step skips the Resume, so the
+director sets the camera's `m_nExitMap` to -1 itself, as the Resume does at every cluster entry.
+
+It holds the event only when `ClusterEventIdle` finds that the event's Kismet would start nothing. That check reads the
+whole chain above, op by op: each op's class, each link's target and input, and that no op links anywhere else. Then it
+reads the conditional from `BioSeqAct_PMCheckConditional_3` itself, and it must be false. The chain was read in LE1CP's
+copy of the package, the one the game loads with LE1CP; the game's own copy has the same chain (2026-11-25). With no
+event, or a disabled one, there is nothing to hold: the game's own step fires nothing either.
+
+The event runs as in the normal game when conditional 1064 is true, when the chain is not the game's (another mod
+changed it), or with `bHoldClusterEvent` off. The dive then waits at cluster view (`DS_WaitResume`) until the map
+pauses for the call, until the Resume has run, or for `DiveClusterTime` (0.3 s) of open map. The director tells that
+the Resume ran from the engine's count of its runs (`ActivateCount` of `BioSeqAct_PauseGalaxyMap_6`). The map's actors
+cannot tell: the rebuild keeps the same cluster, system and planet actors (read live before and after a Resume). With
+the conditional false, the whole chain runs within the frame, so the wait ends on the next tick, after one frame of
+cluster view. The dive then goes on from cluster view, and its landing is aimed as usual.
+
+Three safety nets cover a hold that goes wrong:
+
+- The event fired although it was held (its `TriggerCount` moved): the dive waits as above.
+- The conditional turned true during the step itself (the step writes plot int 105): the director fires the event
+  itself (`FireClusterEvent`), as `FireJump` does for `SystemTransition`, and waits.
+- The dive stops at cluster view after a held step (no relay system shown yet at the cut, a relay system that is not
+  the Normandy's system, a step that does not end): the director fires the held event late, so the cluster's event
+  still runs as the game's own step would have run it.
+
+Each of these logs a line that starts with `Dive:`. On 2026-11-25 the hold, the event turned off by hand,
+`bHoldClusterEvent` off and Hackett's call all ran as described here, and the event read enabled again after each
+dive. The safety nets were never needed in the tests, and they were not forced.
+
+#### The landing
+
+Right after the step into system view, `AimDive` parks the cursor and the ship beside the relay (`ParkSpot`, below).
+The game's zoom is still aimed at the star or a planet, so the director rewrites it to end on the parked ship:
+
+- The settled camera for a cursor at `Place` sits at `E = K + 0.5 (Place - C)`, where `K` is the place of the camera
+  object and `C` the place of the centre object (the star). It looks at `0.9 Place + 0.1 C`. That is the camera's own
+  settled framing, read in its native tick and checked against live numbers to 0.03 units.
+- The zoom's second half moves the camera by `2 T²` times `m_vZoomDelta` in all, where `T` is the zoom's time
+  (`DiveSystemTime`, 0.5 s, the game's own), and the camera reads the delta every tick. So a start `S` in
+  `m_vZoomLocation` and a delta of `(E - S) / (2 T²)` end the half exactly on `E`.
+- `S` lies on the line from the relay through `E`, `DiveSystemReach` (2) times the end distance to the relay out. The
+  zoom's rotation (`m_rZoomRotation`) is the settled one.
+
+The camera then moves straight in toward the relay with the view held still. The relay keeps its place on the screen
+while the planets stream out from it, and the first settled tick moves nothing. This is Mass Effect 2's dive, as frame
+captures of LE2 show it: no frame of cluster view, the title going straight from the galaxy's to the system's, a zoom
+into system view of about 0.5 s that moves straight in with a fixed rotation, the relay at its final place from the
+first frame, the star off the centre and out of the picture within about 0.2 s, and the banners at the zoom's end.
+Mass Effect 2 then pulls back by 7 to 10% and drifts a little. LE1's zoom ends still, on its own framing, which follows
+the cursor.
+
+The star's track on the screen is a straight line out from the relay's place, and the farther out the zoom starts, the
+nearer the star starts to the screen's centre. Where the star would come within `DiveStarClear` (0.11) screen widths
+of the centre in some frame, `ClearReach` starts the zoom nearer the relay, down to `DiveReachMin` (0.25), and logs
+`Relay: the zoom starts nearer the relay`. Widow's relay sits 64 units from its star, the others 150 to 175. At a
+reach of 2 its star came within 0.04 screen widths of the centre (measured on screen), so Widow's zoom now starts at
+0.45. Hercules starts at 1.92. In the other systems tested, the reach stayed 2.
+
+For that tick the ship is hidden and its level set to system level, as for the kept spot, so the same tick shows it on
+the cursor at system view's size. The relay is not drawn on that tick: its flare and glow face the view point of the
+last frame drawn, which is still the galaxy's. From the next tick it is drawn on the zoom's line (`bRelayInDive`),
+never hovered, and its banner and orbit line wait for the zoom's end. In the tests the relay appeared on the second
+frame of the zoom, about 17 ms in, and the ship grew from tiny over about 150 ms. The trip is then `RT_Landing`. The
+`Relay: dive aimed` line gives the start, the end, the relay's place, the time, the reach, where the game's own zoom
+would have ended, and the camera's planar pitch.
+
+On the first settled tick, `Land` checks the result. If the relay's place moved more than `LandTolerance` (2 units)
+during the zoom, the ship parks again (`Park`) with one cut of the camera, and the trip ends with `re-parked`. The
+relay can move when the zoom's end shows planets that change the widest orbit shown. A cursor moved during the zoom is
+put back. Then the highlight goes back, the mouse arrow and the flight heading are set again from the parked framing,
+and the log reads `Relay: landed, the camera <distance> from the parked framing`. In the tests that distance stayed
+under 0.02 units. A Kismet pause during the zoom keeps the trip, and the landing comes after the map resumes.
+
+During the landing, Back already does what it does once the ship has landed, where the edge can come up
+(`G_SystemClose`): Esc closes the map and B does nothing. The game refuses the close while the zoom runs, as it refuses
+its own Back then. An Esc in the first settled frame reaches the director before the landing, so `TakeBackClose`
+lands first and notes the spot, and the map opens again on the parked spot.
+
+When the zoom cannot be aimed (no fresh zoom half, no cursor, centre, camera object, ship or spot), the log says
+`Relay: the zoom into system view is not aimed` and why, and the trip goes to `RT_Parking`. The game's own zoom runs,
+then the ship parks once system view settles. `Park` now also puts the camera's eased place (`m_vLastCameraLocation`)
+where the camera settles for the parked cursor, as the kept spot does ([Where the map opens](#where-the-map-opens)).
+So the view cuts once to the parked framing, instead of easing there for two seconds while its rotation jumps at once.
+No way was found to make the aim fail in a running game, so this path was not run. The re-park in `Land` uses the
+same `Park`, and it was run, with the relay moved 37 units by a test edit during the zoom.
+
+The spot (`ParkSpot`) starts `ParkDistance` (51.2) across the relay's bearing, on the `ParkSide` side, then steps
+`ParkStep` (12.8) at a time toward the star, for up to 12 tries, until it is clear (`ParkClear`): outside the hover
+radius, outside the scan range of every planet and of the star, and within the parking's limit. The limit is the
+smaller of the map's own cursor reach (1.2 times its widest orbit) and `EdgeShare` (1.5) minus `ParkEdgeMargin`
+(0.25), so 1.25 times the widest orbit the map shows: the ship stops at least a quarter of an orbit inside the edge's
+circle. When no step is clear, the spot turns round the relay `ParkSwingStep` (15 degrees) at a time from across the
+bearing toward the star, up to 180 degrees, `ParkSwingShare` (1.1) times the hover radius from the relay: just outside
+the hover area, so the ship stays beside the relay. At `ParkDistance` the turn would put it beside the star instead.
+When none of those is clear either, the ship goes on the star side of the relay, within the limit. All the distances
+but the limit are times the Mass relay size setting, so a bigger relay parks the ship farther out. The ship faces
+`RelayYaw` plus a quarter turn, and nothing is selected (`PutShipAt`).
+
+The game log gets a line that starts with `Relay: parked` when the spot is found, at the start of the zoom. It gives
+the distance from the relay (with the hover radius), from the star (with the limit and the circle), from the nearest
+planet (with the scan radius), the try that was taken (`try N`, `swung N deg round the relay`, or `nothing clear: on
+the star side of the relay`, followed by `NOT CLEAR` when even that spot is not clear), the relay's bearing (and the
+table's), and its share of the widest orbit the map shows (with the map's own). Only Widow needs more than the steps
+today: from 150% every step lies `ParkDistance` times the size (76.8 at 150%) off the relay's line, farther from the
+star than the parking's limit (69.9), so the ship parks 30 degrees round the relay. Checked in game at every size from
+50% to 200% on 2026-11-23.
 
 #### The jump
 
@@ -271,7 +394,7 @@ puts the game's strings back on a panel that is still live (`DropGate`).
 | `G_Vanilla` | any other time | the game's | the game's |
 | `G_ClusterClose` | cluster view of the Normandy's cluster, settled, its relay system found | to the sink (13): Esc closes the map, B does nothing | to the sink (12) while another system is selected |
 | `G_RelayHover` | system view, settled, cursor on the relay | to the sink (13), as above | to the sink (10): the relay press |
-| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold | to the sink (13) once the sink is proven, else the map's own Close | the game's |
+| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold; also during the landing's zoom where the edge can come up ([The landing](#the-landing)) | to the sink (13) once the sink is proven, else the map's own Close | the game's |
 | `G_GalaxyReturn` | galaxy level, reached through the relay | to the sink (11): back to the relay | to the sink (11) while the Normandy's cluster is selected |
 
 `leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. In
@@ -342,7 +465,7 @@ Each change logs a line that starts with `Pad B:`.
 | State | When | B on the bar |
 |---|---|---|
 | `PB_Vanilla` | any other time | the game's own, 136914, Zoom Out |
-| `PB_Hidden` | Back goes to sink command 13, and while the map moves between those places (a zoom, the relay's pull-out or dive, the way out past the edge) | none |
+| `PB_Hidden` | Back goes to sink command 13, and while the map moves between those places (a zoom, the relay's pull-out, dive or landing, the way out past the edge), and at galaxy level during the game's own zoom under a jump or a `DiveMode` 1 dive | none |
 | `PB_Cancel` | `G_GalaxyReturn` | 168246, Cancel; X reads 136915, Exit |
 | `PB_Exit` | `G_SystemClose` while the sink is not proven, where B closes the map | 136915, Exit |
 
@@ -499,8 +622,8 @@ because the arrow's mesh is in that package. A zoom, a pause, another system or 
 down, and the next settled system view builds it again. So does a change of the widest orbit the map shows: `UpdateEdge`
 compares it with the one the circle was drawn for (`EdgeOrbit`) on each settled tick. A trip through the relay wins over
 the edge: `SetTrip` takes the edge down when a trip starts, no entry starts while one runs, and the parking's spot
-beside the relay stays. `G_SystemClose` holds only in `EG_Armed` and `EG_Waiting`, so Back is the game's own again as
-soon as the edge is down.
+beside the relay stays. Apart from the landing ([The landing](#the-landing)), `G_SystemClose` holds only in `EG_Armed`
+and `EG_Waiting`, so Back is the game's own again as soon as the edge is down.
 
 `BuildEdge` goes to `EG_Waiting` instead of `EG_Armed` when the ship and the cursor are both past the circle
 (`ShipPastCircle`): with the edge turned on while the ship is out there, or when a pause ends there. Without it the ship
