@@ -130,8 +130,10 @@ enum EBackSource
 // Waiting: up as in Armed, but the ship was already past the circle when the edge was built (the map's own reach can be
 // wider than the edge's: Widow's), so the way out stays closed until the ship or the cursor has been inside the circle
 // (it rests past the line until the player brings the cursor in). Leaving: the way out sent, until cluster view
-// settles. Entering: a system picked at cluster view, until its system view settles. SetEdge makes each change.
-// EG_Waiting comes last so the other states keep their numbers.
+// settles. Entering: a system picked at cluster view, until its zoom into system view is aimed or, failing that, until
+// its system view settles. Landing: the zoom into a system picked at cluster view is aimed at the entry spot and the
+// circle and arrows are up; the banners and the way out wait for its end (LandEntry). SetEdge makes each change.
+// EG_Waiting and EG_Landing come last so the other states keep their numbers.
 enum EEdge
 {
     EG_Off,
@@ -139,7 +141,8 @@ enum EEdge
     EG_Armed,
     EG_Leaving,
     EG_Entering,
-    EG_Waiting
+    EG_Waiting,
+    EG_Landing
 };
 
 // Where the map opens, as in ME2 (UpdateKeptSpot): None: no spot, the map opens where the game puts it. Noted: a spot at
@@ -385,13 +388,15 @@ var transient int FallbackHostSystem;
 var transient int LoggedHostMiss;
 // The edge (EEdge, SetEdge). EdgeOrbit is the widest orbit the map can show in the system (ShownOrbit) and EdgeMapOrbit
 // the widest orbit as the map set it (TrueOrbit), both when the edge was built: the circle, the arrows, the reach and
-// the way out measure from EdgeOrbit, and DropEdge puts EdgeMapOrbit back into the camera. EdgeRaised is what Armed and
-// Waiting write into the camera's m_fMaxOrbitDistance (0 while nothing is written): more than the map's value in most
-// systems, less in Widow. EdgeWorld is the camera's Active_World / 100 the edge was built for, EdgeFailedWorld the one a
+// the way out measure from EdgeOrbit, and DropEdge puts EdgeMapOrbit back into the camera. EdgeRaised is what Armed,
+// Waiting and Landing write into the camera's m_fMaxOrbitDistance (0 while nothing is written): more than the map's
+// value in most systems, less in Widow. EdgeWorld is the camera's Active_World / 100 the edge was built for, EdgeFailedWorld the one a
 // build failed for (no new try until the level changes).
 // EdgeSpots, EdgeNames and EdgeRelayArrow are the arrows' points, their systems' name ids and the arrow of the
 // cluster's relay system (-1: none), for the banners. EntryYaw is the ship's heading at the pick (Entering), and
-// EntryFromWorld the camera's Active_World / 100 then: the system the ship came from.
+// EntryFromWorld the camera's Active_World / 100 then: the system the ship came from. EntryPlace is where the entry's
+// aimed zoom put the cursor and the ship (AimEntry), checked again when the zoom ends (LandEntry); zero outside
+// EG_Landing (SetEdge).
 var transient EEdge Edge;
 var transient float EdgeTime;
 var transient float EdgeOrbit;
@@ -407,6 +412,7 @@ var transient array<int> EdgeNames;
 var transient int EdgeRelayArrow;
 var transient int EntryYaw;
 var transient int EntryFromWorld;
+var transient Vector EntryPlace;
 var transient StaticMesh ArrowMesh;
 // Where the map opens (EKeptSpot, SetKeptSpot): the level (2 cluster, 3 system), the ship's offset from that level's
 // centre object, its yaw (YawOffset in) and int 13 (Active_World) when it was noted. KeptTime: seconds of open,
@@ -584,8 +590,9 @@ var string TravelScenePath;
 // of that zoom: where the line through the relay would bring it nearer (a relay close to its star, as in Widow), the
 // zoom starts nearer the relay, down to DiveReachMin (ClearReach; 0 keeps DiveSystemReach in every system).
 // LandTolerance is the most, in world units, the relay's spot or the cursor may move during that zoom before the landing
-// parks again. bRelayInDive draws the relay during that zoom (Mass Effect 2 shows it). GalaxyMapPath is the path of the
-// map's Kismet sequence, where ClusterEventIdle checks the event's chain.
+// parks again, or the cursor during the entry's aimed zoom before it is put back (LandEntry). bRelayInDive draws the
+// relay during that zoom, and during the entry's aimed zoom into the relay system (Mass Effect 2 shows it). GalaxyMapPath
+// is the path of the map's Kismet sequence, where ClusterEventIdle checks the event's chain.
 var bool bHoldClusterEvent;
 var int DiveMode;
 var float DiveChainAt;
@@ -639,7 +646,7 @@ var string RelayLabel;
 // out, toward the system it came from (EntrySide), turned by EntryTurnStep (in rotation units) until it is more than
 // EntryRelayShare hover radii from the relay and clear of the planets. The arrows are ArrowMeshPath at DrawScale
 // ArrowScale in every system, as ME2 draws them (about three ship lengths; user, 2026-11-13). Leaving waits at most
-// EdgeLeaveTimeout seconds of open map for cluster view, Entering EntryTimeout for
+// EdgeLeaveTimeout seconds of open map for cluster view, Entering and Landing EntryTimeout for
 // system view. EdgeExitMode 1 leaves with the map's own zoom out (its blur), 0 cuts to cluster level.
 var bool bSystemEdge;
 var float EdgeShare;
@@ -653,6 +660,19 @@ var float EdgeLeaveTimeout;
 var float EntryTimeout;
 var int EdgeExitMode;
 var int EntryTurnStep;
+// The zoom into a system picked at cluster view (AimEntry). bEntryAim aims its half at system level, on its first tick,
+// at the ship's entry spot: the zoom moves straight in on the ship, already there by the circle, and ends on the framing
+// the settled camera keeps for it, so nothing moves once it ends; off, the ship goes in at the first settled tick with
+// one cut of the camera (PlaceEntry). EntrySystemReach is how far out along the line through the ship that zoom starts,
+// in multiples of the camera's end distance to the ship (2, the game's own path length; 0 takes 2). EntryStarClear is
+// the least distance, in screen widths, the star keeps from the screen centre in any direction in every frame of that
+// zoom (at most 0.8 of its distance when the zoom ends, so a small system as Widow still gets a shorter zoom rather than
+// the star behind the ship); where the line through the ship would bring it nearer, the zoom starts nearer the ship,
+// down to EntryReachMin (ClearReach; 0 keeps EntrySystemReach in every system).
+var bool bEntryAim;
+var float EntrySystemReach;
+var float EntryStarClear;
+var float EntryReachMin;
 var string ArrowMeshPath;
 var Name CircleTemplateTag;
 // Where the map opens (UpdateKeptSpot): bRememberSpot opens the map again where the ship was left at cluster or system
@@ -904,7 +924,8 @@ public function LeaveShipLevels()
 public function LevelChanged()
 {
     if (GalaxyCam.m_nCurrentState != 3
-        && (Edge == EEdge.EG_Building || Edge == EEdge.EG_Waiting || Edge == EEdge.EG_Armed))
+        && (Edge == EEdge.EG_Building || Edge == EEdge.EG_Waiting || Edge == EEdge.EG_Armed
+            || Edge == EEdge.EG_Landing))
     {
         SetEdge(EEdge.EG_Off, "the map left system view");
     }
@@ -3489,27 +3510,18 @@ public function bool Park()
 
 // Right after the CamStep that started the zoom into system view of the relay system (its half at system level, as the
 // game started it, aimed at the star or a planet): the cursor and the ship are parked beside the relay now (ParkSpot),
-// and the zoom is rewritten to end on the framing the settled camera keeps for that cursor. The settled camera sits at
-// E = the camera object + half the cursor's offset from the centre, and looks at 0.9 of the cursor plus 0.1 of the
-// centre (the camera's native tick; checked against live numbers to 0.03 units, 2026-11-25). The zoom's second half
-// adds 2 (T^2 - T'^2) times m_vZoomDelta each tick (T: the zoom time left), so over the half it adds 2 T^2
-// m_vZoomDelta, and the delta is read every tick: a start S and a delta of (E - S) / (2 T^2) end the half exactly on E.
-// S is DiveSystemReach times the end distance out along the line from the relay through E (less where the star would
-// come near the screen centre: ClearReach), so the camera moves straight in on the relay and the relay keeps its place
-// on the screen, as in Mass Effect 2; the rotation is the settled one, so the first settled tick moves nothing. The
-// cursor's plane (PlaneAxes) reads the view's yaw, still the last frame's here: it does not matter at LE1's planar
-// pitch of 0 (the log line records it). The ship is hidden and LastState set to system level, as PlaceKept does, so
-// this tick's snap shows it on the cursor at system level's size. Why: what was missing, when FALSE; nothing is written
-// then.
+// and the zoom is rewritten to end on the framing the settled camera keeps for that cursor, on the line through the
+// relay (AimZoom, with DiveSystemReach and DiveSystemTime), so the camera moves straight in on the relay and the relay
+// keeps its place on the screen, as in Mass Effect 2. The ship is hidden and LastState set to system level, as
+// PlaceKept does, so this tick's snap shows it on the cursor at system level's size. Why: what was missing, when FALSE;
+// nothing is written then.
 public function bool AimDive(out string Why)
 {
     local Vector Place;
     local Vector Spot;
-    local Vector Centre;
     local Vector EndAt;
     local Vector StartAt;
     local Vector GameEnd;
-    local Rotator View;
     local float Time;
     local float Reach;
 
@@ -3536,20 +3548,8 @@ public function bool AimDive(out string Why)
         Why = "no spot to park at";
         return FALSE;
     }
-    Centre = GalaxyCam.m_pCenterObject.Location;
-    EndAt = GalaxyCam.m_pCameraObject.Location + 0.5 * (Place - Centre);
-    GameEnd = GalaxyCam.m_vZoomLocation + 2.0 * GalaxyCam.m_fZoomTime * GalaxyCam.m_fZoomTime * GalaxyCam.m_vZoomDelta;
-    if (DiveSystemTime > 0.0 && Abs(DiveSystemTime - GalaxyCam.m_fZoomTime) > 0.001)
-    {
-        GalaxyCam.m_fZoomTime = DiveSystemTime;
-    }
-    Time = GalaxyCam.m_fZoomTime;
-    View = Rotator(0.9 * Place + 0.1 * Centre - EndAt);
-    Reach = ClearReach(EndAt, Spot, View, Centre, DiveSystemReach > 0.0 ? DiveSystemReach : 2.0);
-    StartAt = EndAt - Reach * (Spot - EndAt);
-    GalaxyCam.m_vZoomLocation = StartAt;
-    GalaxyCam.m_vZoomDelta = (EndAt - StartAt) / (2.0 * Time * Time);
-    GalaxyCam.m_rZoomRotation = View;
+    AimZoom(Place, Spot, DiveSystemReach > 0.0 ? DiveSystemReach : 2.0, DiveSystemTime, FALSE, StartAt, EndAt, GameEnd,
+        Time, Reach);
     PutShipAt(Place);
     Ship.SetHidden(TRUE);
     LastState = 3;
@@ -3563,50 +3563,118 @@ public function bool AimDive(out string Why)
     return TRUE;
 }
 
-// How far out the aimed zoom starts (AimDive's S, in multiples of the end distance to the relay): Full, unless the star
-// would then come within DiveStarClear screen widths of the screen centre, sideways, in some frame of the zoom. The
-// zoom moves the camera along the line through the relay with the view held still, so the relay keeps its spot near the
-// screen centre and the star's track is a straight line out from that spot: the farther out the zoom starts, the nearer
-// the star starts to the relay's spot. In most systems the star stays 0.14 to 0.16 screen widths off at the game's
-// reach of 2, but Widow's relay sits 64 units from its star (the others 150 to 175), which put the star 0.04 off at the
-// zoom's start (measured on screen 2026-11-25, and the same from these formulas). A shorter path keeps the end and
+// The zoom's half at system level, rewritten to end on the framing the settled camera keeps for a cursor at Place
+// (AimDive, AimEntry). The settled camera sits at E = the camera object + half the cursor's offset from the centre, and
+// looks at 0.9 of the cursor plus 0.1 of the centre (the camera's native tick; checked against live numbers to 0.03
+// units, 2026-11-25). The zoom's second half adds 2 (T^2 - T'^2) times m_vZoomDelta each tick (T: the zoom time left),
+// so over the half it adds 2 T^2 m_vZoomDelta, and the delta is read every tick: a start S and a delta of
+// (E - S) / (2 T^2) end the half exactly on E. S is Full times the end distance out along the line from LineSpot through
+// E (less where the star would come near the screen centre: ClearReach), so the camera moves straight in on LineSpot
+// (the relay, or the ship itself for the entry) and that spot keeps its place on the screen, as in Mass Effect 2; the
+// rotation is the settled one, so the first settled tick moves nothing. TimeOverride sets the half's length when more
+// than 0 (DiveSystemTime), else the game's 0.5 s stays. The dive keeps the star DiveStarClear sideways from the centre;
+// the entry (bEntry) keeps it EntryStarClear from the centre in any direction, but at most 0.8 of its distance at the
+// zoom's end: in a system as small as Widow the star rests about 0.17 screen widths from the centre (measured in game
+// 2026-11-25, so its bar is 0.134), and a bar above that would leave the full reach with the star starting right behind
+// the ship (worked out from these formulas). The cursor's plane (PlaneAxes) reads the view's yaw,
+// still the last frame's here: it does not matter at LE1's planar pitch of 0 (the callers' log lines record it). EndAt,
+// StartAt, GameEnd (where the game's own half would have ended), Time and Reach are given back for the log. The callers
+// check the centre and the camera object first.
+public function AimZoom(Vector Place, Vector LineSpot, float Full, float TimeOverride, bool bEntry, out Vector StartAt,
+    out Vector EndAt, out Vector GameEnd, out float Time, out float Reach)
+{
+    local Vector Centre;
+    local Rotator View;
+    local float Clear;
+
+    Centre = GalaxyCam.m_pCenterObject.Location;
+    EndAt = GalaxyCam.m_pCameraObject.Location + 0.5 * (Place - Centre);
+    GameEnd = GalaxyCam.m_vZoomLocation + 2.0 * GalaxyCam.m_fZoomTime * GalaxyCam.m_fZoomTime * GalaxyCam.m_vZoomDelta;
+    if (TimeOverride > 0.0 && Abs(TimeOverride - GalaxyCam.m_fZoomTime) > 0.001)
+    {
+        GalaxyCam.m_fZoomTime = TimeOverride;
+    }
+    Time = GalaxyCam.m_fZoomTime;
+    View = Rotator(0.9 * Place + 0.1 * Centre - EndAt);
+    Clear = DiveStarClear;
+    if (bEntry)
+    {
+        Clear = FMin(EntryStarClear, 0.8 * StarClearance(EndAt, EndAt, View, Centre, ViewTanHalf(), TRUE));
+    }
+    Reach = ClearReach(EndAt, LineSpot, View, Centre, Full, Clear, bEntry);
+    StartAt = EndAt - Reach * (LineSpot - EndAt);
+    GalaxyCam.m_vZoomLocation = StartAt;
+    GalaxyCam.m_vZoomDelta = (EndAt - StartAt) / (2.0 * Time * Time);
+    GalaxyCam.m_rZoomRotation = View;
+}
+
+// How far out the aimed zoom starts (AimZoom's S, in multiples of the end distance to Spot): Full, unless the star
+// would then come within Clear screen widths of the screen centre in some frame of the zoom. The dive measures
+// sideways and goes down to DiveReachMin; the entry (bEntry) measures from the centre in both directions
+// (StarClearance, bRadial), as its star leaves the screen downward from the ship's spot, past the centre, and goes down
+// to EntryReachMin. The zoom moves the camera along the line through Spot with the view held still, so Spot keeps its
+// place near the screen centre and the star's track is a straight line out from it: the farther out the zoom starts,
+// the nearer the star starts to Spot. In most systems the dive's star stays 0.14 to 0.16 screen widths off at the
+// game's reach of 2, but Widow's relay sits 64 units from its star (the others 150 to 175), which put the star 0.04 off
+// at the zoom's start (measured on screen 2026-11-25, and the same from these formulas). A shorter path keeps the end and
 // drops only the far part of the zoom, so the least distance only grows as the reach shrinks: the longest reach that
-// keeps DiveStarClear is found by halving, down to DiveReachMin (0.45 for Widow at 0.11). When the star is that near
-// the centre even at the zoom's end, no reach helps and Full stays. One log line when the reach changes.
-public function float ClearReach(Vector EndAt, Vector Spot, Rotator View, Vector Star, float Full)
+// keeps Clear is found by halving, down to the floor (0.45 for Widow's dive at 0.11). When the star is that near the
+// centre even at the zoom's end, no reach helps and Full stays (the entry's bar is always under that end distance,
+// AimZoom). One log line when the reach changes, "Relay:" for the dive and "Edge:" for the entry.
+public function float ClearReach(Vector EndAt, Vector Spot, Rotator View, Vector Star, float Full, float Clear,
+    optional bool bEntry)
 {
     local float TanHalf;
     local float Least;
     local float Low;
     local float High;
     local float Mid;
+    local float ReachMin;
+    local string Head;
+    local string Noun;
+    local string Knob;
     local int Step;
 
-    if (DiveStarClear <= 0.0)
+    if (Clear <= 0.0)
     {
         return Full;
+    }
+    ReachMin = DiveReachMin;
+    Head = "Relay";
+    Noun = "the relay";
+    if (bEntry)
+    {
+        ReachMin = EntryReachMin;
+        Head = "Edge";
+        Noun = "the ship";
     }
     TanHalf = ViewTanHalf();
-    Least = StarClearance(EndAt - Full * (Spot - EndAt), EndAt, View, Star, TanHalf);
-    if (Least >= DiveStarClear)
+    Least = StarClearance(EndAt - Full * (Spot - EndAt), EndAt, View, Star, TanHalf, bEntry);
+    if (Least >= Clear)
     {
         return Full;
     }
-    if (StarClearance(EndAt, EndAt, View, Star, TanHalf) < DiveStarClear)
+    if (StarClearance(EndAt, EndAt, View, Star, TanHalf, bEntry) < Clear)
     {
-        LogInternal("Relay: the star is " $ Least $ " screen widths from the centre during the zoom and "
-            $ StarClearance(EndAt, EndAt, View, Star, TanHalf) $ " at its end: the reach stays " $ Full,
+        LogInternal(Head $ ": the star is " $ Least $ " screen widths from the centre during the zoom and "
+            $ StarClearance(EndAt, EndAt, View, Star, TanHalf, bEntry) $ " at its end: the reach stays " $ Full,
             'GalaxyMapNormandy');
         return Full;
     }
-    Low = FClamp(DiveReachMin, 0.0, Full);
+    Knob = "DiveStarClear " $ Clear;
+    if (bEntry)
+    {
+        Knob = "the bar " $ Clear $ ": EntryStarClear " $ EntryStarClear $ ", at most 0.8 of the star's "
+            $ StarClearance(EndAt, EndAt, View, Star, TanHalf, TRUE) $ " at the zoom's end";
+    }
+    Low = FClamp(ReachMin, 0.0, Full);
     High = Full;
-    if (StarClearance(EndAt - Low * (Spot - EndAt), EndAt, View, Star, TanHalf) >= DiveStarClear)
+    if (StarClearance(EndAt - Low * (Spot - EndAt), EndAt, View, Star, TanHalf, bEntry) >= Clear)
     {
         for (Step = 0; Step < 10; Step++)
         {
             Mid = 0.5 * (Low + High);
-            if (StarClearance(EndAt - Mid * (Spot - EndAt), EndAt, View, Star, TanHalf) >= DiveStarClear)
+            if (StarClearance(EndAt - Mid * (Spot - EndAt), EndAt, View, Star, TanHalf, bEntry) >= Clear)
             {
                 Low = Mid;
             }
@@ -3616,29 +3684,37 @@ public function float ClearReach(Vector EndAt, Vector Spot, Rotator View, Vector
             }
         }
     }
-    LogInternal("Relay: the zoom starts nearer the relay (reach " $ Full $ " -> " $ Low $ "): from " $ Full
+    LogInternal(Head $ ": the zoom starts nearer " $ Noun $ " (reach " $ Full $ " -> " $ Low $ "): from " $ Full
         $ " the star comes within " $ Least $ " screen widths of the centre, now "
-        $ StarClearance(EndAt - Low * (Spot - EndAt), EndAt, View, Star, TanHalf) $ " (DiveStarClear "
-        $ DiveStarClear $ ")", 'GalaxyMapNormandy');
+        $ StarClearance(EndAt - Low * (Spot - EndAt), EndAt, View, Star, TanHalf, bEntry) $ " (" $ Knob $ ")",
+        'GalaxyMapNormandy');
     return Low;
 }
 
-// The star's least distance sideways from the screen centre, in screen widths (0.5 is the picture's edge), over a zoom
-// from StartAt to EndAt with the view held at View; TanHalf is the tangent of half the horizontal field of view, as the
+// The star's least distance from the screen centre, in screen widths (0.5 is the picture's edge), over a zoom from
+// StartAt to EndAt with the view held at View; TanHalf is the tangent of half the horizontal field of view, as the
 // engine projects (the same projection put the star 0.04 off in Widow's first frame, as measured on screen). Behind the
 // camera or past the edge counts as 0.5. Checked at 17 points: along a straight move with the view held still, the
-// star's track on the screen is a straight line passed in one direction, so its sideways distance only shrinks to 0
-// where it crosses the centre line, which a change of side between two points shows.
-public function float StarClearance(Vector StartAt, Vector EndAt, Rotator View, Vector Star, float TanHalf)
+// star's track on the screen is a straight line passed in one direction. Sideways (the dive): its distance from the
+// centre line only shrinks to 0 where it crosses that line, which a change of side between two points shows. bRadial
+// (the entry): the distance from the centre point, both axes in screen widths, the least over the points and over the
+// segment between each two neighbours, so it is exact up to the sampling at the track's ends; a point behind the camera
+// breaks the track.
+public function float StarClearance(Vector StartAt, Vector EndAt, Rotator View, Vector Star, float TanHalf,
+    optional bool bRadial)
 {
     local Vector X;
     local Vector Y;
     local Vector Z;
     local Vector Ahead;
+    local Vector At;
+    local Vector LastAt;
+    local Vector Step;
     local float Depth;
     local float Side;
     local float LastSide;
     local float Least;
+    local float Along;
     local bool bSeen;
     local int Index;
 
@@ -3651,6 +3727,25 @@ public function float StarClearance(Vector StartAt, Vector EndAt, Rotator View, 
         if (Depth <= 0.0)
         {
             bSeen = FALSE;
+            continue;
+        }
+        if (bRadial)
+        {
+            At.X = 0.5 * (Ahead dot Y) / (Depth * TanHalf);
+            At.Y = 0.5 * (Ahead dot Z) / (Depth * TanHalf);
+            At.Z = 0.0;
+            Least = FMin(Least, VSize(At));
+            if (bSeen)
+            {
+                Step = At - LastAt;
+                if ((Step dot Step) > 0.0)
+                {
+                    Along = FClamp(-(LastAt dot Step) / (Step dot Step), 0.0, 1.0);
+                    Least = FMin(Least, VSize(LastAt + Along * Step));
+                }
+            }
+            LastAt = At;
+            bSeen = TRUE;
             continue;
         }
         Side = 0.5 * (Ahead dot Y) / (Depth * TanHalf);
@@ -3739,6 +3834,68 @@ public function bool LandingDue()
     return Trip == ERelayTrip.RT_Landing && Handler != None && Handler.oPanel == TripPanel
         && GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0 && !GalaxyCam.m_bPaused && Ship != None
         && Ring != None;
+}
+
+// The first settled tick after the entry's aimed zoom (EG_Landing: UpdateEdge, or TakeBackClose first for an Esc of
+// that frame). The circle was built for the widest orbit shown at the aim: when that orbit, the system or the circle
+// changed during the zoom (its end can show or hide the farthest planet), the edge comes down, the ship goes in again at
+// the new entry spot with one cut of the camera (PlaceEntry) and the edge is built again, all in this tick; with no
+// spot, the next settled tick builds it with the ship where it is. A cursor moved during the zoom is put back. The mouse
+// arrow and the flight heading start again at the landed framing, as the zoom moved the ship on the screen while the
+// arrow stayed put. Then Armed, or Waiting when the ship is already past the circle, as BuildEdge decides; the banners
+// come with the Armed branch's next tick.
+public function LandEntry()
+{
+    local Vector Settled;
+
+    if (Ship == None && !SpawnShip())
+    {
+        SetEdge(EEdge.EG_Off, "no ship at the entry's landing");
+        return;
+    }
+    if (ShownOrbit() != EdgeOrbit || GalaxyCam.m_nActiveWorld / 100 != EdgeWorld || EdgeCircle == None
+        || EdgeCircle.bDeleteMe)
+    {
+        SetEdge(EEdge.EG_Off, "the widest orbit shown changed during the entry's zoom (" $ ShownOrbit()
+            $ ", the circle's " $ EdgeOrbit $ "), or the circle is gone");
+        if (PlaceEntry())
+        {
+            BuildEdge();
+        }
+        return;
+    }
+    if (VSize(Ring.Location - EntryPlace) > LandTolerance)
+    {
+        LogInternal("Edge: the cursor moved " $ VSize(Ring.Location - EntryPlace) $ " during the entry's zoom: put back",
+            'GalaxyMapNormandy');
+        Ring.SetLocation(EntryPlace);
+        Ship.SetLocation(EntryPlace);
+        LastShipLocation = EntryPlace;
+    }
+    bPointerPlaced = FALSE;
+    bHeadingSet = FALSE;
+    FlySpeed = 0.0;
+    if (GalaxyCam.m_pCenterObject != None && GalaxyCam.m_pCameraObject != None)
+    {
+        Settled = GalaxyCam.m_pCameraObject.Location + 0.5 * (EntryPlace - GalaxyCam.m_pCenterObject.Location);
+        LogInternal("Edge: landed, the camera " $ VSize(GalaxyCam.m_vLastCameraLocation - Settled)
+            $ " from the entry framing", 'GalaxyMapNormandy');
+    }
+    if (ShipPastCircle())
+    {
+        SetEdge(EEdge.EG_Waiting,
+            "landed past the circle: the way out opens once the ship or the cursor has been inside");
+        return;
+    }
+    SetEdge(EEdge.EG_Armed, "landed at the entry spot");
+}
+
+// The entry's landing is due: its aimed zoom into system view has ended, the map is not paused, and the cursor is there
+// (UpdateEdge, and TakeBackClose for an Esc in that first settled frame).
+public function bool EntryLandingDue()
+{
+    return Edge == EEdge.EG_Landing && GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0
+        && !GalaxyCam.m_bPaused && Ring != None;
 }
 
 // A parking spot within Limit of the star, more than Hover from the relay, and at least the map's selection radius
@@ -3920,11 +4077,12 @@ public function TripInactive()
 // What the cursor and the map show of the relay (GalaxyMapNormandyRelay), each active tick. System view of the relay
 // system, settled, no trip (or the parking's last ticks): the relay at RelaySpot, hovered while the cursor is within
 // HoverRadius (times RelayScale) of it and nothing else is selected, and its orbit line (UpdateRelayCircle). In the
-// landing's zoom into system view (bRelayInDive), the relay too, never hovered, its tag hidden by the relay class while
-// the zoom runs, and its orbit line only once the zoom ends. Not on the tick of the aim: the relay's flare and glow face
-// the view point of the last frame drawn (GetPlayerViewPoint), still the galaxy's then; from the next tick it is on the
-// aimed zoom's line. Cluster view, settled, no trip: the banner of the relay system (HostActorAt). Anything else hides it
-// all.
+// landing's zoom into system view, or the entry's aimed zoom (EG_Landing), with bRelayInDive, the relay too, never
+// hovered, its tag hidden by the relay class while the zoom runs, and its orbit line only once the zoom ends. Not on the
+// tick of the aim: the relay's flare and glow face the view point of the last frame drawn (GetPlayerViewPoint), still
+// the galaxy's or the cluster's then; from the next tick it is on the aimed zoom's line. The dive skips its aim's tick
+// by AimTick; the entry needs nothing, as UpdateRelay runs before UpdateEdge, which aims it. Cluster view, settled, no
+// trip: the banner of the relay system (HostActorAt). Anything else hides it all.
 public function UpdateRelay()
 {
     local Actor Host;
@@ -3939,8 +4097,8 @@ public function UpdateRelay()
         DropRelayCircle("no relay");
         return;
     }
-    bLanding = Trip == ERelayTrip.RT_Landing && bRelayInDive && GalaxyCam != None && GalaxyCam.m_nCurrentState == 3
-        && TickCount != AimTick;
+    bLanding = bRelayInDive && GalaxyCam != None && GalaxyCam.m_nCurrentState == 3
+        && ((Trip == ERelayTrip.RT_Landing && TickCount != AimTick) || Edge == EEdge.EG_Landing);
     // Shown only while the ship holds GalaxyMapNormandy_SFX (SpawnShip): the relay loads its pieces from it by path, and a
     // Show before the ship would load the package on its own (the relay class's contract).
     if (RelayWanted() && GalaxyCam != None && SFXState == ESFXState.ESS_Held
@@ -3949,7 +4107,7 @@ public function UpdateRelay()
     {
         if (GalaxyCam.m_nCurrentState == 3 && InRelaySystem() && RelaySpot(Spot))
         {
-            bHover = Trip == ERelayTrip.RT_None && GalaxyCam.m_pSelectedObject == None
+            bHover = !bLanding && Trip == ERelayTrip.RT_None && GalaxyCam.m_pSelectedObject == None
                 && VSize(Ring.Location - Spot) <= HoverRadius * RelayScale();
             SetRelayHovered(bHover);
             Relay.ShowInSystem(Spot, bHover);
@@ -4440,12 +4598,15 @@ public function Actor OtherSystemSelected()
 // another system or a change of the widest orbit shown (ShownOrbit against the circle's EdgeOrbit) takes the edge down,
 // and the next settled system view builds it again. Waiting: the same writes, but no way out; Armed once the ship or
 // the cursor is inside the circle (ShipPastCircle).
-// Leaving: until cluster view settles. Entering: at the first settled tick of system view the ship goes in at the edge
-// (PlaceEntry), then the edge is built.
+// Leaving: until cluster view settles. Entering: on the first tick of the zoom's half at system level, before the camera
+// draws any of it, the zoom is aimed at the entry spot and the edge is built (AimEntry, Landing); else at the first
+// settled tick of system view the ship goes in at the edge with one cut of the camera (PlaceEntry), then the edge is
+// built. Landing: until the zoom ends, then LandEntry; it holds the edge as Armed does, with no banners and no way out.
 // Fail open: with no edge, Back keeps the map's own way up to cluster view (UpdateGate).
 public function bool UpdateEdge(float DeltaTime)
 {
     local bool bSettled;
+    local string Why;
 
     if (GalaxyCam.m_nCurrentState != 3)
     {
@@ -4498,6 +4659,25 @@ public function bool UpdateEdge(float DeltaTime)
             return FALSE;
         }
     }
+    if (Edge == EEdge.EG_Landing)
+    {
+        EdgeTime += DeltaTime;
+        if (GalaxyCam.m_nCurrentState != 3)
+        {
+            SetEdge(EEdge.EG_Off, "the map left system level during the entry's zoom (level "
+                $ GalaxyCam.m_nCurrentState $ ")");
+        }
+        else if (EdgeTime > EntryTimeout)
+        {
+            SetEdge(EEdge.EG_Off, "the watchdog: " $ EntryTimeout
+                $ " s of the entry's zoom without a settled system view");
+        }
+        else if (EntryLandingDue())
+        {
+            LandEntry();
+        }
+        return FALSE;
+    }
     if (Edge == EEdge.EG_Leaving)
     {
         EdgeTime += DeltaTime;
@@ -4526,6 +4706,19 @@ public function bool UpdateEdge(float DeltaTime)
         if (EdgeTime > EntryTimeout)
         {
             SetEdge(EEdge.EG_Off, "the watchdog: " $ EntryTimeout $ " s of open map without system view");
+            return FALSE;
+        }
+        if (bEntryAim && GalaxyCam.m_nCurrentState == 3 && !GalaxyCam.m_bFirstStage && GalaxyCam.m_bTransitionDown
+            && GalaxyCam.m_fZoomTime >= 0.4999 && !GalaxyCam.m_bPaused)
+        {
+            // StartTransition writes 0.5 when the half at system level starts, and the camera's first tick of that half,
+            // after this one in the frame, lowers it: so this is aimed once, before any frame of it is drawn, and never
+            // in the middle of the zoom (a pause holds the zoom at 0.5 until the first tick it runs again).
+            if (!AimEntry(Why))
+            {
+                LogInternal("Edge: the zoom into system view is not aimed (" $ Why
+                    $ "): the ship goes in once system view settles", 'GalaxyMapNormandy');
+            }
             return FALSE;
         }
         if (!bSettled || !PlaceEntry())
@@ -4558,10 +4751,13 @@ public function bool EdgeMayBuild()
 }
 
 // The only writer of Edge. Each change logs one line and restarts the state's timer. Leaving the edge up (Building,
-// Waiting or Armed, to anything but Waiting or Armed) takes down all it wrote (DropEdge). Waiting and Armed write the
-// edge's cursor reach at once, before the camera's tick of this frame would pull a cursor past the map's own reach back
-// in: EdgeReach widest orbits the map can show, so in Widow less than the map's own reach (1.6 times 55.91 against 1.2
-// times 117.09), and the camera's tick then pulls a cursor out there in to the edge's reach.
+// Waiting, Armed or Landing, to anything but Waiting, Armed or Landing) takes down all it wrote (DropEdge): Landing
+// holds the edge as Waiting and Armed do. Waiting, Armed and Landing write the edge's cursor reach at once, before the
+// camera's tick of this frame would pull a cursor past the map's own reach back in: EdgeReach widest orbits the map can
+// show, so in Widow less than the map's own reach (1.6 times 55.91 against 1.2 times 117.09), and the camera's tick then
+// pulls a cursor out there in to the edge's reach. The camera's clamp runs only in its settled code, so the reach
+// written at the entry's aim (Landing) is there for the zoom's first settled frame. EntryPlace is cleared on every change
+// to anything but Landing.
 public function SetEdge(EEdge NewEdge, string Why)
 {
     local EEdge OldEdge;
@@ -4575,15 +4771,20 @@ public function SetEdge(EEdge NewEdge, string Why)
     EdgeTime = 0.0;
     LogInternal("Edge: " $ GetEnum(Enum'EEdge', OldEdge) $ " -> " $ GetEnum(Enum'EEdge', NewEdge) $ " (" $ Why $ ")",
         'GalaxyMapNormandy');
-    if ((OldEdge == EEdge.EG_Building || OldEdge == EEdge.EG_Waiting || OldEdge == EEdge.EG_Armed)
-        && NewEdge != EEdge.EG_Waiting && NewEdge != EEdge.EG_Armed)
+    if ((OldEdge == EEdge.EG_Building || OldEdge == EEdge.EG_Waiting || OldEdge == EEdge.EG_Armed
+            || OldEdge == EEdge.EG_Landing)
+        && NewEdge != EEdge.EG_Waiting && NewEdge != EEdge.EG_Armed && NewEdge != EEdge.EG_Landing)
     {
         DropEdge();
     }
-    if ((NewEdge == EEdge.EG_Waiting || NewEdge == EEdge.EG_Armed) && GalaxyCam != None)
+    if ((NewEdge == EEdge.EG_Waiting || NewEdge == EEdge.EG_Armed || NewEdge == EEdge.EG_Landing) && GalaxyCam != None)
     {
         EdgeRaised = EdgeReach * EdgeOrbit / 1.2;
         GalaxyCam.m_fMaxOrbitDistance = EdgeRaised;
+    }
+    if (NewEdge != EEdge.EG_Landing)
+    {
+        EntryPlace = vect(0.0, 0.0, 0.0);
     }
     EdgePanel = None;
     if (NewEdge == EEdge.EG_Entering && Handler != None)
@@ -4918,8 +5119,9 @@ public function bool ViewedSystemShowsNebula()
 
 // The circle, then the arrows, round the system the camera shows, EdgeShare widest orbits the map can show out. Armed
 // with the circle, even with no arrow (a system alone in its cluster); Waiting when the ship is already past the circle.
-// No circle: Off, and no new try in this system view (fail open).
-public function BuildEdge()
+// bLanding (AimEntry, on the first tick of the entry's zoom): Landing instead, until the zoom ends (LandEntry). No
+// circle: Off, and no new try in this system view (fail open).
+public function BuildEdge(optional bool bLanding)
 {
     local string Note;
     local string Why;
@@ -4941,6 +5143,12 @@ public function BuildEdge()
     Note = MakeArrows(GalaxyCam.m_pCenterObject.Location);
     Why = "circle " $ EdgeShare * EdgeOrbit $ " out (widest orbit shown " $ EdgeOrbit $ ", the map's " $ EdgeMapOrbit
         $ "), " $ EdgeArrows.Length $ " arrows" $ Note;
+    if (bLanding)
+    {
+        SetEdge(EEdge.EG_Landing,
+            Why $ "; the entry's zoom ends on the ship: the banners and the way out wait for its end");
+        return;
+    }
     if (ShipPastCircle())
     {
         SetEdge(EEdge.EG_Waiting, Why
@@ -5257,26 +5465,103 @@ public function BeginEntry(string Why)
         $ GalaxyCam.m_nActiveWorld);
 }
 
-// The first settled tick of the picked system's view: the cursor and the ship EntryShare times the widest orbit the map
-// can show (ShownOrbit) out from the star, on the side it came from, on the cursor's plane, facing the star; nothing
-// selected. The side is toward the system the ship came from, as the two lie at cluster view (EntrySide): the ship's own
-// heading at the pick can point anywhere once it has flown past the system it picked. With no such system (a system
-// picked again, or the cluster's first), the side is opposite the ship's heading. A spot within EntryRelayShare hover
-// radii of the relay or within a planet's selection radius turns by EntryTurnStep, either way in turn, until clear (as
-// Park steps). The hover radius is a flat disc, but the relay's model reaches about one hover radius toward the camera
-// below its hub on the screen: a spot just outside the disc can put the ship on the relay's foot. FALSE when there is
-// no star, orbit or ship yet.
-public function bool PlaceEntry()
+// The first tick of the zoom's half at system level into a system picked at cluster view (UpdateEdge, Entering), before
+// the camera draws any frame of it: the cursor and the ship go to the entry spot now (EntrySpot, PutEntry), and the
+// zoom is aimed to end on the framing the settled camera keeps for that cursor, on the line through the ship (AimZoom,
+// with EntrySystemReach and the game's own 0.5 s): the ship holds its place on the screen while the system grows round
+// it, as in Mass Effect 2, and nothing moves once the zoom ends. The edge is built at once (BuildEdge, Landing), so the
+// circle and the arrows are there from the zoom's first frame, as Mass Effect 2 draws them, and the edge's reach is
+// written before the camera's first settled clamp would pull the cursor in from the entry spot. The ship is hidden and
+// LastState set to system level, as AimDive does, so this tick's snap shows it on the cursor at system level's size.
+// When the edge cannot be built (FailEdge), the spot is pulled in to 0.99 of the map's own reach (1.2 times its widest
+// orbit), on the same bearing and plane, and the zoom aimed again in this tick: the camera has not run its half yet, so
+// the second aim simply replaces the first, and its clamp then moves nothing when the zoom ends. The cursor's plane
+// (PlaneAxes) reads the last frame's yaw: it does not matter at LE1's planar pitch of 0 (logged). Why: what was missing,
+// when FALSE; nothing is written then.
+public function bool AimEntry(out string Why)
+{
+    local Vector Spot;
+    local Vector Centre;
+    local Vector EndAt;
+    local Vector StartAt;
+    local Vector GameEnd;
+    local float Time;
+    local float Reach;
+    local float Far;
+    local float Inside;
+    local int FacingYaw;
+
+    if (Ring == None || GalaxyCam.m_pCenterObject == None || GalaxyCam.m_pCameraObject == None)
+    {
+        Why = "no cursor, centre or camera object";
+        return FALSE;
+    }
+    if (ShownOrbit() <= 0.0)
+    {
+        Why = "no orbit shown";
+        return FALSE;
+    }
+    if (Ship == None && !SpawnShip())
+    {
+        Why = "no ship";
+        return FALSE;
+    }
+    if (!EntrySpot(Spot, FacingYaw))
+    {
+        Why = "no entry spot";
+        return FALSE;
+    }
+    AimZoom(Spot, Spot, EntrySystemReach > 0.0 ? EntrySystemReach : 2.0, 0.0, TRUE, StartAt, EndAt, GameEnd, Time,
+        Reach);
+    PutEntry(Spot, FacingYaw);
+    Ship.SetHidden(TRUE);
+    LastState = 3;
+    bCheckZoomEnd = FALSE;
+    LogInternal("Edge: entry aimed: start " $ StartAt $ ", end " $ EndAt $ ", through the ship at " $ Spot $ ", " $ Time
+        $ " s, reach " $ Reach $ ", delta " $ GalaxyCam.m_vZoomDelta $ ", rotation " $ GalaxyCam.m_rZoomRotation
+        $ "; the game's aim was " $ GameEnd $ "; planar pitch " $ GalaxyCam.m_fPlanarPitch, 'GalaxyMapNormandy');
+    BuildEdge(TRUE);
+    if (Edge == EEdge.EG_Landing)
+    {
+        EntryPlace = Spot;
+        return TRUE;
+    }
+    // No edge, so no edge's reach: inside the map's own, the camera's clamp at the zoom's end leaves the cursor alone.
+    Centre = GalaxyCam.m_pCenterObject.Location;
+    Far = VSize(Spot - Centre);
+    Inside = 0.99 * 1.2 * TrueOrbit();
+    if (Inside > 0.0 && Far > Inside)
+    {
+        Spot = Centre + (Spot - Centre) * (Inside / Far);
+        AimZoom(Spot, Spot, EntrySystemReach > 0.0 ? EntrySystemReach : 2.0, 0.0, TRUE, StartAt, EndAt, GameEnd, Time,
+            Reach);
+        PutEntry(Spot, FacingYaw);
+        LogInternal("Edge: no edge, so the entry comes in from " $ Far $ " to " $ Inside
+            $ " from the star, inside the map's own reach; aimed again: start " $ StartAt $ ", end " $ EndAt $ ", reach "
+            $ Reach $ ", delta " $ GalaxyCam.m_vZoomDelta $ ", rotation " $ GalaxyCam.m_rZoomRotation,
+            'GalaxyMapNormandy');
+    }
+    return TRUE;
+}
+
+// The entry spot of the picked system's view: EntryShare times the widest orbit the map can show (ShownOrbit) out from
+// the star, on the side it came from, on the cursor's plane through the star; FacingYaw faces the star (YawOffset in).
+// The side is toward the system the ship came from, as the two lie at cluster view (EntrySide): the ship's own heading
+// at the pick can point anywhere once it has flown past the system it picked. With no such system (a system picked
+// again, or the cluster's first), the side is opposite the ship's heading. A spot within EntryRelayShare hover radii of
+// the relay or within a planet's selection radius turns by EntryTurnStep, either way in turn, until clear (as Park
+// steps). The hover radius is a flat disc, but the relay's model reaches about one hover radius toward the camera below
+// its hub on the screen: a spot just outside the disc can put the ship on the relay's foot. One log line. FALSE when
+// there is no star or orbit; nothing is written.
+public function bool EntrySpot(out Vector Spot, out int FacingYaw)
 {
     local Actor Item;
     local Vector Centre;
-    local Vector Spot;
     local Vector RelayAt;
     local Vector X;
     local Vector Y;
     local Vector Z;
     local Rotator Side;
-    local Rotator Facing;
     local float Orbit;
     local float Nearest;
     local string Why;
@@ -5286,11 +5571,7 @@ public function bool PlaceEntry()
     local bool bClear;
 
     Orbit = ShownOrbit();
-    if (GalaxyCam.m_pCenterObject == None || Orbit <= 0.0 || Ring == None)
-    {
-        return FALSE;
-    }
-    if (Ship == None && !SpawnShip())
+    if (GalaxyCam.m_pCenterObject == None || Orbit <= 0.0)
     {
         return FALSE;
     }
@@ -5309,7 +5590,8 @@ public function bool PlaceEntry()
     for (Try = 0; Try < 18; Try++)
     {
         Side.Yaw = SideYaw + EntryTurnStep * ((Try + 1) / 2) * (Try % 2 == 1 ? 1 : -1);
-        // On the orbits' plane through the star: at the first settled tick the map's cursor can still be off it.
+        // On the orbits' plane through the star: at the aim, or at the first settled tick, the map's cursor can still be
+        // off it.
         Spot = Centre + Vector(Side) * (EntryShare * Orbit);
         Spot -= Z * ((Spot - Centre) Dot Z);
         bClear = !bRelay || VSize(Spot - RelayAt) > EntryRelayShare * HoverRadius * RelayScale();
@@ -5333,15 +5615,59 @@ public function bool PlaceEntry()
     LogInternal("Edge: entry " $ EntryShare * Orbit $ " from the star at " $ int(float(Side.Yaw & 65535) * 360.0 / 65536.0)
         $ " deg (" $ Why $ "), " $ Nearest
         $ " from the nearest planet, try " $ Try $ (bClear ? "" : ", NOT CLEAR"), 'GalaxyMapNormandy');
+    FacingYaw = SideYaw + 32768 + YawOffset;
+    return TRUE;
+}
+
+// The cursor and the ship on the entry spot, the ship at FacingYaw, nothing selected; the mouse arrow, the flight
+// heading and the speed start again there (AimEntry, PlaceEntry).
+public function PutEntry(Vector Spot, int FacingYaw)
+{
+    local Rotator Facing;
+
     GalaxyCam.m_pSelectedObject = None;
     Ring.SetLocation(Spot);
     Ship.SetLocation(Spot);
     LastShipLocation = Spot;
-    Facing.Yaw = SideYaw + 32768 + YawOffset;
+    Facing.Yaw = FacingYaw;
     Ship.SetRotation(Facing);
     bPointerPlaced = FALSE;
     bHeadingSet = FALSE;
     FlySpeed = 0.0;
+}
+
+// The ship goes in at the edge in a settled system view: at the first settled tick of a picked system's view whose zoom
+// was not aimed (bEntryAim off, or AimEntry could not run), and when the widest orbit shown changed during the aimed
+// zoom (LandEntry). The cursor and the ship go to the entry spot (EntrySpot, PutEntry), and the camera's eased place is
+// put where it settles for that cursor, as Park and PlaceKept do: one cut of the view to the entry framing, logged,
+// instead of easing there for two seconds with its rotation jumping at once (the camera recomputes its rotation every
+// settled tick, with no easing). FALSE when there is no cursor, star, orbit or ship yet.
+public function bool PlaceEntry()
+{
+    local Vector Spot;
+    local Vector Settled;
+    local int FacingYaw;
+
+    if (Ring == None || GalaxyCam.m_pCenterObject == None || ShownOrbit() <= 0.0)
+    {
+        return FALSE;
+    }
+    if (Ship == None && !SpawnShip())
+    {
+        return FALSE;
+    }
+    if (!EntrySpot(Spot, FacingYaw))
+    {
+        return FALSE;
+    }
+    PutEntry(Spot, FacingYaw);
+    if (GalaxyCam.m_pCameraObject != None)
+    {
+        Settled = GalaxyCam.m_pCameraObject.Location + 0.5 * (Spot - GalaxyCam.m_pCenterObject.Location);
+        LogInternal("Edge: the camera cuts " $ VSize(GalaxyCam.m_vLastCameraLocation - Settled) $ " to the entry framing",
+            'GalaxyMapNormandy');
+        GalaxyCam.m_vLastCameraLocation = Settled;
+    }
     return TRUE;
 }
 
@@ -5451,10 +5777,10 @@ public function DropStaleSpot()
 
 // The last line of a normal flying tick at cluster or system level (the snap, level-change and state-gate returns all
 // leave Tick earlier): a settled map (no zoom, no pause, no message box, no relay trip, the edge not being built, left
-// or entered, the ship shown) at the Normandy's own place (its system in system view, its cluster at cluster view) notes
-// the ship's spot. A close by Back, X or the gate's close comes within a frame of the last noted tick (an Esc in the
-// landing's first settled frame lands and notes first, TakeBackClose). One line when a
-// spot is first noted, one on each level change.
+// or entered, no entry's aimed zoom, the ship shown) at the Normandy's own place (its system in system view, its cluster
+// at cluster view) notes the ship's spot. A close by Back, X or the gate's close comes within a frame of the last noted
+// tick (with the sink proven, an Esc in the first settled frame of the landing or of the entry's aimed zoom lands and
+// notes first, TakeBackClose). One line when a spot is first noted, one on each level change.
 public function NoteKeptSpot()
 {
     local int World;
@@ -5472,8 +5798,8 @@ public function NoteKeptSpot()
     }
     if (GalaxyCam.m_fZoomTime != 0.0 || GalaxyCam.m_bPaused || Handler.m_bWaitingForMsgBox
         || Trip != ERelayTrip.RT_None || Edge == EEdge.EG_Building || Edge == EEdge.EG_Leaving
-        || Edge == EEdge.EG_Entering || bCheckZoomEnd || Ship == None || Ship.bHidden || Ring == None
-        || GalaxyCam.m_pCenterObject == None)
+        || Edge == EEdge.EG_Entering || Edge == EEdge.EG_Landing || bCheckZoomEnd || Ship == None || Ship.bHidden
+        || Ring == None || GalaxyCam.m_pCenterObject == None)
     {
         return;
     }
@@ -5977,13 +6303,18 @@ public function UpdateGate()
         {
             Wanted = EGate.G_RelayHover;
         }
-        else if (bSystemEdge && Trip == ERelayTrip.RT_Landing && GalaxyCam.m_nCurrentState == 3 && EdgeMayBuild())
+        else if (bSystemEdge && GalaxyCam.m_nCurrentState == 3
+            && ((Trip == ERelayTrip.RT_Landing && EdgeMayBuild()) || Edge == EEdge.EG_Landing))
         {
-            // The landing's zoom: Back already does what it does once landed, where the edge comes up (Esc closes the
-            // map, the controller's B does nothing). The movie takes a press of the first settled frame before the
-            // director's next tick sets the gate, so a vanilla Back there would zoom out to cluster view; TakeBackClose
-            // lands before it closes. While the zoom runs the game refuses the close, as it refuses its own Back. Where
-            // the edge cannot come up (EdgeMayBuild) the landed gate is vanilla, and so is this one.
+            // The landing's zoom, and the entry's (EG_Landing: its edge is already built): Back already does what it
+            // does once landed, where the edge comes up (Esc closes the map, the controller's B does nothing). The
+            // movie takes a press of the first settled frame before the director's next tick sets the gate, so a
+            // vanilla Back there would zoom out to cluster view; with the sink proven, TakeBackClose lands before it
+            // closes. With no sink this Back is the movie's own Close (CloseBack), which closes the map in that frame,
+            // before the director's tick: neither landing runs and no spot is noted, so the next opening goes to the
+            // last spot noted, or where the game puts it. While the zoom runs the game refuses the close, as it
+            // refuses its own Back. Where the edge cannot come up (EdgeMayBuild) the landed gate is vanilla, and so is
+            // this one.
             Wanted = EGate.G_SystemClose;
         }
         else if ((Edge == EEdge.EG_Armed || Edge == EEdge.EG_Waiting) && Trip == ERelayTrip.RT_None
@@ -6483,9 +6814,17 @@ public function bool TakeBackClose()
     // The landing's gate closes from the aim on (UpdateGate), so an Esc of the zoom's first settled frame comes here
     // before UpdateTrip lands. The landing runs first and the spot is noted, so the map closes as it does once landed:
     // the highlight put back and the next opening at the parked spot (NoteKeptSpot only notes with no trip running).
+    // The same for the entry's aimed zoom, before UpdateEdge lands it: the next opening at the entry spot
+    // (NoteKeptSpot does not note while the entry's zoom is landing). With no sink such a press never comes here
+    // (UpdateGate).
     if (LandingDue())
     {
         Land();
+        NoteKeptSpot();
+    }
+    else if (EntryLandingDue())
+    {
+        LandEntry();
         NoteKeptSpot();
     }
     bSent = SendMovieCommand(Panel, CloseMessage());
@@ -7342,7 +7681,9 @@ public function TraceTick(SFXGameModeGalaxy Mode, float DeltaTime)
         $ " zd " $ Cam.m_vZoomDelta $ " zr " $ Cam.m_rZoomRotation $ " last " $ Cam.m_vLastCameraLocation $ " povrot "
         $ Cam.m_pov.Rotation $ " cte "
         $ (ClusterEvent == None ? "none" : (string(ClusterEvent.bEnabled) $ "/" $ ClusterEvent.TriggerCount)) $ " land "
-        $ LandPlace $ " dtrip " $ DiveFrom $ " pitch " $ Cam.m_fPlanarPitch, 'GalaxyMapNormandy');
+        $ LandPlace $ " eplace " $ EntryPlace $ " rscale "
+        $ (Cam.m_pCrossHairObject != None ? string(Cam.m_pCrossHairObject.DrawScale) : "none") $ " dtrip " $ DiveFrom
+        $ " pitch " $ Cam.m_fPlanarPitch, 'GalaxyMapNormandy');
 }
 
 public function string TwoDigits(int Number)
@@ -7812,6 +8153,10 @@ defaultproperties
     SpotTimeout = 2.0
     EdgeExitMode = 1
     EntryTurnStep = 1820
+    bEntryAim = TRUE
+    EntrySystemReach = 2.0
+    EntryStarClear = 0.15
+    EntryReachMin = 0.25
     ArrowMeshPath = "GalaxyMapNormandy_SFX.GMN_ExitArrow"
     CircleTemplateTag = 'PlanetCircleTemplate'
     EdgeRelayArrow = -1

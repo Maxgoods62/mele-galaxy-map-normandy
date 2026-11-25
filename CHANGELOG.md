@@ -43,6 +43,13 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   parks inside the circle at every relay size, from 150% a little round the relay on the star's side.
 - A system entered from cluster view starts with the ship clear of the whole relay, not only of the area where the
   cursor takes it, so the ship no longer touches the foot of a big relay.
+- A system picked at cluster level opens as in Mass Effect 2: the view zooms straight in on the ship, already at its
+  start spot by the green circle, with the star off the middle of the screen and the circle and arrows there from the
+  start, then stays still. Before, the system showed centred on the star for about 0.2 s, then the ship and the view
+  jumped to the edge and the camera eased there. Tested in LE1 on 2026-11-25 in Pax, Strenuus and Widow, from
+  Noveria's dock and in space, after a planet view, with a pick of the system the ship was in, and played by hand
+  through a travel that starts a plot conversation. In Widow, a small system, the zoom is short. Not run: a game pause
+  during the zoom, and a real controller.
 - Inside a cluster, a move to another system has no travel prompt and no flyby movie, docked or not. A docked
   Normandy still plays the scene of it leaving dock.
 - At cluster level, the relay system's banner reads its name, Mass Relay, then its notable planet, selected or not.
