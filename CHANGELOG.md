@@ -22,13 +22,13 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   and width of the map's own orbit lines, lit while the cursor is on the relay as a planet's line is. Widow has none, as
   in Mass Effect 2, which draws none in a system with a nebula. Mass Effect 3 shows no such line.
 - At galaxy level after the relay, Back or a pick of your own cluster takes you back down to your relay, with no movie.
-- Back at cluster level closes the map. Before, it went up to galaxy level.
+- Esc at cluster level closes the map. Before, it went up to galaxy level.
 - A system's edge, as in Mass Effect 2: a thin green circle round the system, half as far again as the widest orbit the
   map shows, with a green arrow on it toward each other system of the cluster that cluster view shows, under a blue
   banner with that system's name (and Mass Relay under the relay system's name). Fly the ship past the circle and the
   map zooms out to cluster view, the ship on the system it left. A system entered from cluster view starts with the ship
-  just inside the circle, on the side of the system it came from. Back in system view closes the map; Back in planet
-  view still goes up to system view. Wherever Back closes the map, the controller's B reads Exit, the game's own word.
+  just inside the circle, on the side of the system it came from. Esc in system view closes the map; Back in planet
+  view still goes up to system view.
 - In Widow the circle, the start spot and the relay measure from the Citadel's orbit, the widest the map shows. The
   map's own widest orbit there comes from a placeholder row it never draws, twice as far out. After a jump the ship
   parks inside the circle at every relay size, from 150% a little round the relay on the star's side.
@@ -83,6 +83,11 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   load or leaving the Normandy forgets the spot. Close the map in the view of a planet you picked, and it opens in
   system view with the cursor on that planet, as in the game. Tested in LE1 on 2026-11-25, docked at the Citadel and
   Noveria and in space, the removal of the late planet panel included, but not the zoom sounds or the controller.
+- The controller's B works as in Mass Effect 2. Where Esc closes the map (cluster level, system view with the green
+  circle, the cursor on the relay), B does nothing and the bar shows no B: close the map with X. At galaxy level after
+  the relay, B reads Cancel and goes back to your relay, and X reads Exit. Planet view keeps B's Zoom Out. Esc and the
+  mouse work as before. Cancel is the game's own string 168246, so translators need no new id. Tested in LE1 on
+  2026-11-25 in English and French, with the controller's buttons sent by script, then by hand with an Xbox controller.
 
 ## v1.5.1 (2026-12-13)
 

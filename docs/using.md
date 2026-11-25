@@ -42,15 +42,15 @@ as in Mass Effect 2 and 3.
 4. Pick another cluster. The Normandy leaves dock if it is docked, and the relay movie plays. The map comes back in
    system view of that cluster's relay system, with the ship parked beside the relay and nothing selected.
 
-At galaxy level, Back or a pick of your own cluster takes you back down to your relay, with no movie. The galaxy level
-can only be reached through a relay.
+At galaxy level, Esc, B on a controller or a pick of your own cluster takes you back down to your relay, with no movie.
+The galaxy level can only be reached through a relay.
 
 ### The system's edge
 
 In system view, a thin green circle runs round the system, half as far again from the star as the widest orbit the map
 shows (in Widow, the Citadel's), as in Mass Effect 2. Fly the ship past the circle, and the map zooms out to cluster
-level with the ship on the system you left. That is how you go up from a system, since Back closes the map there
-([Back](#back)).
+level with the ship on the system you left. That is how you go up from a system, since Esc closes the map there and B
+does nothing ([Back](#back)).
 
 On the circle, a green arrow points toward each other system of the cluster that cluster level shows. Each arrow has
 a blue banner with that system's name, and the banner of the relay system's arrow reads Mass Relay under the name. A
@@ -66,15 +66,17 @@ parks a little round the relay, on the star's side of it.
 
 ### Back
 
-| Where | Back (Esc, or B on a controller) |
-|---|---|
-| Galaxy level, after the relay | back down to your relay |
-| Cluster level | closes the map |
-| System view | closes the map |
-| Planet view | up to system view, as in the normal game |
+| Where | Esc | B on a controller |
+|---|---|---|
+| Galaxy level, after the relay | back down to your relay | back down to your relay; its prompt reads Cancel |
+| Cluster level | closes the map | nothing; no B prompt shows |
+| System view | closes the map | nothing; no B prompt shows |
+| Planet view | up to system view, as in the normal game | the same; its prompt reads Zoom Out |
 
-Wherever Back closes the map, the controller's B prompt reads Exit, the game's own word. To go up from a system, fly
-out past its green circle ([The system's edge](#the-systems-edge)).
+B works as in Mass Effect 2: where Esc closes the map, B does nothing. Close the map with X there, and go up from a
+system by flying out past its green circle ([The system's edge](#the-systems-edge)). X closes the map at every level, as
+in the normal game, and its prompt reads Exit at galaxy level too, where the normal game shows no X. Cancel, Zoom Out
+and Exit are the game's own words, in your language. Esc and the mouse work as before.
 
 ### Inside a cluster
 
@@ -111,10 +113,10 @@ Asgard.
 
 The mass relays were tested in LE1 on 2026-11-12: from Noveria's dock and in space, with jumps to most of the game's
 clusters and to one cluster of the Spectre Expansion Mod, in English and French. The mouse was used, and the
-controller's buttons were sent to the game as input events. Not run: the Citadel and Feros docks, a real controller
-(so the A prompt on the relay was never seen), the Enter key on the relay, and the clusters that were still locked in
-the test save. The Mass relay size setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the
-cursor on the relay, jumps and the parking at each size.
+controller's buttons were sent to the game as input events. Not run: the Citadel and Feros docks, a real controller (so
+the A prompt on the relay was not seen then), the Enter key on the relay, and the clusters that were still locked in the
+test save. The Mass relay size setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the cursor on the
+relay, jumps and the parking at each size.
 
 The relay's place was tested in LE1 on 2026-11-23, in English, in the relay system of each of the 27 clusters (the
 game's and the Spectre Expansion Mod's): an arrival, the cursor on the relay and the cursor on the star, at 75%, in
@@ -135,7 +137,7 @@ pause from a game scene was not run), and Back closing the map. Widow is the onl
 no arrow. Later that day, in Widow: the parking at 150% to 200% beside the relay on the star's side, entries from the
 relay's side at 75% to 200% (and in Hercules at 200%) clear of the relay, the way out at 200% with the cursor over the
 relay, and the circle drawn again when a planet the map hides was shown. Not run: the way out with the controller's
-stick, and the B prompt at cluster level and in planet view.
+stick.
 
 Where the map opens (the map opening again where the ship was left) was tested in LE1 on 2026-11-25, in English:
 docked at the Citadel and at Noveria, and in space in Pax and Strenuus. The map opened again on the same spot, facing
@@ -148,6 +150,17 @@ moment later and stayed, with its Travel and Zoom Out buttons. This version fixe
 opened the map 10 times at a dock, and the panel's text and buttons showed in no frame. Its Zoom Out button could
 still fade out for a fifth of a second. That is fixed too, and a third test showed it no more. Not run: the zoom
 sounds and the controller.
+
+The controller's B and Esc were tested in LE1 on 2026-11-25, docked at Noveria, in English and French, with a jump to
+Newton. B did nothing at cluster level, in system view with the circle and with the cursor on the relay, and the bar
+showed no B there. Esc closed the map in those three places. At galaxy level after the relay, B and Esc went back to the
+relay, and the bar read Cancel and Exit (Annuler and Sortir in French). In planet view, B and Esc went up to system
+view, and B read Zoom Out. X closed the map at galaxy level, cluster level and system view. B and X were right after the
+map closed and opened again, and after a jump. On the relay, the A prompt read Plot Mass Relay Jump (Saut cosmodésique
+in French). With the mod's handler forced to fail ([Back at cluster level goes up to the
+galaxy](#back-at-cluster-level-goes-up-to-the-galaxy)), B read Exit in system view and closed the map. The
+controller's buttons were sent to the game as input events, and its bar was switched on by script. The same day the
+rule was checked by hand with a real Xbox controller. Not run: the close sounds and the mouse.
 
 ## Where the map opens
 
@@ -248,9 +261,9 @@ Only the English and French words were seen in the game.
 
 ### Controller
 
-The controller keeps the normal game's controls, apart from the mass relays: A on the relay pulls out to galaxy level,
-and Back works as in the [Back](#back) table. Where B closes the map, its prompt reads Exit. On the relay, the A
-prompt should read Plot Mass Relay Jump. That prompt was never seen, since no controller was used in the tests.
+The controller keeps the normal game's controls, apart from the mass relays and B: A on the relay pulls out to galaxy
+level, and B works as in the [Back](#back) table. Where B does nothing, the bar at the bottom of the screen shows no B.
+At galaxy level after the relay, B reads Cancel and X reads Exit. On the relay, the A prompt reads Plot Mass Relay Jump.
 
 The stick moves the map cursor, and the ship follows it. The Flight
 speed setting changes how fast the stick moves the cursor. At 100%, the map cursor moves at a little over half its
@@ -351,6 +364,9 @@ Your choices apply the next time you open the galaxy map.
   system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
   Trackers 1.3. Galaxy Map Trackers was not run with the mass relays. Other galaxy map mods have not been tested.
 - The map forgets where you left the ship when you load a save or leave the Normandy.
+- When the map opens again with the cursor on the relay, the controller's A prompt can show no word. Move the cursor
+  off the relay and back to bring Plot Mass Relay Jump back. Seen in both tries, in tests that drove the controller by
+  script.
 
 ## If something is wrong
 
@@ -388,12 +404,15 @@ prompt. With a logger ASI, the game log has a line that contains `Jump to Active
 In that opening of the map, the mod could not take over Back and Select, so they work as in the normal game: Back goes
 up to galaxy level, and picks there are the normal game's. Another mod that uses the same handler number on the map
 would cause this. With a logger ASI, the game log has a line that contains `Sink:`. This case was tested by forcing it
-in a running game. A click on the relay should still pull out to galaxy level, but that was not tested. The system's
-edge does not use that handler, so Back in system view should still close the map (not tested either).
+in a running game. A click on the relay should still pull out to galaxy level, but that was not tested.
+
+Without that handler the mod cannot tell B from Esc. In system view with the green circle, both close the map, and B's
+prompt reads Exit. With a logger ASI, the game log then has a line that contains `Pad B: closes the map in system view`.
+B was tested this way on 2026-11-25, by forcing the case in a running game.
 
 ### No green circle in system view
 
-Without the circle, Back in system view goes up to cluster level, as in the normal game, so you can still leave the
+Without the circle, Esc and B in system view go up to cluster level, as in the normal game, so you can still leave the
 system. With a logger ASI, the game log has a line that contains `fail open` when the mod tried to make the circle and
 could not. This case was not tested.
 

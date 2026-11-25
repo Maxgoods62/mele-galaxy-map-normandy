@@ -538,8 +538,10 @@ leaves the system past the circle, and a system picked at cluster level starts w
 | `EntryRelayShare` | `1.25` | factor | How far from the relay the start spot has to be, in hover radii: the relay's model reaches about one hover radius toward the camera, below its hub |
 | `EntryTurnStep` | `1820` | 65536 a turn | How far the start spot turns round the star at each try, one way then the other, until it is clear of the relay and the planets: 10 degrees |
 | `EntryTimeout` | `6.0` | seconds | Longest wait for system view after a system is picked |
-| `BackCloseLabel` | `"$136915"` | string id | The controller's B label while Back closes the map: the game's Exit |
-| `BackVanillaLabel` | `"$136914"` | string id | The B label the rest of the time: the game's Zoom Out |
+| `BackCloseLabel` | `"$136915"` | string id | The game's Exit: the controller's X label at galaxy level after the relay, and its B label in system view when the sink failed its self-test and B closes the map |
+| `BackVanillaLabel` | `"$136914"` | string id | The game's Zoom Out: the B label the director puts back when B is the game's again |
+| `PadCancelLabel` | `"$168246"` | string id | The game's Cancel: the B label at galaxy level after the relay, where B goes back to the relay |
+| `PadXRepairsMax` | `5` | count | At galaxy level after the relay, how many times the director shows Exit on X again after the game blanks it |
 
 The widest orbit the map shows is the farthest planet the system view can show. It differs from the map's own widest
 orbit only in Widow, where the map's comes from a row it never draws: 117.1 against the Citadel's 55.9
@@ -563,6 +565,10 @@ here changes it.
 `EntryTurnStep` when the ship is placed in a picked system. The two timeouts count seconds of open map. When one runs
 out, the edge goes back to `EG_Off`, and the next settled system view builds it again. Every change of the edge logs a
 line that starts with `Edge:`.
+
+`BackCloseLabel`, `BackVanillaLabel` and `PadCancelLabel` are read when the controller's B prompt changes to a state
+that shows them, so a new value shows the next time that happens. Each change of the prompt logs a line that starts
+with `Pad B:`. [how-it-works.md](how-it-works.md#the-controllers-b) says when B shows and what it does.
 
 ### The relay's look
 
@@ -658,6 +664,9 @@ its level loads again.
 | `bSpotThisOpening` | `true` once this opening of the map noted the spot or put it back. A close in planet view then drops the spot |
 | `LatePanelWatch` | After a cut out of planet view, the map's panel, watched for the game's planet panel that comes late; `None` when nothing is watched |
 | `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover`, `G_GalaxyReturn` or `G_SystemClose` |
+| `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel` or `PB_Exit` |
+| `BackSource` | The input of the last B, Esc or left click the sink saw: `BS_None`, `BS_Pad` or `BS_Other` |
+| `BackPending` | A Back in a close gate that waits for the director's tick, and its input; `BS_None` when none waits |
 | `bSinkProven` | `true` once the sink's self-test has passed for the map's panel |
 | `bRelayHovered` | `true` while the cursor is on the relay |
 | `bRelayMovie` | `true` when the Mass relay movie setting is on, read when the map opens |

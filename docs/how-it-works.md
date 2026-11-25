@@ -269,32 +269,31 @@ puts the game's strings back on a panel that is still live (`DropGate`).
 | Gate | When | Back | Select |
 |---|---|---|---|
 | `G_Vanilla` | any other time | the game's | the game's |
-| `G_ClusterClose` | cluster view of the Normandy's cluster, settled, its relay system found | closes the map | to the sink (12) while another system is selected |
-| `G_RelayHover` | system view, settled, cursor on the relay | closes the map | to the sink (10): the relay press |
-| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold | closes the map | the game's |
+| `G_ClusterClose` | cluster view of the Normandy's cluster, settled, its relay system found | to the sink (13): Esc closes the map, B does nothing | to the sink (12) while another system is selected |
+| `G_RelayHover` | system view, settled, cursor on the relay | to the sink (13), as above | to the sink (10): the relay press |
+| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold | to the sink (13) once the sink is proven, else the map's own Close | the game's |
 | `G_GalaxyReturn` | galaxy level, reached through the relay | to the sink (11): back to the relay | to the sink (11) while the Normandy's cluster is selected |
 
 `leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. In
 `G_RelayHover` the director also turns on the controller's A prompt with string 74220035 (`setButtonActive`,
-`setButtonText`). No controller was used in the tests, so that prompt was never seen.
-
-`SetGate` also writes the controller's B label (`_root.controller.setButtonText`). While Back holds the Close message,
-in `G_ClusterClose`, `G_RelayHover` and `G_SystemClose`, B reads the game's string 136915, Exit, which the movie
-already shows beside X. The rest of the time B reads 136914, Zoom Out, the movie's own B label. The game translates
-both, so the mod has no string for them. `DropGate` puts 136914 back on a live panel. Exit was seen on B in system view
-(2026-11-13). The label at cluster level and in planet view was not checked.
+`setButtonText`). It was seen on 2026-11-25, in English and French, with the controller's bar switched on by script.
+`SetGate` also sets the controller's B prompt ([The controller's B](#the-controllers-b)).
 
 The sink is `GalaxyMapNormandySink`, a `BioSFHandler` with handler id 90. The director adds it once to each new map
 panel, at the end of its handler list, because the camera reads the first handler. The game hands a command to the
 last handler in the list whose id matches (read in the game's code). The sink only notes the command, and the director
-acts on it at the top of its next tick (`TakeSinkCommand`). The sink's `HandleInputEvent`, `Update` and
-`HandleButtonRefresh` are empty: the base class would send every mouse event to the movie a second time.
+acts on it at the top of its next tick (`TakeSinkCommand`). The sink's `Update` and `HandleButtonRefresh` are empty,
+and its `HandleInputEvent` only notes where a Back came from ([The controller's B](#the-controllers-b)): the base
+class would send every mouse event to the movie a second time.
 
 To send a command as the movie would, the director swaps the movie's `CloseGalaxyMapGui` string for it, calls
 `_root.exitGalaxyMap`, which sends that string, and puts the Close back (`SendMovieCommand`). The handler runs inside
-the call. When the sink is added, a self-test sends it command 99 this way. Until that command has come back,
-`G_ClusterClose`, `G_RelayHover` and `G_GalaxyReturn` are not used, so the map fails open: Back at cluster level goes
-up to galaxy level as in the game. `G_SystemClose` does not wait for the self-test, since it sends nothing to the sink.
+the call. When the command is the Close itself, the game closes the map inside the call and lets the panel's movie go,
+so `SendMovieCommand` writes nothing back: a write to that panel crashes the game, as a test build did on 2026-11-25.
+It sends nothing to a panel the game has marked for removal (`bToBeRemoved`). When the sink is added, a self-test
+sends it command 99 this way. Until that command has come back, `G_ClusterClose`, `G_RelayHover` and `G_GalaxyReturn`
+are not used, so the map fails open: Back at cluster level goes up to galaxy level as in the game. `G_SystemClose`
+does not wait for the self-test: until it passes, Back there is the map's own Close, for B and Esc alike.
 If another handler on the panel already has id 90, the sink stays out for that opening. Both cases log a line that
 starts with `Sink:`. The self-test passed at every opening in the tests, and the failure was tested by forcing it
 (2026-11-12).
@@ -310,6 +309,67 @@ frame shows the ship at galaxy level.
 One gap is accepted (review of 2026-11-12): after a zoom out of system view into the Normandy's cluster, a Back in the
 first settled frame can still be the game's own. It goes up to galaxy level with no trip, and the map then works as in
 the normal game.
+
+#### The controller's B
+
+Where Esc closes the map, the controller's B does nothing, as in Mass Effect 2, and its prompt is hidden. Mass Effect 2
+shows B only at galaxy level, as Cancel, and in a planet's orbit. The movie sends the same Back for B and for Esc, so
+the sink tells them apart by the input that came first. The game calls each handler's `HandleInputEvent` before it hands
+the key to the movie, in the same call (read in the game's code). The sink notes `BIOGUI_EVENT_BUTTON_B` as the
+controller, and `BUTTON_START`, `KEY_ESCAPE` (Esc sends both) and `MOUSE_BUTTON_LEFT` as another input, in one state,
+`EBackSource` (`SetBackSource`). Stick events leave it as it is, since a stick sends one every frame it moves.
+
+In `G_ClusterClose`, `G_RelayHover` and `G_SystemClose`, once the sink is proven, Back names sink command 13
+(`CloseBack`). The sink notes that Back apart from the other commands (`BackPending`), so a Select of the same frame
+does not replace it. It counts as the controller's only when every Back waiting came from B. At the top of its next
+tick, before the other sink commands, the director takes it (`TakeBackClose`):
+
+- From B: nothing happens, and one line that starts with `Pad B: does nothing` is logged.
+- From anything else, or with no input seen: the director sends the map's own Close through the movie
+  (`SendMovieCommand`), so the game closes the map with its own checks (no box up, no zoom running). The map closes
+  inside that call. The director then drops a Select of the same frame and stops the map's drawing for that frame
+  (`BackClosed`), touches the panel no more, and cleans up at the next tick, as after the movie's own Close. Cleanup
+  thus runs one frame later than when the movie closed the map itself. A refused Close lets the tick go on.
+- After a change of gate, a Back still waiting does nothing.
+
+Each of these logs a line that starts with `Back` or `Pad B:`. `TakeBackClose`, a pause, a close and a new panel
+clear both tags. A Back that never reaches command 13, such as B in planet view, leaves the input tag as it is, and the
+next B, Esc or click writes it again before the movie sends anything.
+
+The B prompt is one state, `EPadB`. `SetPadB` is its only writer, and `SetGate` calls it with what Back does there.
+Each change logs a line that starts with `Pad B:`.
+
+| State | When | B on the bar |
+|---|---|---|
+| `PB_Vanilla` | any other time | the game's own, 136914, Zoom Out |
+| `PB_Hidden` | Back goes to sink command 13, and while the map moves between those places (a zoom, the relay's pull-out or dive, the way out past the edge) | none |
+| `PB_Cancel` | `G_GalaxyReturn` | 168246, Cancel; X reads 136915, Exit |
+| `PB_Exit` | `G_SystemClose` while the sink is not proven, where B closes the map | 136915, Exit |
+
+The bar is the movie's `com.XController` in `_root.xControllerMC`. Its `setButtonActive` only dims a button, so the
+director hides B's clip itself (`_visible`). It finds the clip as the movie's `getButton` does, through `m_ButtonMap`,
+which swaps A and B when the game sets `_global.bSwapXandO` (not tested). No code of the game's writes that
+`_visible`, and the game writes B's label only when the movie starts (`InitializeGalaxyMapGui`), so `SetPadB` waits for
+`_root.bInitializeGalaxy` and then writes each change once. The game writes X at each change of level, blank at
+galaxy level although X closes the map there. In `PB_Cancel` the director shows Exit on X through the movie's
+`updateControllerButton` (`SetPadX`), and shows it again each time it finds the game blanked it (`KeepPadB`), at most
+`PadXRepairsMax` times. Leaving `PB_Cancel`, X gets what the game would show at that level. `DropGate` puts the game's
+bar back on a live panel: B shown with Zoom Out, and X as the game shows it. The labels are the game's strings, so the
+game translates them. 168246 is the Cancel of the game's squad selection box, and it reads Cancel in both talk tables
+of all eight languages.
+
+This was tested in LE1 on 2026-11-25, docked at Noveria, in English and French, with a jump to Newton. The controller's
+buttons were sent as input events, its bar was switched on by script (`HandleButtonRefresh`), and Esc was sent to the
+game's window as a key. Passed: B did nothing in the three close gates, with its clip hidden; Esc closed the map there,
+with the same cleanup as an X close; B and Esc at galaxy level went back to the relay, with Cancel and Exit on the bar
+(Annuler and Sortir in French); planet view kept Zoom Out for B and Esc; X closed the map at galaxy, cluster and system
+level; the bar after a close and a reopen, and after a jump; and `bSinkProven` forced off at `G_SystemClose`, where B
+read Exit and closed the map. Esc and Enter sent back to back on the relay closed the map with no pull-out, but that
+both came in one frame is not proven. After a reopen on the relay, A had no label in 2 of 2 tries, until the cursor left
+the relay and came back. That comes from `UpdatePadPrompt`, which this work did not change. With the bar switched on by
+script while the map was in mouse mode, the Enter button was drawn over A's label; with a real controller the button
+should hide (not tested). The same day the rule was checked by hand with a real Xbox controller. Not run: the close
+sounds, the mouse in the close gates and the swapped layout.
 
 #### Inside a cluster
 
@@ -429,7 +489,7 @@ starts with `Edge:`.
 |---|---|---|
 | `EG_Off` | no edge | nothing |
 | `EG_Building` | the circle and the arrows are made, within one tick | what was made, unless the edge arms or waits |
-| `EG_Armed` | the edge is up: the cursor's reach is written, the banners show and Back closes the map | the circle, the arrows, their banners and the written reach (`DropEdge`) |
+| `EG_Armed` | the edge is up: the cursor's reach is written, the banners show and Esc closes the map | the circle, the arrows, their banners and the written reach (`DropEdge`) |
 | `EG_Waiting` | as `EG_Armed`, but the ship was already past the circle when the edge was built, so the way out stays shut until the ship or the cursor has been inside | as `EG_Armed` |
 | `EG_Leaving` | the ship flew out, until cluster view settles | nothing: the zoom is the map's own |
 | `EG_Entering` | a system was picked at cluster view, until its system view settles | its note of the panel the pick was made on |
@@ -564,13 +624,13 @@ before the relay, the edge and the gate, `UpdateKeptSpot` does three things:
 The rest of the tick then works on the new level: the relay and its banner, the edge, the gate and the "you are here"
 marker. The edge is built in that tick, and it is `EG_Waiting` when the spot is past the circle. The gate is worked out
 for the new level in the same tick ([Back and Select: the gate](#back-and-select-the-gate)): with the relays on
-(`bClusterJump`), Back closes the map in system view while the edge is up, and, once the sink has passed its
-self-test, at the Normandy's cluster when its relay system is found and in system view with the cursor on the relay.
-In every other case Back goes up a level, as in the game. After the edge, `ClampKept` pulls the spot in to the
-cursor's reach (1.2 times `m_fMaxOrbitDistance`) if it is past it. That happens when the reach changed since the
-close: the edge was up then and is not now, or, in Widow, where the edge's reach is smaller than the map's own, the
-other way round. There is no zoom and no blur, but each level a cut crosses plays the map's zoom sound once (read in
-the game's code; nobody has listened for it yet).
+(`bClusterJump`), Esc closes the map in system view while the edge is up, and, once the sink has passed its self-test,
+at the Normandy's cluster when its relay system is found and in system view with the cursor on the relay. B does nothing
+in those places while the sink is proven. In every other case Back goes up a level, as in the game. After the edge,
+`ClampKept` pulls the spot in to the cursor's reach (1.2 times `m_fMaxOrbitDistance`) if it is past it. That happens
+when the reach changed since the close: the edge was up then and is not now, or, in Widow, where the edge's reach is
+smaller than the map's own, the other way round. There is no zoom and no blur, but each level a cut crosses plays the
+map's zoom sound once (read in the game's code; nobody has listened for it yet).
 
 The game's docked opening also asks the movie to show the planet's panel. `ActivateGalaxyMap` calls the camera's
 "show planet panel" (0xc50180), which puts a `displayPlanetPanel` call in a list of the panel's calls to make later.
@@ -647,10 +707,10 @@ was put back at a dock. [using.md](using.md#what-was-tested) lists what was test
 ### Mouse and controller
 
 The controller keeps the game's own control, apart from what the gate changes ([Back and Select: the
-gate](#back-and-select-the-gate)), and a stick move hides the arrow. Mouse movement goes to the director's
-arrow pointer instead of the ring. While the left button is held, the arrow's offset from the ring becomes a virtual
-stick. The director writes it where the game reads mouse movement (`m_fCursorDeltaX/Y`). The game then moves the ring
-as it does for the controller, so selection and the system camera work as usual.
+gate](#back-and-select-the-gate), [The controller's B](#the-controllers-b)), and a stick move hides the arrow. Mouse
+movement goes to the director's arrow pointer instead of the ring. While the left button is held, the arrow's offset
+from the ring becomes a virtual stick. The director writes it where the game reads mouse movement (`m_fCursorDeltaX/Y`).
+The game then moves the ring as it does for the controller, so selection and the system camera work as usual.
 
 The left button selects on press, which would zoom in at the start of every flight. At cluster and system level the
 director blanks that binding, and a short click selects instead. When a press starts on something a click would

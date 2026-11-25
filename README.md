@@ -59,8 +59,9 @@ cluster, takes you back down to your relay.
 In system view, a thin green circle marks the system's edge, as in Mass Effect 2. Fly the ship past it to go up to
 cluster level. Green arrows on it point to the cluster's other systems.
 
-Inside a cluster, a move to another system has no travel prompt and no flyby movie. Back closes the map at cluster
-level and in system view. Details: [docs/using.md](docs/using.md#mass-relays).
+Inside a cluster, a move to another system has no travel prompt and no flyby movie. Esc closes the map at cluster level
+and in system view. There the controller's B does nothing, as in Mass Effect 2: close the map with X. Details:
+[docs/using.md](docs/using.md#mass-relays).
 
 ## Settings
 

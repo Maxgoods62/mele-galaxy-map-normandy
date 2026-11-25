@@ -87,7 +87,7 @@ description, 74220031, names the Off word too: keep the two the same.
 | 74220032 | the value of Mass relay movie when it plays | On |
 | 74220033 | the value of Mass relay movie when it does not | Off |
 | 74220034 | the mass relay's name: the banner beside the relay in system view; in the cluster's other systems, the box under the relay system's name on the banner of the arrow that points to it; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
-| 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there, which no test has shown on screen yet | Plot Mass Relay Jump |
+| 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |
 | 74220037 | its description | Size of the mass relay in system view. |
 
@@ -103,8 +103,11 @@ wider for a long label, so 74220025 to 74220027 and 74220035 can be a little lon
 code lets the words run over the button's edges (not tested). When a label changes the button's width, the game log
 has the line `Enter button: '<label>' is <n> units wide, art widened <x> times`.
 
-The controller's B label and the system names on the arrows' banners are the game's own strings, so they need no
-string of this mod: B reads 136915 (Exit) where Back closes the map, and 136914 (Zoom Out) elsewhere.
+The controller's B and X labels and the system names on the arrows' banners are the game's own strings, so they need no
+string of this mod. At galaxy level after the relay, B reads 168246 (Cancel, the game's word on the B button of its
+squad selection box) and X reads 136915 (Exit). Where B does nothing (cluster level, and system view with the green
+circle), the bar shows no B. If the mod's handler fails its self-test, B reads 136915 (Exit) in system view. Elsewhere B
+is the game's own, 136914 (Zoom Out).
 
 Ids 74220038 to 74229999 are kept for this mod's later strings, and 74220020 is retired: leave them out of your
 files.
@@ -153,8 +156,12 @@ On 2026-11-12, in a French game, the mass relay showed this mod's French words: 
 system view and in the box at cluster level, and "Saut cosmodésique" on the Enter button. The same day the Mass relay
 size row showed its French name, its description and its French percents on the page and on its step page.
 
-On 2026-11-13, in an English game, an arrow's banner showed its system's name in system view, and the controller's B
-label read Exit there.
+On 2026-11-13, in an English game, an arrow's banner showed its system's name in system view.
+
+On 2026-11-25, in English and French games, the controller's bar at galaxy level after the relay read Cancel and Exit
+(Annuler and Sortir), and its A prompt on the relay read this mod's 74220035 (Plot Mass Relay Jump, Saut cosmodésique).
+The bar was switched on by script; a check by hand with a real Xbox controller followed. Read from the game's files,
+168246 is the word for Cancel in both talk tables of all eight languages.
 
 On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 
@@ -168,6 +175,6 @@ On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 
 Still untested: the Mass relay movie row in languages other than English, French and Russian, its description and On
 value in Russian, the Mass relay size row and the relay's words in languages other than English and French, the
-arrows' banners and the B label in languages other than English, the controller's A prompt on the relay in any
-language, the Scan word with a translation, the cases under [When a string is missing](#when-a-string-is-missing), and
-what the toolkit page lists as untested.
+arrows' banners in languages other than English, the controller's B and X labels and its A prompt on the relay in
+languages other than English and French, the Scan word with a translation, the cases under
+[When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as untested.
