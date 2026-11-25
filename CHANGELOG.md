@@ -22,6 +22,15 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   and width of the map's own orbit lines, lit while the cursor is on the relay as a planet's line is. Widow has none, as
   in Mass Effect 2, which draws none in a system with a nebula. Mass Effect 3 shows no such line.
 - At galaxy level after the relay, Back or a pick of your own cluster takes you back down to your relay, with no movie.
+- The way down to a relay works as in Mass Effect 2. After Back at galaxy level, a pick of your own cluster, or a jump
+  with the relay movie off, the map zooms toward the cluster for half a second, then cuts straight into the relay
+  system's view, about a second in all; after the relay movie it cuts at once. The view zooms straight in toward the
+  relay with the ship already parked beside it, the star stays off the middle of the screen, and the view then stays
+  still. Before, the map showed cluster view for about 0.3 s, then a system view
+  centred on the star, then moved the camera and the ship to the relay at once. The first visit to the Armstrong
+  Nebula still stops at cluster level for Hackett's call, as in the normal game. Tested in LE1 on 2026-11-25 with Back,
+  picks of your own cluster and jumps, from Noveria's dock and in space, in six systems and at relay sizes of 50% and
+  200%. Not run: the sounds and a real controller.
 - Esc at cluster level closes the map. Before, it went up to galaxy level.
 - A system's edge, as in Mass Effect 2: a thin green circle round the system, half as far again as the widest orbit the
   map shows, with a green arrow on it toward each other system of the cluster that cluster view shows, under a blue
@@ -72,7 +81,7 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   relay, 74220036 and 74220037 (the Mass relay size row), and new English text in 74220022 (the description of the
   mod's row in Mod Settings). A translation mod made from an earlier version lacks the new ids: build its files again
   from this version's.
-- What the mod loads at game start, its classes and its English strings, takes about 147 KB instead of 72 KB. The relay
+- What the mod loads at game start, its classes and its English strings, takes about 228 KB instead of 72 KB. The relay
   adds about 1.8 MB to what loads with the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The
   mod lets go of it with the rest when the map closes: 75 seconds after the map closed, a test found the package, the
   relay's model, its core and its rings gone from memory.
