@@ -450,7 +450,7 @@ the jump, and the map then dives into that cluster's relay system and parks the 
 | `DiveClusterTime` | `0.3` | seconds | Longest wait at cluster level, during the dive, for the map's own pause there |
 | `RelayLabel` | `"Plot Mass Relay Jump"` | text | The Enter button and the A prompt on the relay if string 74220035 is empty |
 | `TravelScenePath` | the `TravelScene` sequence | object path | Where the director changes the movie and flyby links |
-| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame, with the camera, the trip, the gate and the edge, for this long at 60 frames a second |
+| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame, with the camera and its place, the trip, the gate, the edge and the kept spot, for this long at 60 frames a second |
 
 `ClusterHosts` has one number per cluster, in the order of the cluster numbers, counted from 0: the number at index
 8 is for `Cluster08`. Each number is the relay system, the 02 of `System02`: the system where the relay shows and the
@@ -620,6 +620,17 @@ apply at once. The model, `CorePath`, `GlowPath`, whether there is a core or a g
 back from a pause. Close the map and open it again to see a change there. When a banner is left out, the game log has a
 line that contains `made no clip`.
 
+## Where the map opens
+
+The map opens where the ship was left at cluster or system level, as in Mass Effect 2.
+[how-it-works.md](how-it-works.md#where-the-map-opens) says how.
+
+| Value | Default | Unit | What it does |
+|---|---|---|---|
+| `bRememberSpot` | `TRUE` | on or off | Opens the map again where the ship was left. Off, the map opens where the game puts it, and the spot kept so far is dropped |
+| `bSpotFromPlanetView` | `TRUE` | on or off | Docked, the game opens the map in planet view. On, the map leaves it for the spot. Off, a planet-view opening drops the spot |
+| `SpotTimeout` | `2.0` | seconds | Longest wait, in seconds of open map, for the map's first settled tick. Past it the map stays where the game opened it |
+
 ## Values to read
 
 The director writes these values itself. `live_get` reads them while the Normandy is loaded, and they start over when
@@ -642,6 +653,10 @@ its level loads again.
 | `Trip` | Where a trip through the relay is, from `RT_None` to `RT_Parking` |
 | `DiveStep` | The step of a dive: `DS_ToCluster`, `DS_WaitResume` or `DS_ToSystem` |
 | `Edge` | Where the system's edge is, from `EG_Off` to `EG_Entering` |
+| `KeptSpot` | Where the kept spot is: `KS_None`, `KS_Noted`, `KS_Waiting` or `KS_Placed` |
+| `KeptLevel`, `KeptWorld` | The kept spot's level (2 cluster, 3 system) and the `Active_World` it was noted with |
+| `bSpotThisOpening` | `true` once this opening of the map noted the spot or put it back. A close in planet view then drops the spot |
+| `LatePanelWatch` | After a cut out of planet view, the map's panel, watched for the game's planet panel that comes late; `None` when nothing is watched |
 | `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover`, `G_GalaxyReturn` or `G_SystemClose` |
 | `bSinkProven` | `true` once the sink's self-test has passed for the map's panel |
 | `bRelayHovered` | `true` while the cursor is on the relay |

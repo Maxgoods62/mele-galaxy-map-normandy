@@ -29,7 +29,8 @@ place, because a subclass of that handler broke zooming out of the planet view.
 ## Each frame while the map is open
 
 The director ticks after the input is read and before the galaxy camera moves the cursor, the orange ring
-(`TG_PostAsyncWork`). While the map is closed, it only cleans up.
+(`TG_PostAsyncWork`). While the map is closed, it only cleans up, and drops the spot where the map would open again
+when the Normandy travels ([Where the map opens](#where-the-map-opens)).
 
 The map has four levels: galaxy, cluster, system and planet. At cluster and system level, the director spawns the
 ship and hides the ring's mesh. It scales the camera's cursor speed (`m_fMovementScalar`) by its own flight speed and
@@ -524,6 +525,124 @@ the player is never shut in a system. These failures were not forced in a test.
 The edge was tested in LE1 on 2026-11-13, in Pax and Strenuus, and in Widow on 2026-11-23 with the widest orbit the
 map shows, `EG_Waiting` and the parking's limit. [using.md](using.md#what-was-tested) lists what was run and what was
 not.
+
+### Where the map opens
+
+The game opens the map where plot int 13 (`Active_World`) puts the Normandy. Docked, int 13 names the planet (Noveria
+is 80101), and the map opens in planet view. Otherwise it is system view of the ship's system, with the cursor on the
+last planet picked or on a start spot of the game's. A pick of a planet does not change int 13: in the test of
+2026-11-25 it was 80200 before a pick of Yunthorl, after it, and after the map closed. The game keeps the last planet
+picked, not where the cursor was. Mass Effect 2 opens its map where the ship was left, and the mod does the same.
+
+`NoteKeptSpot` keeps four things on each settled tick at cluster or system level: the level, the ship's offset from
+the level's centre object (the cluster's or the system's sphere), the ship's facing, and int 13. A settled tick has no
+zoom, no pause, no message box and no relay trip, the edge is not being built, left or entered, and the ship is shown.
+At cluster level only the Normandy's own cluster counts, and in system view only its own system. Galaxy level keeps
+what was noted last, because the ship has not moved.
+
+When the map opens again with the same int 13, the spot waits for the map's first settled tick: the first tick after
+the map clears its pause flag (`m_bPaused`), which the movie's first frame does. The ship stays hidden until then.
+In the test, that showed one frame of planet view before the cut in a docked opening, and one or two frames of the
+game's own view before the jump to the spot in a system-view opening. Neither pans: the view jumps. On that tick,
+before the relay, the edge and the gate, `UpdateKeptSpot` does three things:
+
+1. When the map opened in planet view, it leaves it (`LeavePlanetView`). That is a cut to system view in two zoom steps
+   (`CamStep`, as the relay's pull-out does it). `DropPlanetPanel` closes the movie's planet panel as Back closes it
+   (`closePlanetPanel`), then removes it at once (`hidePlanetPanel`), so it never sends its end event (`ClosePlanet`),
+   which would start a zoom up. It also calls `doneOpenPlanetPanel`, which turns the movie's keys on again in case the
+   panel turned them off, and it hides the PC Back button (`backAnim`, Zoom Out) at once, as the movie itself does at
+   every level but planet. The handler's `m_bInPlanetPanel` and `m_bClosingPlanet` go back to false. Then the
+   director watches for the game's late planet panel (below).
+2. When the spot is at cluster level, it cuts up to cluster view the same way (`CutToCluster`), with the Normandy's
+   cluster and system selected, as the map's own Back leaves it.
+3. It puts the cursor and the ship on the spot (`PlaceKept`): on the cursor's plane through the centre, with nothing
+   selected, and the ship facing as it did. It sets the camera's eased position (`m_vLastCameraLocation`) to where the
+   camera settles for that cursor, so the view does not pan there. It also tells the ship code that this level is its
+   own (`LastState`), so the check after a zoom in from galaxy level (`CheckZoomEnd`) does not move the cursor to the
+   Normandy's system when the last opening closed at galaxy level.
+
+The rest of the tick then works on the new level: the relay and its banner, the edge, the gate and the "you are here"
+marker. The edge is built in that tick, and it is `EG_Waiting` when the spot is past the circle. The gate is worked out
+for the new level in the same tick ([Back and Select: the gate](#back-and-select-the-gate)): with the relays on
+(`bClusterJump`), Back closes the map in system view while the edge is up, and, once the sink has passed its
+self-test, at the Normandy's cluster when its relay system is found and in system view with the cursor on the relay.
+In every other case Back goes up a level, as in the game. After the edge, `ClampKept` pulls the spot in to the
+cursor's reach (1.2 times `m_fMaxOrbitDistance`) if it is past it. That happens when the reach changed since the
+close: the edge was up then and is not now, or, in Widow, where the edge's reach is smaller than the map's own, the
+other way round. There is no zoom and no blur, but each level a cut crosses plays the map's zoom sound once (read in
+the game's code; nobody has listened for it yet).
+
+The game's docked opening also asks the movie to show the planet's panel. `ActivateGalaxyMap` calls the camera's
+"show planet panel" (0xc50180), which puts a `displayPlanetPanel` call in a list of the panel's calls to make later.
+In the test the movie made it about 0.1 s after the cut, after the director had removed the panel. The panel slid in
+over the restored view and stayed, with its Travel and Zoom Out buttons, 7 times in 7. So from the cut on, the
+director watches the movie (`WatchLatePanel`). On each tick, before the relay trip and the restore, it reads the
+movie's level, `_root.guiLevel`. Only planet view sets it to `planet`: the camera shows the panel only at the end of a
+zoom into a planet. When the map is at galaxy, cluster or system level and the movie's level is `planet`, the director
+removes the panel as the cut did (`DropPlanetPanel`), once, and logs a line that starts with `Spot:` and gives the
+seconds since the cut. If the panel came before the cut, the cut has removed it, and the watch waits until the map
+closes. The watch also ends when the map closes, when the player zooms into a planet (that panel is the right one),
+and at a new opening. A
+Kismet pause keeps the same movie, so the watch goes on after the Resume. While a message box is open, the director
+waits, because the removal turns the movie's keys back on. The watch is one value, `LatePanelWatch`: the panel it
+watches, or none. `SetLatePanelWatch` is its only writer. This passed in LE1 on 2026-11-25: in 10 docked openings at
+Noveria and the Citadel, the movie made its call 2 to 5 ticks after the cut (0.04 to 0.09 s), the director removed the
+panel each time, and no frame showed its text, picture or Travel button. One frame showed the panel's edge, and the
+Zoom Out button faded out over up to 0.2 s. Since then `DropPlanetPanel` hides that button at once
+(`_root.backAnim._visible`). A third test the same day, three docked openings at Noveria with frame captures, showed
+neither the button nor the panel's edge, and a planet view picked afterwards still had its Zoom Out button.
+
+The director keeps the spot in one state, `EKeptSpot`. `SetKeptSpot` is its only writer, and each change logs a line
+that starts with `Spot:`.
+
+| State | What happens | What `SetKeptSpot` undoes |
+|---|---|---|
+| `KS_None` | No spot. The map opens where the game puts it | The spot's values are cleared |
+| `KS_Noted` | A spot is kept, and noted again on each settled tick | Nothing |
+| `KS_Waiting` | The map opened again with the same int 13. The ship stays hidden until the first settled tick. A Kismet pause keeps this state until the Resume; a close goes back to `KS_Noted` | Nothing: the next tick that reaches the ship shows it on the cursor |
+| `KS_Placed` | The tick of the restore, from the placement to the reach check | Nothing |
+
+The spot is dropped in these cases:
+
+- int 13 changes: a move to another system of the cluster, a jump, or a plot change;
+- the map closes or pauses in a planet view the player picked after the spot was noted or put back in that opening
+  (`KeptSpotInactive`: the director's last tick was at planet view, and `bSpotThisOpening` is set). That planet is
+  where the ship was left. The game's own next opening is system view with the cursor on that planet, selected. A
+  planet view the game opened, where the restore failed open, keeps the spot for the next opening;
+- the map opens with another int 13, or at galaxy level (`bVanillaOpening`);
+- the director is destroyed.
+
+The director lives in the Normandy's level, so a save load, or leaving the ship, forgets the spot. Keeping it in the
+save would need plot values of the mod's own, and it has none.
+
+The restore fails open. In any of these cases the state goes back to `KS_Noted` with a log line that contains `fail
+open`:
+
+- the map does not settle within `SpotTimeout` (2 s);
+- a relay trip or the edge is already running;
+- a message box is open;
+- the map is at a level other than system view or planet view when it settles;
+- a cut does not end.
+
+The map then stays where it is, and the ship shows on the map's own cursor. The next settled tick notes that spot
+instead.
+
+Docked, the camera's `Active_World` holds the planet. After a spot at cluster level is put back, a pick of the
+Normandy's own system there is a travel to it (`SystemTransition`) that leaves the dock. The map's own Back, and the
+edge's way out, already lead to the same thing.
+
+This was tested in LE1 on 2026-11-25, docked at the Citadel and at Noveria, and in space in Pax and Strenuus. Passed:
+the spot in system view and in cluster view, from a dock and in space, with the same place and facing and no pan (the
+camera's place was the same on every tick of a trace); the drop after a move to another system and after a jump; the
+drop after a close in a picked planet view, and the game's own opening after it; a close at galaxy level after the
+relay's pull-out, which brought back the spot from before it (closed with the movie's own close, the pad's X: Esc there
+goes back to the relay); a close with the cursor on the relay and one with a planet selected; `bRememberSpot` off,
+and `SpotTimeout` at 0, which failed open; and a spot past the circle, `EG_Waiting` and the pull-in to the cursor's
+reach, with the spot set by hand. That last case cannot be reached by flying in Widow: past the circle the ship leaves
+the system at once. One check failed: the late planet panel above. Its fix passed a second test the same day.
+Not run: the zoom sounds, which need someone to listen, the controller, a Kismet pause before the first settled tick,
+`bSpotFromPlanetView` off, the other ways to fail open, and a pick of the Normandy's own system after a cluster spot
+was put back at a dock. [using.md](using.md#what-was-tested) lists what was tested.
 
 ### Mouse and controller
 

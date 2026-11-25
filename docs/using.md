@@ -16,6 +16,7 @@ levels, and the way you travel from one cluster to another:
   ([Mass relays](#mass-relays)).
 - A system has an edge, as in Mass Effect 2: a green circle that you fly past to leave the system
   ([The system's edge](#the-systems-edge)).
+- The map opens where you left the ship, as in Mass Effect 2 ([Where the map opens](#where-the-map-opens)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
 ship flies. The name labels stay. At galaxy level and in planet view, there is no ship: the marker shows at galaxy
@@ -135,6 +136,35 @@ no arrow. Later that day, in Widow: the parking at 150% to 200% beside the relay
 relay's side at 75% to 200% (and in Hercules at 200%) clear of the relay, the way out at 200% with the cursor over the
 relay, and the circle drawn again when a planet the map hides was shown. Not run: the way out with the controller's
 stick, and the B prompt at cluster level and in planet view.
+
+Where the map opens (the map opening again where the ship was left) was tested in LE1 on 2026-11-25, in English:
+docked at the Citadel and at Noveria, and in space in Pax and Strenuus. The map opened again on the same spot, facing
+the same way, in system view and in cluster view, with no pan. The spot also came back after a close at galaxy level
+(with the pad's X close: Esc there goes back to the relay), with the cursor on the relay, and with a planet selected.
+The map forgot the spot after a move to another system, after a jump, and after a close in the view of a picked
+planet. A spot past the system's circle was set by hand, because flying out past Widow's circle leaves the system at
+once. The test found one fault, every time: after the map opened at a dock, the planet's panel slid in over the map a
+moment later and stayed, with its Travel and Zoom Out buttons. This version fixes it: a second test the same day
+opened the map 10 times at a dock, and the panel's text and buttons showed in no frame. Its Zoom Out button could
+still fade out for a fifth of a second. That is fixed too, and a third test showed it no more. Not run: the zoom
+sounds and the controller.
+
+## Where the map opens
+
+Close the map in system view or cluster view, and it opens there again, with the ship on the same spot and facing the
+same way. This also works when the Normandy is docked: the map then leaves the planet view the game opens it in, so
+you see that view for one frame first, and may hear the planet panel's sound. In space, you may see the game's own
+view for one or two frames before the map jumps to your spot. If you close the map at galaxy level, it opens at the
+last spot the ship had in a cluster or a system.
+
+After a travel the map opens where the game puts it. A travel is a move to another system, a jump, or a landing. If
+you close the map in the view of a planet you picked, the map forgets your spot: next time it opens in system view
+with the cursor on that planet, as the game does. Go back up to system view first, and the map opens where you close
+it, as usual. Loading a save or leaving the Normandy also forgets the spot.
+
+Going back to the spot plays the map's zoom sound once for each level it moves: none in space when you left the ship
+in system view, one to cluster view, one from a dock to system view, two from a dock to cluster view. This has not
+been tested in game yet ([What was tested](#what-was-tested)).
 
 ## Controls
 
@@ -320,6 +350,7 @@ Your choices apply the next time you open the galaxy map.
   Trackers (LE1) worked before v1.5. With the jump, v1.5 could show one of its mission names over the Normandy's
   system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
   Trackers 1.3. Galaxy Map Trackers was not run with the mass relays. Other galaxy map mods have not been tested.
+- The map forgets where you left the ship when you load a save or leave the Normandy.
 
 ## If something is wrong
 
@@ -365,6 +396,19 @@ edge does not use that handler, so Back in system view should still close the ma
 Without the circle, Back in system view goes up to cluster level, as in the normal game, so you can still leave the
 system. With a logger ASI, the game log has a line that contains `fail open` when the mod tried to make the circle and
 could not. This case was not tested.
+
+### The map opens where the game puts it
+
+The map opens where the game puts it after any travel, after you closed it in the view of a planet you picked, after
+a save load, and after you left the Normandy. Otherwise, with a logger ASI, the game log has a line that contains
+`Spot:` and `fail open` that says why the spot was not put back. A test saw that line when the mod's wait for the map
+was set to 0 seconds.
+
+### The planet's panel stays over the map
+
+After the map opens on your spot from a dock, the planet's panel, with its Travel and Zoom Out buttons, should not
+show. If it does, Esc still closes the map. With a logger ASI, the game log has lines that start with `Spot:` and say
+whether the mod saw the panel come and removed it. Please report it ([Report a problem](#report-a-problem)).
 
 ### Report a problem
 
