@@ -1,31 +1,32 @@
 # Translating Galaxy Map Normandy
 
-This page is for modders who want Galaxy Map Normandy in their own language. Every word the mod shows in game, its
-name included, is a string in its talk files, so a translation needs no change to the mod. A translation is your own
-mod: you ship it, and this mod never includes your text.
-
+Every word Galaxy Map Normandy shows in game, its name included, is a string in its talk files, so you can translate
+it with a mod of your own and no change to this one.
 [Translating my mods](https://github.com/Maxgoods62/mele-maxgoods-toolkit/blob/main/docs/translating.md) says how to
-build that mod in LE1. Galaxy Map Normandy is a mod with talk files: your mod holds copies of its files for your
-language, under the same names, at a mount above 7422 that no other mod uses.
+build it in LE1. This is a mod with talk files: your mod holds copies of its files for your language.
 
 ## What a translation mod holds
 
 1. Take this mod's files for your language from `DLC_MOD_GalaxyMapNormandy/CookedPCConsole`, in the mod's download or
-   in your game's `BioGame/DLC` folder ([the files](#the-files)).
+   in your game's `BioGame/DLC` folder ([the files](#the-files)). Take both files when your language has two codes.
 2. Open each file in Legendary Explorer and replace the text of the ids you translate, in both of its talk tables,
-   `GlobalTlk_tlk` and `GlobalTlk_tlk_M`.
-3. Make a DLC folder of your own ([the DLC folder](https://github.com/Maxgoods62/mele-maxgoods-toolkit/blob/main/docs/translating.md#the-dlc-folder)), whose mount is above 7422, this
-   mod's mount, and used by no other mod. Put your files in its `CookedPCConsole`, with exactly the names of the files
-   they replace.
+   `GlobalTlk_tlk` and `GlobalTlk_tlk_M`: a male Shepard sees the second (tested), a female Shepard the first (not
+   tested).
+3. Make a DLC folder of your own ([the DLC folder](https://github.com/Maxgoods62/mele-maxgoods-toolkit/blob/main/docs/translating.md#the-dlc-folder)), whose mount is above this mod's,
+   7422, and used by no other mod. Put your files in its `CookedPCConsole`, with exactly the names of the files they
+   replace.
 4. Install your mod with M3, with the game closed. Galaxy Map Normandy stays installed.
 
-A new version of this mod can add ids or change their English text, and its entry in the
-[CHANGELOG](../CHANGELOG.md) lists them. Your files replace this mod's files whole, so an id they lack should lose its
-text (not tested): build your files again from the new version's files.
+A new version can add ids or change their English text, and since v1.4 its entry in the [CHANGELOG](../CHANGELOG.md)
+lists them. Your files replace this mod's files whole, so an id they lack should lose its text (not tested): build
+them again from the new version's files. Files made from v1.1 or earlier lack 74220023 and 74220024 (Flight sound
+volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
+74220029 (the percents), and from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row).
 
 ## The files
 
-The game reads the file of its text language.
+A game reads the file of the code it runs
+([which code runs](https://github.com/Maxgoods62/mele-maxgoods-toolkit/blob/main/docs/translating.md#the-talk-files)).
 
 | Language | Code | File |
 |---|---|---|
@@ -34,22 +35,19 @@ The game reads the file of its text language.
 | German | DE, GE | `DLC_MOD_GalaxyMapNormandy_GlobalTlk_DE.pcc`, `DLC_MOD_GalaxyMapNormandy_GlobalTlk_GE.pcc` |
 | Italian | IT, IE | `DLC_MOD_GalaxyMapNormandy_GlobalTlk_IT.pcc`, `DLC_MOD_GalaxyMapNormandy_GlobalTlk_IE.pcc` |
 | Spanish | ES | `DLC_MOD_GalaxyMapNormandy_GlobalTlk_ES.pcc` |
-| Polish | PL, PLPC | `DLC_MOD_GalaxyMapNormandy_GlobalTlk_PL.pcc`, `DLC_MOD_GalaxyMapNormandy_GlobalTlk_PLPC.pcc` |
-| Russian | RU, RA | `DLC_MOD_GalaxyMapNormandy_GlobalTlk_RU.pcc`, `DLC_MOD_GalaxyMapNormandy_GlobalTlk_RA.pcc` |
+| Polish | PLPC, PL | `DLC_MOD_GalaxyMapNormandy_GlobalTlk_PLPC.pcc`, `DLC_MOD_GalaxyMapNormandy_GlobalTlk_PL.pcc` |
+| Russian | RA, RU | `DLC_MOD_GalaxyMapNormandy_GlobalTlk_RA.pcc`, `DLC_MOD_GalaxyMapNormandy_GlobalTlk_RU.pcc` |
 | Japanese | JA | `DLC_MOD_GalaxyMapNormandy_GlobalTlk_JA.pcc` |
-
-This mod's build makes the files from one `src/tlk/<language>.tsv` per language (`INT.tsv` for English, `FR.tsv` for
-both French files) with the toolkit's `lectool tlkpackage`, which writes both talk tables.
 
 ## The string ids
 
-[src/tlk/INT.tsv](../src/tlk/INT.tsv) lists every id with its English text, one per line (the id, a tab, the text),
-and the other files in `src/tlk/` hold the same ids in each language. The table below says where each one shows.
+[src/tlk/INT.tsv](../src/tlk/INT.tsv) lists every id with its English text, and the other files in `src/tlk/` hold
+the same ids in each language.
 
-Each setting has a name and a description. The name shows on the setting's row, as the title of the pane on the right
-and as the title of its step page. The description shows in the pane on the right. Mass relay movie has no step
-page: its row shows 74220032 (On) or 74220033 (Off). These hold the game's own words for On and Off, string ids 184267
-and 184268 in your language's game files. The description, 74220031, names the Off word too: keep the two the same.
+Each setting has a name, shown on its row and as the title of the pane on the right and of its step page, and a
+description, shown in that pane. Mass relay movie has no step page: its row shows 74220032 (On) or 74220033 (Off).
+These hold the game's own words for On and Off, string ids 184267 and 184268 in your language's game files. The
+description, 74220031, names the Off word too: keep the two the same.
 
 | Id | Where it shows | English |
 |---|---|---|
@@ -73,7 +71,7 @@ and 184268 in your language's game files. The description, 74220031, names the O
 | 74220017 | the last row of the settings page, and the title of the pane on the right for that row | Restore defaults |
 | 74220018 | its description | Sets every setting on this page back to its default. |
 | 74220019 | the subtitle of the settings page | Changes show the next time the map opens. |
-| 74220020 | no longer used: leave it out, and never give the number to a new string | |
+| 74220020 | no longer used: leave it out | |
 | 74220021 | right of the step in use | Current |
 | 74220022 | the description of the mod's row in Mod Settings | Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie. The same for every save. |
 | 74220023 | a setting's name | Flight sound volume |
@@ -92,21 +90,33 @@ In 74220028 and 74220029, `{0}` is the number. Write a percent as the game does 
 French 100 % with a no-break space (U+00A0) before the %. Never use U+202F, the narrow no-break space: the game's fonts
 lack it.
 
-The mod's name is also the subtitle of each step page, a line about 459 pixels wide: keep it about as long as "Galaxy
-Map Normandy".
+As the subtitle of a step page, the mod's name has a line about 459 pixels wide: keep it about as long as "Galaxy Map
+Normandy".
 
-Ids 74220034 to 74229999 are kept for this mod's later strings, and 74220020 is retired: leave them out of your
-files.
+Ids 74220034 to 74229999 are kept for this mod's later strings: leave them out of your files.
 
 ## When a string is missing
 
-The game log below is `Logs\DebugLogger.log` in `Binaries\Win64`, written when a logger ASI such as LE1DebugLogger is
-installed.
+This section comes from the code and has not been tested. The game log is `Logs\DebugLogger.log` in
+`Binaries\Win64`, which a logger ASI such as LE1DebugLogger writes.
 
-These two cases come from the code and have not been tested in the game. If 74220028 or 74220029 has no `{0}`, the
-pages use the English pattern, and the game log has a line that contains `Percent pattern`. If 74220025, 74220026 or
-74220027 is empty, the button shows the English word, and the game log has a line that contains
-`Enter button: strings`.
+If 74220028 or 74220029 has no `{0}`, the pages use the English pattern, and the log has a line with
+`Percent pattern`. If 74220025, 74220026 or 74220027 is empty or missing from the file the game reads, the button
+shows the English word, and the log has a line with `Enter button: strings`. The Enter button narrows down the cause:
+
+- English words and that log line: the file the game read lacks those ids or leaves them empty, as files made from
+  v1.2 or earlier do.
+- English words without it: the game runs English or a code not in [the files](#the-files), or your file has English
+  words there.
+- This mod's words in your language: the game read this mod's file, such as the one for your language's other code,
+  or the table of your file that you left unchanged.
+- Words that are neither this mod's nor your current ones: a file of the same name at a higher mount, such as another
+  translation or an old copy of yours, or another mod with the same ids.
+
+The toolkit page lists the causes under
+[When your text does not show](https://github.com/Maxgoods62/mele-maxgoods-toolkit/blob/main/docs/translating.md#when-your-text-does-not-show),
+and [Check it in the game](https://github.com/Maxgoods62/mele-maxgoods-toolkit/blob/main/docs/translating.md#check-it-in-the-game)
+says how to see the code and the file the game reads.
 
 ## What has been tested
 
@@ -114,14 +124,23 @@ On 2026-11-09, in LE1:
 
 - A translation mod built as above, at mount 7480 with a test copy of the English file, replaced the mod's name, a
   setting's name and the percents in an English game. A French game kept this mod's French text, since the
-  translation mod had no French file.
+  translation had no French file.
 - A test text for the mod's name in this mod's own Russian files showed on its row in Mod Settings, in the pane on the
   right and on the titles of its pages. The French and Japanese files showed their own percents and words.
 
 On 2026-11-10, in a French game, the Mass relay movie row showed its French name, its description and its two
 values, and the mod's row in Mod Settings showed its new French description.
 
-Still untested: this mod at a newer version under a translation mod built from an older version's files, the Mass
-relay movie row in languages other than English and French, two translation mods for the same language, a lower
-mount, a DLC that defines the same ids in files of other names, and the two cases under
-[When a string is missing](#when-a-string-is-missing).
+On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
+
+- Without a translation mod, a Russian game showed this mod's Russian words on the Enter button, at both levels.
+- A test mod at mount 7481 held copies of this mod's `_RA` and `_RU` files, with a different marker in each file and
+  table in place of the mod's name, a setting's name and the three Enter button words. With English VO off a Russian
+  game ran `RA` and showed the `_RA` markers, with it on `RU` and the `_RU` ones, from `GlobalTlk_tlk_M` in both, on
+  the Enter button at both levels and on the mod's row in Mod Settings. In the `RA` game, the settings page also
+  showed the Mass relay movie row's Russian name and Off value from the copy.
+- An English game with the same test mod showed this mod's English words.
+
+Still untested: the Mass relay movie row in languages other than English, French and Russian, its description and On
+value in Russian, the Scan word with a translation, the cases under
+[When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as untested.

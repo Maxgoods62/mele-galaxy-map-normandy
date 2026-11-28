@@ -14,7 +14,7 @@ if [[ -f "$HERE/build.env" ]]; then . "$HERE/build.env"; fi
 TOOLKIT="${MELE_TOOLKIT:-$HERE/../../mele-maxgoods-toolkit}"
 # The toolkit commit a release is built with: scripts/release.sh refuses a build from any other. A test build at another
 # commit only gets a note. It is set here, so build.env can't change it.
-TOOLKIT_COMMIT=177b44870437538df30531edfe0866598ef09104
+TOOLKIT_COMMIT=c5a1aa4d05a6df94f20563b596a763b20e1487d4
 DOTNET="${MELE_DOTNET:-dotnet.exe}"
 VGMSTREAM="${MELE_VGMSTREAM:-vgmstream-cli}"
 LE_DIR="${MELE_LE_DIR:?set MELE_LE_DIR to the Legendary Edition folder, as a Windows path}"
@@ -45,7 +45,7 @@ command -v "$VGMSTREAM" >/dev/null || die "$VGMSTREAM not found: set MELE_VGMSTR
 [[ -f "$TOOLKIT/tools/mele-mcp/external/LegendaryExplorer/LegendaryExplorer/LegendaryExplorerCore/LegendaryExplorerCore.csproj" ]] \
     || die "the toolkit's LEC submodule is missing: git -C '$TOOLKIT' submodule update --init"
 
-# A build that stops leaves no stamp: the old one goes now, and the new one is written last (step 8).
+# A build that stops leaves no stamp: the old one goes now, and the new one is written last (step 9).
 rm -f "$HERE/dist/build.stamp" "$HERE/dist/build.stamp.tmp"
 mkdir -p "$BUILD/tools" "$BUILD/sound"
 
@@ -144,7 +144,24 @@ mcp() {
     MELE_DOTNET="$DOTNET" MELE_DLL="$(win "$BUILD/tools/mele-mcp/MeleMcp.dll")" MELE_LE_DIR="$LE_DIR" \
         python3 -I "$TOOLKIT/tools/mele-mcp/scripts/mcp_call.py" "$@"
 }
-json() { python3 -I -c 'import json, sys; it = iter(sys.argv[1:]); print(json.dumps(dict(zip(it, it))))' "$@"; }
+# json <key> <value>...: a JSON object, every value a string. A key written <key>:= takes its value as JSON
+# (json game LE1 installed:= false), as in the other mods' build.sh: a tool refuses "false" for a bool.
+json() {
+    python3 -I -c 'import json, sys
+a = sys.argv[1:]
+if len(a) % 2:
+    sys.exit("json: an odd number of arguments (key value pairs): %s" % a)
+out = {}
+for k, v in zip(a[0::2], a[1::2]):
+    if k.endswith(":="):
+        try:
+            out[k[:-2]] = json.loads(v)
+        except ValueError:
+            sys.exit("json: %s %r is not JSON" % (k, v))
+    else:
+        out[k] = v
+print(json.dumps(out))' "$@"
+}
 
 # 1. Startup_MOD_GalaxyMapNormandy.pcc: the classes, loaded at startup through AutoLoad.ini.
 echo "== classes"
@@ -320,7 +337,62 @@ cp "$BUILD"/{Startup_MOD_GalaxyMapNormandy,ModSettings_Submenus_GalaxyMapNormand
 echo "built $(win "$DIST") (modver $modver)"
 ls -l "$COOKED" | tail -n +2
 
-# 8. dist/build.stamp, written last so that a build that stops leaves none. scripts/release.sh checks it against the
+# 8. What each language shows, read from the mod folder as the game reads it: for each of LE1's 13 text codes and both
+# genders, the file each GlobalTalkTable line loads and the table that answers each id the mod defines or uses. Only the
+# base game and this mod count (installed false), so another mod on this machine changes nothing, and the text must be
+# src/tlk's. An error or a warning stops the build, since a release must have none: a string that shows empty, words
+# other than src/tlk's, Cyrillic or Japanese letters in a Latin-script language, a male table that differs from the
+# female one, or two codes of one language (RA and RU) that differ, as in the Russian report of 2026-11-28. Infos, such
+# as the mod's name in English in every language, are only printed.
+echo "== strings shown"
+# An older toolkit has no strings_shown: mcp_call.py then says "Unknown tool" on stderr and prints nothing.
+status=0
+mcp strings_shown "$(json game LE1 mod "$(win "$DIST")" installed:= false expect "$(win "$HERE/src/tlk")" limit:= 200)" \
+    > "$BUILD/strings_shown.json" 2> "$BUILD/strings_shown.err" || status=$?
+cat "$BUILD/strings_shown.err" >&2
+if (( status != 0 )); then
+    grep -q "Unknown tool: 'strings_shown'" "$BUILD/strings_shown.err" && die "the toolkit has no strings_shown tool: the toolkit needs strings_shown"
+    cat "$BUILD/strings_shown.json" >&2
+    die "strings_shown failed (above)"
+fi
+# Exit 1: errors or warnings. Exit 2: the tool printed nothing, or not the result this step reads (an older strings_shown).
+python3 -I - "$BUILD/strings_shown.json" <<'EOF' || status=$?
+import json, sys
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+path = sys.argv[1]
+text = open(path, encoding="utf-8", errors="replace").read()
+try:
+    r = json.loads(text)
+    if not isinstance(r, dict):
+        raise ValueError("not a JSON object")
+    missing = [k for k in ("findings", "errors", "warnings", "infos", "ids") if k not in r]
+    if missing:
+        raise ValueError("no " + ", ".join(missing))
+    if not isinstance(r["findings"], list) or not all(isinstance(f, dict) for f in r["findings"]):
+        raise ValueError("findings is not a list of objects")
+    if not all(type(r[k]) is int for k in ("errors", "warnings", "infos", "ids")):
+        raise ValueError("errors, warnings, infos and ids are not all numbers")
+except ValueError as e:
+    print(f"{path}: {e}" + (f". It holds:\n{text[:2000]}" if text.strip() else ": it is empty"), file=sys.stderr)
+    sys.exit(2)
+for f in r["findings"]:
+    codes = " ".join(map(str, f.get("codes") or [])) or "-"
+    print(f'{f.get("severity") or "?"} {f.get("check") or "?"} {f.get("id") or "-"} [{codes}] {f.get("gender") or "-"}: {f.get("message") or ""}')
+total = r["errors"] + r["warnings"] + r["infos"]
+if total > len(r["findings"]):
+    print(f"(the first {len(r['findings'])} of {total} findings)")
+print(f'strings shown: {r["ids"]} ids, {r["errors"]} errors, {r["warnings"]} warnings, {r["infos"]} infos, {r.get("seconds", "?")} s')
+sys.exit(1 if r["errors"] or r["warnings"] else 0)
+EOF
+case $status in
+    0) ;;
+    1) die "strings_shown found errors or warnings (above): a release must have none" ;;
+    2) die "strings_shown printed no result (above): the toolkit needs strings_shown" ;;
+    *) die "the strings_shown check stopped (exit $status, above)" ;;
+esac
+
+# 9. dist/build.stamp, written last so that a build that stops leaves none. scripts/release.sh checks it against the
 # repo, the toolkit and dist/Galaxy Map Normandy. A dirty count is "changed" when the folder changed during the build.
 read -r mod_commit mod_dirty _ <<< "$mod_state"
 [[ "$(git_state "$HERE")" == "$mod_state" ]] || mod_dirty=changed
