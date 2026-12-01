@@ -1,0 +1,18 @@
+ROW	Label	X	Y	NameText	VisibleConditional	VisibleFunction	VisibleParameter	UsableConditional	UsableFunction	UsableParameter
+1	Cluster01	0.29	0.61	Serpent Nebula	1	974	1	1	974	1
+3	Cluster03	0.49	0.78	Local Cluster	0	4681	0	0	4681	0
+6	Cluster07	0.57	0.75	Exodus Cluster	1	974	1	1	974	1
+7	Cluster08	0.56	0.69	Horse Head Nebula	1	974	1	1	974	1
+8	Cluster09	0.78	0.72	Hades Gamma	1	974	1	1	974	1
+9	Cluster10	0.84	0.41	Sentry Omega	1	1008	1	1	1008	1
+10	Cluster11	0.78	0.61	Attican Beta	1	974	1	1	974	1
+11	Cluster12	0.62	0.34	Pangaea Expanse	1	1007	1	1	1007	1
+12	Cluster13	0.84	0.67	Voyager Cluster	1	974	1	1	974	1
+13	Cluster14	0.74	0.8	Artemis Tau	1	974	1	1	974	1
+14	Cluster15	0.85	0.55	Armstrong Nebula	1	974	1	1	974	1
+15	Cluster16	0.69	0.58	Maroon Sea	0	2507	1	0	2507	0
+16	Cluster17	0.62	0.63	Argos Rho	1	974	1	1	974	1
+17	Cluster18	0.61	0.44	Hawking Eta	1	974	1	1	974	1
+18	Cluster19	0.75	0.5	Kepler Verge	1	974	1	1	974	1
+19	Cluster20	0.65	0.49	Styx Theta	0	2508	1	0	2508	0
+20	Cluster21	0.7	0.67	Gemini Sigma	1	974	1	1	974	1
