@@ -1,0 +1,2140 @@
+Class GalaxyMapNormandyLive extends GalaxyMapNormandyLiveBase;
+
+// Live travel, Stage 1 (ai-docs/60-live-travel; final design 7.1-7.4, 7.7, 8, 9; lead decisions D1-D12): the trip. It
+// is compiled into GalaxyMapNormandy_NOR10.pcc (the level LE1CP's Sideloader loads with the Normandy), never into the
+// startup package; the director makes one by its class path at its first tick and calls it only through
+// GalaxyMapNormandyLiveBase. It never names the director's class: the director gives the map's facts in the base's
+// fields before each TickLive.
+// What it owns: ELiveTrip (SetLiveTrip is its only writer, and the only place that starts or ends anything), the trip
+// clock (7.4), the pose each tick, the contract ints 768-779 (8.1: written on state and leg changes, once a second in
+// flight and when the director goes, never per frame; 769-779 first, 768 last), the two markers (8.4, D1), the parked
+// spot (8.3), the reconcile at the first tick (7.7) and the resume after a load (9). It plans with
+// GalaxyMapNormandyRoute: Plan is the plan being built or ready (RequestPlan), Trip the plan being flown (SetCourse).
+// Stage 1 (D10) flies inside the ship's own system only: no int 13 or 105 write (CommitWorld is there for Stage 2 on),
+// no FTL, jump or crossing leg. Every line it logs starts with "Live:" (D11); it shows the player no text.
+
+enum ELiveTrip
+{
+    LT_None,
+    LT_Departing,
+    LT_Spooling,
+    LT_Underway,
+    LT_Held,
+    LT_Stopping,
+    LT_Parked
+};
+
+var transient ELiveTrip LiveTrip;
+var transient string TripWhy;
+// LT_Departing left from LT_Parked (set and cleared by SetLiveTrip only): a departure that does not get under way goes
+// back to that park, which the contract still holds (D6), instead of ending at LT_None (EndDeparture).
+var transient bool bDepartFromPark;
+// Stage 1's two views (made in Init, ticked at the end of TickLive): plan mode (GalaxyMapNormandyPlanView, design 4) and
+// a trip on the open map (GalaxyMapNormandyTripView, design 7.5).
+var transient GalaxyMapNormandyPlanView PlanView;
+var transient GalaxyMapNormandyTripView TripView;
+// Real seconds in the current trip state.
+var transient float StateTime;
+var transient bool bStarted;
+var transient float BornTime;
+
+// ---- the plan (RequestPlan) and the trip (SetCourse) ---------------------------------------------------------------
+var transient GalaxyMapNormandyRoute Plan;
+var transient int PlanOrigin;
+var transient int PlanDest;
+var transient int PlanSys;
+var transient int PlanPace;
+// The free start a plan was asked from (Route.Begin's At and Yaw; bPlanFree FALSE for a departure from an orbit), and the
+// trip's once the course is set or a resume re-planned it: DirectorGone hands the trip's to the next director
+// (LiveBase's Handoff*), so an elevator ride plans the same trip again from the same spot.
+var transient bool bPlanFree;
+var transient Vector PlanAt;
+var transient int PlanYaw;
+var transient bool bTripFree;
+var transient Vector TripAt;
+var transient int TripYaw;
+var transient GalaxyMapNormandyRoute Trip;
+// 770 (the planner's origin: a planet code for a departure from its orbit, the system code for a free start), 771, the
+// system and the pace in %.
+var transient int TripOrigin;
+var transient int TripDest;
+var transient int TripSys;
+var transient int TripPace;
+var transient int PacePct;
+// Resume (7.7, 9): Trip is a re-plan of the saved trip, to be started at ResumeLeg and ResumeProgress when it matches.
+var transient bool bResume;
+var transient int ResumeLeg;
+var transient int ResumeKind;
+var transient int ResumeFrom;
+var transient int ResumeTo;
+var transient int ResumeLegs;
+var transient int ResumeState;
+var transient float ResumeProgress;
+var transient float ResumeElapsed;
+// ResumeLegT: the saved leg's time in s (777). bResumeHandoff: the adopted trip's free start came from the director that
+// went (ResumeAt, ResumeYaw). bResumeEntry: a free start with no handoff (a load) re-planned from the entry spot; it
+// goes on at the time the saved trip had to go (ApplyResume), never from leg 0.
+var transient float ResumeLegT;
+var transient bool bResumeHandoff;
+var transient Vector ResumeAt;
+var transient int ResumeYaw;
+var transient bool bResumeEntry;
+// Round 4: ResumeAfter, the saved trip's seconds after the saved leg (779 bits 24-30, whole seconds; 0 in a save from
+// before round 4). ResumeSpot: the resume spot Trip was planned from (ResumeSpotShare, ResumeSpotTurnDeg).
+// ResumeLongest, ResumeLongestSpot: the longest re-plan so far while the spots are tried in turn, flown when none holds
+// the saved time to go; dropped (DropResumeLongest) on every way out of LT_Departing and when the director goes.
+var transient int ResumeAfter;
+var transient int ResumeSpot;
+var transient GalaxyMapNormandyRoute ResumeLongest;
+var transient int ResumeLongestSpot;
+
+// ---- the clock and the pose (7.4, 5.11) ----------------------------------------------------------------------------
+var transient int Leg;
+var transient float LegTime;
+var transient float ClockRate;
+var transient float RateFrom;
+var transient float RateTo;
+var transient float RateT;
+var transient float RateDur;
+var transient bool bEaseIn;
+var transient bool bOpenHold;
+var transient float OpenHold;
+var transient bool bPose;
+var transient Vector PoseOffset;
+var transient Vector PoseHeading;
+var transient int PoseYaw;
+var transient float PoseSpeed;
+// The map's display: from the ship's old spot to the pose over BlendSeconds at Underway; the framing point from the
+// last one to the leg's centre over FrameSeconds.
+var transient bool bBlend;
+var transient float BlendT;
+var transient Vector BlendFrom;
+var transient int BlendYawFrom;
+var transient Vector FrameFrom;
+var transient Vector FrameTo;
+var transient float FrameT;
+
+// ---- the contract (8.1) and the foreign-write watch (6.7) --------------------------------------------------------
+var transient int Serial;
+var transient int ExpectedWorld;
+var transient int Watch45;
+var transient float CheckpointAge;
+var transient float PoseLogAge;
+
+// ---- the markers (8.4) -------------------------------------------------------------------------------------------
+var transient DynamicSMActor_Spawnable PoseMarker;
+var transient DynamicSMActor_Spawnable SubjectMarker;
+
+// ---- parked (8.3) ------------------------------------------------------------------------------------------------
+var transient int ParkSystem;
+var transient int ParkKind;
+var transient int ParkYaw;
+var transient Vector ParkOffset;
+
+// ---- tuning (live_set on this object) -----------------------------------------------------------------------------
+// DepartTimeout: the longest wait in LT_Departing for the camera to settle (7.2). SpoolSeconds, SpoolLegSeconds,
+// SpoolRate: the departure wait (7.2, 7.4). RateEaseSeconds: a full clock change 0 <-> 1 (smoothstep); EaseInSeconds the
+// resume's. OpenHoldSeconds: settled seconds held at 0 after the map opens. ViewerMaxY, ViewerDeckZ, ViewerDeckRange: the
+// cockpit box of the departure wait (GetPlayerViewPoint). LoadGraceSeconds: 6.7's window for 45 := 13. OrbitStartReach:
+// a ship this near the planet of int 13 on the open map departs from its orbit. ResumeSpotShare, ResumeSpotTurnDeg:
+// the free-start resume spots after a load, tried in this order (stage1.py RESUME_SPOTS): in widest orbits from the
+// star, on the destination's bearing turned this far (the first is geometry.py entry's rule; the second the same ray
+// near the system edge, EdgeShare 1.5; then the ray across the star). ResumeSlack: a re-plan this many s shorter than the
+// saved time to go (less half the ease-in) still holds it. FastForwardMin: the reconcile's least elapsed time that
+// advances the trip.
+// DockCodes: the world codes of a dock (DockedWhy): the Citadel, Noveria, the cut Caleston and Feros, the list of the
+// game's conditional 1042 (Normandy_is_docked).
+var float DepartTimeout;
+var float SpoolSeconds;
+var float SpoolLegSeconds;
+var float SpoolRate;
+var float RateEaseSeconds;
+var float EaseInSeconds;
+var float OpenHoldSeconds;
+var float CheckpointSeconds;
+var float ViewerMaxY;
+var float ViewerDeckZ;
+var float ViewerDeckRange;
+var float LoadGraceSeconds;
+var float OrbitStartReach;
+var float BlendSeconds;
+var float FrameSeconds;
+var array<float> ResumeSpotShare;
+var array<float> ResumeSpotTurnDeg;
+var float ResumeSlack;
+var float FastForwardMin;
+var int ContractVersion;
+var array<int> DockCodes;
+var bool bPoseLog;
+var string BNCProbePath;
+var Name PoseTag;
+var Name SubjectTag;
+
+// ---- small helpers -------------------------------------------------------------------------------------------------
+
+public function LiveLog(string Line)
+{
+    LogInternal("Live: " $ Line, 'GalaxyMapNormandy');
+}
+
+public function BioGlobalVariableTable Globals()
+{
+    if (Director == None || BioWorldInfo(Director.WorldInfo) == None)
+    {
+        return None;
+    }
+    return BioWorldInfo(Director.WorldInfo).GetGlobalVariables();
+}
+
+public function int GetI(int Id)
+{
+    local BioGlobalVariableTable G;
+
+    G = Globals();
+    return G != None ? G.GetInt(Id) : 0;
+}
+
+public function float Now()
+{
+    return Director != None ? Director.WorldInfo.TimeSeconds : 0.0;
+}
+
+public static function float Smooth(float X)
+{
+    X = FClamp(X, 0.0, 1.0);
+    return X * X * (3.0 - 2.0 * X);
+}
+
+// A yaw difference in map yaw units wrapped to [-32768, 32768).
+public static function int WrapYaw(int Delta)
+{
+    return ((Delta + 32768) & 65535) - 32768;
+}
+
+public function bool Flying()
+{
+    return LiveTrip == ELiveTrip.LT_Spooling || LiveTrip == ELiveTrip.LT_Underway || LiveTrip == ELiveTrip.LT_Held
+        || LiveTrip == ELiveTrip.LT_Stopping;
+}
+
+public function string TripName(ELiveTrip State)
+{
+    return string(GetEnum(Enum'ELiveTrip', State));
+}
+
+public function string Ints()
+{
+    return "13 " $ GetI(13) $ ", 45 " $ GetI(45) $ ", 768-779 " $ GetI(768) $ " " $ GetI(769) $ " " $ GetI(770) $ " "
+        $ GetI(771) $ " " $ GetI(772) $ " " $ GetI(773) $ " " $ GetI(774) $ " " $ GetI(775) $ " " $ GetI(776) $ " "
+        $ GetI(777) $ " " $ GetI(778) $ " " $ GetI(779);
+}
+
+// ---- what the director calls -----------------------------------------------------------------------------------------
+
+public function Init(Actor InDirector)
+{
+    Director = InDirector;
+    BornTime = Now();
+    // No pace of its own (D5: GalaxyMapNormandySettings.TripPaceDefault is the one home): the director's SetPacePercent
+    // follows Init at once; RequestPlan refuses while PacePct is still 0.
+    PacePct = 0;
+    PlanView = new (self) Class'GalaxyMapNormandyPlanView';
+    PlanView.Init(self);
+    TripView = new (self) Class'GalaxyMapNormandyTripView';
+    TripView.Init(self);
+    LiveLog("live travel " $ PathName(self) $ " for " $ PathName(Director) $ ", contract version " $ ContractVersion
+        $ ", Better Normandy Cockpit " $ (BNCAnswers() ? "answers its probe" : "does not answer") $ "; " $ Ints());
+}
+
+public function bool BNCAnswers()
+{
+    return FindObject(BNCProbePath, Class'Function') != None;
+}
+
+public function TickLive(float DeltaTime)
+{
+    if (Director == None || Globals() == None)
+    {
+        return;
+    }
+    if (!bStarted)
+    {
+        bStarted = TRUE;
+        FirstTick();
+    }
+    StateTime += DeltaTime;
+    if (!bMapPanel)
+    {
+        bOpenHold = FALSE;
+    }
+    else if (bOpenHold && bMapSettled)
+    {
+        OpenHold -= DeltaTime;
+        if (OpenHold <= 0.0)
+        {
+            bOpenHold = FALSE;
+        }
+    }
+    StepRate(DeltaTime);
+    if (Plan != None && Plan.IsBuilding() && Plan.Step())
+    {
+        PlanDone(Plan, "plan");
+    }
+    if (Trip != None && Trip.IsBuilding() && Trip.Step())
+    {
+        PlanDone(Trip, "resume plan");
+    }
+    switch (LiveTrip)
+    {
+        case ELiveTrip.LT_Departing:
+            TickDeparting();
+            break;
+        case ELiveTrip.LT_Spooling:
+        case ELiveTrip.LT_Underway:
+        case ELiveTrip.LT_Held:
+        case ELiveTrip.LT_Stopping:
+            TickFlying(DeltaTime);
+            break;
+        case ELiveTrip.LT_Parked:
+            if (GetI(13) != ExpectedWorld)
+            {
+                SetLiveTrip(ELiveTrip.LT_None, "int 13 is " $ GetI(13) $ ", parked at " $ ExpectedWorld $ ": parked ends");
+            }
+            break;
+        default:
+            break;
+    }
+    // The views after the trip, so they see this tick's state (design 7.2's ways out of plan mode, the trip view).
+    PlanView.TickPlan(DeltaTime);
+    TripView.TickView(DeltaTime);
+}
+
+public function PlanDone(GalaxyMapNormandyRoute R, string What)
+{
+    local int I;
+
+    if (R.IsReady())
+    {
+        LiveLog(What $ " ready: " $ R.Legs.Length $ " legs, " $ R.Tenth(R.PlanTime) $ " s, " $ R.Tenth(R.PlanLength)
+            $ " units, at pace " $ int(Round(R.Pace * 100.0)) $ " %");
+        for (I = 0; I < R.Legs.Length; I++)
+        {
+            LiveLog("  leg " $ I $ ": kind " $ R.Legs[I].Kind $ ", " $ R.Tenth(R.Legs[I].T) $ " s, "
+                $ R.Tenth(R.Legs[I].Length) $ " units");
+        }
+    }
+    else
+    {
+        LiveLog(What $ " failed: " $ R.Problem);
+    }
+}
+
+public function TickDeparting()
+{
+    if (Trip == None)
+    {
+        EndDeparture("no plan to fly");
+        return;
+    }
+    if (Trip.Planner == EPlanner.PN_Failed)
+    {
+        EndDeparture("the plan failed: " $ Trip.Problem);
+        return;
+    }
+    if (Trip.IsReady())
+    {
+        if (bResume && !ApplyResume())
+        {
+            return;
+        }
+        if (!bMapPanel || bMapSettled)
+        {
+            GoUnderway(!bMapPanel ? "the map is closed" : "the camera is settled");
+            return;
+        }
+    }
+    if (StateTime > DepartTimeout)
+    {
+        EndDeparture(Trip.IsReady() ? ("the camera never settled in " $ int(DepartTimeout) $ " s")
+            : ("the plan was not ready in " $ int(DepartTimeout) $ " s"));
+    }
+}
+
+// A departure that did not get under way (no plan, a failed plan, the timeout, Stop Here before it was under way): back
+// to the park it left, read again from the contract (D6: Departing wrote nothing, so 769-779 still hold it; ResumeParked
+// ends it instead when int 13 has left that system or the ship is docked), else LT_None.
+public function EndDeparture(string Why)
+{
+    if (bDepartFromPark && GetI(769) == 3 && GetI(778) == ContractVersion)
+    {
+        ResumeParked("departure failed: back to the park (" $ Why $ ")");
+        return;
+    }
+    SetLiveTrip(ELiveTrip.LT_None, Why);
+}
+
+// Departing to Underway, or to the departure wait (Spooling) when the map is closed on a departure from orbit that
+// Better Normandy Cockpit follows and the viewer is not in the cockpit yet. A resumed trip never waits (9.4).
+public function GoUnderway(string Why)
+{
+    local int Resumed;
+
+    Resumed = ResumeState;
+    ResumeState = 0;
+    if (Resumed == 0 && !bMapPanel && WantsSpool())
+    {
+        SetLiveTrip(ELiveTrip.LT_Spooling, Why $ "; the viewer is not in the cockpit yet");
+    }
+    else
+    {
+        SetLiveTrip(ELiveTrip.LT_Underway, Why);
+    }
+    if (Resumed == 2 && LiveTrip == ELiveTrip.LT_Underway)
+    {
+        SetLiveTrip(ELiveTrip.LT_Stopping, "the saved trip was stopping");
+    }
+}
+
+public function bool WantsSpool()
+{
+    return Trip != None && Leg == 0 && Trip.Legs.Length > 0 && Trip.Legs[0].Kind == 1 && LegTime < SpoolLegSeconds
+        && BNCAnswers() && !ViewerInCockpit();
+}
+
+// The departure wait's test (7.4): the local view point on the CIC deck, toward the cockpit.
+public function bool ViewerInCockpit()
+{
+    local PlayerController PC;
+    local Vector L;
+    local Rotator R;
+
+    PC = Director != None ? Director.GetALocalPlayerController() : None;
+    if (PC == None)
+    {
+        return FALSE;
+    }
+    PC.GetPlayerViewPoint(L, R);
+    return L.Y < ViewerMaxY && Abs(L.Z - ViewerDeckZ) <= ViewerDeckRange;
+}
+
+public function TickFlying(float DeltaTime)
+{
+    if (Trip == None || Trip.Legs.Length == 0)
+    {
+        SetLiveTrip(ELiveTrip.LT_None, "the trip has no legs");
+        return;
+    }
+    AdvanceClock(DeltaTime);
+    if (!Flying())
+    {
+        return;
+    }
+    UpdatePose();
+    BlendT += DeltaTime;
+    FrameT += DeltaTime;
+    if (LiveTrip == ELiveTrip.LT_Spooling)
+    {
+        if (ViewerInCockpit())
+        {
+            SetLiveTrip(ELiveTrip.LT_Underway, "the viewer is in the cockpit");
+        }
+        else if (StateTime > SpoolSeconds)
+        {
+            SetLiveTrip(ELiveTrip.LT_Underway, "the departure waited " $ int(SpoolSeconds) $ " s");
+        }
+    }
+    else if (LiveTrip == ELiveTrip.LT_Stopping && RateTo <= 0.0 && ClockRate <= 0.0001)
+    {
+        Park(3, "stopped here");
+        return;
+    }
+    CheckpointAge += DeltaTime;
+    if (CheckpointAge >= CheckpointSeconds)
+    {
+        WriteTrip("checkpoint");
+    }
+    WriteMarkers();
+    PoseLogAge += DeltaTime;
+    if (bPoseLog && PoseLogAge >= 1.0)
+    {
+        PoseLogAge = 0.0;
+        LiveLog("pose " $ PoseText());
+    }
+}
+
+// The clock (7.4): the leg's time moves at ClockRate, eased (smoothstep) toward TargetRate over RateEaseSeconds for a
+// full change (EaseInSeconds for the first ease after a resume). WorldInfo.TimeSeconds is never trip time.
+public function float TargetRate()
+{
+    switch (LiveTrip)
+    {
+        case ELiveTrip.LT_Spooling:
+            return SpoolRate;
+        case ELiveTrip.LT_Underway:
+            if ((bMapPanel && !bMapActive) || bOpenHold)
+            {
+                return 0.0;
+            }
+            return 1.0;
+        default:
+            return 0.0;
+    }
+}
+
+public function StepRate(float DeltaTime)
+{
+    local float Target;
+    local float F;
+
+    Target = TargetRate();
+    if (Target != RateTo)
+    {
+        RateFrom = ClockRate;
+        RateTo = Target;
+        RateT = 0.0;
+        RateDur = FMax((bEaseIn ? EaseInSeconds : RateEaseSeconds) * Abs(RateTo - RateFrom), 0.0001);
+    }
+    if (ClockRate == RateTo)
+    {
+        return;
+    }
+    RateT += DeltaTime;
+    F = RateT / RateDur;
+    ClockRate = RateFrom + (RateTo - RateFrom) * Smooth(F);
+    if (F >= 1.0)
+    {
+        ClockRate = RateTo;
+        bEaseIn = FALSE;
+    }
+}
+
+public function AdvanceClock(float DeltaTime)
+{
+    LegTime += DeltaTime * ClockRate;
+    while (LegTime >= Trip.Legs[Leg].T)
+    {
+        if (Leg + 1 < Trip.Legs.Length)
+        {
+            LegTime -= Trip.Legs[Leg].T;
+            Leg++;
+            LegChanged();
+        }
+        else
+        {
+            LegTime = Trip.Legs[Leg].T;
+            UpdatePose();
+            Park(Trip.bStarDest ? 3 : 1, "the last leg is done");
+            return;
+        }
+    }
+}
+
+public function LegChanged()
+{
+    FrameFrom = CurrentFrame();
+    FrameTo = Trip.Legs[Leg].Centre;
+    FrameT = 0.0;
+    LiveLog("leg " $ (Leg - 1) $ " -> " $ Leg $ ": kind " $ Trip.Legs[Leg].Kind $ ", " $ Trip.Tenth(Trip.Legs[Leg].T)
+        $ " s, " $ Trip.Tenth(Trip.Legs[Leg].Length) $ " units, subject "
+        $ (Trip.Legs[Leg].Subject >= 0 ? string(Trip.Bodies[Trip.Legs[Leg].Subject].World) : "none"));
+    WriteTrip("leg change");
+}
+
+public function UpdatePose()
+{
+    local Vector P;
+    local Vector H;
+    local float S;
+
+    if (Trip == None || !Trip.PoseAt(Leg, LegTime, P, H, S))
+    {
+        bPose = FALSE;
+        return;
+    }
+    bPose = TRUE;
+    PoseOffset = P;
+    PoseHeading = H;
+    PoseYaw = Trip.YawOf(H);
+    PoseSpeed = S * ClockRate;
+}
+
+// The nose yaw TripAhead seconds of trip time ahead on the path (the next legs too), unwrapped to within 32768 of the
+// pose's (marker S, Acceleration.Z).
+public function int YawAhead(float Ahead)
+{
+    local Vector P;
+    local Vector H;
+    local float S;
+    local float T;
+    local int L;
+
+    L = Leg;
+    T = LegTime + Ahead;
+    while (L + 1 < Trip.Legs.Length && T > Trip.Legs[L].T)
+    {
+        T -= Trip.Legs[L].T;
+        L++;
+    }
+    if (!Trip.PoseAt(L, T, P, H, S))
+    {
+        return PoseYaw;
+    }
+    return PoseYaw + WrapYaw(Trip.YawOf(H) - PoseYaw);
+}
+
+public function float LegFraction()
+{
+    if (Trip == None || Leg >= Trip.Legs.Length || Trip.Legs[Leg].T <= 0.0)
+    {
+        return 0.0;
+    }
+    return FClamp(LegTime / Trip.Legs[Leg].T, 0.0, 1.0);
+}
+
+public function Vector CurrentFrame()
+{
+    return FrameFrom + (FrameTo - FrameFrom) * Smooth(FrameT / FrameSeconds);
+}
+
+public function string PoseText()
+{
+    if (!bPose || Trip == None)
+    {
+        return "none";
+    }
+    return "leg " $ Leg $ "/" $ Trip.Legs.Length $ " kind " $ Trip.Legs[Leg].Kind $ " " $ Trip.Tenth(LegTime) $ "/"
+        $ Trip.Tenth(Trip.Legs[Leg].T) $ " s (" $ Trip.Hundredth(LegFraction()) $ ") at " $ Trip.PointText(PoseOffset)
+        $ " yaw " $ (float(Round(float(PoseYaw & 65535) * 3600.0 / 65536.0)) / 10.0) $ " deg, speed "
+        $ Trip.Tenth(PoseSpeed) $ " u/s, clock " $ Trip.Hundredth(ClockRate) $ " -> " $ Trip.Hundredth(RateTo);
+}
+
+// ---- the lifecycle ---------------------------------------------------------------------------------------------------
+
+// The only writer of LiveTrip. Each change logs "Live: trip old -> new (why)" and does all its entry work: the
+// contract block, the markers, the parked spot. Every transition to LT_None clears the contract (769 = 0, 770-779 0,
+// 768 last), destroys the markers and frees the trip's tables (7.2). LT_Departing writes nothing (D6: 769 keeps 0 or 3);
+// a departure from a park that never gets under way goes back to that park (EndDeparture), never to LT_None.
+public function SetLiveTrip(ELiveTrip NewTrip, string Why)
+{
+    local ELiveTrip OldTrip;
+
+    if (NewTrip == LiveTrip)
+    {
+        return;
+    }
+    OldTrip = LiveTrip;
+    LiveTrip = NewTrip;
+    StateTime = 0.0;
+    TripWhy = Why;
+    bDepartFromPark = NewTrip == ELiveTrip.LT_Departing && OldTrip == ELiveTrip.LT_Parked;
+    LiveLog("trip " $ TripName(OldTrip) $ " -> " $ TripName(NewTrip) $ " (" $ Why $ ")");
+    if (OldTrip == ELiveTrip.LT_Departing)
+    {
+        DropResumeLongest("the departure is over");
+    }
+    switch (NewTrip)
+    {
+        case ELiveTrip.LT_None:
+            DestroyMarkers(Why);
+            ClearContract(Why);
+            if (Trip != None)
+            {
+                Trip.Clear("the trip ended");
+            }
+            Trip = None;
+            bResume = FALSE;
+            ResumeState = 0;
+            ResetClock();
+            ParkKind = 0;
+            break;
+        case ELiveTrip.LT_Departing:
+            ResetClock();
+            break;
+        case ELiveTrip.LT_Parked:
+            DestroyMarkers(Why);
+            ParkSystem = TripSys;
+            WriteParked(Why);
+            if (Trip != None)
+            {
+                Trip.Clear("parked");
+            }
+            Trip = None;
+            ResetClock();
+            break;
+        default:
+            if (OldTrip == ELiveTrip.LT_Departing)
+            {
+                StartFlying();
+            }
+            EnsureMarkers();
+            UpdatePose();
+            WriteTrip(Why);
+            WriteMarkers();
+            break;
+    }
+}
+
+public function ResetClock()
+{
+    ClockRate = 0.0;
+    RateFrom = 0.0;
+    RateTo = 0.0;
+    RateT = 0.0;
+    bBlend = FALSE;
+    bPose = FALSE;
+    if (!bResume)
+    {
+        Leg = 0;
+        LegTime = 0.0;
+        bEaseIn = FALSE;
+    }
+}
+
+// Departing to flying: the 45 watch, the display blend from the ship's spot on the open map, the framing point.
+public function StartFlying()
+{
+    Watch45 = GetI(45);
+    CheckpointAge = 0.0;
+    PoseLogAge = 1.0;
+    UpdatePose();
+    bBlend = bMapActive && MapLevel == 3 && bShipSpot && MapWorld / 100 == TripSys / 100;
+    BlendT = 0.0;
+    BlendFrom = ShipSpotOffset;
+    BlendYawFrom = ShipSpotYaw;
+    FrameTo = Trip.Legs[Leg].Centre;
+    FrameFrom = bBlend ? ShipSpotOffset : FrameTo;
+    FrameT = 0.0;
+    LiveLog("under way from leg " $ Leg $ " at " $ Trip.Tenth(LegTime) $ " s: " $ PoseText()
+        $ (bBlend ? (", the map eases from the ship's spot " $ Trip.PointText(ShipSpotOffset)) : "") $ "; " $ Ints());
+}
+
+public function Park(int Kind, string Why)
+{
+    ParkKind = Kind;
+    ParkOffset = PoseOffset;
+    ParkOffset.Z = 0.0;
+    ParkYaw = PoseYaw & 65535;
+    SetLiveTrip(ELiveTrip.LT_Parked, Why $ ", park kind " $ Kind $ " at " $ Trip.PointText(ParkOffset));
+}
+
+// The contract gone with no trip state to leave (a refused resume): the same clear as LT_None.
+public function EndContract(string Why)
+{
+    if (LiveTrip != ELiveTrip.LT_None)
+    {
+        SetLiveTrip(ELiveTrip.LT_None, Why);
+        return;
+    }
+    LiveLog("contract ended (" $ Why $ ")");
+    DestroyMarkers(Why);
+    ClearContract(Why);
+}
+
+// ---- the contract (8.1) --------------------------------------------------------------------------------------------
+
+public function int Flags(int Legs)
+{
+    local int F;
+
+    if (TripDest % 100 != 0)
+    {
+        F = F | 1;
+    }
+    if (LiveTrip == ELiveTrip.LT_Spooling)
+    {
+        F = F | 16;
+    }
+    return F | (Clamp(TripPace, 0, 255) << 8) | (Clamp(Legs, 0, 255) << 16);
+}
+
+// Round 4: the seconds of the trip after its current leg, whole, 0 to 127 (779 bits 24-30: a resume that re-plans
+// knows the time to go without the re-plan's own last leg).
+public function int AfterLeg()
+{
+    local float S;
+    local int I;
+
+    for (I = Leg + 1; I < Trip.Legs.Length; I++)
+    {
+        S += Trip.Legs[I].T;
+    }
+    return Clamp(Round(S), 0, 127);
+}
+
+public function int Bump(BioGlobalVariableTable G)
+{
+    Serial = G.GetInt(768) + 1;
+    G.SetInt(768, Serial);
+    CheckpointAge = 0.0;
+    return Serial;
+}
+
+// A trip block (769 = 1 underway, Spooling and Held included, or 2 stopping).
+public function WriteTrip(string Why)
+{
+    local BioGlobalVariableTable G;
+    local LTLeg L;
+
+    G = Globals();
+    if (G == None || Trip == None || Leg >= Trip.Legs.Length)
+    {
+        return;
+    }
+    L = Trip.Legs[Leg];
+    G.SetInt(769, LiveTrip == ELiveTrip.LT_Stopping ? 2 : 1);
+    G.SetInt(770, TripOrigin);
+    G.SetInt(771, TripDest);
+    G.SetInt(772, Leg);
+    G.SetInt(773, L.Kind);
+    G.SetInt(774, L.FromCode);
+    G.SetInt(775, L.ToCode);
+    G.SetInt(776, Clamp(Round(LegFraction() * 10000.0), 0, 10000));
+    G.SetInt(777, Round(L.T * 10.0));
+    G.SetInt(778, ContractVersion);
+    G.SetInt(779, Flags(Trip.Legs.Length) | (AfterLeg() << 24));
+    Bump(G);
+    if (Why != "checkpoint")
+    {
+        LiveLog("contract " $ Why $ ": " $ Ints());
+    }
+}
+
+// A parked block (769 = 3): 772 the nose yaw, 774 the system, 775 the park kind, 776 and 777 the spot in tenths.
+public function WriteParked(string Why)
+{
+    local BioGlobalVariableTable G;
+
+    G = Globals();
+    if (G == None)
+    {
+        return;
+    }
+    G.SetInt(769, 3);
+    G.SetInt(770, TripOrigin);
+    G.SetInt(771, TripDest);
+    G.SetInt(772, ParkYaw & 65535);
+    G.SetInt(773, 0);
+    G.SetInt(774, ParkSystem);
+    G.SetInt(775, ParkKind);
+    G.SetInt(776, Round(ParkOffset.X * 10.0));
+    G.SetInt(777, Round(ParkOffset.Y * 10.0));
+    G.SetInt(778, ContractVersion);
+    G.SetInt(779, Flags(0));
+    Bump(G);
+    LiveLog("contract parked (" $ Why $ "): " $ Ints());
+}
+
+public function ClearContract(string Why)
+{
+    local BioGlobalVariableTable G;
+    local int Id;
+
+    G = Globals();
+    if (G == None)
+    {
+        return;
+    }
+    for (Id = 769; Id <= 779; Id++)
+    {
+        G.SetInt(Id, 0);
+    }
+    Bump(G);
+    LiveLog("contract cleared (" $ Why $ "): " $ Ints());
+}
+
+// ---- the markers (8.4, D1) -----------------------------------------------------------------------------------------
+
+public function DynamicSMActor_Spawnable SpawnMarker(Name MarkerTag)
+{
+    local DynamicSMActor_Spawnable Marker;
+    local Rotator NoTurn;
+
+    // D1: no owner at the spawn (the game puts an actor in its owner's level: the director's own level otherwise), then
+    // the director as owner, which the contract's readers check.
+    Marker = DynamicSMActor_Spawnable(Director.Spawn(Class'DynamicSMActor_Spawnable', None, MarkerTag, vect(0.0, 0.0, 0.0),
+        NoTurn, , , TRUE));
+    if (Marker == None)
+    {
+        LiveLog("marker " $ MarkerTag $ " could not be spawned");
+        return None;
+    }
+    Marker.SetOwner(Director);
+    Marker.SetCollision(FALSE, FALSE, FALSE);
+    Marker.SetHidden(TRUE);
+    Marker.SetPhysics(EPhysics.PHYS_None);
+    if (Marker.LightEnvironment != None)
+    {
+        Marker.LightEnvironment.SetEnabled(FALSE);
+    }
+    Marker.SetDrawScale3D(vect(1.0, 1.0, 1.0));
+    LiveLog("marker " $ MarkerText(Marker) $ " spawned; the director's level is " $ PathName(Director.Outer)
+        $ (Marker.Outer == Director.Outer ? " (THE SAME LEVEL: D1 did not move it)" : ""));
+    return Marker;
+}
+
+public function string MarkerText(Actor Marker)
+{
+    if (Marker == None)
+    {
+        return "None";
+    }
+    return PathName(Marker) $ " tag " $ Marker.Tag $ " owner " $ (Marker.Owner == None ? "None" : PathName(Marker.Owner))
+        $ " level " $ PathName(Marker.Outer);
+}
+
+public function EnsureMarkers()
+{
+    if (PoseMarker == None || PoseMarker.bDeleteMe)
+    {
+        PoseMarker = SpawnMarker(PoseTag);
+    }
+    if (SubjectMarker == None || SubjectMarker.bDeleteMe)
+    {
+        SubjectMarker = SpawnMarker(SubjectTag);
+    }
+}
+
+public function DestroyMarkers(string Why)
+{
+    if (PoseMarker == None && SubjectMarker == None)
+    {
+        return;
+    }
+    if (PoseMarker != None && !PoseMarker.bDeleteMe)
+    {
+        PoseMarker.Destroy();
+    }
+    if (SubjectMarker != None && !SubjectMarker.bDeleteMe)
+    {
+        SubjectMarker.Destroy();
+    }
+    PoseMarker = None;
+    SubjectMarker = None;
+    LiveLog("markers destroyed (" $ Why $ ")");
+}
+
+// Both markers each flying tick, after any contract write of the tick (their serial is 768's).
+public function WriteMarkers()
+{
+    local LTLeg L;
+    local Vector V;
+    local Rotator R;
+
+    if (Trip == None || !bPose || Leg >= Trip.Legs.Length)
+    {
+        return;
+    }
+    L = Trip.Legs[Leg];
+    if (PoseMarker != None && !PoseMarker.bDeleteMe)
+    {
+        V = PoseOffset;
+        V.Z = 0.0;
+        PoseMarker.SetLocation(V);
+        R.Yaw = PoseYaw & 65535;
+        PoseMarker.SetRotation(R);
+        PoseMarker.Velocity.X = float(TripSys);
+        PoseMarker.Velocity.Y = LegFraction();
+        PoseMarker.Velocity.Z = PoseSpeed;
+        PoseMarker.Acceleration.X = float(Leg);
+        PoseMarker.Acceleration.Y = float(L.Kind);
+        PoseMarker.Acceleration.Z = float(Serial);
+    }
+    if (SubjectMarker != None && !SubjectMarker.bDeleteMe)
+    {
+        V = vect(0.0, 0.0, 0.0);
+        if (L.Subject >= 0)
+        {
+            V = Trip.BodyPos(L.Subject);
+        }
+        if (SubjectMarker.Location != V)
+        {
+            SubjectMarker.SetLocation(V);
+        }
+        SubjectMarker.Velocity.X = L.Subject >= 0 ? float(Trip.Bodies[L.Subject].RowId) : 0.0;
+        SubjectMarker.Velocity.Y = float(L.SubjectRole);
+        SubjectMarker.Velocity.Z = 0.0;
+        SubjectMarker.Acceleration.X = Now();
+        SubjectMarker.Acceleration.Y = 0.0;
+        SubjectMarker.Acceleration.Z = float(YawAhead(1.0));
+    }
+}
+
+// ---- the first tick: reconcile (7.7) and resume (9) ---------------------------------------------------------------
+
+public function FirstTick()
+{
+    local int State;
+    local int LegAt;
+    local float Fraction;
+    local float Elapsed;
+    local bool bAdopted;
+
+    bAdopted = Reconcile(LegAt, Fraction, Elapsed);
+    TakeHandoff(bAdopted);
+    State = GetI(769);
+    if (State == 0)
+    {
+        return;
+    }
+    if (GetI(778) != ContractVersion)
+    {
+        EndContract("contract version " $ GetI(778) $ " is not " $ ContractVersion);
+        return;
+    }
+    if (State == 3)
+    {
+        ResumeParked("the contract's parked trip");
+    }
+    else if (State == 1 || State == 2)
+    {
+        ResumeTrip(bAdopted, LegAt, Fraction, Elapsed);
+    }
+    else
+    {
+        EndContract("769 is " $ State $ ", no state of version 1");
+    }
+}
+
+// 7.7 steps 1-3: the markers of another director (an elevator ride, a stream-out with no load) read and destroyed;
+// TRUE with the leg, its fraction and the seconds since that director's last tick when they belong to the trip in the
+// contract.
+public function bool Reconcile(out int LegAt, out float Fraction, out float Elapsed)
+{
+    local DynamicSMActor_Spawnable A;
+    local array<DynamicSMActor_Spawnable> Foreign;
+    local float LastTick;
+    local int PoseSerial;
+    local int State;
+    local int I;
+    local bool bP;
+    local bool bS;
+
+    foreach Director.DynamicActors(Class'DynamicSMActor_Spawnable', A)
+    {
+        if ((A.Tag != PoseTag && A.Tag != SubjectTag) || A == PoseMarker || A == SubjectMarker || A.Owner == Director)
+        {
+            continue;
+        }
+        Foreign[Foreign.Length] = A;
+        LiveLog("reconcile: a marker of another director: " $ MarkerText(A) $ ", Location " $ A.Location $ " Velocity "
+            $ A.Velocity $ " Acceleration " $ A.Acceleration);
+        if (A.Tag == PoseTag)
+        {
+            bP = TRUE;
+            PoseSerial = Round(A.Acceleration.Z);
+            LegAt = Round(A.Acceleration.X);
+            Fraction = A.Velocity.Y;
+        }
+        else
+        {
+            bS = TRUE;
+            LastTick = A.Acceleration.X;
+        }
+    }
+    for (I = 0; I < Foreign.Length; I++)
+    {
+        if (!Foreign[I].bDeleteMe)
+        {
+            Foreign[I].Destroy();
+        }
+    }
+    State = GetI(769);
+    if (bP && bS && (State == 1 || State == 2) && PoseSerial == GetI(768) && LastTick <= Now())
+    {
+        Elapsed = Now() - LastTick;
+        LiveLog("reconcile: adopted the trip at leg " $ LegAt $ ", fraction " $ Fraction $ ", " $ Elapsed
+            $ " s after the old director's last tick");
+        return TRUE;
+    }
+    if (Foreign.Length > 0)
+    {
+        LiveLog("reconcile: destroyed " $ Foreign.Length $ " markers, none adopted (769 " $ State $ ", serial "
+            $ PoseSerial $ " / " $ GetI(768) $ ")");
+    }
+    return FALSE;
+}
+
+// 9.2: a parked trip, kept while int 13 is still in the parked system and the ship is not docked (a park made while
+// docked, by a build before the docked refusal, would show the ship away from the dock it is at). Also a departure from
+// that park that did not get under way (EndDeparture).
+public function ResumeParked(string Why)
+{
+    local int W;
+    local string Docked;
+
+    W = GetI(13);
+    if (W / 100 * 100 != GetI(774))
+    {
+        EndContract("int 13 is " $ W $ ", the trip parked in " $ GetI(774));
+        return;
+    }
+    Docked = DockedWhy();
+    if (Docked != "")
+    {
+        EndContract(Docked $ ": the park in " $ GetI(774) $ " is not kept");
+        return;
+    }
+    TripOrigin = GetI(770);
+    TripDest = GetI(771);
+    TripSys = GetI(774);
+    TripPace = (GetI(779) >> 8) & 255;
+    ParkKind = GetI(775);
+    ParkYaw = GetI(772) & 65535;
+    ParkOffset.X = float(GetI(776)) / 10.0;
+    ParkOffset.Y = float(GetI(777)) / 10.0;
+    ParkOffset.Z = 0.0;
+    ExpectedWorld = W;
+    SetLiveTrip(ELiveTrip.LT_Parked, Why $ " (park kind " $ ParkKind $ " in " $ TripSys $ ")");
+}
+
+// 9.3-9.5: a trip under way, re-planned from its canonical start (770's orbit) and resumed where the contract (or the
+// adopted marker) left it. A free-start trip (770 a system code) adopted from a director that went is re-planned from the
+// spot it was planned from (the handoff), so it matches the same way. With no handoff (a load: the save holds no start
+// point, the contract has no room for one) it is re-planned from the first resume spot (ResumeSpotShare widest orbits
+// out on the destination's bearing turned ResumeSpotTurnDeg, facing the star), then from the next ones while the plan
+// is too short, and goes on at the time the saved trip had to go (ApplyResume).
+public function ResumeTrip(bool bAdopted, int LegAt, float Fraction, float Elapsed)
+{
+    local Vector At;
+    local int Yaw;
+    local int W;
+    local int Expected;
+    local bool bOrbit;
+
+    W = GetI(13);
+    Expected = GetI(774);
+    if ((GetI(773) == 3 || GetI(773) == 4) && GetI(776) >= 5000)
+    {
+        Expected = GetI(775);
+    }
+    if (W / 100 * 100 != Expected / 100 * 100)
+    {
+        EndContract("int 13 is " $ W $ ", the trip expected " $ Expected);
+        return;
+    }
+    if (DockedWhy() != "")
+    {
+        EndContract(DockedWhy() $ ": no trip flies from a dock");
+        return;
+    }
+    ResumeLeg = bAdopted ? LegAt : GetI(772);
+    ResumeProgress = bAdopted ? FClamp(Fraction, 0.0, 1.0) : float(GetI(776)) / 10000.0;
+    ResumeElapsed = bAdopted ? Elapsed : 0.0;
+    ResumeKind = GetI(773);
+    ResumeFrom = GetI(774);
+    ResumeTo = GetI(775);
+    ResumeLegs = (GetI(779) >> 16) & 255;
+    ResumeAfter = (GetI(779) >> 24) & 127;
+    ResumeLegT = float(GetI(777)) / 10.0;
+    TripOrigin = GetI(770);
+    TripDest = GetI(771);
+    TripSys = Expected / 100 * 100;
+    TripPace = (GetI(779) >> 8) & 255;
+    if (TripPace <= 0)
+    {
+        TripPace = PacePct;
+    }
+    ExpectedWorld = W;
+    Trip = new (self) Class'GalaxyMapNormandyRoute';
+    bOrbit = TripOrigin % 100 != 0;
+    bResumeEntry = FALSE;
+    if (!bOrbit && bAdopted && bResumeHandoff)
+    {
+        At = ResumeAt;
+        Yaw = ResumeYaw;
+    }
+    else if (!bOrbit && Trip.LoadSystem(TripSys))
+    {
+        ResumeSpot = 0;
+        ResumeSpotAt(Trip, ResumeSpot, At, Yaw);
+        bResumeEntry = TRUE;
+    }
+    At.Z = 0.0;
+    GiveRelay(Trip, TripSys);
+    if (!Trip.Begin(TripSys, TripPace, bOrbit, TripOrigin, At, Yaw, TripDest))
+    {
+        EndContract("the saved trip cannot be planned again: " $ Trip.Problem);
+        Trip = None;
+        return;
+    }
+    bTripFree = !bOrbit;
+    TripAt = At;
+    TripYaw = Yaw;
+    bResume = TRUE;
+    ResumeState = GetI(769);
+    SetLiveTrip(ELiveTrip.LT_Departing, (bAdopted ? "a trip adopted from another director" : "a trip in the contract")
+        $ ": " $ TripOrigin $ " -> " $ TripDest $ ", leg " $ ResumeLeg $ " at " $ ResumeProgress
+        $ (bOrbit ? "" : (bResumeEntry ? (", a free start with no start point kept: from the entry spot "
+            $ Trip.PointText(At) $ ", on at the saved time to go") : (", a free start: from the spot it was planned from "
+            $ Trip.PointText(At)))));
+}
+
+// The free start the last director left (DirectorGone, LiveBase's default object), taken only with the trip its markers
+// carried (an adoption at that 768, to the same 771), and cleared either way.
+public function TakeHandoff(bool bAdopted)
+{
+    local int S;
+
+    S = Class'GalaxyMapNormandyLiveBase'.default.HandoffSerial;
+    bResumeHandoff = bAdopted && S != 0 && S == GetI(768) && Class'GalaxyMapNormandyLiveBase'.default.HandoffDest == GetI(771);
+    if (bResumeHandoff)
+    {
+        ResumeAt = Class'GalaxyMapNormandyLiveBase'.default.HandoffAt;
+        ResumeYaw = Class'GalaxyMapNormandyLiveBase'.default.HandoffYaw;
+        LiveLog("reconcile: the trip's free start came with it: " $ Class'GalaxyMapNormandyRoute'.static.PointText(ResumeAt)
+            $ ", nose " $ (float(Round(float(ResumeYaw & 65535) * 3600.0 / 65536.0)) / 10.0) $ " deg");
+    }
+    else if (S != 0)
+    {
+        LiveLog("reconcile: a free start left at serial " $ S $ " is not this trip's (768 " $ GetI(768) $ ", adopted "
+            $ bAdopted $ "): dropped");
+    }
+    Class'GalaxyMapNormandyLiveBase'.default.HandoffSerial = 0;
+}
+
+// DirectorGone: a free-start trip in flight leaves its start for the next director, tied to the serial its markers carry
+// (WriteMarkers ran just before); anything else leaves none.
+public function WriteHandoff()
+{
+    if (!Flying() || !bTripFree || !bPose || Trip == None)
+    {
+        Class'GalaxyMapNormandyLiveBase'.default.HandoffSerial = 0;
+        return;
+    }
+    Class'GalaxyMapNormandyLiveBase'.default.HandoffSerial = Serial;
+    Class'GalaxyMapNormandyLiveBase'.default.HandoffDest = TripDest;
+    Class'GalaxyMapNormandyLiveBase'.default.HandoffAt = TripAt;
+    Class'GalaxyMapNormandyLiveBase'.default.HandoffYaw = TripYaw;
+    LiveLog("the trip's free start left for the next director at serial " $ Serial $ ": "
+        $ Class'GalaxyMapNormandyRoute'.static.PointText(TripAt));
+}
+
+// Round 4: the relay's point and hover radius (the mailbox's, at system view of the relay system Sys) for R's turns.
+public function GiveRelay(GalaxyMapNormandyRoute R, int Sys)
+{
+    R.SetRelayKeep(bRelaySpot && RelaySpotWorld / 100 == Sys / 100, RelaySpotOffset, RelayHover);
+}
+
+// Resume spot I of a free start after a load (ResumeSpotShare, ResumeSpotTurnDeg), in R's system (loaded): the point and
+// the nose yaw (facing the star).
+public function ResumeSpotAt(GalaxyMapNormandyRoute R, int I, out Vector At, out int Yaw)
+{
+    local Vector D;
+    local int Body;
+
+    I = Clamp(I, 0, Max(ResumeSpotShare.Length, 1) - 1);
+    Body = R.BodyOfWorld(TripDest);
+    D = Body >= 0 ? R.BodyPos(Body) : vect(1.0, 0.0, 0.0);
+    At = R.Rot2(R.Unit2(D), I < ResumeSpotTurnDeg.Length ? ResumeSpotTurnDeg[I] : -20.0)
+        * ((I < ResumeSpotShare.Length ? ResumeSpotShare[I] : 1.25) * R.ShownOrbit);
+    At.Z = 0.0;
+    Yaw = R.YawOf(-At);
+}
+
+// The saved trip's time to go: the rest of the saved leg (777 and 776), plus, for a leg that was not the last, the
+// seconds after it (779 bits 24-30). A save from before round 4 has 0 there: the re-plan's last leg stands in (Stage 1:
+// the arrival), as before, and the log says so.
+public function float ResumeToGo()
+{
+    local float ToGo;
+
+    ToGo = (1.0 - ResumeProgress) * ResumeLegT;
+    if (ResumeLeg < ResumeLegs - 1)
+    {
+        if (ResumeAfter > 0)
+        {
+            ToGo += float(ResumeAfter);
+        }
+        else if (Trip.Legs.Length > 1)
+        {
+            ToGo += Trip.Legs[Trip.Legs.Length - 1].T;
+            LiveLog("resume: the save holds no seconds after leg " $ ResumeLeg $ " (779 bits 24-30 are 0, a save from "
+                $ "before round 4): the re-plan's last leg " $ Trip.Tenth(Trip.Legs[Trip.Legs.Length - 1].T)
+                $ " s stands in");
+        }
+    }
+    return ToGo;
+}
+
+public static function float PlanTotal(GalaxyMapNormandyRoute R)
+{
+    local float Total;
+    local int I;
+
+    for (I = 0; I < R.Legs.Length; I++)
+    {
+        Total += R.Legs[I].T;
+    }
+    return Total;
+}
+
+// The longest re-plan kept while the resume spots are tried, let go (a way out of LT_Departing, the director gone, or
+// the resume decided).
+public function DropResumeLongest(string Why)
+{
+    if (ResumeLongest != None)
+    {
+        if (ResumeLongest != Trip)
+        {
+            ResumeLongest.Clear(Why);
+        }
+        ResumeLongest = None;
+    }
+}
+
+// A free start after a load whose re-plan from ResumeSpot is too short for the saved time to go: kept when it is the
+// longest so far, and the next spot planned (TRUE: Trip is planning it). FALSE when no spot is left (or the next cannot
+// be planned): Trip is then the longest re-plan, its spot in ResumeSpot.
+public function bool NextResumeSpot(float Want)
+{
+    local GalaxyMapNormandyRoute R;
+    local Vector At;
+    local int Yaw;
+    local float Total;
+
+    Total = PlanTotal(Trip);
+    if (ResumeLongest == None || Total > PlanTotal(ResumeLongest))
+    {
+        DropResumeLongest("a longer re-plan");
+        ResumeLongest = Trip;
+        ResumeLongestSpot = ResumeSpot;
+    }
+    while (ResumeSpot + 1 < ResumeSpotShare.Length)
+    {
+        ResumeSpot++;
+        R = new (self) Class'GalaxyMapNormandyRoute';
+        if (R.LoadSystem(TripSys))
+        {
+            ResumeSpotAt(R, ResumeSpot, At, Yaw);
+            GiveRelay(R, TripSys);
+            if (R.Begin(TripSys, TripPace, FALSE, TripOrigin, At, Yaw, TripDest))
+            {
+                LiveLog("resume: the re-plan from spot " $ (ResumeSpot - 1) $ " is " $ Trip.Tenth(Total) $ " s, under the "
+                    $ Trip.Tenth(Want) $ " s the saved time to go wants: again from spot " $ ResumeSpot $ " "
+                    $ R.PointText(At));
+                if (Trip != ResumeLongest)
+                {
+                    Trip.Clear("a shorter re-plan");
+                }
+                Trip = R;
+                TripAt = At;
+                TripYaw = Yaw;
+                return TRUE;
+            }
+            LiveLog("resume: spot " $ ResumeSpot $ " " $ R.PointText(At) $ " cannot be planned: " $ R.Problem);
+        }
+        R.Clear("not planned");
+    }
+    if (Trip != ResumeLongest)
+    {
+        Trip.Clear("a shorter re-plan");
+    }
+    Trip = ResumeLongest;
+    ResumeLongest = None;
+    ResumeSpot = ResumeLongestSpot;
+    ResumeSpotAt(Trip, ResumeSpot, TripAt, TripYaw);
+    return FALSE;
+}
+
+// The resume plan is ready: start at the saved leg when the plan matches (same kind, from, to and leg count). A re-plan
+// that does not match goes on at the time the saved trip had to go (ResumeToGo), so the ship is as far from its
+// destination as it was, never back at the start; only with no saved leg time does it start at leg 0. A free start after
+// a load (bResumeEntry) is re-planned from the resume spots in turn until a plan holds that time (NextResumeSpot: FALSE
+// is returned while one plans); none does: the longest flies from its start, and the log says how short it is. The time
+// sought is half the ease-in short of the time to go (the clock's smoothstep over EaseInSeconds moves the plan half that
+// far), so the wall clock keeps the saved time. The ship is never slowed to make up time. The reconcile's elapsed time
+// fast-forwards it; then the ease-in. FALSE when it parked or ended instead, or while a re-plan is planning.
+public function bool ApplyResume()
+{
+    local float Ahead;
+    local float ToGo;
+    local float Want;
+    local float Total;
+    local float T;
+    local string Note;
+
+    if (!bResumeEntry && ResumeLegs == Trip.Legs.Length && ResumeLeg >= 0 && ResumeLeg < Trip.Legs.Length
+        && Trip.Legs[ResumeLeg].Kind == ResumeKind && Trip.Legs[ResumeLeg].FromCode == ResumeFrom
+        && Trip.Legs[ResumeLeg].ToCode == ResumeTo)
+    {
+        bResume = FALSE;
+        Leg = ResumeLeg;
+        LegTime = ResumeProgress * Trip.Legs[Leg].T;
+        LiveLog("resume: leg " $ Leg $ " at " $ Trip.Tenth(LegTime) $ " s matches the saved trip");
+    }
+    else if (ResumeLegT > 0.0 && ResumeLeg >= 0 && ResumeLeg < ResumeLegs)
+    {
+        ToGo = ResumeToGo();
+        Want = ToGo - 0.5 * EaseInSeconds;
+        Total = PlanTotal(Trip);
+        if (bResumeEntry && Total < Want - ResumeSlack)
+        {
+            if (NextResumeSpot(Want))
+            {
+                return FALSE;
+            }
+            Total = PlanTotal(Trip);
+            Note = "; no spot holds it: the longest re-plan (spot " $ ResumeSpot $ ") is " $ Trip.Tenth(Want - Total)
+                $ " s short, flown from its start";
+        }
+        DropResumeLongest("the resume is decided");
+        bResume = FALSE;
+        T = FClamp(Total - Want, 0.0, Total);
+        SeekTrip(T);
+        LiveLog("resume: " $ (bResumeEntry ? ("a free start re-planned from resume spot " $ ResumeSpot $ " "
+                $ Trip.PointText(TripAt))
+            : ("the plan does not match the saved trip (leg " $ ResumeLeg $ " kind " $ ResumeKind $ " of " $ ResumeLegs
+                $ "; " $ Trip.Legs.Length $ " legs now)")) $ ": the saved trip had " $ Trip.Tenth(ToGo) $ " s to go (leg "
+            $ ResumeLeg $ " of " $ ResumeLegs $ " at " $ ResumeProgress $ " of " $ Trip.Tenth(ResumeLegT) $ " s, then "
+            $ ResumeAfter $ " s), the re-plan " $ Trip.Tenth(Total) $ " s: on at " $ Trip.Tenth(T) $ " s, leg " $ Leg
+            $ " at " $ Trip.Tenth(LegTime) $ " s, " $ Trip.Tenth(Total - T + 0.5 * EaseInSeconds) $ " s left with the "
+            $ "ease-in" $ Note);
+    }
+    else
+    {
+        bResume = FALSE;
+        Leg = 0;
+        LegTime = 0.0;
+        LiveLog("resume: the plan does not match the saved trip (leg " $ ResumeLeg $ " kind " $ ResumeKind $ " of "
+            $ ResumeLegs $ "; " $ Trip.Legs.Length $ " legs now) and no leg time was saved (777 " $ GetI(777) $ "): from leg 0");
+    }
+    if (ResumeElapsed > FastForwardMin)
+    {
+        Ahead = ResumeElapsed;
+        LegTime += Ahead;
+        while (Leg + 1 < Trip.Legs.Length && LegTime >= Trip.Legs[Leg].T)
+        {
+            LegTime -= Trip.Legs[Leg].T;
+            Leg++;
+        }
+        LiveLog("resume: fast-forwarded " $ Trip.Tenth(Ahead) $ " s to leg " $ Leg $ " at " $ Trip.Tenth(LegTime) $ " s");
+        if (LegTime >= Trip.Legs[Leg].T)
+        {
+            LegTime = Trip.Legs[Leg].T;
+            UpdatePose();
+            ResumeState = 0;
+            Park(Trip.bStarDest ? 3 : 1, "the trip ended while the director was away");
+            return FALSE;
+        }
+    }
+    bEaseIn = TRUE;
+    return TRUE;
+}
+
+// The trip at time T of its plan: the leg and the time into it.
+public function SeekTrip(float T)
+{
+    Leg = 0;
+    while (Leg + 1 < Trip.Legs.Length && T >= Trip.Legs[Leg].T)
+    {
+        T -= Trip.Legs[Leg].T;
+        Leg++;
+    }
+    LegTime = FClamp(T, 0.0, Trip.Legs[Leg].T);
+}
+
+// ---- the map (7.3, 7.5) ----------------------------------------------------------------------------------------------
+
+public function MapOpened()
+{
+    bOpenHold = TRUE;
+    OpenHold = OpenHoldSeconds;
+    if (LiveTrip == ELiveTrip.LT_Spooling)
+    {
+        SetLiveTrip(ELiveTrip.LT_Underway, "the map reopened during the departure wait");
+    }
+    if (LiveTrip != ELiveTrip.LT_None)
+    {
+        LiveLog("map opened, trip " $ TripName(LiveTrip) $ ": the clock holds for " $ OpenHoldSeconds
+            $ " settled s; " $ PoseText());
+    }
+    TripView.MapOpened();
+}
+
+public function MapClosed()
+{
+    PlanView.Leave("the map closed");
+    TripView.Leave("the map closed");
+    bOpenHold = FALSE;
+    bBlend = FALSE;
+    if (LiveTrip == ELiveTrip.LT_Underway && WantsSpool())
+    {
+        SetLiveTrip(ELiveTrip.LT_Spooling, "the map closed " $ Trip.Tenth(LegTime) $ " s into the departure from orbit");
+    }
+    else if (LiveTrip != ELiveTrip.LT_None)
+    {
+        LiveLog("map closed, trip " $ TripName(LiveTrip) $ "; " $ PoseText());
+    }
+}
+
+// 7.3 (4), 6.7: at the end of a settled tick (or any tick with the map closed) in flight, int 13 must still be the one
+// the trip expects, and int 45 unchanged (but 45 := 13 in the first LoadGraceSeconds after a level load).
+public function EndTick()
+{
+    local int W;
+    local int A;
+
+    if (!Flying() || (bMapPanel && !bMapSettled))
+    {
+        return;
+    }
+    W = GetI(13);
+    if (W != ExpectedWorld)
+    {
+        SetLiveTrip(ELiveTrip.LT_None, "Course stopped: int 13 is " $ W $ ", the trip expected " $ ExpectedWorld
+            $ " (a foreign write)");
+        return;
+    }
+    A = GetI(45);
+    if (A != Watch45)
+    {
+        if (A == W && Now() - BornTime <= LoadGraceSeconds)
+        {
+            LiveLog("int 45 " $ Watch45 $ " -> " $ A $ " (:= 13) " $ (Now() - BornTime) $ " s after the level load: accepted");
+            Watch45 = A;
+        }
+        else
+        {
+            SetLiveTrip(ELiveTrip.LT_None, "Course stopped: int 45 " $ Watch45 $ " -> " $ A $ " (a foreign write)");
+        }
+    }
+}
+
+public function bool OwnsMap()
+{
+    return WatchSystem() != 0 && bMapActive && MapLevel == 3 && MapWorld / 100 == TripSys / 100;
+}
+
+// Under way, spooling or stopping, with a pose: the trip's system (Stage 1: int 13's, never written), else 0. bSoon (the
+// director's trip return): also a departure (a course just set, a resume plan being built, the camera settling: its own
+// DepartTimeout bounds it) and a trip in flight held or with no pose yet, which own the map once they fly with a pose.
+public function int WatchSystem(optional bool bSoon)
+{
+    if (TripSys == 0)
+    {
+        return 0;
+    }
+    if ((LiveTrip == ELiveTrip.LT_Underway || LiveTrip == ELiveTrip.LT_Spooling || LiveTrip == ELiveTrip.LT_Stopping)
+        && bPose)
+    {
+        return TripSys / 100 * 100;
+    }
+    if (bSoon && (LiveTrip == ELiveTrip.LT_Departing || Flying()))
+    {
+        return TripSys / 100 * 100;
+    }
+    return 0;
+}
+
+// The director put the open map at the trip's system view in this tick (its trip return): the trip view follows now,
+// so the gate the director sets next is the trip's (G_Trip). No time passes for the view (DeltaTime 0).
+public function MapMoved()
+{
+    TripView.TickView(0.0);
+}
+
+public function bool IsBusy()
+{
+    return LiveTrip != ELiveTrip.LT_None && LiveTrip != ELiveTrip.LT_Parked;
+}
+
+public function bool MapPose(out Vector Offset, out int NoseYaw, out Vector Frame, out float Speed)
+{
+    local float F;
+
+    if (!OwnsMap())
+    {
+        return FALSE;
+    }
+    Offset = PoseOffset;
+    NoseYaw = PoseYaw;
+    Speed = PoseSpeed;
+    if (bBlend)
+    {
+        F = Smooth(BlendT / BlendSeconds);
+        Offset = BlendFrom + (PoseOffset - BlendFrom) * F;
+        NoseYaw = BlendYawFrom + Round(float(WrapYaw(PoseYaw - BlendYawFrom)) * F);
+        if (F >= 1.0)
+        {
+            bBlend = FALSE;
+        }
+    }
+    Offset.Z = 0.0;
+    Frame = CurrentFrame();
+    Frame.Z = 0.0;
+    return TRUE;
+}
+
+public function bool ParkedSpot(out Vector Offset, out int NoseYaw, out int SystemCode)
+{
+    if (LiveTrip != ELiveTrip.LT_Parked)
+    {
+        return FALSE;
+    }
+    Offset = ParkOffset;
+    NoseYaw = ParkYaw;
+    SystemCode = ParkSystem;
+    return TRUE;
+}
+
+// The map closed with the trip parked in that system (the director's kept spot at system view): the parked spot follows
+// the ship (a free spot, kind 3, from then on) only when the player steered it (bSteered) at least 1 unit or 1 deg off
+// the park. A spot of the director's own (the restore's pull-in into the cursor's reach, ClampKept; the snap onto the
+// cursor; the camera's clamp of the cursor) keeps the park as it was, an orbit (kind 1) included. One line at each such
+// close: the park kind before and after, and how far from the parked spot the map showed the ship.
+public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bSteered)
+{
+    local Vector D;
+    local float Turn;
+    local int Before;
+
+    if (LiveTrip != ELiveTrip.LT_Parked || World / 100 * 100 != ParkSystem)
+    {
+        return;
+    }
+    D = Offset - ParkOffset;
+    D.Z = 0.0;
+    Turn = Abs(float(WrapYaw(NoseYaw - ParkYaw)));
+    Before = ParkKind;
+    if (!bSteered || (VSize(D) < 1.0 && Turn < 182.0))
+    {
+        LiveLog("map closed, park kind " $ Before $ " -> " $ ParkKind $ " (kept): the map showed the ship "
+            $ Class'GalaxyMapNormandyRoute'.static.Tenth(VSize(D)) $ " units and "
+            $ Class'GalaxyMapNormandyRoute'.static.Tenth(Turn * 360.0 / 65536.0) $ " deg from the parked spot, "
+            $ (bSteered ? "steered by the player less than 1 unit and 1 deg"
+                : "not steered by the player (any move was the director's: restore, pull-in or snap)"));
+        return;
+    }
+    LiveLog("map closed, park kind " $ Before $ " -> 3: the player steered the ship from "
+        $ Class'GalaxyMapNormandyRoute'.static.PointText(ParkOffset) $ " to "
+        $ Class'GalaxyMapNormandyRoute'.static.PointText(Offset) $ " (" $ Class'GalaxyMapNormandyRoute'.static.Tenth(VSize(D))
+        $ " units): a free spot");
+    ParkOffset = Offset;
+    ParkOffset.Z = 0.0;
+    ParkYaw = NoseYaw & 65535;
+    ParkKind = 3;
+    WriteParked("the ship moved");
+}
+
+// The director goes (Destroyed): a checkpoint of a trip in flight, which goes on at the next director's first tick
+// (7.7, 9); the markers stay for that reconcile, rewritten with the checkpoint's serial. Every reference let go.
+public function DirectorGone()
+{
+    // The views first, while the director still answers for the map's panel (what a live movie holds goes back).
+    PlanView.Gone();
+    TripView.Gone();
+    if (Flying())
+    {
+        WriteTrip("the director is destroyed: checkpoint, the trip goes on at the next spawn");
+        // The checkpoint moved 768: the markers take the new serial and this time, so the next director's reconcile
+        // adopts the trip and fast-forwards the time away (7.7, X12), instead of a resume from the checkpoint.
+        WriteMarkers();
+        LiveLog("markers left for the next director at serial " $ Serial
+            $ (bPose ? "" : " (no pose: not rewritten, the next director resumes from the contract)") $ ": "
+            $ MarkerText(PoseMarker) $ "; " $ MarkerText(SubjectMarker));
+    }
+    else if (LiveTrip == ELiveTrip.LT_Departing)
+    {
+        LiveLog("the director is destroyed in LT_Departing: the trip had not started (769 stays " $ GetI(769) $ ")");
+    }
+    WriteHandoff();
+    DropResumeLongest("the director is destroyed");
+    if (Plan != None)
+    {
+        Plan.Clear("the director is destroyed");
+    }
+    if (Trip != None)
+    {
+        Trip.Clear("the director is destroyed");
+    }
+    Plan = None;
+    Trip = None;
+    PoseMarker = None;
+    SubjectMarker = None;
+    MapCam = None;
+    Director = None;
+}
+
+// ---- the plan and the trip -----------------------------------------------------------------------------------------
+
+// A plan from the ship's spot to DestCode, a world code of the ship's system (D10), or that system's code for a spot by
+// the star. The start: a parked trip's spot (its orbit for park kind 1); else the orbit of int 13's planet, unless the
+// open map shows the ship more than OrbitStartReach from it; else the ship's spot (bShipSpot).
+public function string RequestPlan(int DestCode)
+{
+    local Vector At;
+    local Vector Gap;
+    local int W;
+    local int Sys;
+    local int Body;
+    local int Yaw;
+    local int From;
+    local bool bOrbit;
+    local string How;
+
+    if (IsBusy())
+    {
+        return "refused: a trip is " $ TripName(LiveTrip) $ " (StopTrip first; a new course from the live pose is Stage 5)";
+    }
+    How = DockedWhy();
+    if (How != "")
+    {
+        LiveLog("refused: " $ How $ " (a plan to " $ DestCode $ ")");
+        return "refused: " $ How;
+    }
+    if (PacePct <= 0)
+    {
+        return "refused: no pace yet (the director gives it right after Init)";
+    }
+    W = GetI(13);
+    Sys = LiveTrip == ELiveTrip.LT_Parked ? ParkSystem : W / 100 * 100;
+    if (DestCode / 100 * 100 != Sys)
+    {
+        return "refused: " $ DestCode $ " is not in the ship's system " $ Sys $ " (Stage 1 plans inside one system)";
+    }
+    if (Plan != None)
+    {
+        Plan.Clear("a new plan");
+    }
+    Plan = new (self) Class'GalaxyMapNormandyRoute';
+    if (!Plan.LoadSystem(Sys))
+    {
+        How = Plan.Problem;
+        Plan = None;
+        return "refused: " $ How;
+    }
+    if (LiveTrip == ELiveTrip.LT_Parked)
+    {
+        bOrbit = ParkKind == 1 && TripDest % 100 != 0 && Plan.BodyOfWorld(TripDest) >= 0;
+        From = bOrbit ? TripDest : Sys;
+        At = ParkOffset;
+        Yaw = ParkYaw;
+        How = bOrbit ? ("the parked orbit of " $ TripDest) : ("the parked spot " $ Plan.PointText(ParkOffset));
+    }
+    else
+    {
+        Body = W % 100 != 0 ? Plan.BodyOfWorld(W) : -1;
+        bOrbit = Body >= 0;
+        if (bOrbit && bShipSpot && ShipSpotWorld == W && bMapActive && MapLevel == 3)
+        {
+            Gap = Plan.BodyPos(Body) - ShipSpotOffset;
+            Gap.Z = 0.0;
+            bOrbit = VSize(Gap) <= OrbitStartReach;
+        }
+        if (bOrbit)
+        {
+            From = W;
+            How = "the orbit of " $ W;
+        }
+        else if (bShipSpot && ShipSpotWorld / 100 == W / 100)
+        {
+            From = Sys;
+            At = ShipSpotOffset;
+            Yaw = ShipSpotYaw;
+            How = "the ship's spot " $ Plan.PointText(At);
+        }
+        else
+        {
+            Plan = None;
+            return "refused: int 13 is " $ W $ " and the ship's spot is not known (open the map at system view)";
+        }
+    }
+    GiveRelay(Plan, Sys);
+    if (!Plan.Begin(Sys, PacePct, bOrbit, From, At, Yaw, DestCode))
+    {
+        How = Plan.Problem;
+        Plan = None;
+        return "refused: " $ How;
+    }
+    PlanOrigin = From;
+    PlanDest = DestCode;
+    PlanSys = Sys;
+    PlanPace = PacePct;
+    bPlanFree = !bOrbit;
+    PlanAt = At;
+    PlanAt.Z = 0.0;
+    PlanYaw = Yaw;
+    LiveLog("plan requested: " $ How $ " -> " $ DestCode $ " at pace " $ PacePct $ " %");
+    return "planning from " $ How $ " to " $ DestCode $ " at pace " $ PacePct $ " %";
+}
+
+public function int PlannerState()
+{
+    return Plan == None ? 0 : int(Plan.Planner);
+}
+
+public function float PlanSeconds()
+{
+    return Plan != None && Plan.IsReady() ? Plan.PlanTime : 0.0;
+}
+
+public function int PlanLegCount()
+{
+    return Plan != None && Plan.IsReady() ? Plan.Legs.Length : 0;
+}
+
+public function int PlanLegKind(int I)
+{
+    return Plan != None && Plan.IsReady() && I >= 0 && I < Plan.Legs.Length ? Plan.Legs[I].Kind : 0;
+}
+
+public function float PlanLegSeconds(int I)
+{
+    return Plan != None && Plan.IsReady() && I >= 0 && I < Plan.Legs.Length ? Plan.Legs[I].T : 0.0;
+}
+
+public function float PlanLegLength(int I)
+{
+    return Plan != None && Plan.IsReady() && I >= 0 && I < Plan.Legs.Length ? Plan.Legs[I].Length : 0.0;
+}
+
+public function string PlanText()
+{
+    local string S;
+    local int I;
+
+    if (Plan == None)
+    {
+        return "no plan";
+    }
+    S = Plan.PlannerName() $ (Plan.Problem != "" ? (" (" $ Plan.Problem $ ")") : "");
+    for (I = 0; I < Plan.PlanLines.Length; I++)
+    {
+        S = S $ " | " $ Plan.PlanLines[I];
+    }
+    return S;
+}
+
+public function string SetCourse(string Why)
+{
+    if (Plan == None || !Plan.IsReady())
+    {
+        return "refused: no ready plan (" $ PlanText() $ ")";
+    }
+    if (bRelayBusy)
+    {
+        return "refused: a relay trip runs";
+    }
+    if (IsBusy())
+    {
+        return "refused: a trip is " $ TripName(LiveTrip);
+    }
+    if (GetI(13) / 100 * 100 != PlanSys)
+    {
+        return "refused: int 13 is " $ GetI(13) $ ", the plan is in " $ PlanSys;
+    }
+    if (DockedWhy() != "")
+    {
+        LiveLog("refused: " $ DockedWhy() $ " (Set Course, " $ Why $ ")");
+        return "refused: " $ DockedWhy();
+    }
+    if (Trip != None)
+    {
+        Trip.Clear("a new course");
+    }
+    Trip = Plan;
+    Plan = None;
+    TripOrigin = PlanOrigin;
+    TripDest = PlanDest;
+    TripSys = PlanSys;
+    TripPace = PlanPace;
+    bTripFree = bPlanFree;
+    TripAt = PlanAt;
+    TripYaw = PlanYaw;
+    bResume = FALSE;
+    ResumeState = 0;
+    ExpectedWorld = GetI(13);
+    Leg = 0;
+    LegTime = 0.0;
+    SetLiveTrip(ELiveTrip.LT_Departing, "Set Course (" $ Why $ "): " $ TripOrigin $ " -> " $ TripDest $ ", "
+        $ Trip.Legs.Length $ " legs, " $ Trip.Tenth(Trip.PlanTime) $ " s");
+    return "course set: " $ TripOrigin $ " -> " $ TripDest $ ", " $ Trip.Legs.Length $ " legs, " $ Trip.Tenth(Trip.PlanTime)
+        $ " s";
+}
+
+public function string StopTrip(bool bNow, string Why)
+{
+    if (bNow)
+    {
+        if (LiveTrip == ELiveTrip.LT_None)
+        {
+            if (Plan != None)
+            {
+                Plan.Clear(Why);
+                Plan = None;
+                return "plan dropped";
+            }
+            return "no trip";
+        }
+        SetLiveTrip(ELiveTrip.LT_None, Why);
+        return "trip ended";
+    }
+    if (LiveTrip == ELiveTrip.LT_Underway || LiveTrip == ELiveTrip.LT_Spooling || LiveTrip == ELiveTrip.LT_Held)
+    {
+        SetLiveTrip(ELiveTrip.LT_Stopping, Why);
+        return "stopping";
+    }
+    if (LiveTrip == ELiveTrip.LT_Departing)
+    {
+        EndDeparture(Why $ " before the trip was under way");
+        return LiveTrip == ELiveTrip.LT_Parked ? "back to the park: the trip was not under way yet"
+            : "trip ended before it was under way";
+    }
+    return "no trip under way (" $ TripName(LiveTrip) $ ")";
+}
+
+public function string HoldTrip(bool bHold, string Why)
+{
+    if (bHold && (LiveTrip == ELiveTrip.LT_Underway || LiveTrip == ELiveTrip.LT_Spooling))
+    {
+        SetLiveTrip(ELiveTrip.LT_Held, Why);
+        return "held";
+    }
+    if (!bHold && LiveTrip == ELiveTrip.LT_Held)
+    {
+        SetLiveTrip(ELiveTrip.LT_Underway, Why);
+        return "under way";
+    }
+    return "nothing to do (" $ TripName(LiveTrip) $ ")";
+}
+
+public function int TripState()
+{
+    return int(LiveTrip);
+}
+
+public function bool LivePose(out int SystemCode, out Vector Offset, out int NoseYaw, out float Speed, out int LegIndex,
+    out float Fraction)
+{
+    if (Flying() && bPose)
+    {
+        SystemCode = TripSys;
+        Offset = PoseOffset;
+        NoseYaw = PoseYaw & 65535;
+        Speed = PoseSpeed;
+        LegIndex = Leg;
+        Fraction = LegFraction();
+        return TRUE;
+    }
+    if (LiveTrip == ELiveTrip.LT_Parked)
+    {
+        SystemCode = ParkSystem;
+        Offset = ParkOffset;
+        NoseYaw = ParkYaw;
+        Speed = 0.0;
+        LegIndex = -1;
+        Fraction = 1.0;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+public function string StatusText()
+{
+    local string S;
+
+    S = "trip " $ TripName(LiveTrip) $ " (" $ TripWhy $ ", " $ int(StateTime) $ " s)";
+    if (Trip != None)
+    {
+        S = S $ ", " $ TripOrigin $ " -> " $ TripDest $ " in " $ TripSys $ " at " $ TripPace $ " %, " $ Trip.Legs.Length
+            $ " legs " $ Trip.Tenth(Trip.PlanTime) $ " s, planner " $ Trip.PlannerName();
+    }
+    if (Flying())
+    {
+        S = S $ ", pose " $ PoseText();
+    }
+    if (LiveTrip == ELiveTrip.LT_Parked)
+    {
+        S = S $ ", parked kind " $ ParkKind $ " in " $ ParkSystem $ " at "
+            $ Class'GalaxyMapNormandyRoute'.static.PointText(ParkOffset) $ " yaw " $ ParkYaw;
+    }
+    S = S $ "; plan: " $ PlanText() $ "; " $ PlanView.StatusText() $ "; " $ TripView.StatusText() $ "; pace " $ PacePct
+        $ " %; map panel " $ bMapPanel $ " active " $ bMapActive
+        $ " settled " $ bMapSettled $ " level " $ MapLevel $ " world " $ MapWorld $ (bOpenHold ? " (opening hold)" : "")
+        $ "; owns map " $ OwnsMap() $ "; markers " $ MarkerText(PoseMarker) $ ", " $ MarkerText(SubjectMarker)
+        $ "; BNC " $ BNCAnswers() $ "; viewer in cockpit " $ ViewerInCockpit() $ "; expected 13 " $ ExpectedWorld
+        $ ", 45 " $ Watch45 $ "; " $ Ints();
+    return S;
+}
+
+// The director always gives a pace (the setting's step or GalaxyMapNormandySettings.TripPaceDefault, D5): 0 or less
+// changes nothing.
+public function SetPacePercent(int Percent)
+{
+    if (Percent <= 0)
+    {
+        LiveLog("pace " $ Percent $ " ignored: the pace stays " $ PacePct
+            $ " % (the director gives the setting or its default)");
+        return;
+    }
+    PacePct = Clamp(Percent, 50, 255);
+    LiveLog("pace " $ PacePct $ " % for the next plan");
+}
+
+// Design 6.5 and the game's conditional 1042 (Normandy_is_docked, the airlock's only check, which reads int 13): docked
+// while int 13 holds a dock code (the Citadel's counts also on the first approach, before Shepard is a Spectre, when
+// 1042 is still false), or while int 45 holds one (the game would then play that dock's undock at the next Set Course).
+// "" when neither. Stage 1 refuses a plan and a course from a dock: the undock chain is Stage 2 (M4).
+public function string DockedWhy()
+{
+    local int W;
+    local int A;
+
+    W = GetI(13);
+    A = GetI(45);
+    if (DockCodes.Find(W) == -1 && DockCodes.Find(A) == -1)
+    {
+        return "";
+    }
+    return "docked (int 13 " $ W $ ", int 45 " $ A $ "): a departure from a dock needs the undock chain, Stage 2";
+}
+
+// The plan being built or ready goes (plan mode's mark left, or plan mode closed); a course set is the Trip, never this.
+public function DropPlan(string Why)
+{
+    if (Plan == None)
+    {
+        return;
+    }
+    Plan.Clear(Why);
+    Plan = None;
+    PlanDest = 0;
+    LiveLog("plan dropped (" $ Why $ ")");
+}
+
+// The trip's time still to fly, in trip seconds (the pace is in the plan's times).
+public function float RemainingSeconds()
+{
+    if (Trip == None || !Flying() || Leg < 0 || Leg >= Trip.Legs.Length)
+    {
+        return 0.0;
+    }
+    return FMax(Trip.PlanTime - Trip.LegStart(Leg) - LegTime, 0.0);
+}
+
+// ---- Stage 1's views: what the director calls (GalaxyMapNormandyLiveBase), passed on --------------------------------
+
+public function bool TakeCommand(int Command)
+{
+    bCommandActed = FALSE;
+    if (TripView.TakeCommand(Command))
+    {
+        return TRUE;
+    }
+    return PlanView.TakeCommand(Command);
+}
+
+public function int PlanState()
+{
+    return PlanView.PlanStateInt();
+}
+
+public function int TripViewState()
+{
+    return TripView.ViewStateInt();
+}
+
+public function PlanTick(float DeltaTime)
+{
+    PlanView.UiTick(DeltaTime);
+    TripView.UiTick(DeltaTime);
+}
+
+public function DrawMap(Canvas C)
+{
+    PlanView.DrawMap(C);
+}
+
+public function string EnterLabel()
+{
+    return PlanView.EnterLabel();
+}
+
+public function bool PlanButtonRect(out float Left, out float Top, out float Width, out float Height)
+{
+    return PlanView.ButtonRect(Left, Top, Width, Height);
+}
+
+public function PlanExit(string Why)
+{
+    PlanView.Exit(Why);
+}
+
+public function string PlanDebug(int Command, int World)
+{
+    return PlanView.Debug(Command, World) $ "; " $ TripView.StatusText() $ "; " $ PlanText();
+}
+
+public function int PacePercent()
+{
+    return PacePct;
+}
+
+// 6.2: the only writer of ints 13 and 105 during a trip. Refuses a dock or hub code or a code that is not a system's
+// (the trip then stops); with no live map panel it writes 105 then 13; with the map active and settled it moves the
+// camera's world first (the cluster actor is the caller's, Stage 2); with the map paused or opening it writes nothing
+// (FALSE: the caller holds its leg at progress 0.499). Stage 1 never calls it (D10).
+public function bool CommitWorld(int SystemCode, string Why)
+{
+    local BioGlobalVariableTable G;
+
+    G = Globals();
+    if (G == None)
+    {
+        return FALSE;
+    }
+    if (SystemCode <= 0 || SystemCode % 100 != 0 || (SystemCode / 100) % 100 == 0 || SystemCode / 10000 == 0)
+    {
+        LiveLog("commit of " $ SystemCode $ " refused (" $ Why $ "): not a system code");
+        StopTrip(FALSE, "a refused commit of " $ SystemCode);
+        return FALSE;
+    }
+    if (bMapPanel && (!bMapActive || !bMapSettled || MapCam == None))
+    {
+        LiveLog("commit of " $ SystemCode $ " held (" $ Why $ "): the map is paused or opening");
+        return FALSE;
+    }
+    if (bMapPanel)
+    {
+        MapCam.m_nActiveWorld = SystemCode;
+        MapCam.m_pSelectedSystem = None;
+    }
+    G.SetInt(105, SystemCode);
+    G.SetInt(13, SystemCode);
+    ExpectedWorld = SystemCode;
+    LiveLog("commit of " $ SystemCode $ " (" $ Why $ ")" $ (bMapPanel ? ", the map's world moved first" : "") $ ": " $ Ints());
+    if (Flying())
+    {
+        WriteTrip("commit");
+    }
+    return TRUE;
+}
+
+defaultproperties
+{
+    DepartTimeout = 10.0
+    SpoolSeconds = 40.0
+    SpoolLegSeconds = 4.0
+    SpoolRate = 0.1
+    RateEaseSeconds = 2.0
+    EaseInSeconds = 2.5
+    OpenHoldSeconds = 1.0
+    CheckpointSeconds = 1.0
+    ViewerMaxY = 11000.0
+    ViewerDeckZ = -36050.0
+    ViewerDeckRange = 400.0
+    LoadGraceSeconds = 10.0
+    OrbitStartReach = 15.0
+    BlendSeconds = 2.0
+    FrameSeconds = 2.0
+    ResumeSpotShare = (1.25, 1.45, 1.25, 1.45)
+    ResumeSpotTurnDeg = (-20.0, -20.0, 160.0, 160.0)
+    ResumeSlack = 2.0
+    FastForwardMin = 1.0
+    ContractVersion = 1
+    DockCodes = (10101, 80101, 90101, 110101)
+    bPoseLog = TRUE
+    BNCProbePath = "BetterNormandyCockpit.BetterNormandyCockpitDirector.LiveFollowVersion"
+    PoseTag = 'GalaxyMapNormandyLivePose'
+    SubjectTag = 'GalaxyMapNormandyLiveSubject'
+}

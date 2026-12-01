@@ -19,3 +19,5 @@ dist/
 build.env
 .mcp.json
 .claude/
+build-*/
+__pycache__/

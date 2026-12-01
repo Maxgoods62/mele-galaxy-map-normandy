@@ -3,9 +3,11 @@ Class ModSettingsSubmenu_GalaxyMapNormandyStep extends ModSettingsSubmenu
 
 // The step list of one Galaxy Map Normandy setting. The current step is green; the action button stores the selected
 // step in the gamer profile and saves it, then the menu refreshes the list. Back returns to the settings page. The flight
-// sound volume has its own list, VolumeSteps, and the mass relay's size its own, RelaySteps; the other settings use
-// Steps. A step reads as the pattern $74220028, the 100 step as $74220029, with the digits put in (PercentPattern,
-// PercentText).
+// sound volume has its own list, VolumeSteps, the mass relay's size its own, RelaySteps, and the Trip pace the settings'
+// PaceSteps (the only values GalaxyMapNormandySettings reads back); the other settings use Steps. A step reads as the
+// pattern $74220028, the default step as $74220029, with the digits put in (PercentPattern, PercentText). The default
+// step is 100 (each setting is a percent of the director's default), and for the Trip pace the settings'
+// TripPaceDefault.
 
 var transient int SettingId;
 var transient stringref SettingDescription;
@@ -54,6 +56,7 @@ public function bool OnRefreshMenu(Object outerMenu)
     local string Pattern;
     local string DefaultPattern;
     local int Current;
+    local int DefaultStep;
     local int I;
 
     if (!bOpened && SettingId == Class'GalaxyMapNormandySettings'.default.FlightVolumeId)
@@ -72,14 +75,27 @@ public function bool OnRefreshMenu(Object outerMenu)
             Steps.AddItem(RelaySteps[I]);
         }
     }
+    else if (!bOpened && SettingId == Class'GalaxyMapNormandySettings'.default.TripPaceId)
+    {
+        Steps.Length = 0;
+        for (I = 0; I < Class'GalaxyMapNormandySettings'.default.PaceSteps.Length; I++)
+        {
+            Steps.AddItem(Class'GalaxyMapNormandySettings'.default.PaceSteps[I]);
+        }
+    }
     Current = Class'GalaxyMapNormandySettings'.static.GetShownPercent(SettingId);
+    DefaultStep = 100;
+    if (SettingId == Class'GalaxyMapNormandySettings'.default.TripPaceId)
+    {
+        DefaultStep = Class'GalaxyMapNormandySettings'.default.TripPaceDefault;
+    }
     Pattern = PercentPattern();
     DefaultPattern = PercentPattern(TRUE);
     menuItems.Length = 0;
     for (I = 0; I < Steps.Length; I++)
     {
         Item = Blank;
-        if (Steps[I] == 100)
+        if (Steps[I] == DefaultStep)
         {
             Item.sLeftText = PercentText(DefaultPattern, Steps[I]);
         }

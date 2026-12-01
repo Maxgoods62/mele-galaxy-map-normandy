@@ -3,6 +3,14 @@
 # dist/Galaxy Map Normandy (moddesc.ini at its root) and what it was built from in dist/build.stamp. Install that folder
 # with ME3Tweaks Mod Manager, game closed.
 #   ./build.sh            build everything
+#   MELE_BUILD=build-<key> ./build.sh   build in build-<key>/ instead of build/ (relative to this folder, or absolute): one
+#                         folder per agent, so parallel builds never share one; its dist then lands in build-<key>/dist/,
+#                         so dist/ stays build/'s
+#   MELE_GMN_SPIKE=1 ./build.sh         the live travel spike build (Batch A, S2 S6 S7 S8): the spike's own copy of the
+#                         director (src/spike/GalaxyMapNormandyDirector.uc, Batch A's, kept as it ran) with bLiveSpike
+#                         TRUE, the S8 probe class in GalaxyMapNormandy_NOR10.pcc and in the on-demand
+#                         GalaxyMapNormandy_Live.pcc, the enum check; a second mod folder, dist-plain, whose
+#                         GalaxyMapNormandy_NOR10.pcc has no probe (step 6b). It builds no live travel (step 6c).
 # Runs in WSL. The tools are Windows programs: lectool and mele-mcp are built from the toolkit (MELE_TOOLKIT) into
 # build/tools, vgmstream decodes the LE3 travel sound. The build reads LE1, LE2 (the mass relay's flare sprites) and LE3.
 # Settings come from the environment or from build.env (not in git, see build.env.example). Nothing is written outside
@@ -31,11 +39,13 @@ LE2_MAP="$LE_DIR\\Game\\ME2\\BioGame\\DLC\\DLC_METR_Patch01\\CookedPCConsole\\Bi
 BUILD="${MELE_BUILD:-build}"
 [[ "$BUILD" == /* ]] || BUILD="$HERE/$BUILD"
 BUILD="$(realpath -m "$BUILD")"
-[[ "$BUILD" != "$HERE" && "$HERE/" != "$BUILD/"* ]] || { echo "build.sh: MELE_BUILD=${MELE_BUILD:-build}: invalid build folder" >&2; exit 1; }
-for d in src mod scripts docs dist; do
-    [[ "$BUILD/" != "$HERE/$d/"* ]] || { echo "build.sh: MELE_BUILD=${MELE_BUILD:-build}: cannot be inside $d/" >&2; exit 1; }
+[[ "$BUILD" != "$HERE" && "$HERE/" != "$BUILD/"* ]] || { echo "build.sh: MELE_BUILD=$MELE_BUILD: the build folder cannot be this folder or one above it" >&2; exit 1; }
+for d in src mod docs dist scripts; do
+    [[ "$BUILD/" != "$HERE/$d/"* ]] || { echo "build.sh: MELE_BUILD=$MELE_BUILD: the build folder cannot be inside $d/" >&2; exit 1; }
 done
 if [[ "$BUILD" == "$HERE/build" ]]; then DIST_ROOT="$HERE/dist"; else DIST_ROOT="$BUILD/dist"; fi
+SPIKE="${MELE_GMN_SPIKE:-}"
+[[ -z "$SPIKE" || "$SPIKE" == 1 ]] || { echo "build.sh: MELE_GMN_SPIKE is 1 or unset" >&2; exit 1; }
 DIST="$DIST_ROOT/Galaxy Map Normandy"
 COOKED="$DIST/DLC_MOD_GalaxyMapNormandy/CookedPCConsole"
 
@@ -78,7 +88,8 @@ command -v "$VGMSTREAM" >/dev/null || die "$VGMSTREAM not found: set MELE_VGMSTR
 
 # A build that stops leaves no stamp: the old one goes now, and the new one is written last (step 9).
 rm -f "$DIST_ROOT/build.stamp" "$DIST_ROOT/build.stamp.tmp"
-mkdir -p "$BUILD/sound"
+mkdir -p "$BUILD/sound" "$DIST_ROOT"
+# One build at a time in a build folder (the lock goes with the process, on every way out).
 exec 9> "$BUILD/.lock"
 flock -n 9 || die "another build runs in $BUILD: wait for it, or give this one its own MELE_BUILD"
 
@@ -260,13 +271,29 @@ nor10_tree() {
 
 # 1. Startup_MOD_GalaxyMapNormandy.pcc: the classes, loaded at startup through AutoLoad.ini. GalaxyMapNormandyLinesBase is
 # what the director and the relay know of the mission lines (docs/how-it-works.md, "Mission lines"); the lines
-# themselves go into the level package (step 4b). Then the boot gate (workspace rule startup-memory): what the mod keeps
-# loaded from boot, the startup package's DataSize (pkglist column 6), must stay at most BOOT_MAX bytes.
+# themselves go into the level package (step 4b). GalaxyMapNormandyLiveBase is what the director knows of live travel
+# (ai-docs/60-live-travel, design 7.1); the live classes themselves go into the level package (step 6c). The spike build
+# (MELE_GMN_SPIKE=1) compiles instead the spike's copy of the director, whose default bLiveSpike it makes TRUE, with the
+# S8 base GalaxyMapNormandyLiveProbeBase, and no live travel. Then the boot gate (workspace rule startup-memory): what
+# the mod keeps loaded from boot, the startup package's DataSize (pkglist column 6), must stay at most BOOT_MAX bytes.
 echo "== classes"
 BOOT_MAX=300000
+DIRECTOR_SRC="$HERE/src/GalaxyMapNormandyDirector.uc"
+LIVE_BASE_SRC="$HERE/src/GalaxyMapNormandyLiveBase.uc"
+if [[ -n "$SPIKE" ]]; then
+    mkdir -p "$BUILD/spike"
+    SPIKE_DIRECTOR="$HERE/src/spike/GalaxyMapNormandyDirector.uc"
+    [[ "$(grep -c '^    bLiveSpike = FALSE$' "$SPIKE_DIRECTOR")" == 1 ]] || die "no single 'bLiveSpike = FALSE' default in $SPIKE_DIRECTOR"
+    sed 's/^    bLiveSpike = FALSE$/    bLiveSpike = TRUE/' "$SPIKE_DIRECTOR" > "$BUILD/spike/GalaxyMapNormandyDirector.uc"
+    DIRECTOR_SRC="$BUILD/spike/GalaxyMapNormandyDirector.uc"
+    LIVE_BASE_SRC="$HERE/src/GalaxyMapNormandyLiveProbeBase.uc"
+else
+    # The normal build's director carries no spike code.
+    ! grep -qE 'bLiveSpike|Spike[A-Z]' "$DIRECTOR_SRC" || die "spike code in $DIRECTOR_SRC: it belongs in src/spike"
+fi
 STARTUP_SRCS=("$(win "$HERE/src/GalaxyMapNormandySettings.uc")" "$(win "$HERE/src/GalaxyMapNormandyShipLight.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyLinesBase.uc")" "$(win "$HERE/src/GalaxyMapNormandyRelay.uc")"
-    "$(win "$HERE/src/GalaxyMapNormandySink.uc")" "$(win "$HERE/src/GalaxyMapNormandyDirector.uc")")
+    "$(win "$HERE/src/GalaxyMapNormandySink.uc")" "$(win "$LIVE_BASE_SRC")" "$(win "$DIRECTOR_SRC")")
 lectool compileclass "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")" GalaxyMapNormandy "${STARTUP_SRCS[@]}"
 grep -E '^log:|\sClass\s' "$OUT" || true
 lectool pkglist "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")"
@@ -354,7 +381,8 @@ nor10_tree GalaxyMapNormandyMissions "$HERE/src/GalaxyMapNormandyLinesBase.uc" "
 # 4c. The enum check: LEC's enum and struct names are global to one compile, so every startup class and every class of
 # the level's trees compile together into a throwaway package (<build>/missions/enumcheck.pcc, never shipped). Then the
 # value prefixes of this branch's new enums (NEW_ENUMS) must be theirs alone among the enums of src/ (an enum name twice,
-# or one value name in two enums, fails too). Report: <build>/missions/enumcheck.txt.
+# or one value name in two enums, fails too; src/spike is left out: the live travel spike's copy of the director and its
+# probe repeat enums on purpose). Report: <build>/missions/enumcheck.txt.
 echo "== enum check"
 NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip"
 ENUM_SRCS=("${STARTUP_SRCS[@]}")
@@ -373,7 +401,7 @@ def enums(path):
         yield m.group(1), [v.strip() for v in m.group(2).split(',') if v.strip()]
 def prefix(v):
     return v.split('_')[0] + '_'
-files = sorted(pathlib.Path(src).rglob('*.uc')) + [pathlib.Path(table)]
+files = sorted(f for f in pathlib.Path(src).rglob('*.uc') if 'spike' not in f.relative_to(src).parts) + [pathlib.Path(table)]
 found = [(f.name, e, vals) for f in files for e, vals in enums(f)]
 lines = [f"{len(files)} .uc files, {len(found)} enums"]
 problems = []
@@ -700,6 +728,227 @@ grep -qE '^[0-9]+	ParticleSystem	RelayCore	' "$SFX_LOG/final_list.log" || die "n
 awk -F'\t' '$1 > 0 && ($3 == "BIOG_NOR" || index($3, "BIOG_NOR.") == 1) { n++; if ($4 != "F") bad++ }
     END { exit !(n > 0 && bad == 0) }' "$SFX_LOG/final_list.log" \
     || die "BIOG_NOR is not forced in the saved GalaxyMapNormandy_SFX.pcc: every port must come before forcepackage"
+# 6b. The live travel spike's packages (MELE_GMN_SPIKE=1 only; logs and work files in <build>/spike):
+#  - the class defaults: the compiled director's bLiveSpike is TRUE;
+#  - S8, the level route: GalaxyMapNormandyLiveProbe (src/spike) compiled into a package of its own, under the Package
+#    export GalaxyMapNormandyLive (not forced) with a forced copy of its base GalaxyMapNormandyLiveProbeBase, then that
+#    GalaxyMapNormandyLive tree copied into GalaxyMapNormandy_NOR10.pcc (mele-mcp export_import, LEC's "clone all
+#    references"): the class loads with the level, as GalaxyMapNormandy_NOR10.GalaxyMapNormandyLive.GalaxyMapNormandyLiveProbe.
+#    The level as step 4 made it is kept as spike/GalaxyMapNormandy_NOR10.plain.pcc, for the second mod folder;
+#  - S8, fallback 1: GalaxyMapNormandy_Live.pcc, the same class as GalaxyMapNormandyLiveProbeOD, which the director
+#    loads by its path GalaxyMapNormandy_Live.GalaxyMapNormandyLive.GalaxyMapNormandyLiveProbeOD (the layout of the Mod
+#    Settings pages' package: the base a forced copy, the class in a package that is not forced);
+#  - the enum check: the probe compiled with every startup class in one compile (spike/enumcheck.pcc, never shipped),
+#    and the design's new enums against every enum of this mod and of Better Normandy Cockpit's sources (MELE_BNC_SRC,
+#    else the first of ../better-normandy-cockpit-live/src and ../better-normandy-cockpit/src beside this folder):
+#    spike/enumcheck.txt.
+if [[ -n "$SPIKE" ]]; then
+    echo "== spike"
+    SP="$BUILD/spike"
+    mkdir -p "$SP"
+    rm -f "$SP/LiveProbe.pcc" "$SP/enumcheck.pcc" "$SP/GalaxyMapNormandy_NOR10.plain.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"
+    mcp export_get "$(json game LE1 package "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")" \
+        export GalaxyMapNormandy.Default__GalaxyMapNormandyDirector)" > "$SP/director-defaults.txt" \
+        || { cat "$SP/director-defaults.txt" >&2; die "could not read the director's class defaults"; }
+    grep -qE '^ *bLiveSpike = True' "$SP/director-defaults.txt" || die "the spike build's director has no bLiveSpike TRUE default"
+    PROBE_SRC="$HERE/src/spike/GalaxyMapNormandyLiveProbe.uc"
+    BASE_SRC="$HERE/src/GalaxyMapNormandyLiveProbeBase.uc"
+    lectool compileclass "$(win "$SP/LiveProbe.pcc")" GalaxyMapNormandyLive "$(win "$PROBE_SRC")" \
+        --pkg=GalaxyMapNormandy "$(win "$BASE_SRC")" --unforce=GalaxyMapNormandyLive --no-referencer
+    cp "$OUT" "$SP/LiveProbe.compile.txt"
+    grep -qP '\tClass\tGalaxyMapNormandyLive\.GalaxyMapNormandyLiveProbe\t' "$OUT" || die "the probe class did not compile"
+    cp "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$SP/GalaxyMapNormandy_NOR10.plain.pcc"
+    mcp export_import "$(json game LE1 sourcePackage "$(win "$SP/LiveProbe.pcc")" export GalaxyMapNormandyLive \
+        targetPackage "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")")" > "$SP/nor10-import.json" \
+        || { cat "$SP/nor10-import.json" >&2; die "could not copy the probe class into GalaxyMapNormandy_NOR10.pcc"; }
+    lectool pkglist "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")"
+    cp "$OUT" "$SP/nor10-pkglist.txt"
+    grep -qP '^[0-9]+\tClass\tGalaxyMapNormandyLive\.GalaxyMapNormandyLiveProbe\t-\t' "$OUT" \
+        || die "no GalaxyMapNormandyLive.GalaxyMapNormandyLiveProbe (not forced) in GalaxyMapNormandy_NOR10.pcc"
+    grep -qP '^[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyLiveProbeBase\tF\t' "$OUT" \
+        || die "the probe's base is not a forced copy in GalaxyMapNormandy_NOR10.pcc"
+    grep -qP '^[0-9]+\tGalaxyMapNormandyDirector\tTheWorld\.PersistentLevel\.GalaxyMapNormandyDirector_0\t' "$OUT" \
+        || die "the director actor is gone from GalaxyMapNormandy_NOR10.pcc"
+    grep -qP '^-[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyDirector$' "$OUT" \
+        || die "the director's class is no longer an import of GalaxyMapNormandy_NOR10.pcc"
+    sed 's/^Class GalaxyMapNormandyLiveProbe extends /Class GalaxyMapNormandyLiveProbeOD extends /' "$PROBE_SRC" \
+        > "$SP/GalaxyMapNormandyLiveProbeOD.uc"
+    grep -q '^Class GalaxyMapNormandyLiveProbeOD extends ' "$SP/GalaxyMapNormandyLiveProbeOD.uc" || die "no class line in $PROBE_SRC"
+    lectool compileclass "$(win "$BUILD/GalaxyMapNormandy_Live.pcc")" GalaxyMapNormandyLive "$(win "$SP/GalaxyMapNormandyLiveProbeOD.uc")" \
+        --pkg=GalaxyMapNormandy "$(win "$BASE_SRC")" --unforce=GalaxyMapNormandyLive --no-referencer
+    cp "$OUT" "$SP/Live.compile.txt"
+    grep -qP '\tClass\tGalaxyMapNormandyLive\.GalaxyMapNormandyLiveProbeOD\t' "$OUT" || die "the on-demand probe class did not compile"
+    # LEC's own reference check of the three packages, for the record (not a gate: the director's class is an import of
+    # the startup package, which no game file holds).
+    for f in "$SP/GalaxyMapNormandy_NOR10.plain.pcc" "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"; do
+        MELE_LE_DIR="$LE_DIR" WSLENV="MELE_LE_DIR${WSLENV:+:$WSLENV}" "$MELE_LECTOOL_EXE" pkgcheck "$(win "$f")" \
+            --allow-import GalaxyMapNormandy.GalaxyMapNormandyDirector --allow-import GalaxyMapNormandy.Default__GalaxyMapNormandyDirector \
+            2> /dev/null | tr -d '\r' | sed "s|^|$(basename "$f"): |"
+    done > "$SP/pkgcheck.txt" || true
+    cat "$SP/pkgcheck.txt"
+    lectool compileclass "$(win "$SP/enumcheck.pcc")" GalaxyMapNormandy "${STARTUP_SRCS[@]}" "$(win "$PROBE_SRC")" --no-referencer
+    grep -qP '\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyLiveProbe\t' "$OUT" || die "the enum check compile has no probe class"
+    BNC_SRC="${MELE_BNC_SRC:-}"
+    if [[ -z "$BNC_SRC" ]]; then
+        for d in "$HERE/../better-normandy-cockpit-live/src" "$HERE/../better-normandy-cockpit/src"; do
+            if [[ -d "$d" ]]; then BNC_SRC="$d"; break; fi
+        done
+    fi
+    python3 -I - "$SP/enumcheck.txt" "$PROBE_SRC" "$HERE/src" ${BNC_SRC:+"$BNC_SRC"} <<'EOF' || die "enum check failed: see $SP/enumcheck.txt"
+import pathlib, re, sys
+out, probe, *dirs = sys.argv[1:]
+def enums(path):
+    text = re.sub(r'//[^\n]*', '', pathlib.Path(path).read_text(errors='replace'))
+    for m in re.finditer(r'\benum\s+(\w+)\s*\{([^}]*)\}', text):
+        yield m.group(1), [v.strip() for v in m.group(2).split(',') if v.strip()]
+new = list(enums(probe))
+prefixes = sorted({v.split('_')[0] + '_' for _, vals in new for v in vals})
+lines = ["new enums (" + probe + "): " + "; ".join(f"{e} {{{', '.join(v)}}}" for e, v in new),
+         "prefixes: " + " ".join(prefixes)]
+clashes = []
+for d in dirs:
+    files = sorted(pathlib.Path(d).rglob('*.uc'))
+    lines.append(f"{d}: {len(files)} .uc files")
+    for f in files:
+        if f.resolve() == pathlib.Path(probe).resolve() or f.name == 'GalaxyMapNormandyLiveProbeOD.uc':
+            continue
+        for e, vals in enums(f):
+            used = sorted({v.split('_')[0] + '_' for v in vals})
+            lines.append(f"  {f.name} {e}: {len(vals)} values, prefixes {' '.join(used)}")
+            for ne, nvals in new:
+                if e == ne:
+                    clashes.append(f"enum name {e} in {f}")
+            for v in vals:
+                if any(v.startswith(p) for p in prefixes):
+                    clashes.append(f"value {v} of {e} in {f}")
+lines.append("clashes: " + (", ".join(clashes) if clashes else "none"))
+pathlib.Path(out).write_text("\n".join(lines) + "\n")
+print("\n".join(lines[:2] + lines[-1:]))
+sys.exit(1 if clashes else 0)
+EOF
+    [[ -n "$BNC_SRC" ]] || echo "note: no Better Normandy Cockpit sources found: the enum check read only this mod's"
+fi
+
+# 6c. Live travel (ai-docs/60-live-travel, design 7.1, lead decision D2; not in the spike build; work files in
+# <build>/live):
+#  - GalaxyMapNormandyLive, GalaxyMapNormandyRoute and the two views of Stage 1 (GalaxyMapNormandyPlanView: plan mode;
+#    GalaxyMapNormandyTripView: a trip on the open map) compiled into a package of their own, under the Package export
+#    GalaxyMapNormandyLiveTravel (not forced), with a forced copy of their base GalaxyMapNormandyLiveBase (the game
+#    resolves it to the startup package's class, already in memory);
+#  - that tree copied into GalaxyMapNormandy_NOR10.pcc (mele-mcp export_import): the classes load with the Normandy, as
+#    GalaxyMapNormandy_NOR10.GalaxyMapNormandyLiveTravel.GalaxyMapNormandyLive (the director's LiveClassPath), and
+#    nothing of them at boot;
+#  - fallback 1, GalaxyMapNormandy_Live.pcc, the same classes in a package the director loads by its path only when the
+#    level's class is not found (LiveClassFallbackPath);
+#  - lectool pkgcheck of both packages, a gate (errors 0; the director's class is an import of the startup package,
+#    which no game file holds);
+#  - the enum check (D4): every startup class and both live classes in one compile (live/enumcheck.pcc, never shipped:
+#    LEC's enum names are global to a compile), then the live classes' enums and the director's ELiveLink against every
+#    other enum of this mod (src/spike left out: the spike's probe declares the design's enums on purpose) and of Better
+#    Normandy Cockpit's sources (MELE_BNC_SRC, else the first of ../better-normandy-cockpit-live/src and
+#    ../better-normandy-cockpit/src beside this folder): live/enumcheck.txt.
+if [[ -z "$SPIKE" ]]; then
+    echo "== live travel"
+    LV="$BUILD/live"
+    mkdir -p "$LV"
+    rm -f "$LV/LiveTravel.pcc" "$LV/enumcheck.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"
+    LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
+        "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
+    LIVE_CLASSES=(GalaxyMapNormandyLive GalaxyMapNormandyRoute GalaxyMapNormandyPlanView GalaxyMapNormandyTripView)
+    lectool compileclass "$(win "$LV/LiveTravel.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
+        --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
+    cp "$OUT" "$LV/LiveTravel.compile.txt"
+    for c in "${LIVE_CLASSES[@]}"; do
+        grep -qP "\tClass\tGalaxyMapNormandyLiveTravel\.$c\t" "$OUT" || die "the live class $c did not compile"
+    done
+    mcp export_import "$(json game LE1 sourcePackage "$(win "$LV/LiveTravel.pcc")" export GalaxyMapNormandyLiveTravel \
+        targetPackage "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")")" > "$LV/nor10-import.json" \
+        || { cat "$LV/nor10-import.json" >&2; die "could not copy the live classes into GalaxyMapNormandy_NOR10.pcc"; }
+    lectool pkglist "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")"
+    cp "$OUT" "$LV/nor10-pkglist.txt"
+    for c in "${LIVE_CLASSES[@]}"; do
+        grep -qP "^[0-9]+\tClass\tGalaxyMapNormandyLiveTravel\.$c\t-\t" "$OUT" \
+            || die "no GalaxyMapNormandyLiveTravel.$c (not forced) in GalaxyMapNormandy_NOR10.pcc"
+    done
+    grep -qP '^[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyLiveBase\tF\t' "$OUT" \
+        || die "the live classes' base is not a forced copy in GalaxyMapNormandy_NOR10.pcc"
+    grep -qP '^[0-9]+\tGalaxyMapNormandyDirector\tTheWorld\.PersistentLevel\.GalaxyMapNormandyDirector_0\t' "$OUT" \
+        || die "the director actor is gone from GalaxyMapNormandy_NOR10.pcc"
+    grep -qP '^-[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyDirector$' "$OUT" \
+        || die "the director's class is no longer an import of GalaxyMapNormandy_NOR10.pcc"
+    ! grep -qP '^[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyDirector\t' "$OUT" \
+        || die "GalaxyMapNormandy_NOR10.pcc carries a copy of the director's class"
+    NOR10_SIZE="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
+    LIVE_SIZE="$(awk -F'\t' '$1 > 0 && (index($3, "GalaxyMapNormandyLiveTravel") == 1 || index($3, "GalaxyMapNormandy.GalaxyMapNormandyLiveBase") == 1 || index($3, "GalaxyMapNormandy.Default__GalaxyMapNormandyLiveBase") == 1) { s += $6 } END { print s + 0 }' "$OUT")"
+    lectool compileclass "$(win "$BUILD/GalaxyMapNormandy_Live.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
+        --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
+    cp "$OUT" "$LV/Live.compile.txt"
+    grep -qP '\tClass\tGalaxyMapNormandyLiveTravel\.GalaxyMapNormandyLive\t' "$OUT" || die "the on-demand live class did not compile"
+    for f in "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"; do
+        MELE_LE_DIR="$LE_DIR" WSLENV="MELE_LE_DIR${WSLENV:+:$WSLENV}" "$MELE_LECTOOL_EXE" pkgcheck "$(win "$f")" \
+            --allow-import GalaxyMapNormandy.GalaxyMapNormandyDirector --allow-import GalaxyMapNormandy.Default__GalaxyMapNormandyDirector \
+            2> /dev/null | tr -d '\r' | sed "s|^|$(basename "$f"): |"
+    done > "$LV/pkgcheck.txt" || true
+    cat "$LV/pkgcheck.txt"
+    [[ "$(grep -cE 'pkgcheck .*, errors 0$' "$LV/pkgcheck.txt")" == 2 ]] || die "pkgcheck of the live packages is not clean: see $LV/pkgcheck.txt"
+    lectool compileclass "$(win "$LV/enumcheck.pcc")" GalaxyMapNormandy "${STARTUP_SRCS[@]}" "${LIVE_SRCS[@]}" --no-referencer
+    grep -qP '\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyLive\t' "$OUT" || die "the enum check compile has no live class"
+    BNC_SRC="${MELE_BNC_SRC:-}"
+    if [[ -z "$BNC_SRC" ]]; then
+        for d in "$HERE/../better-normandy-cockpit-live/src" "$HERE/../better-normandy-cockpit/src"; do
+            if [[ -d "$d" ]]; then BNC_SRC="$d"; break; fi
+        done
+    fi
+    python3 -I - "$LV/enumcheck.txt" "$HERE/src" "$HERE/src/GalaxyMapNormandyLive.uc" "$HERE/src/GalaxyMapNormandyRoute.uc" \
+        "$HERE/src/GalaxyMapNormandyPlanView.uc" "$HERE/src/GalaxyMapNormandyTripView.uc" \
+        "$HERE/src/GalaxyMapNormandyDirector.uc" ${BNC_SRC:+"$BNC_SRC"} <<'PYEOF' || die "enum check failed: see $LV/enumcheck.txt"
+import pathlib, re, sys
+out, gmn, live, route, planview, tripview, director, *others = sys.argv[1:]
+def enums(path):
+    text = re.sub(r'//[^\n]*', '', pathlib.Path(path).read_text(errors='replace'))
+    for m in re.finditer(r'\benum\s+(\w+)\s*\{([^}]*)\}', text):
+        yield m.group(1), [v.strip() for v in m.group(2).split(',') if v.strip()]
+def prefix(v):
+    return v.split('_')[0] + '_'
+new = [(f, e, v) for f in (live, route, planview, tripview) for e, v in enums(f)]
+new += [(director, e, v) for e, v in enums(director) if e == 'ELiveLink']
+lines = ["new enums: " + "; ".join(f"{pathlib.Path(f).name} {e} {{{', '.join(v)}}}" for f, e, v in new)]
+clashes = []
+seen = {}
+for f, e, vals in new:
+    for p in sorted({prefix(v) for v in vals}):
+        if p in seen and seen[p] != e:
+            clashes.append(f"prefix {p} in both {seen[p]} and {e}")
+        seen[p] = e
+lines.append("prefixes: " + " ".join(sorted(seen)))
+newfiles = {pathlib.Path(f).resolve() for f in (live, route, planview, tripview)}
+for d in [gmn] + others:
+    root = pathlib.Path(d)
+    files = sorted(f for f in root.rglob('*.uc') if 'spike' not in f.relative_to(root).parts)
+    lines.append(f"{d}: {len(files)} .uc files (src/spike left out)")
+    for f in files:
+        if f.resolve() in newfiles:
+            continue
+        for e, vals in enums(f):
+            if f.resolve() == pathlib.Path(director).resolve() and e == 'ELiveLink':
+                continue
+            lines.append(f"  {f.name} {e}: {len(vals)} values, prefixes {' '.join(sorted({prefix(v) for v in vals}))}")
+            for _, ne, _ in new:
+                if e == ne:
+                    clashes.append(f"enum name {e} in {f}")
+            for v in vals:
+                if prefix(v) in seen:
+                    clashes.append(f"value {v} of {e} in {f}")
+lines.append("clashes: " + (", ".join(clashes) if clashes else "none"))
+pathlib.Path(out).write_text("\n".join(lines) + "\n")
+print("\n".join(lines[:2] + lines[-1:]))
+sys.exit(1 if clashes else 0)
+PYEOF
+    [[ -n "$BNC_SRC" ]] || echo "note: no Better Normandy Cockpit sources found: the enum check read only this mod's"
+    echo "live travel: GalaxyMapNormandy_NOR10.pcc DataSize $NOR10_SIZE bytes, of which the live classes $LIVE_SIZE"
+    echo "$NOR10_SIZE $LIVE_SIZE" > "$LV/nor10-datasize.txt"
+fi
+
 # 7. The M3 mod folder: the files of mod/ that git sees, the packages, and LICENSE and NOTICE in a LICENSE folder.
 # moddesc.ini's [UPDATES] section makes M3's deployment put the LICENSE folder and README.txt in the 7z beside the mod;
 # M3 never installs them into the game, and it refuses to load the mod when one is missing.
@@ -717,8 +966,25 @@ if in_git "$HERE"; then
 fi
 cp "$HERE/LICENSE" "$HERE/NOTICE" "$DIST/LICENSE/"
 cp "$BUILD"/{Startup_MOD_GalaxyMapNormandy,ModSettings_Submenus_GalaxyMapNormandy,GalaxyMapNormandy_NOR10,GalaxyMapNormandy_SFX}.pcc "$TLK"/*.pcc "$COOKED/"
+cp "$BUILD/GalaxyMapNormandy_Live.pcc" "$COOKED/"
 echo "built $(win "$DIST") (modver $modver)"
 ls -l "$COOKED" | tail -n +2
+# What the mod keeps loaded from boot (workspace rule startup-memory): the startup package's DataSize, pkglist column 6.
+lectool pkglist "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")"
+BOOT="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
+echo "boot: Startup_MOD_GalaxyMapNormandy.pcc DataSize $BOOT bytes (relay-placement 5a03fb9: 231885)"
+[[ -n "$SPIKE" ]] || echo "$BOOT" > "$BUILD/live/bootmem.txt"
+if [[ -n "$SPIKE" ]]; then
+    echo "$BOOT" > "$BUILD/spike/bootmem.txt"
+    # The second mod folder: the same, but GalaxyMapNormandy_NOR10.pcc without the probe class (S8's level route), for a
+    # tester whose Normandy will not load with it. Fallback 1 still runs from it.
+    PLAIN="$BUILD/dist-plain/Galaxy Map Normandy"
+    rm -rf "$BUILD/dist-plain"
+    mkdir -p "$BUILD/dist-plain"
+    cp -r "$DIST" "$PLAIN"
+    cp "$BUILD/spike/GalaxyMapNormandy_NOR10.plain.pcc" "$PLAIN/DLC_MOD_GalaxyMapNormandy/CookedPCConsole/GalaxyMapNormandy_NOR10.pcc"
+    echo "built $(win "$PLAIN") (no probe class in the level)"
+fi
 
 # 8. What each language shows, read from the mod folder as the game reads it: for each of LE1's 13 text codes and both
 # genders, the file each GlobalTalkTable line loads and the table that answers each id the mod defines or uses. Only the

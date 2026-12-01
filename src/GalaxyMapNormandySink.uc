@@ -11,7 +11,10 @@ Class GalaxyMapNormandySink extends BioSFHandler;
 // HandleInputEvent only notes the device. The game calls each handler's HandleInputEvent before it sends the key to the
 // movie, in the same call (read in the exe), so the director knows which input a Back that reaches the sink came from:
 // the controller's B (BUTTON_B), or Esc (BUTTON_START, then KEY_ESCAPE) or the mouse's left click. Stick and other events
-// leave it as it is: the sticks send theirs every frame they move.
+// leave it as it is: the sticks send theirs every frame they move. The arrows and the D-pad (CONTROL_UP, _DOWN, _LEFT,
+// _RIGHT and their _RELEASE) are noted for plan mode's ring (the director's NoteArrowKey). HandleInputEvent returns
+// nothing, so no handler can keep an input from the movie: the controller's X always reaches the movie's Close and its
+// InGameGuiExit sound, and plan mode leaves X to the game.
 
 var transient GalaxyMapNormandyDirector Director;
 
@@ -37,6 +40,38 @@ public event function HandleInputEvent(BioGuiEvents Event, optional float fValue
         || Event == BioGuiEvents.BIOGUI_EVENT_MOUSE_BUTTON_LEFT)
     {
         Director.NoteBackInput(FALSE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_UP)
+    {
+        Director.NoteArrowKey(1, TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_UP_RELEASE)
+    {
+        Director.NoteArrowKey(1, FALSE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_DOWN)
+    {
+        Director.NoteArrowKey(2, TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_DOWN_RELEASE)
+    {
+        Director.NoteArrowKey(2, FALSE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_LEFT)
+    {
+        Director.NoteArrowKey(4, TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_LEFT_RELEASE)
+    {
+        Director.NoteArrowKey(4, FALSE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_RIGHT)
+    {
+        Director.NoteArrowKey(8, TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_RIGHT_RELEASE)
+    {
+        Director.NoteArrowKey(8, FALSE);
     }
 }
 
