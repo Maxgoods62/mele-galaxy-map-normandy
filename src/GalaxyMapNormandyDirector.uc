@@ -984,7 +984,8 @@ var string ButtonClickSound;
 // bShipSteered: the player steered the cursor at system view (the mouse's counts, the director's pointer flying it, the
 // pad's stick) since the director last placed the ship in this opening (the snap on a new level or a hidden ship). A
 // parked trip's spot follows the ship at the close only then (LiveMapClosed): the restore's pull-in (ClampKept), the snap
-// and the camera's own clamp of the cursor never move a park.
+// and the camera's own clamp of the cursor never move a park. The snap after a planet view keeps what it was before it:
+// the ship is then on the planet the player went into.
 var transient bool bShipSteered;
 
 // After the player controller has read this frame's input, before the camera moves the cursor (LimitMouse).
@@ -1270,8 +1271,9 @@ public function MapTick(float DeltaTime)
     if (GalaxyCam.m_nCurrentState != LastState || Ship.bHidden || DeltaTime <= 0.0)
     {
         // New level of the map: start on the cursor instead of flying in from the old scene. The director placed the
-        // ship there (a new level, or a ship hidden until now): a park does not follow that spot (bShipSteered).
-        if (GalaxyCam.m_nCurrentState != LastState || Ship.bHidden)
+        // ship there (a new level, or a ship hidden until now): a park does not follow that spot (bShipSteered). Out of
+        // planet view it is the planet the player went into from here.
+        if (LastState != 4 && (GalaxyCam.m_nCurrentState != LastState || Ship.bHidden))
         {
             bShipSteered = FALSE;
         }

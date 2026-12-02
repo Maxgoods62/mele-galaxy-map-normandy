@@ -1580,8 +1580,9 @@ public function bool ParkedSpot(out Vector Offset, out int NoseYaw, out int Syst
 // The map closed with the trip parked in that system (the director's kept spot at system view): the parked spot follows
 // the ship (a free spot, kind 3, from then on) only when the player steered it (bSteered) at least 1 unit or 1 deg off
 // the park. A spot of the director's own (the restore's pull-in into the cursor's reach, ClampKept; the snap onto the
-// cursor; the camera's clamp of the cursor) keeps the park as it was, an orbit (kind 1) included. One line at each such
-// close: the park kind before and after, and how far from the parked spot the map showed the ship.
+// cursor; the camera's clamp of the cursor) keeps the park as it was, an orbit (kind 1) included. So does the centre of
+// the planet the trip is in orbit of, where the way back from its planet view puts the ship (OnPlanet). One line at each
+// such close: the park kind before and after, and how far from the parked spot the map showed the ship.
 public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bSteered)
 {
     local Vector D;
@@ -1596,6 +1597,11 @@ public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bSteere
     D.Z = 0.0;
     Turn = Abs(float(WrapYaw(NoseYaw - ParkYaw)));
     Before = ParkKind;
+    if (bSteered && ParkKind == 1 && OnPlanet(Offset, TripDest))
+    {
+        LiveLog("map closed, park kind 1 -> 1 (kept): the map showed the ship on " $ TripDest $ ", the planet it is in orbit of");
+        return;
+    }
     if (!bSteered || (VSize(D) < 1.0 && Turn < 182.0))
     {
         LiveLog("map closed, park kind " $ Before $ " -> " $ ParkKind $ " (kept): the map showed the ship "
@@ -1614,6 +1620,22 @@ public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bSteere
     ParkYaw = NoseYaw & 65535;
     ParkKind = 3;
     WriteParked("the ship moved");
+}
+
+// Whether Offset (from the star) is the centre of the planet with ActiveWorld Code.
+public function bool OnPlanet(Vector Offset, int Code)
+{
+    local Vector D;
+    local int Body;
+
+    Body = PlanView.LoadProbe(Code / 100 * 100) ? PlanView.Probe.BodyOfWorld(Code) : -1;
+    if (Body < 0)
+    {
+        return FALSE;
+    }
+    D = PlanView.Probe.BodyPos(Body) - Offset;
+    D.Z = 0.0;
+    return VSize(D) < 1.0;
 }
 
 // The director goes (Destroyed): a checkpoint of a trip in flight, which goes on at the next director's first tick
