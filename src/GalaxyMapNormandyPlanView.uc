@@ -4,7 +4,7 @@ Class GalaxyMapNormandyPlanView extends Object;
 // galaxy map. Compiled with the live classes into GalaxyMapNormandy_NOR10.pcc; made by GalaxyMapNormandyLive (Init), which
 // is the only caller, and it never names the director: the map's facts come through the live object's fields
 // (GalaxyMapNormandyLiveBase), and the director follows PlanState for its own part (the gate G_Plan, the game's ring
-// shown, the game's cursor speed and orbit clamp, no edge, no kept spot, the ship holding its spot, the key P row).
+// shown, the game's cursor speed and orbit clamp, no edge, the ship and the kept spot held, the key P row).
 // What it owns: EPlan (SetPlan is its only writer), the mark and its plan (GalaxyMapNormandyLive.RequestPlan), the
 // travel time box and the marked body's banner (PlanetName clones of the movie's own symbol, as the relay's banners),
 // the route preview (Canvas dots), the Plan Course / Close Planning button (a clone of LE1's Back button, as the Enter

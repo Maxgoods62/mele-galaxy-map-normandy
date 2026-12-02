@@ -10515,8 +10515,9 @@ public function LiveMailbox(SFXGameModeGalaxy Mode, bool bPanel)
     LivePlanFacts(Cam, H);
 }
 
-// While a trip owns the map's state (design 7.2): the director's own automations (the kept spot, the edge, the relay's
-// presses) do not run; a spot or an edge already up goes.
+// While a trip or plan mode owns the map's state (design 7.2): the director's own automations (the kept spot, the edge,
+// the relay's presses) do not run; an edge already up goes, and so does a spot once a trip moves the ship
+// (LiveQuietAutomation).
 public function bool AutomationBlocked()
 {
     return Live != None && (Live.IsBusy() || Live.PlanState() != 0 || Live.TripViewState() != 0);
@@ -10528,9 +10529,12 @@ public function bool PlanOn()
     return Live != None && Live.PlanState() != 0;
 }
 
+// Plan mode alone moves only the cursor: the spot noted on the last tick before it is still the ship's, so it stays for a
+// close of the map from plan mode (the controller's X), and a parked trip follows it there (LiveMapClosed).
 public function LiveQuietAutomation()
 {
-    if (KeptSpot != EKeptSpot.KS_None)
+    if (KeptSpot != EKeptSpot.KS_None
+        && (KeptSpot != EKeptSpot.KS_Noted || Live.IsBusy() || Live.TripViewState() != 0))
     {
         SetKeptSpot(EKeptSpot.KS_None, "live travel (a trip or plan mode) owns the map's spot");
     }
@@ -11080,7 +11084,7 @@ public function TrackPlan()
     if (PlanSeen == 0)
     {
         PlanHandBack("plan mode is on: the game's ring shown on the ship at the game's cursor speed, the ship holds its "
-            $ "spot with its engines idle, no edge, no kept spot, gate G_Plan");
+            $ "spot with its engines idle, no edge, the kept spot stays as it is, gate G_Plan");
     }
     else if (State == 0)
     {
