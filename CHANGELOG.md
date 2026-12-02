@@ -96,9 +96,10 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
 - The map opens where you left it, as in Mass Effect 2. Close it in system or cluster view, and it opens there again,
   with the ship on the same spot and facing the same way. When the Normandy is docked, the map leaves the planet view
   the game opens it in, and removes the planet's panel that the game shows a moment later. A travel, a jump, a save
-  load or leaving the Normandy forgets the spot. Close the map in the view of a planet you picked, and it opens in
-  system view with the cursor on that planet, as in the game. Tested in LE1 on 2026-11-25, docked at the Citadel and
-  Noveria and in space, the removal of the late planet panel included, but not the zoom sounds or the controller.
+  load or leaving the Normandy forgets the spot. Close the map in the view of a planet you picked (the
+  controller's X), and it opens in system view with the ship at that planet. Tested in LE1 on 2026-11-25, docked at the
+  Citadel and Noveria and in space, the removal of the late planet panel included, and on 2026-12-02 for the close in a
+  planet's view, but not the zoom sounds or a real controller.
 - The controller's B works as in Mass Effect 2. Where Esc closes the map (cluster level, system view with the green
   circle, the cursor on the relay), B does nothing and the bar shows no B: close the map with X. At galaxy level after
   the relay, B reads Cancel and goes back to your relay, and X reads Exit. Planet view keeps B's Zoom Out. Esc and the

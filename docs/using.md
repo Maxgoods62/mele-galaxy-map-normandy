@@ -147,17 +147,22 @@ relay's side at 75% to 200% (and in Hercules at 200%) clear of the relay, the wa
 relay, and the circle drawn again when a planet the map hides was shown. Not run: the way out with the controller's
 stick.
 
-Where the map opens (the map opening again where the ship was left) was tested in LE1 on 2026-11-25, in English:
-docked at the Citadel and at Noveria, and in space in Pax and Strenuus. The map opened again on the same spot, facing
-the same way, in system view and in cluster view, with no pan. The spot also came back after a close at galaxy level
-(with the pad's X close: Esc there goes back to the relay), with the cursor on the relay, and with a planet selected.
-The map forgot the spot after a move to another system, after a jump, and after a close in the view of a picked
-planet. A spot past the system's circle was set by hand, because flying out past Widow's circle leaves the system at
-once. The test found one fault, every time: after the map opened at a dock, the planet's panel slid in over the map a
-moment later and stayed, with its Travel and Zoom Out buttons. This version fixes it: a second test the same day
-opened the map 10 times at a dock, and the panel's text and buttons showed in no frame. Its Zoom Out button could
-still fade out for a fifth of a second. That is fixed too, and a third test showed it no more. Not run: the zoom
-sounds and the controller.
+Where the map opens (the map opening again where the ship was left) was tested in LE1 on 2026-11-25, in English: docked
+at the Citadel and at Noveria, and in space in Pax and Strenuus. The map opened again on the same spot, facing the same
+way, in system view and in cluster view, with no pan. The spot also came back after a close at galaxy level (with the
+pad's X close: Esc there goes back to the relay), with the cursor on the relay, and with a planet selected. The map
+forgot the spot after a move to another system and after a jump. A spot past the system's circle was set by hand,
+because flying out past Widow's circle leaves the system at once. The test found one fault, every time: after the map
+opened at a dock, the planet's panel slid in over the map a moment later and stayed, with its Travel and Zoom Out
+buttons. This version fixes it: a second test the same day opened the map 10 times at a dock, and the panel's text and
+buttons showed in no frame. Its Zoom Out button could still fade out for a fifth of a second. That is fixed too, and a
+third test showed it no more. Not run: the zoom sounds and the controller.
+
+A close in a planet's view was tested in LE1 on 2026-12-02, in Sol, as after a landing on Luna. Before the fix the map
+opened in Luna's view again after a close in Jupiter's. Now it opened in system view with the ship beside Jupiter and
+Jupiter selected, and did the same for Saturn, Luna and Deimos, with the ship still on its way to the planet, and with
+the planet at the edge of the selection's range. Luna's own view still came back after a close with nothing picked. The
+controller's X was sent by script.
 
 The controller's B and Esc were tested in LE1 on 2026-11-25, docked at Noveria, in English and French, with a jump to
 Newton. B did nothing at cluster level, in system view with the circle and with the cursor on the relay, and the bar
@@ -208,10 +213,11 @@ you see that view for one frame first, and may hear the planet panel's sound. In
 view for one or two frames before the map jumps to your spot. If you close the map at galaxy level, it opens at the
 last spot the ship had in a cluster or a system.
 
-After a travel the map opens where the game puts it. A travel is a move to another system, a jump, or a landing. If
-you close the map in the view of a planet you picked, the map forgets your spot: next time it opens in system view
-with the cursor on that planet, as the game does. Go back up to system view first, and the map opens where you close
-it, as usual. Loading a save or leaving the Normandy also forgets the spot.
+If you close the map in the view of a planet you picked (X on the controller), it opens in system view with the ship
+at that planet.
+
+After a travel the map opens where the game puts it. A travel is a move to another system, a jump, or a landing.
+Loading a save or leaving the Normandy also forgets the spot.
 
 Going back to the spot plays the map's zoom sound once for each level it moves: none in space when you left the ship
 in system view, one to cluster view, one from a dock to system view, two from a dock to cluster view. This has not
@@ -456,10 +462,9 @@ could not. This case was not tested.
 
 ### The map opens where the game puts it
 
-The map opens where the game puts it after any travel, after you closed it in the view of a planet you picked, after
-a save load, and after you left the Normandy. Otherwise, with a logger ASI, the game log has a line that contains
-`Spot:` and `fail open` that says why the spot was not put back. A test saw that line when the mod's wait for the map
-was set to 0 seconds.
+The map opens where the game puts it after any travel, after a save load, and after you left the Normandy. Otherwise,
+with a logger ASI, the game log has a line that contains `Spot:` and `fail open` that says why the spot was not put
+back. A test saw that line when the mod's wait for the map was set to 0 seconds.
 
 ### The planet's panel stays over the map
 

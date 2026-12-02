@@ -81,7 +81,7 @@ cluster its own direction and distance where Mass Effect 3 puts that relay elsew
 arrow of the system's edge would be under the tips of the relay's prongs at the bigger sizes (Hong). If a planet's
 selection area still comes within the hover radius plus `RelayClearMargin` (2) of that point, the director turns the
 bearing a degree at a time, either way in turn, up to `RelayTurnLimit` (45 degrees). It works the point out again only
-when the system (a planet's `Active_World`, kept after a planet view or while docked there, counts as its system), the
+when the system (a planet's `Active_World`, kept after a landing or while docked there, counts as its system), the
 number of its objects, its widest orbit, the cluster's entries, `RelayOrbitShare`, `HoverRadius`, `RelayClearMargin`,
 `RelayTurnLimit` or the relay size change, and logs a line that starts with `Relay: cluster` each time. The relay sits
 up to 1.237 times the widest orbit out (Vetus): past the map's own cursor reach of 1.2 times that orbit, but within the
@@ -206,7 +206,7 @@ plays. That takes about one second from the press instead of half a second. Afte
 both modes, since Mass Effect 2 shows no galaxy frame after its movie. `DiveMode` 1 is the default; with 0 the dive
 cuts at once, in half a second.
 
-Docked, or after a planet view, the camera's `m_nActiveWorld` holds a planet. A zoom into that planet's system would
+Docked, or after a landing, the camera's `m_nActiveWorld` holds a planet. A zoom into that planet's system would
 then count as a travel there (`SystemTransition`, with its arrival events again). For the dive, the director writes
 the system's own value, and it puts plot int 13's value back when the trip ends. A zoom into any other system than the
 camera's would be a second travel, so the dive stops at cluster view instead. That would happen in another mod's
@@ -776,16 +776,25 @@ from Noveria's dock and in space. [using.md](using.md#what-was-tested) lists wha
 ### Where the map opens
 
 The game opens the map where plot int 13 (`Active_World`) puts the Normandy. Docked, int 13 names the planet (Noveria
-is 80101), and the map opens in planet view. Otherwise it is system view of the ship's system, with the cursor on the
-last planet picked or on a start spot of the game's. A pick of a planet does not change int 13: in the test of
-2026-11-25 it was 80200 before a pick of Yunthorl, after it, and after the map closed. The game keeps the last planet
-picked, not where the cursor was. Mass Effect 2 opens its map where the ship was left, and the mod does the same.
+is 80101), and the map opens in planet view. It still names the planet after a landing: back from Luna it is 30110, and
+the map opens in Luna's view. Otherwise int 13 names the system, and the map opens in system view, with the cursor on
+the planet nearest the star that the map shows. A pick of a planet does not change int 13, and the game keeps nothing
+of it once the map closes (read in the game's code). Mass Effect 2 opens its map where the ship was left, and the mod
+does the same.
 
 `NoteKeptSpot` keeps four things on each settled tick at cluster or system level: the level, the ship's offset from
 the level's centre object (the cluster's or the system's sphere), the ship's facing, and int 13. A settled tick has no
 zoom, no pause, no message box and no relay trip, the edge is not being built, left or entered, no entry is waiting
 to land (`EG_Landing`), and the ship is shown. At cluster level only the Normandy's own cluster counts, and in system
 view only its own system. Galaxy level keeps what was noted last, because the ship has not moved.
+
+The controller's X also closes the map in planet view, and nothing can be noted there: there is no cursor or ship, the
+camera's centre object is another sphere, and the close destroys the map's planets before the director's next tick. So
+the spot is noted on the way in. For the first half of the zoom into the planet's view (about 0.5 s) the map is still at
+system level, and `NoteKeptSpot` keeps the cursor's offset, as the ship may still be on its way to it. The map then
+opens in system view with the ship beside the planet, and the game selects that planet again, as it did from the same
+place. The planet's centre would not do: from Luna's centre the game selects Earth, which is 9 units away, and the
+planet's sphere hides the ship. Mass Effect 2 opens in the planet's own view, one step further in.
 
 When the map opens again with the same int 13, the spot waits for the map's first settled tick: the first tick after
 the map clears its pause flag (`m_bPaused`), which the movie's first frame does. The ship stays hidden until then.
@@ -845,17 +854,13 @@ that starts with `Spot:`.
 | State | What happens | What `SetKeptSpot` undoes |
 |---|---|---|
 | `KS_None` | No spot. The map opens where the game puts it | The spot's values are cleared |
-| `KS_Noted` | A spot is kept, and noted again on each settled tick | Nothing |
+| `KS_Noted` | A spot is kept, and noted again on each settled tick and on the way into a planet's own view | Nothing |
 | `KS_Waiting` | The map opened again with the same int 13. The ship stays hidden until the first settled tick. A Kismet pause keeps this state until the Resume; a close goes back to `KS_Noted` | Nothing: the next tick that reaches the ship shows it on the cursor |
 | `KS_Placed` | The tick of the restore, from the placement to the reach check | Nothing |
 
 The spot is dropped in these cases:
 
 - int 13 changes: a move to another system of the cluster, a jump, or a plot change;
-- the map closes or pauses in a planet view the player picked after the spot was noted or put back in that opening
-  (`KeptSpotInactive`: the director's last tick was at planet view, and `bSpotThisOpening` is set). That planet is
-  where the ship was left. The game's own next opening is system view with the cursor on that planet, selected. A
-  planet view the game opened, where the restore failed open, keeps the spot for the next opening;
 - the map opens with another int 13, or at galaxy level (`bVanillaOpening`);
 - the director is destroyed.
 
@@ -880,16 +885,23 @@ edge's way out, already lead to the same thing.
 
 This was tested in LE1 on 2026-11-25, docked at the Citadel and at Noveria, and in space in Pax and Strenuus. Passed:
 the spot in system view and in cluster view, from a dock and in space, with the same place and facing and no pan (the
-camera's place was the same on every tick of a trace); the drop after a move to another system and after a jump; the
-drop after a close in a picked planet view, and the game's own opening after it; a close at galaxy level after the
-relay's pull-out, which brought back the spot from before it (closed with the movie's own close, the pad's X: Esc there
-goes back to the relay); a close with the cursor on the relay and one with a planet selected; `bRememberSpot` off,
-and `SpotTimeout` at 0, which failed open; and a spot past the circle, `EG_Waiting` and the pull-in to the cursor's
-reach, with the spot set by hand. That last case cannot be reached by flying in Widow: past the circle the ship leaves
-the system at once. One check failed: the late planet panel above. Its fix passed a second test the same day.
-Not run: the zoom sounds, which need someone to listen, the controller, a Kismet pause before the first settled tick,
-`bSpotFromPlanetView` off, the other ways to fail open, and a pick of the Normandy's own system after a cluster spot
-was put back at a dock. [using.md](using.md#what-was-tested) lists what was tested.
+camera's place was the same on every tick of a trace); the drop after a move to another system and after a jump; a
+close at galaxy level after the relay's pull-out, which brought back the spot from before it (closed with the movie's
+own close, the pad's X: Esc there goes back to the relay); a close with the cursor on the relay and one with a planet
+selected; `bRememberSpot` off, and `SpotTimeout` at 0, which failed open; and a spot past the circle, `EG_Waiting` and
+the pull-in to the cursor's reach, with the spot set by hand. That last case cannot be reached by flying in Widow: past
+the circle the ship leaves the system at once. One check failed: the late planet panel above. Its fix passed a second
+test the same day. Not run: the zoom sounds, which need someone to listen, the controller, a Kismet pause before the
+first settled tick, `bSpotFromPlanetView` off, the other ways to fail open, and a pick of the Normandy's own system
+after a cluster spot was put back at a dock. [using.md](using.md#what-was-tested) lists what was tested.
+
+Until 2026-12-02 a close in the view of a picked planet dropped the spot, as the test of 2026-11-25 seemed to show that
+the game then opens with the cursor on that planet. It had picked Yunthorl, the planet nearest its star, where the game
+always puts the cursor. The spot noted on the way in was tested in LE1 on 2026-12-02, in Sol, with int 13 at 30110 (Luna)
+and at 30100, at about 21 frames a second, with the controller's X sent by script. Passed: Jupiter, Saturn, Luna and
+Deimos, each selected again from the same place; a pick with the ship 75 units behind the cursor; a pick at the edge of
+the selection's range; two more openings with no move; a way back up to system view and a close there; and Luna's own
+view after a close with nothing picked. Not run: a real controller, and a planet whose view starts a story event.
 
 ### Mouse and controller
 

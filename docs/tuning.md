@@ -662,13 +662,14 @@ line that contains `made no clip`.
 
 ## Where the map opens
 
-The map opens where the ship was left at cluster or system level, as in Mass Effect 2.
+The map opens where the ship was left at cluster or system level, or at the planet whose view was open, as in Mass
+Effect 2.
 [how-it-works.md](how-it-works.md#where-the-map-opens) says how.
 
 | Value | Default | Unit | What it does |
 |---|---|---|---|
 | `bRememberSpot` | `TRUE` | on or off | Opens the map again where the ship was left. Off, the map opens where the game puts it, and the spot kept so far is dropped |
-| `bSpotFromPlanetView` | `TRUE` | on or off | Docked, the game opens the map in planet view. On, the map leaves it for the spot. Off, a planet-view opening drops the spot |
+| `bSpotFromPlanetView` | `TRUE` | on or off | Docked, or after a landing, the game opens the map in planet view. On, the map leaves it for the spot. Off, a planet-view opening drops the spot |
 | `SpotTimeout` | `2.0` | seconds | Longest wait, in seconds of open map, for the map's first settled tick. Past it the map stays where the game opened it |
 
 ## Values to read
@@ -695,7 +696,6 @@ its level loads again.
 | `Edge` | Where the system's edge is, from `EG_Off` to `EG_Landing` |
 | `KeptSpot` | Where the kept spot is: `KS_None`, `KS_Noted`, `KS_Waiting` or `KS_Placed` |
 | `KeptLevel`, `KeptWorld` | The kept spot's level (2 cluster, 3 system) and the `Active_World` it was noted with |
-| `bSpotThisOpening` | `true` once this opening of the map noted the spot or put it back. A close in planet view then drops the spot |
 | `LatePanelWatch` | After a cut out of planet view, the map's panel, watched for the game's planet panel that comes late; `None` when nothing is watched |
 | `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover`, `G_GalaxyReturn` or `G_SystemClose` |
 | `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel` or `PB_Exit` |
