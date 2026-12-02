@@ -146,10 +146,11 @@ public function bool ParkedSpot(out Vector Offset, out int NoseYaw, out int Syst
     return FALSE;
 }
 
-// The ship's spot when the map closed (the director's kept spot): a parked trip follows the ship the player moved.
-// bSteered: the player steered it at system view since the director last placed it in that opening (bShipSteered); a
-// spot the director's own restore, pull-in or snap gave it leaves the park as it was.
-public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bSteered)
+// Where the ship is at system view (the director's kept spot), when the map closed or went up to cluster view, or plan mode
+// opened (Why): a parked trip follows the ship the player moved. bMoved: the player steered it, or took the map out of system view, since the map
+// opened or a trip let go of it (bShipMoved); a spot the director's own restore or pull-in gave it leaves the park as it
+// was. Viewed: the planet whose view the map closed in, 0 for none.
+public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bMoved, int Viewed, string Why)
 {
 }
 

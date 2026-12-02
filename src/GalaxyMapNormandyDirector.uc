@@ -981,12 +981,12 @@ var byte SinkPlanMark;
 var byte SinkPlanBack;
 var byte SinkPlanCourse;
 var string ButtonClickSound;
-// bShipSteered: the player steered the cursor at system view (the mouse's counts, the director's pointer flying it, the
-// pad's stick) since the director last placed the ship in this opening (the snap on a new level or a hidden ship). A
-// parked trip's spot follows the ship at the close only then (LiveMapClosed): the restore's pull-in (ClampKept), the snap
-// and the camera's own clamp of the cursor never move a park. The snap after a planet view keeps what it was before it:
-// the ship is then on the planet the player went into.
-var transient bool bShipSteered;
+// bShipMoved: the player moved the ship since the map opened, or since a trip let go of it (LiveMapOpened,
+// UpdateTripReturn, LiveHandBack). Either the cursor was steered at system view (the mouse's counts, the director's
+// pointer flying it, the pad's stick), or the map left system view, and the ship comes back somewhere else: beside the
+// relay, inside the edge, on the planet whose view was open. A parked trip's spot follows the ship only then
+// (LiveNoteShip): the restore itself, its pull-in (ClampKept) and the camera's own clamp of the cursor never move a park.
+var transient bool bShipMoved;
 
 // After the player controller has read this frame's input, before the camera moves the cursor (LimitMouse).
 public event function PostBeginPlay()
@@ -1096,6 +1096,11 @@ public function MapTick(float DeltaTime)
         return;
     }
     NoteOpening();
+    // Out of system view, but not the view the game opened the map in while the restore still waits.
+    if (GalaxyCam.m_nCurrentState != 3 && KeptSpot != EKeptSpot.KS_Waiting)
+    {
+        bShipMoved = TRUE;
+    }
     TrackArrowKeys();
     // Before the trip and the restore: a trip's ticks return early, and the tick of the cut is never the one checked.
     WatchLatePanel();
@@ -1270,13 +1275,7 @@ public function MapTick(float DeltaTime)
     }
     if (GalaxyCam.m_nCurrentState != LastState || Ship.bHidden || DeltaTime <= 0.0)
     {
-        // New level of the map: start on the cursor instead of flying in from the old scene. The director placed the
-        // ship there (a new level, or a ship hidden until now): a park does not follow that spot (bShipSteered). Out of
-        // planet view it is the planet the player went into from here.
-        if (LastState != 4 && (GalaxyCam.m_nCurrentState != LastState || Ship.bHidden))
-        {
-            bShipSteered = FALSE;
-        }
+        // New level of the map: start on the cursor instead of flying in from the old scene.
         LastState = GalaxyCam.m_nCurrentState;
         Ship.SetLocation(Ring.Location);
         Ship.SetHidden(FALSE);
@@ -1292,7 +1291,7 @@ public function MapTick(float DeltaTime)
     if (GalaxyCam.m_nCurrentState == 3 && (Handler.m_fCursorDeltaX != 0.0 || Handler.m_fCursorDeltaY != 0.0
         || Handler.m_fLeftStickX != 0.0 || Handler.m_fLeftStickY != 0.0 || (bPointerActive && FlySpeed > 0.0)))
     {
-        bShipSteered = TRUE;
+        bShipMoved = TRUE;
     }
     NewLocation = VInterpTo(Ship.Location, Ring.Location, DeltaTime, Chase);
     // A last guard on top of LimitMouse: the ship never outruns these speeds, whatever moves the cursor.
@@ -6472,6 +6471,10 @@ public function NoteKeptSpot()
     {
         return;
     }
+    if (Level == 2)
+    {
+        LiveNoteShip(0, "the map went up to cluster view");
+    }
     Offset = (bToPlanet ? Ring.Location : Ship.Location) - GalaxyCam.m_pCenterObject.Location;
     bNew = KeptLevel != Level || (bToPlanet && KeptOffset != Offset);
     KeptLevel = Level;
@@ -10530,7 +10533,7 @@ public function bool PlanOn()
 }
 
 // Plan mode alone moves only the cursor: the spot noted on the last tick before it is still the ship's, so it stays for a
-// close of the map from plan mode (the controller's X), and a parked trip follows it there (LiveMapClosed).
+// close of the map from plan mode (the controller's X).
 public function LiveQuietAutomation()
 {
     if (KeptSpot != EKeptSpot.KS_None
@@ -10545,7 +10548,8 @@ public function LiveQuietAutomation()
 }
 
 // A new opening (NoteOpening, before ArmKeptSpot): a parked trip's spot becomes the kept spot, so the map opens there
-// (design 8.3); then the live object hears of the opening.
+// (design 8.3); then the live object hears of the opening. A spot kept at cluster view stays: a trip drops the kept spot
+// (LiveQuietAutomation), so this one is from after the park, when the player flew the ship out of the system.
 public function LiveMapOpened()
 {
     if (Live == None)
@@ -10553,8 +10557,11 @@ public function LiveMapOpened()
         return;
     }
     bLivePanel = TRUE;
-    bShipSteered = FALSE;
-    NoteParkedSpot("a parked live trip");
+    bShipMoved = FALSE;
+    if (KeptSpot != EKeptSpot.KS_Noted || KeptLevel != 2)
+    {
+        NoteParkedSpot("a parked live trip");
+    }
     Live.MapOpened();
 }
 
@@ -10589,11 +10596,10 @@ public function bool NoteParkedSpot(string Why)
 }
 
 // The opening's panel is gone (never a Kismet pause): a parked trip follows the spot the ship was left at, then the live
-// object hears of the close.
+// object hears of the close. Closed in planet view (LastState: LeaveShipLevels is the last to run there), int 105 names
+// the planet: the game writes it on every way into one.
 public function LiveMapClosed()
 {
-    local Vector Offset;
-
     bLivePanel = FALSE;
     PlanSeen = 0;
     WatchPanel = None;
@@ -10601,13 +10607,25 @@ public function LiveMapClosed()
     {
         return;
     }
-    if (KeptSpot == EKeptSpot.KS_Noted && KeptLevel == 3)
-    {
-        Offset = KeptOffset;
-        Offset.Z = 0.0;
-        Live.NoteShipSpot(Offset, (KeptYaw - YawOffset) & 65535, KeptWorld, bShipSteered);
-    }
+    LiveNoteShip(LastState == 4 ? BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(105) : 0, "map closed");
     Live.MapClosed();
+}
+
+// The kept spot, where the ship is at system view, to the live object: a parked trip follows it (NoteShipSpot). At the
+// close; when plan mode opens (TrackPlan), as a parked trip's next course starts from its park; and when the map goes up
+// to cluster view (NoteKeptSpot), as the cluster spot then takes this one's place, and goes with the director (an elevator
+// ride, a load), while the park stays. Viewed: the planet whose view the map closed in, 0 for none.
+public function LiveNoteShip(int Viewed, string Why)
+{
+    local Vector Offset;
+
+    if (Live == None || KeptSpot != EKeptSpot.KS_Noted || KeptLevel != 3)
+    {
+        return;
+    }
+    Offset = KeptOffset;
+    Offset.Z = 0.0;
+    Live.NoteShipSpot(Offset, (KeptYaw - YawOffset) & 65535, KeptWorld, bShipMoved, Viewed, Why);
 }
 
 // The point of the cursor's plane through Centre over Offset (its X and Y kept: the map's units, design 8.4).
@@ -10693,9 +10711,11 @@ public function LiveWatchTick(float DeltaTime, float Scale)
 }
 
 // The trip let go of the open map (parked, ended, or another level): the cursor back on the ship, the flight from rest.
+// The trip put the ship where it is, so nothing the player did before it moves the new park.
 public function LiveHandBack()
 {
     bLiveWatched = FALSE;
+    bShipMoved = FALSE;
     if (Ring != None && Ship != None)
     {
         Ring.SetLocation(Ship.Location);
@@ -10878,6 +10898,7 @@ public function UpdateTripReturn(SFXGameModeGalaxy Mode, float DeltaTime)
         // tick, UpdateKeptSpot, the trip no longer blocking it) takes the map there, as at an opening with a park.
         if (NoteParkedSpot("a park in the trip return's wait"))
         {
+            bShipMoved = FALSE;
             ArmKeptSpot();
             SetTripReturn(FALSE, "the trip parked: the kept spot's return goes to the park");
             return;
@@ -11068,10 +11089,11 @@ public function string PlanBlockWhy(BioCameraBehaviorGalaxy Cam, BioSFHandler_Ga
     return "";
 }
 
-// The director's own part of each way into and out of plan mode (design 7.2): the ring goes back on the ship, so the
-// ship's flight starts from rest when plan mode ends, and the camera eases back to the ship. The ring's look, the
-// cursor's speed, the edge and the kept spot follow PlanOn and AutomationBlocked in the same tick; the gate follows in
-// UpdateGate, right after.
+// The director's own part of each way into and out of plan mode (design 7.2): a parked trip follows the ship on the way
+// in, so the route starts where the ship is (a tick takes one sink command, so the first mark comes later); the ring goes
+// back on the ship, so the ship's flight starts from rest when plan mode ends, and the camera eases back to the ship. The
+// ring's look, the cursor's speed, the edge and the kept spot follow PlanOn and AutomationBlocked in the same tick; the
+// gate follows in UpdateGate, right after.
 public function TrackPlan()
 {
     local int State;
@@ -11083,6 +11105,7 @@ public function TrackPlan()
     }
     if (PlanSeen == 0)
     {
+        LiveNoteShip(0, "plan mode opened");
         PlanHandBack("plan mode is on: the game's ring shown on the ship at the game's cursor speed, the ship holds its "
             $ "spot with its engines idle, no edge, the kept spot stays as it is, gate G_Plan");
     }

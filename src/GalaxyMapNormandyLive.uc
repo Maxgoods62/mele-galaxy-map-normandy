@@ -1577,17 +1577,21 @@ public function bool ParkedSpot(out Vector Offset, out int NoseYaw, out int Syst
     return TRUE;
 }
 
-// The map closed with the trip parked in that system (the director's kept spot at system view): the parked spot follows
-// the ship (a free spot, kind 3, from then on) only when the player steered it (bSteered) at least 1 unit or 1 deg off
-// the park. A spot of the director's own (the restore's pull-in into the cursor's reach, ClampKept; the snap onto the
-// cursor; the camera's clamp of the cursor) keeps the park as it was, an orbit (kind 1) included. So does the centre of
-// the planet the trip is in orbit of, where the way back from its planet view puts the ship (OnPlanet). One line at each
-// such close: the park kind before and after, and how far from the parked spot the map showed the ship.
-public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bSteered)
+// The ship's spot at system view with the trip parked in that system (the map closed or went up to cluster view, plan mode
+// opened: Why): the park follows the ship only when the player moved it (bMoved). A spot of the director's own (the
+// restore's pull-in into the cursor's reach, ClampKept; the camera's clamp of the cursor) keeps the park as it was.
+// At a planet (PlanetAt) the ship is in its orbit: kind 1, with that planet as the destination (int 771), so the next course
+// leaves from its orbit, and the cockpit shows it and not the nearest one (Luna's orbit passes nearer Earth). Back in the
+// planet the trip is in orbit of, the spot on the orbit stays. Anywhere else the ship at least 1 unit off the park, or for a
+// free spot turned 1 deg, is at a free spot: kind 3. One line at each such call: the park kind before and after, and how far
+// from the parked spot the map showed the ship.
+public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bMoved, int Viewed, string Why)
 {
     local Vector D;
     local float Turn;
+    local int Planet;
     local int Before;
+    local bool bKeep;
 
     if (LiveTrip != ELiveTrip.LT_Parked || World / 100 * 100 != ParkSystem)
     {
@@ -1596,46 +1600,67 @@ public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bSteere
     D = Offset - ParkOffset;
     D.Z = 0.0;
     Turn = Abs(float(WrapYaw(NoseYaw - ParkYaw)));
+    Planet = bMoved ? PlanetAt(Offset, Viewed) : 0;
     Before = ParkKind;
-    if (bSteered && ParkKind == 1 && OnPlanet(Offset, TripDest))
+    if (Planet == 0)
     {
-        LiveLog("map closed, park kind 1 -> 1 (kept): the map showed the ship on " $ TripDest $ ", the planet it is in orbit of");
-        return;
+        bKeep = !bMoved || (VSize(D) < 1.0 && (ParkKind == 1 || Turn < 182.0));
     }
-    if (!bSteered || (VSize(D) < 1.0 && Turn < 182.0))
+    else if (ParkKind == 1)
     {
-        LiveLog("map closed, park kind " $ Before $ " -> " $ ParkKind $ " (kept): the map showed the ship "
+        // Still on its orbit, even where that passes through another planet's sphere; or back in its own planet.
+        bKeep = (VSize(D) < 1.0 && (Viewed == 0 || Planet == TripDest)) || (Viewed == 0 && Planet == TripDest);
+    }
+    if (bKeep)
+    {
+        LiveLog(Why $ ", park kind " $ Before $ " -> " $ ParkKind $ " (kept): the map showed the ship "
             $ Class'GalaxyMapNormandyRoute'.static.Tenth(VSize(D)) $ " units and "
             $ Class'GalaxyMapNormandyRoute'.static.Tenth(Turn * 360.0 / 65536.0) $ " deg from the parked spot, "
-            $ (bSteered ? "steered by the player less than 1 unit and 1 deg"
-                : "not steered by the player (any move was the director's: restore, pull-in or snap)"));
+            $ (bMoved ? "moved by the player" : "not moved by the player (any move was the director's: restore or pull-in)")
+            $ (Planet != 0 ? (", at " $ Planet $ ", the planet it is in orbit of") : ""));
         return;
     }
-    LiveLog("map closed, park kind " $ Before $ " -> 3: the player steered the ship from "
+    ParkKind = Planet != 0 ? 1 : 3;
+    LiveLog(Why $ ", park kind " $ Before $ " -> " $ ParkKind $ ": the player moved the ship from "
         $ Class'GalaxyMapNormandyRoute'.static.PointText(ParkOffset) $ " to "
         $ Class'GalaxyMapNormandyRoute'.static.PointText(Offset) $ " (" $ Class'GalaxyMapNormandyRoute'.static.Tenth(VSize(D))
-        $ " units): a free spot");
+        $ " units): " $ (Planet != 0 ? ("in orbit of " $ Planet) : "a free spot"));
+    if (Planet != 0)
+    {
+        TripDest = Planet;
+    }
     ParkOffset = Offset;
     ParkOffset.Z = 0.0;
     ParkYaw = NoseYaw & 65535;
-    ParkKind = 3;
     WriteParked("the ship moved");
 }
 
-// Whether Offset (from the star) is the centre of the planet with ActiveWorld Code.
-public function bool OnPlanet(Vector Offset, int Code)
+// The planet the ship is at (Offset from the star), 0 for none: the one whose view the map closed in (Viewed), if the ship
+// is by it (the map opens a view from at most 11 units; a view the game opened itself, its planet far from the park, is
+// none), else the one in whose sphere the ship is, where the way back from a planet's view puts it. Only one the ship can
+// orbit.
+public function int PlanetAt(Vector Offset, int Viewed)
 {
     local Vector D;
     local int Body;
 
-    Body = PlanView.LoadProbe(Code / 100 * 100) ? PlanView.Probe.BodyOfWorld(Code) : -1;
-    if (Body < 0)
+    if (!PlanView.LoadProbe(ParkSystem))
     {
-        return FALSE;
+        return 0;
+    }
+    Body = Viewed != 0 ? PlanView.Probe.BodyOfWorld(Viewed) : PlanView.Probe.OrbitBodyAt(Offset);
+    if (Body < 0 || PlanView.Probe.Bodies[Body].Kind > 2 || PlanView.Probe.Bodies[Body].bNever
+        || PlanView.Probe.Bodies[Body].World % 100 == 0)
+    {
+        return 0;
     }
     D = PlanView.Probe.BodyPos(Body) - Offset;
     D.Z = 0.0;
-    return VSize(D) < 1.0;
+    if (VSize(D) > OrbitStartReach)
+    {
+        return 0;
+    }
+    return PlanView.Probe.Bodies[Body].World;
 }
 
 // The director goes (Destroyed): a checkpoint of a trip in flight, which goes on at the next director's first tick
@@ -1680,8 +1705,10 @@ public function DirectorGone()
 // ---- the plan and the trip -----------------------------------------------------------------------------------------
 
 // A plan from the ship's spot to DestCode, a world code of the ship's system (D10), or that system's code for a spot by
-// the star. The start: a parked trip's spot (its orbit for park kind 1); else the orbit of int 13's planet, unless the
-// open map shows the ship more than OrbitStartReach from it; else the ship's spot (bShipSpot).
+// the star. The start, with a parked trip: its orbit (park kind 1) or its spot, which follow the ship as plan mode opens
+// (NoteShipSpot). With none: the orbit of int 13's planet, unless the open map shows the ship more than OrbitStartReach from
+// it, else the ship's spot (bShipSpot). A spot in a planet's sphere, where the way back from its view puts the ship, is that
+// planet's orbit: a route from the spot would start inside the planet.
 public function string RequestPlan(int DestCode)
 {
     local Vector At;
@@ -1689,8 +1716,11 @@ public function string RequestPlan(int DestCode)
     local int W;
     local int Sys;
     local int Body;
+    local int Inside;
     local int Yaw;
     local int From;
+    local bool bAt;
+    local bool bInPlanet;
     local bool bOrbit;
     local string How;
 
@@ -1727,39 +1757,53 @@ public function string RequestPlan(int DestCode)
     }
     if (LiveTrip == ELiveTrip.LT_Parked)
     {
-        bOrbit = ParkKind == 1 && TripDest % 100 != 0 && Plan.BodyOfWorld(TripDest) >= 0;
-        From = bOrbit ? TripDest : Sys;
+        Body = ParkKind == 1 && TripDest % 100 != 0 ? Plan.BodyOfWorld(TripDest) : -1;
         At = ParkOffset;
         Yaw = ParkYaw;
-        How = bOrbit ? ("the parked orbit of " $ TripDest) : ("the parked spot " $ Plan.PointText(ParkOffset));
+        bAt = TRUE;
+        bInPlanet = Body < 0;
     }
     else
     {
         Body = W % 100 != 0 ? Plan.BodyOfWorld(W) : -1;
-        bOrbit = Body >= 0;
-        if (bOrbit && bShipSpot && ShipSpotWorld == W && bMapActive && MapLevel == 3)
+        At = ShipSpotOffset;
+        Yaw = ShipSpotYaw;
+        bAt = bShipSpot && ShipSpotWorld / 100 == W / 100;
+        if (Body >= 0 && bAt)
         {
-            Gap = Plan.BodyPos(Body) - ShipSpotOffset;
+            Gap = Plan.BodyPos(Body) - At;
             Gap.Z = 0.0;
-            bOrbit = VSize(Gap) <= OrbitStartReach;
+            if (bMapActive && MapLevel == 3 && VSize(Gap) > OrbitStartReach)
+            {
+                Body = -1;
+            }
         }
-        if (bOrbit)
+        // Two planets can share a spot: int 13's is the one.
+        bInPlanet = bAt && (Body < 0 || VSize(Gap) > 1.0);
+    }
+    if (bInPlanet)
+    {
+        Inside = Plan.OrbitBodyAt(At);
+        if (Inside >= 0 && Plan.Bodies[Inside].World % 100 != 0)
         {
-            From = W;
-            How = "the orbit of " $ W;
+            Body = Inside;
         }
-        else if (bShipSpot && ShipSpotWorld / 100 == W / 100)
-        {
-            From = Sys;
-            At = ShipSpotOffset;
-            Yaw = ShipSpotYaw;
-            How = "the ship's spot " $ Plan.PointText(At);
-        }
-        else
-        {
-            Plan = None;
-            return "refused: int 13 is " $ W $ " and the ship's spot is not known (open the map at system view)";
-        }
+    }
+    bOrbit = Body >= 0;
+    if (bOrbit)
+    {
+        From = Plan.Bodies[Body].World;
+        How = "the orbit of " $ From;
+    }
+    else if (bAt)
+    {
+        From = Sys;
+        How = (LiveTrip == ELiveTrip.LT_Parked ? "the parked spot " : "the ship's spot ") $ Plan.PointText(At);
+    }
+    else
+    {
+        Plan = None;
+        return "refused: int 13 is " $ W $ " and the ship's spot is not known (open the map at system view)";
     }
     GiveRelay(Plan, Sys);
     if (!Plan.Begin(Sys, PacePct, bOrbit, From, At, Yaw, DestCode))

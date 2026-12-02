@@ -1058,8 +1058,9 @@ public function int BodyOfWorld(int Code)
     return -1;
 }
 
-// The nearest body with an orbit (a sphere, the Citadel or an object, shown) whose orbit circle is within Radius of P.
-public function int OrbitBodyNear(Vector P, float Radius)
+// The body with an orbit (a sphere, the Citadel or an object, shown) P is in: inside its sphere, or within 1 unit of its
+// centre; the nearest one, -1 for none.
+public function int OrbitBodyAt(Vector P)
 {
     local float Best;
     local float D;
@@ -1074,7 +1075,7 @@ public function int OrbitBodyNear(Vector P, float Radius)
             continue;
         }
         D = Len2(P - BodyPos(I));
-        if (D <= Radius && (Found < 0 || D < Best))
+        if (D <= (Bodies[I].Kind == 0 ? FMax(1.0, Bodies[I].R) : 1.0) && (Found < 0 || D < Best))
         {
             Found = I;
             Best = D;
