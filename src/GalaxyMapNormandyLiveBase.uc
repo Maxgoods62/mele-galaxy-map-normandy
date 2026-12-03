@@ -62,6 +62,13 @@ var transient bool bPointerLive;
 // second, no route, nothing markable selected: an unscanned planet, a belt, empty space; a trip on the map). The
 // director clicks (ButtonClickSound) only when it is TRUE; a refusal plays nothing.
 var transient bool bCommandActed;
+// The director's last tick put the map's ship on the trip's pose (its bLiveWatched).
+var transient bool bTripShown;
+// A trip that parked while the open map did not show it (SetLiveTrip sets and clears it): the ship the map shows then is
+// where the map's own level put it, never a place the player took it to. Until the director has put the ship on the park
+// (GoToPark, which clears it) or the map closes, no spot is noted (NoteKeptSpot), so nothing moves the park and the next
+// opening goes to it.
+var transient bool bParkAway;
 // The free start of a trip in flight, handed from a director being destroyed to the next one (an elevator ride): only
 // in this class's default object (Class'GalaxyMapNormandyLiveBase'.default), which lives in the startup package for the
 // whole session, while the live classes go with the Normandy's level. HandoffSerial: int 768 when DirectorGone wrote it
@@ -168,7 +175,8 @@ public function int PlanState()
     return 0;
 }
 
-// ETripView: 0 off, 1 moving, 2 following, 3 arriving. Anything but 0 puts the map in the trip gate (G_Trip).
+// ETripView: 0 off, 1 moving, 2 following, 3 arriving, 4 waiting (the trip is not under way yet). Anything but 0 puts
+// the map in the trip gate (G_Trip) and leaves the ship and the cursor to the trip (LiveWatchTick).
 public function int TripViewState()
 {
     return 0;

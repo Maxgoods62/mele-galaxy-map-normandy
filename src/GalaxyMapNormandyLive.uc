@@ -132,7 +132,7 @@ var transient int ParkYaw;
 var transient Vector ParkOffset;
 
 // ---- tuning (live_set on this object) -----------------------------------------------------------------------------
-// DepartTimeout: the longest wait in LT_Departing for the camera to settle (7.2). SpoolSeconds, SpoolLegSeconds,
+// DepartTimeout: the longest wait in LT_Departing for the camera to settle (7.2), from when the route is planned. SpoolSeconds, SpoolLegSeconds,
 // SpoolRate: the departure wait (7.2, 7.4). RateEaseSeconds: a full clock change 0 <-> 1 (smoothstep); EaseInSeconds the
 // resume's. OpenHoldSeconds: settled seconds held at 0 after the map opens. ViewerMaxY, ViewerDeckZ, ViewerDeckRange: the
 // cockpit box of the departure wait (GetPlayerViewPoint). LoadGraceSeconds: 6.7's window for 45 := 13. OrbitStartReach:
@@ -352,6 +352,13 @@ public function TickDeparting()
             GoUnderway(!bMapPanel ? "the map is closed" : "the camera is settled");
             return;
         }
+    }
+    // The planner does a fixed amount of work a tick and always ends, so how long it takes is up to the frame rate: a saved
+    // trip's four routes can take longer than DepartTimeout at 60 a second, and must not be dropped for it.
+    if (Trip.IsBuilding())
+    {
+        StateTime = 0.0;
+        return;
     }
     if (StateTime > DepartTimeout)
     {
@@ -623,11 +630,21 @@ public function SetLiveTrip(ELiveTrip NewTrip, string Why)
         return;
     }
     OldTrip = LiveTrip;
+    // Asked before the state changes: OwnsMap is the old state's. The map shows the park when the ship was on the trip's
+    // pose last tick and the map is still at that view, or when plan mode held the ship on it (a departure that goes back
+    // to its park). A Kismet pause takes the ship away, so neither holds in the first tick after one.
+    bParkAway = NewTrip == ELiveTrip.LT_Parked && bMapPanel && !(bTripShown && OwnsMap())
+        && !(PlanView.PlanStateInt() != 0 && bShipSpot);
     LiveTrip = NewTrip;
     StateTime = 0.0;
     TripWhy = Why;
     bDepartFromPark = NewTrip == ELiveTrip.LT_Departing && OldTrip == ELiveTrip.LT_Parked;
     LiveLog("trip " $ TripName(OldTrip) $ " -> " $ TripName(NewTrip) $ " (" $ Why $ ")");
+    if (bParkAway)
+    {
+        LiveLog("parked while the open map did not show the trip (level " $ MapLevel $ ", world " $ MapWorld $ ", active "
+            $ bMapActive $ "): the ship goes to the park at the map's next system view there, or at its next opening");
+    }
     if (OldTrip == ELiveTrip.LT_Departing)
     {
         DropResumeLongest("the departure is over");
@@ -1437,6 +1454,8 @@ public function SeekTrip(float T)
 
 public function MapOpened()
 {
+    // The opening goes to the park itself (the director's NoteParkedSpot, just before).
+    bParkAway = FALSE;
     bOpenHold = TRUE;
     OpenHold = OpenHoldSeconds;
     if (LiveTrip == ELiveTrip.LT_Spooling)
@@ -1455,6 +1474,7 @@ public function MapClosed()
 {
     PlanView.Leave("the map closed");
     TripView.Leave("the map closed");
+    bParkAway = FALSE;
     bOpenHold = FALSE;
     bBlend = FALSE;
     if (LiveTrip == ELiveTrip.LT_Underway && WantsSpool())
@@ -1505,9 +1525,19 @@ public function bool OwnsMap()
     return WatchSystem() != 0 && bMapActive && MapLevel == 3 && MapWorld / 100 == TripSys / 100;
 }
 
+// A trip that will own the open map once it is under way with a pose (WatchSystem's bSoon: a saved trip whose route is
+// still being planned after a load or an elevator ride), with the map at its system view already: the map waits for it
+// (TV_Waiting). Never plan mode's own departure, whose gate and held ship last until the trip is under way
+// (PL_Committing), nor a held trip, which is plan mode's.
+public function bool WillOwnMap()
+{
+    return PlanView.PlanStateInt() == 0 && LiveTrip != ELiveTrip.LT_Held && WatchSystem(TRUE) != 0 && bMapActive
+        && MapLevel == 3 && MapWorld / 100 == TripSys / 100;
+}
+
 // Under way, spooling or stopping, with a pose: the trip's system (Stage 1: int 13's, never written), else 0. bSoon (the
-// director's trip return): also a departure (a course just set, a resume plan being built, the camera settling: its own
-// DepartTimeout bounds it) and a trip in flight held or with no pose yet, which own the map once they fly with a pose.
+// director's trip return): also a departure (a course just set, a resume plan being built, the camera settling: the
+// planner's end, then DepartTimeout, bound it) and a trip in flight held or with no pose yet, which own the map once they fly with a pose.
 public function int WatchSystem(optional bool bSoon)
 {
     if (TripSys == 0)

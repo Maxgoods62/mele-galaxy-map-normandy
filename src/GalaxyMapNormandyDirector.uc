@@ -94,7 +94,8 @@ enum EClusterStep
 
 // What the movie's Back (B, Esc) and Select (A, Enter, the mouse's click) send (UpdateGate). SetGate is the only writer of
 // those messages. G_Plan: plan mode (live travel, design 4.2): Back, Select, Scan (Y) and Close (X) go to the sink.
-// G_Trip: a live trip shows on the map (design 7.2, ETripView): Back closes the map, Select and Y go to the sink.
+// G_Trip: a live trip has the map, under way or about to be (design 7.2, ETripView): Back closes the map, Select and Y go
+// to the sink.
 enum EGate
 {
     G_Vanilla,
@@ -110,7 +111,7 @@ enum EGate
 // shown with its "Zoom Out". Hidden: B does nothing here (only Esc closes the map, TakeBackClose), so its prompt is gone,
 // icon and label. Cancel: galaxy view reached through the relay, where B goes back to the relay: B reads "Cancel", and X
 // reads "Exit" (the game leaves X blank at galaxy level, although X closes the map there). Exit: B closes the map, as Esc
-// does: a live trip on the map (G_Trip, design 7.2), or no sink to tell B from Esc (system view with the edge up, the
+// does: a live trip has the map (G_Trip, design 7.2), or no sink to tell B from Esc (system view with the edge up, the
 // sink's self-test failed): B reads "Exit".
 enum EPadB
 {
@@ -982,7 +983,7 @@ var byte SinkPlanBack;
 var byte SinkPlanCourse;
 var string ButtonClickSound;
 // bShipMoved: the player moved the ship since the map opened, or since a trip let go of it (LiveMapOpened,
-// UpdateTripReturn, LiveHandBack). Either the cursor was steered at system view (the mouse's counts, the director's
+// GoToPark, LiveHandBack). Either the cursor was steered at system view (the mouse's counts, the director's
 // pointer flying it, the pad's stick), or the map left system view, and the ship comes back somewhere else: beside the
 // relay, inside the edge, on the planet whose view was open. A parked trip's spot follows the ship only then
 // (LiveNoteShip): the restore itself, its pull-in (ClampKept) and the camera's own clamp of the cursor never move a park.
@@ -1152,7 +1153,8 @@ public function MapTick(float DeltaTime)
     {
         UpdateKeptSpot(DeltaTime);
     }
-    // A map opened in planet view during a live trip: to the trip's system view, the trip's view in this same tick.
+    // A map opened in planet view during a live trip: to the trip's system view, the trip's view in this same tick. A trip
+    // that parked while the map did not show it: its ship to the park.
     UpdateTripReturn(Mode, DeltaTime);
     UpdateRelay();
     UpdatePrompt();
@@ -1234,9 +1236,9 @@ public function MapTick(float DeltaTime)
     {
         MaxSpeed = SystemMaxSpeed * SpeedScale;
     }
-    // A live trip in this system places the ship and the cursor (watch mode); when it stops, the cursor goes back to the
-    // ship and the flight below takes over.
-    if (Live != None && Live.OwnsMap())
+    // A live trip in this system places the ship and the cursor (watch mode), or holds them while it gets under way
+    // (TV_Waiting); when it stops, the cursor goes back to the ship and the flight below takes over.
+    if (Live != None && Live.TripViewState() != 0)
     {
         LiveWatchTick(DeltaTime, Scale);
         return;
@@ -6430,6 +6432,8 @@ public function DropStaleSpot()
 // level 3 with the planet selected, notes the cursor's place: the ship may still be on its way there, and from that place
 // the game selects the same planet again. Not the planet's centre: from Luna's the game selects Earth (tested 2026-12-02),
 // and a planet's sphere hides the ship. If one long frame hides that half, the ship's last spot stays.
+// A live trip that parked while the map did not show it (Live.bParkAway) keeps its park: the ship on the map's own cursor
+// at cluster view, or back from a planet's, is not where the Normandy is, so nothing is noted until GoToPark.
 // One line when a spot is first noted, one on each level change and one for a planet.
 public function NoteKeptSpot()
 {
@@ -6439,7 +6443,7 @@ public function NoteKeptSpot()
     local bool bToPlanet;
     local bool bNew;
 
-    if (KeptSpot == EKeptSpot.KS_Waiting || KeptSpot == EKeptSpot.KS_Placed)
+    if (KeptSpot == EKeptSpot.KS_Waiting || KeptSpot == EKeptSpot.KS_Placed || (Live != None && Live.bParkAway))
     {
         return;
     }
@@ -7394,9 +7398,9 @@ public function NoteOpening()
 // Normandy's own cluster does. System view with the edge up (UpdateEdge): Esc closes the map, as the way out is past the
 // edge; a system with no edge keeps the vanilla Back, up to cluster view. In those three close gates the controller's B
 // does nothing (TakeBackClose), which needs the sink to tell it from Esc: system view with the edge up and no sink keeps
-// Back closing the map for both. Every other gate but the vanilla one needs the sink's self-test passed (fail open):
-// without it Back at cluster view goes up to galaxy view as in the game, since a pad or keyboard player could reach the
-// relay no other way.
+// Back closing the map for both. Every other gate but the vanilla one and a live trip's needs the sink's self-test passed
+// (fail open): without it Back at cluster view goes up to galaxy view as in the game, since a pad or keyboard player
+// could reach the relay no other way.
 // The pick inside the cluster needs no sink and stays prompt-free (Press, ClusterPick, UpdatePrompt).
 // Galaxy view is settled for every gate but one: in the pull-out (RT_Rising), Back returns to the relay from the zoom's
 // first frame at galaxy level on. Its press is refused while the zoom runs (PressAllowed), as the game refuses its own
@@ -7407,13 +7411,15 @@ public function UpdateGate()
     local EGate Wanted;
     local bool bSinkSelect;
 
-    // Live travel (design 4.2, 7.2): plan mode's gate, then a trip's on the map, before any of the director's own.
+    // Live travel (design 4.2, 7.2): plan mode's gate, then a trip's on the map, before any of the director's own. The
+    // trip's holds from the moment the map waits for it (TV_Waiting) until it parks or ends, with or without the sink: a
+    // Back that went up to cluster view would let the trip park with the map elsewhere.
     if (PlanOn() && bSinkProven)
     {
         SetGate(EGate.G_Plan, FALSE);
         return;
     }
-    if (Live != None && Live.TripViewState() != 0 && bSinkProven)
+    if (Live != None && Live.TripViewState() != 0)
     {
         SetGate(EGate.G_Trip, FALSE);
         return;
@@ -7543,10 +7549,14 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
     }
     else if (NewGate == EGate.G_Trip)
     {
-        // A trip on the map (design 7.2): B and Esc close it, Select and Y are the live code's (nothing in Stage 1).
+        // A trip on the map (design 7.2): B and Esc close it, Select and Y are the live code's (nothing in Stage 1), the
+        // game's without the sink.
         Back = CloseMessage();
-        Select = SinkMessage(SinkPlanMark);
-        Scan = SinkMessage(SinkPlanToggle);
+        if (bSinkProven)
+        {
+            Select = SinkMessage(SinkPlanMark);
+            Scan = SinkMessage(SinkPlanToggle);
+        }
     }
     // Wherever plan mode can open, Y (and P) reach the sink, which sends the game's own Scan on an unscanned object.
     if (Scan == VanillaScan() && Live != None && Live.PlanBlock == "")
@@ -7666,11 +7676,11 @@ public function SetPadB(BioSFPanel Panel, EPadB NewPadB, string Why)
     PadB = NewPadB;
     LogInternal("Pad B: " $ GetEnum(Enum'EPadB', OldPadB) $ " -> " $ GetEnum(Enum'EPadB', NewPadB) $ " (" $ Why $ ")",
         'GalaxyMapNormandy');
-    // PB_Exit comes from two gates (SetGate): G_Trip, where B and Esc both close the map by design (7.2), with the sink
-    // proven (UpdateGate); and G_SystemClose with no sink, where B cannot be told from Esc.
+    // PB_Exit comes from two gates (SetGate): G_Trip, where B and Esc both close the map by design (7.2), with or without
+    // the sink (UpdateGate); and G_SystemClose with no sink, where B cannot be told from Esc.
     if (NewPadB == EPadB.PB_Exit)
     {
-        ExitWhy = Gate == EGate.G_Trip ? "a live trip shows on the map: B and Esc both close it there (design 7.2)"
+        ExitWhy = Gate == EGate.G_Trip ? "a live trip has the map: B and Esc both close it there (design 7.2)"
             : (!bSinkProven ? "the sink's self-test failed in this map, so B cannot be told from Esc"
                 : ("Back is the map's own Close in gate " $ GetEnum(Enum'EGate', Gate)));
         if (PadExitLogged != Panel || PadExitWhy != ExitWhy)
@@ -10485,6 +10495,7 @@ public function LiveMailbox(SFXGameModeGalaxy Mode, bool bPanel)
     Live.MapWorld = bActive ? Cam.m_nActiveWorld : 0;
     Live.MapReach = bActive ? 1.2 * Cam.m_fMaxOrbitDistance : 0.0;
     Live.bRelayBusy = Trip != ERelayTrip.RT_None;
+    Live.bTripShown = bLiveWatched;
     Globals = BioWorldInfo(WorldInfo).GetGlobalVariables();
     World = Globals != None ? Globals.GetInt(13) : 0;
     Live.bShipSpot = FALSE;
@@ -10645,7 +10656,8 @@ public function Vector LivePlanePoint(Vector Centre, Vector Offset, Vector Norma
 
 // Watch mode (design 7.5): the ship at the trip's pose, the cursor (hidden) at the framing point, held to the map's
 // reach, which the native camera follows at half its offset; the stick and mouse move nothing (the movement scalar at
-// 0, restored by the flight's next tick, LeaveShipLevels and Cleanup); the pointer and the Enter button are off.
+// 0, restored by the flight's next tick, LeaveShipLevels and Cleanup); the pointer and the Enter button are off. While the
+// trip gets under way (TV_Waiting) there is no pose yet: the same, the ship hidden and the cursor left where it is.
 public function LiveWatchTick(float DeltaTime, float Scale)
 {
     local Vector Offset;
@@ -10661,6 +10673,9 @@ public function LiveWatchTick(float DeltaTime, float Scale)
     local float Far;
     local int NoseYaw;
 
+    ReleasePointer();
+    ScaleMovementScalar(0.0);
+    LastState = GalaxyCam.m_nCurrentState;
     if (GalaxyCam.m_pCenterObject == None || !Live.MapPose(Offset, NoseYaw, Frame, Speed))
     {
         Ship.SetHidden(TRUE);
@@ -10672,8 +10687,6 @@ public function LiveWatchTick(float DeltaTime, float Scale)
         LogInternal("Live: watch mode: the trip places the ship and the cursor", 'GalaxyMapNormandy');
     }
     bLiveWatched = TRUE;
-    ReleasePointer();
-    ScaleMovementScalar(0.0);
     Centre = GalaxyCam.m_pCenterObject.Location;
     PlaneAxes(X, Y, Z);
     Spot = LivePlanePoint(Centre, Offset, Z);
@@ -10705,18 +10718,18 @@ public function LiveWatchTick(float DeltaTime, float Scale)
     LastShipLocation = Spot;
     LastSpeed = Speed;
     PeakSpeed = FMax(PeakSpeed, LastSpeed);
-    LastState = GalaxyCam.m_nCurrentState;
     UpdateFlightSound(DeltaTime);
     UpdateEngines(DeltaTime);
 }
 
 // The trip let go of the open map (parked, ended, or another level): the cursor back on the ship, the flight from rest.
-// The trip put the ship where it is, so nothing the player did before it moves the new park.
+// At another level the cursor stays where the game put it: the ship's place is the level before's. The trip put the ship
+// where it is, so nothing the player did before it moves the new park.
 public function LiveHandBack()
 {
     bLiveWatched = FALSE;
     bShipMoved = FALSE;
-    if (Ring != None && Ship != None)
+    if (Ring != None && Ship != None && GalaxyCam.m_nCurrentState == LastState)
     {
         Ring.SetLocation(Ship.Location);
         LastShipLocation = Ship.Location;
@@ -10879,14 +10892,31 @@ public function UpdateTripVeil(float DeltaTime)
 // the level's cursor taken, the live object told the new level (LiveMailbox again, then MapMoved: the trip view), so the
 // gate (G_Trip), the pad bar, the watch (LiveWatchTick: the ship on its pose, the hidden cursor and the camera on the
 // framing point) and the time left box all come in the frame the camera's own tick draws next. Every failure fails open:
-// the map stays where it is, the player's Back goes up as before, and the trip's view follows once the map is at its
-// system view.
+// the map stays where it is, the player's Back goes out of planet view as before, and the trip's view follows once the map
+// is at its system view (TV_Waiting while the trip is not under way yet, so Back goes no further up).
+// A trip that parked while the map did not show it (Live.bParkAway: the map at another level, or the trip over the moment
+// its route was ready) has the ship put on its park instead (GoToPark), at the map's first settled tick at system view
+// there, or in planet view while the return is due. Never at another system's view: the travel there changed int 13, which
+// ends the park.
 public function UpdateTripReturn(SFXGameModeGalaxy Mode, float DeltaTime)
 {
     local int Sys;
     local int Opened;
     local string Why;
 
+    if (Live != None && Live.bParkAway)
+    {
+        if (Live.bMapSettled && Trip == ERelayTrip.RT_None)
+        {
+            if ((Live.MapLevel == 3 || (bTripReturn && Live.MapLevel == 4))
+                && Live.MapWorld / 100 == Live.ShipSpotWorld / 100)
+            {
+                GoToPark(DeltaTime);
+            }
+            SetTripReturn(FALSE, "the trip parked");
+        }
+        return;
+    }
     if (!bTripReturn)
     {
         return;
@@ -10894,15 +10924,6 @@ public function UpdateTripReturn(SFXGameModeGalaxy Mode, float DeltaTime)
     Sys = Live != None ? Live.WatchSystem(TRUE) : 0;
     if (Sys == 0)
     {
-        // A trip that parked in the wait: the park's spot is the kept spot, and the kept spot's own return (from the next
-        // tick, UpdateKeptSpot, the trip no longer blocking it) takes the map there, as at an opening with a park.
-        if (NoteParkedSpot("a park in the trip return's wait"))
-        {
-            bShipMoved = FALSE;
-            ArmKeptSpot();
-            SetTripReturn(FALSE, "the trip parked: the kept spot's return goes to the park");
-            return;
-        }
         SetTripReturn(FALSE, Live == None ? "no live object" : ("trip state " $ Live.TripState()
             $ ": no system view to take"));
         return;
@@ -10946,7 +10967,7 @@ public function UpdateTripReturn(SFXGameModeGalaxy Mode, float DeltaTime)
     if (Live.WatchSystem() == 0)
     {
         // Not flying with a pose yet: planet view stays until it does. A departure waits as long as it departs (the
-        // settled map lets it get under way, and its own DepartTimeout ends it: then the trip parks or ends, above); a
+        // settled map lets it get under way, and the planner's end, then DepartTimeout, end it: the trip parks or ends, above); a
         // trip held or with no pose waits SpotTimeout at most, then fails open.
         if (Live.TripState() != 1)
         {
@@ -10980,6 +11001,26 @@ public function UpdateTripReturn(SFXGameModeGalaxy Mode, float DeltaTime)
     Live.MapMoved();
     SetTripReturn(FALSE, "planet view of " $ GalaxyCam.m_nActiveWorld $ " -> system view of " $ Sys $ " after "
         $ TripReturnTime $ " s, the trip " $ (Live.OwnsMap() ? "owns the map" : "does not own the map"));
+}
+
+// A live trip parked while the open map did not show it, and the map is settled where it can: the park becomes the kept
+// spot, and the kept spot's own return puts the ship there in this tick, before the tick's edge, as at an opening with a
+// park. An entry at the system's edge gives way. Nothing the player did before this moves the park (bShipMoved).
+public function GoToPark(float DeltaTime)
+{
+    Live.bParkAway = FALSE;
+    if (!NoteParkedSpot("a park the open map did not show"))
+    {
+        return;
+    }
+    bShipMoved = FALSE;
+    if (Ship != None)
+    {
+        Ship.SetHidden(TRUE);
+    }
+    SetEdge(EEdge.EG_Off, "the ship goes to a parked live trip's spot");
+    ArmKeptSpot();
+    UpdateKeptSpot(DeltaTime);
 }
 
 // The map paused or closed. A Kismet pause keeps the return due (the same panel: the first settled tick after its

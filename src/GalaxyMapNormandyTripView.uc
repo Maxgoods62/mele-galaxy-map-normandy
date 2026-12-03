@@ -8,15 +8,19 @@ Class GalaxyMapNormandyTripView extends Object;
 // new opening the camera starts on that point). What this class owns: ETripView (SetTripView is its only writer), which
 // puts the map in the trip gate (G_Trip: B and Esc close the map, Select and Y do nothing in Stage 1), and the time left
 // box a mid-trip opening shows for LeftSeconds (drawn by GalaxyMapNormandyPlanView, which owns the banner clips).
-// TV_Moving is the camera's own move to the trip's system (Stage 2 on); Stage 1 never enters it. Every line it logs
-// starts with "Live:" (D11).
+// TV_Moving is the camera's own move to the trip's system (Stage 2 on); Stage 1 never enters it. TV_Waiting: the map is
+// at the trip's system view and the trip is not under way yet (WillOwnMap: a saved trip whose route is still being
+// planned). The map is the trip's from then on: the same gate, the ship hidden and the cursor held until there is a pose
+// to show, so Back never takes the map up to cluster view while the trip gets under way. It comes last so the other
+// states keep their numbers. Every line it logs starts with "Live:" (D11).
 
 enum ETripView
 {
     TV_Off,
     TV_Moving,
     TV_Following,
-    TV_Arriving
+    TV_Arriving,
+    TV_Waiting
 };
 
 var transient GalaxyMapNormandyLive Live;
@@ -65,8 +69,10 @@ public function SetTripView(ETripView NewView, string Why)
 }
 
 // Every director tick (GalaxyMapNormandyLive.TickLive): watched while the trip owns the open map (OwnsMap: under way,
-// spooling or stopping, at system view of its system), arriving on its last approach leg or once it stops. A Kismet
-// pause keeps the view.
+// spooling or stopping, at system view of its system), arriving on its last approach leg or once it stops; waiting while
+// it is about to (WillOwnMap). The wait ends with the departure (the planner's end, then DepartTimeout, bound it): under
+// way, parked or none.
+// A Kismet pause keeps the view.
 public function TickView(float DeltaTime)
 {
     if (Live == None)
@@ -84,7 +90,12 @@ public function TickView(float DeltaTime)
     }
     if (!Live.OwnsMap())
     {
-        if (View != ETripView.TV_Off)
+        if (Live.WillOwnMap())
+        {
+            SetTripView(ETripView.TV_Waiting, "the trip is " $ Live.TripName(Live.LiveTrip)
+                $ ": the map waits for it, the ship is hidden, B and Esc close the map");
+        }
+        else if (View != ETripView.TV_Off)
         {
             SetTripView(ETripView.TV_Off, Live.Flying() ? ("the map is at level " $ Live.MapLevel $ ", world "
                 $ Live.MapWorld) : ("the trip is " $ Live.TripName(Live.LiveTrip)));
@@ -112,7 +123,7 @@ public function TickView(float DeltaTime)
 // Each active tick of the open map (PlanTick): the time left box while it is due.
 public function UiTick(float DeltaTime)
 {
-    if (View == ETripView.TV_Off || LeftTime <= 0.0)
+    if (View == ETripView.TV_Off || View == ETripView.TV_Waiting || LeftTime <= 0.0)
     {
         Live.PlanView.WantTimeLeft(FALSE, 0.0, 0.0);
         return;
@@ -120,17 +131,18 @@ public function UiTick(float DeltaTime)
     Live.PlanView.WantTimeLeft(TRUE, Live.RemainingSeconds(), LeftFade > 0.0 ? LeftTime / LeftFade : 1.0);
 }
 
-// A new opening of the map (design 7.5): during a trip in flight, the time left shows for LeftSeconds once the trip
-// owns the map.
+// A new opening of the map (design 7.5): during a trip in flight, or a saved one whose route is still being planned, the
+// time left shows for LeftSeconds once the trip owns the map.
 public function MapOpened()
 {
-    if (!Live.Flying())
+    if (Live.WatchSystem(TRUE) == 0)
     {
         return;
     }
     LeftTime = LeftSeconds;
-    LogInternal("Live: the map opened mid-trip: the time left (" $ Class'GalaxyMapNormandyRoute'.static.Tenth(
-        Live.RemainingSeconds()) $ " s) shows for " $ LeftSeconds $ " s once the trip owns the map", 'GalaxyMapNormandy');
+    LogInternal("Live: the map opened mid-trip: the time left (" $ (Live.Flying() ? (Class'GalaxyMapNormandyRoute'.static.Tenth(
+        Live.RemainingSeconds()) $ " s") : "not known yet, the trip is not under way") $ ") shows for " $ LeftSeconds
+        $ " s once the trip owns the map", 'GalaxyMapNormandy');
 }
 
 // The trip gate's commands (G_Trip, design 7.2): Stage 1 has nothing for them. TRUE: taken.
