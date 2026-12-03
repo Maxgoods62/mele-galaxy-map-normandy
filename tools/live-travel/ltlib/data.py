@@ -147,6 +147,7 @@ class System:
         self.X, self.Y = num(r['X']), num(r['Y'])
         self.bodies = []
         self.cluster = None
+        self.keep_share = 1.0       # the share of its keep-outs the running search keeps (openleg.SECOND_SHARE)
 
     def finish(self):
         self.true_orbit = max([b.orbit for b in self.bodies] or [0.0])

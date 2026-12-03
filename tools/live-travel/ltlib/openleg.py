@@ -16,15 +16,17 @@
 # every candidate is). A candidate whose time at any profile is already no quicker than the best that passes is
 # skipped (it cannot win). The approach spiral's start is picked for the widest way in from the ship's pose (the
 # tightest turn of the Hermite curve from that pose to the spiral start), and the spiral is shortened when the ship
-# starts close to its destination (SPIRAL_SHRINK).
+# starts close to its destination (SPIRAL_SHRINK). A free start at rest beside the star or a planet keeps only the room
+# it has (geometry.start_keep), and tries the turns last when they did not come first; a leg into an orbit whose winner
+# takes over FAIL_LONG is searched a second time with smaller keep-outs (SECOND_SHARE).
 import math
 
 import numpy as np
 
 from .curves import (Spline, Path, unit, rot, cross, inflections, sample_time, motion_numbers, turn_radius_numbers,
                      slow_limit, plan_speed, ease_motion, MIN_TURN_RADIUS)
-from .geometry import (Leg, candidates, keep_out, orbit_dist, pass_distance, seen_bodies, star_keep, drawn_bodies,
-                       KEEP_IN)
+from .geometry import (Leg, candidates, keep_out, orbit_dist, pass_distance, seen_bodies, star_keep, start_keep,
+                       start_inside, drawn_bodies, KEEP_IN)
 from . import cost as C
 
 MAX_CANDIDATES = 6
@@ -62,7 +64,10 @@ SWING_BOWS = (0.0, 0.06)  # a same-way swing's straight bowed by this share of i
                          # first the screen keeps is built
 SWING_CLEAR_STEP = 2.0   # map units between two points of the swing's clear test
 COMPLETE = 2             # when nothing passes, this many first candidates out on their path are run in full again
-FAIL_LONG = 120.0        # s: when nothing passes, a winner over this is taken only when every candidate is
+FAIL_LONG = 120.0        # s: when nothing passes, a winner over this is taken only when every candidate is; a candidate
+                         # that passes but takes longer does not end the search
+SECOND_SHARE = 0.6       # a leg into an orbit whose winner is over FAIL_LONG is searched again with this share of every
+                         # keep-out
 TURN_MARGIN = 2.0        # deg: a fallback's path turning less than the leg's minimum by this much leaves the race at once
 DEPART_STEPS = (0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100, 120, -120, 140, -140, 160, -160, 180)
 # Turns (round 4, for a start at rest off an orbit whose destination lies behind the nose, the relay arrival above
@@ -245,16 +250,20 @@ def end_heading_into(prev, end, mix=0.5):
     return unit(unit(np.asarray(end) - np.asarray(prev)) + mix * unit(end))
 
 
-def run_out_point(sy, start, heading, origin=None):
+def run_out_point(sy, start, heading, origin=None, free_rest=False):
     """The run-out variant's first point: RUN_OUT along heading, bent RUN_OUT_BEND deg to starboard; None when it is
-    inside the star's keep-out or another body's (origin: the planet the leg leaves, not counted)."""
+    inside the star's keep-out or another body's (origin: the planet the leg leaves, not counted; free_rest: the
+    keep-outs the start rule leaves)."""
     q = np.asarray(start, float) + RUN_OUT * rot(unit(heading), RUN_OUT_BEND)
-    if math.hypot(q[0], q[1]) < star_keep(sy):
+    k = star_keep(sy)
+    if math.hypot(q[0], q[1]) < (start_keep(k, (0.0, 0.0), sy.star_r, start, heading, True) if free_rest else k):
         return None
     for b in sy.bodies:
         k = keep_out(sy, b)
         if b is origin or k <= 0:
             continue
+        if free_rest:
+            k = start_keep(k, b.pos, b.r, start, heading)
         if math.hypot(b.pos[0] - q[0], b.pos[1] - q[1]) < k:
             return None
     return q
@@ -338,15 +347,26 @@ def _evaluate(sy, leg, info, pace, rules, orbit_start, orbit_end, min_turn, best
     return None
 
 
+def best_pass_of(tried):
+    """The quickest candidate that passes so far, or None."""
+    return min([(leg, i) for leg, i in tried if i['out'] is None and not i['fails']], key=lambda x: x[0].time,
+               default=None)
+
+
+def pass_in_time(best):
+    """The search is over: the quickest candidate that passes flies in FAIL_LONG or less."""
+    return best is not None and best[0].time <= FAIL_LONG
+
+
 def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_heading=None, min_turn=0.0,
-             free_start=False, orbit_start=None, fallbacks=None, relay=None):
+             free_start=False, orbit_start=None, fallbacks=None, relay=None, first=None):
     """end_mode 'pose' (end point, end_heading), 'relay' (the relay spot), 'planet' (end is a Body: into its orbit).
     free_start: the start heading is the leg's to choose (out of a relay jump): the heading of the circle that reaches
     the first target with its heading, h0 is then only the fallback. orbit_start: the leg leaves an orbit (default:
     kind 1 or 2 from rest, as route.py plans them); a free spot at rest passes False. fallbacks: the fallback list
     (default FALLBACKS; () for none), tried only for a leg into an orbit that starts and ends at rest when no candidate
     passes. relay: (the relay's point, its hover radius) in a relay system: the turns stay TURN_RELAY_SHARE of that
-    radius off it (turn_clear).
+    radius off it (turn_clear). first: the second search's own (the first search's candidates and steps).
     Returns (winner Leg, [summary per candidate]); the winner carries its spiral point (W, or None) and, in
     plan_steps, the class's steps for the whole plan (cost.py). A candidate out of the race has 'out' set: 'skipped'
     (no quicker than one that passes), 'slow' (counts as OUT_FAILS fails; its numbers are those of the profile that
@@ -360,16 +380,17 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
     target = np.array(end.pos, float) if end_mode == 'planet' else np.array(end, float)
     ex = tuple(exclude) + ((end,) if end_mode == 'planet' else ())
     origin = exclude[0] if (orbit_start and exclude) else None
+    free_rest = v0 == 0.0 and not orbit_start and not free_start
     options = [None] + corridor_bodies(sy, start, target, ex)
     variants = []
     for fb in options[:MAX_CANDIDATES]:
         variants.append((fb, None))
         if fb is None and v0 == 0.0 and v1 == 0.0 and not free_start and RUN_OUT > 0:
-            q = run_out_point(sy, start, h0, origin)
+            q = run_out_point(sy, start, h0, origin, free_rest)
             if q is not None:
                 variants.append((None, q))
-    tried = []
-    steps = []                   # cost.py: the class's steps, candidate by candidate
+    tried, steps = first or ([], [])      # the candidates; cost.py: the class's steps, candidate by candidate
+    n0 = len(tried)
     nbodies = len(sy.bodies)
     if fallbacks != () and turn_first(start, h0, end_mode, end, v0, v1, orbit_start, free_start):
         r = _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay)
@@ -377,7 +398,7 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
             r[1]['winner'] = True
             r[0].plan_steps = steps + C.winner_finish_steps(r[0])
             return r[0], [i for _, i in tried]
-    best_pass = None             # the quickest candidate that passes so far
+    best_pass = best_pass_of(tried)
     plain_infl = None
     for fb, ro in variants:
         flybys = [(fb, False)] if fb is not None else []
@@ -414,7 +435,7 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
             e, he = target, unit(end_heading)
             if free_start and fb is None:
                 hs = arc_start(start, e, he)
-        leg = Leg(sy, kind, start, hs, e, he, flybys, v0, v1, pace, mids=mids, pre=pre)
+        leg = Leg(sy, kind, start, hs, e, he, flybys, v0, v1, pace, mids=mids, pre=pre, free_rest=free_rest)
         leg.W = W
         infl = inflections(leg.path.kappa)
         info = dict(flyby=fb.name if fb else None, run_out=ro is not None, infl=infl, fixes=leg.fixes,
@@ -441,15 +462,19 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
     steps += C.tier_end_step(end_mode == 'planet')     # the class's RP_Candidate that finds none left
     if fallbacks is None:
         fallbacks = FALLBACKS
-    if (best_pass is None and fallbacks and end_mode == 'planet' and v0 == 0.0 and v1 == 0.0 and not free_start):
-        best_pass = _fallback_search(sy, kind, start, h0, end, pace, origin, orbit_start, rules, min_turn, fallbacks,
-                                     tried, steps, nbodies)
+    rest_to_orbit = fallbacks and end_mode == 'planet' and v0 == 0.0 and v1 == 0.0 and not free_start
+    if rest_to_orbit and not pass_in_time(best_pass):
+        r = _fallback_search(sy, kind, start, h0, end, pace, origin, orbit_start, rules, min_turn, fallbacks, tried,
+                             steps, nbodies)
+        if (r is None and free_rest and TURN_RADII and start_inside(sy, start, h0) and
+                not turn_first(start, h0, end_mode, end, v0, v1, orbit_start, free_start)):
+            _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay)
     ok = [(leg, i) for leg, i in tried if i['out'] is None and not i['fails']]
     if not ok:
         # nothing passes: of the first candidates that left the race on a check of their path alone, the COMPLETE best
         # (the fewest such fails, then the fewest inflections, then the shortest path; first of equals) are built again
         # and run in full, so they can be flown (cost: each again, in full)
-        geo = [(leg, i) for leg, i in tried if i['out'] == 'geometry' and not i.get('fallback')]
+        geo = [(leg, i) for leg, i in tried[n0:] if i['out'] == 'geometry' and not i.get('fallback')]
         geo = sorted(geo, key=lambda x: (len(x[1]['fails']), x[1]['infl'], float(x[0].path.length)))[:COMPLETE]
         nd = len(DEPART_STEPS)
         for leg, old in geo:
@@ -466,7 +491,8 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
         if not any(i['out'] in (None, 'slow') and leg.time <= FAIL_LONG for leg, i in tried):
             # and when none of those flies in FAIL_LONG s or less, the COMPLETE fallbacks that left the race on their
             # path alone with the fewest such fails, then the shortest path, are run in full too
-            geo = [(leg, i) for leg, i in tried if i['out'] == 'geometry' and i.get('fallback') and not i.get('turn')]
+            geo = [(leg, i) for leg, i in tried[n0:] if i['out'] == 'geometry' and i.get('fallback') and
+                   not i.get('turn')]
             geo = sorted(geo, key=lambda x: (len(x[1]['fails']), float(x[0].path.length)))[:COMPLETE]
             for gi, (leg, old) in enumerate(geo):
                 info = dict(flyby=None, run_out=old['run_out'], fallback=old['fallback'], infl=old['infl'],
@@ -488,6 +514,13 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
         # FAIL_LONG s only when every one is
         win = min(race, key=lambda x: (x[0].time > FAIL_LONG, OUT_FAILS if x[1]['out'] else len(x[1]['fails']),
                                        x[1]['infl'], x[0].time))
+    if win[0].time > FAIL_LONG and rest_to_orbit and first is None:
+        sy.keep_share = SECOND_SHARE
+        try:
+            return open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude, end_heading, min_turn, free_start,
+                            orbit_start, fallbacks, relay, first=(tried, steps))
+        finally:
+            sy.keep_share = 1.0
     win[1]['winner'] = True
     win[0].plan_steps = steps + C.winner_finish_steps(win[0])
     return win[0], [i for _, i in tried]
@@ -596,7 +629,7 @@ def _fallback_search(sy, kind, start, h0, end, pace, origin, orbit_start, rules,
         for length, A, hs, W, hW, B, hB, sol, lead in short:
             if built >= SWING_TRIES:
                 break
-            obs = Leg.obstacle_list(sy, A, B, [])
+            obs = Leg.obstacle_list(sy, A, B, [], None if orbit_start else hs)
             for bow in SWING_BOWS:
                 steps += C.swing_next_step(nbodies)
                 mids = swing_points(A, hs, sol, R, lead, bow)
@@ -620,26 +653,28 @@ def _fallback_search(sy, kind, start, h0, end, pace, origin, orbit_start, rules,
 
 def _try_fallback(sy, kind, A, hs, pts, hB, W, end, pace, orbit_start, rules, min_turn, name, run_out, tried, steps,
                   nbodies, turn=False):
-    """One fallback: its screen, then (when kept) its build and checks. Returns 'screened', (leg, info) when it passes,
-    else None. turn: a turn (turn_list), marked so in its summary (the completion leaves turns out)."""
-    obs = Leg.obstacle_list(sy, A, pts[-1], [])
+    """One fallback: its screen, then (when kept) its build and checks. Returns 'screened', (leg, info) when it ends the
+    search (it passes in FAIL_LONG or less), else None. turn: a turn (turn_list), marked so in its summary (the
+    completion leaves turns out)."""
+    obs = Leg.obstacle_list(sy, A, pts[-1], [], None if orbit_start else hs)
     why, m = screen_candidate(sy, pts, hs, hB, orbit_start, True, obs)
     steps += C.screen_steps(len(pts))
     if why:
         tried.append((None, dict(flyby=None, run_out=run_out, fallback=name, infl=None, fixes=0, waypoints=len(pts),
                                  out='screened', T=None, fails=[why], turn=turn)))
         return 'screened'
-    leg = Leg(sy, kind, A, hs, pts[-1], hB, [], 0.0, 0.0, pace, mids=pts[1:-1])
+    leg = Leg(sy, kind, A, hs, pts[-1], hB, [], 0.0, 0.0, pace, mids=pts[1:-1], free_rest=not orbit_start)
     leg.W = W
     infl = inflections(leg.path.kappa)
     info = dict(flyby=None, run_out=run_out, fallback=name, infl=infl, fixes=leg.fixes, waypoints=len(leg.pts),
                 out=None, turn=turn)
-    stop = _evaluate(sy, leg, info, pace, rules, orbit_start, True, min_turn, None, 0.0, 0.0, geometry_out=True)
+    stop = _evaluate(sy, leg, info, pace, rules, orbit_start, True, min_turn, best_pass_of(tried), 0.0, 0.0,
+                     geometry_out=True)
     steps += C.candidate_steps(leg, len(leg.obstacles()), nbodies, True, stop=stop, geo=True, first=False)
     if info['out'] is None:
         info['dest_port_last8s'] = port_bearing_last(leg, end, 8.0)
     tried.append((leg, info))
-    if info['out'] is None and not info['fails']:
+    if info['out'] is None and not info['fails'] and pass_in_time((leg, info)):
         return leg, info
     return None
 
@@ -807,7 +842,7 @@ def _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, 
         steps += C.swing_next_step(nbodies)
         pts = turn_points(start, h0, R, d, entry)
         B, hB, W = entry[9], entry[10], entry[7]
-        obs = Leg.obstacle_list(sy, pts[0], B, [])
+        obs = Leg.obstacle_list(sy, pts[0], B, [], h0)
         ok, nq = turn_clear(sy, pts, obs, relay)
         steps += C.clear_steps(swing_clear_points(pts), len(obs))
         if not ok:

@@ -23,6 +23,10 @@ galaxy map tables in data/ and the relay settings in ../../src/GalaxyMapNormandy
   sweep      every in-system trip of the sem layout (not in "all"): each orbit to each other orbit, and a free start
              at the resume spot to each body, with Stage 1's rules: sweep.txt (pass counts, the reasons, time
              percentiles, the slowest trips) and sweep.json (one row a trip)
+  near       free starts beside the star and beside the big planets of every system (not in "all"), 0 to 1.3 keep-outs
+             out, 8 bearings and 8 noses each, to every body and to the star: near.txt (pass counts, time percentiles,
+             the tightest turn, how near the drawn surface, the planner's cost) and near.json (one row a trip). One trip
+             of --every N (default 211, about 2 minutes; 1 plans the whole grid, hours)
 
 The same input gives the same bytes: no clock, no random, a fixed candidate order.
 
@@ -134,6 +138,15 @@ slowly is still a turn on the spot: the rules widen the path and never slow the 
   when that point is clear of the star's keep-out and of every body's but the origin's, and it is out ("bends") when
   its path has more inflections than the way without it. A leg from an orbit to a stop leaves with the goal 30 deg to
   starboard (50 for a leg that ends under way).
+- Start rule (geometry.start_keep; the class's StartKeep): a ship that starts at rest from a free spot beside the star
+  or a planet has less room than the keep-out asks for, and a path bent out to the whole keep-out turns on the spot,
+  which takes minutes. Its room is its distance from the centre, or, when the nose points toward the body, how near
+  the centre a turn of radius 20 away from it passes. When that room is under the keep-out, the keep-out is 0.7 of the
+  room, or a little more to stay 0.5 units off the drawn surface when the start allows (the star: up to 0.85 of the
+  room; a planet: up to 0.7 of the distance). So a ship with room to spare leaves without crossing the star, one that
+  stands in it flies straight out, and one right in front of it with its nose on it goes through it rather than pivot
+  (its edge by up to about 2.5 units where a tighter turn would have missed it, deeper where none could).
+  A start with room for the whole keep-out, and every start from an orbit, plans with the whole keep-outs.
 - Approach spiral: it starts 60 deg before the orbit point, or nearer: never farther from the planet than half the
   distance from the point before it (at least 1.05 orbit radii). Of its 24 starts, the one kept gives a way in from that
   point and its heading wide enough for the 15-unit rule (the tightest point of a two-point Hermite curve), else the
@@ -154,6 +167,14 @@ slowly is still a turn on the spot: the rules widen the path and never slow the 
   fallbacks out on their path are run in full too.
 - Cost: cost.py counts the steps the class would run for every candidate, in the same order with the same early
   stops, and Step()'s ticks at 150,000 operations a tick; the sweep prints ticks and operations per plan.
+- Turns (openleg.TURN_*): a free start at rest whose destination lies 90 deg or more off the nose first tries two wide arcs
+  into the approach spiral's start; a free start the start rule applies to, whose destination lies nearer the nose, tries
+  them after the swings.
+- Second search: a candidate that passes but takes over FAIL_LONG does not end the search, and when the winner still
+  takes over FAIL_LONG, everything is searched once more with SECOND_SHARE (0.6) of every keep-out; the best of both
+  searches wins. A planet close to the star or to another planet can leave no way round at the whole keep-outs.
+- A trip to the star (geometry.StarSpot) ends as in an orbit of 1.6 star keep-outs, with the same approach spiral,
+  fallbacks and turns as a trip to a planet.
 - The sweep command plans every in-system trip of the sem layout (each orbit to each other orbit, and a free start at the
   resume spot to each body) and prints the pass counts, the reasons and the time percentiles: judge a change of these
   numbers on that, not on the gate trips alone.

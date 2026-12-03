@@ -22,6 +22,12 @@ JUMP_TIME = 12.0         # s, a relay jump (final design 5.7)
 RELAY_SPEED = 14.0       # map units / s, out of a relay core
 GRAB_SPEED = 16.0        # map units / s, the grab into a relay core
 EDGE_SPEED = 24.0        # map units / s at the edge circle and the entry circle
+# The start rule (start_keep): a ship that starts at rest by the star or a planet cannot keep a distance it does not have.
+START_TURN = 20.0        # map units: the turn away from the body the rule counts on when the nose points at it
+START_ROOM = 0.7         # the keep-out left: this share of the room that way out has
+START_STAR = 0.85        # up to this share of it where the star's drawn surface asks for more
+START_GAP = 0.5          # map units off the drawn surface, when the start has that room
+STAR_SPOT = 1.6          # star keep-outs: how far out a trip to the star ends
 
 
 def keep_out(sy, body):
@@ -29,14 +35,37 @@ def keep_out(sy, body):
     if body.kind in ('belt', 'placeholder') or body.never:
         return 0.0
     if body.kind == 'object':
-        return 12.0
+        return sy.keep_share * 12.0
     if body.kind == 'citadel':
-        return body.r + 8.0
-    return max(4.0 * body.r, body.r + 8.0)
+        return sy.keep_share * (body.r + 8.0)
+    return sy.keep_share * max(4.0 * body.r, body.r + 8.0)
 
 
 def star_keep(sy):
-    return max(2.5 * sy.star_r, 0.12 * sy.shown_orbit, 12.0)
+    return sy.keep_share * max(2.5 * sy.star_r, 0.12 * sy.shown_orbit, 12.0)
+
+
+def start_keep(k, c, r, start, h0, star=False):
+    """The start rule: what is left of the keep-out k of a body (centre c, drawn radius r; star: the star) for a ship
+    that starts at rest at `start` with heading h0, not from an orbit. Its room is its distance from c, or, with its nose
+    toward c, how near c a turn of radius START_TURN away from it passes. A room of k or more changes nothing. Less: the
+    keep-out is START_ROOM of the room, or more to stay START_GAP off the drawn surface as far as the start allows (the
+    star: up to START_STAR of the room; a planet: up to START_ROOM of the distance)."""
+    x, y = start[0] - c[0], start[1] - c[1]
+    d = math.hypot(x, y)
+    h = unit(h0)
+    room = d
+    if x * h[0] + y * h[1] < 0.0:
+        room = math.sqrt(d * d + START_TURN * START_TURN + 2.0 * START_TURN * abs(x * h[1] - y * h[0])) - START_TURN
+    if room >= k:
+        return k
+    return max(START_ROOM * room, min(START_STAR * room if star else START_ROOM * d, r + START_GAP))
+
+
+def start_inside(sy, start, h0):
+    """The start rule lowers a keep-out for this start: the star's or a body's."""
+    return (start_keep(star_keep(sy), (0.0, 0.0), sy.star_r, start, h0, True) < star_keep(sy) or
+            any(start_keep(keep_out(sy, b), b.pos, b.r, start, h0) < keep_out(sy, b) for b in sy.bodies))
 
 
 def pass_distance(body, hero, sy=None):
@@ -45,7 +74,18 @@ def pass_distance(body, hero, sy=None):
     return float(np.clip(body.r / math.sin(a), max(body.r + 5.0, PASS_MIN), hi))
 
 
+class StarSpot:
+    """The star as a destination: a trip to it ends as in an orbit of STAR_SPOT star keep-outs."""
+    kind = 'star'
+
+    def __init__(self, sy):
+        self.name, self.pos, self.x, self.y, self.r = 'star', (0.0, 0.0), 0.0, 0.0, sy.star_r
+        self.orbit_r = STAR_SPOT * star_keep(sy)
+
+
 def orbit_dist(body):
+    if body.kind == 'star':
+        return body.orbit_r
     return max(ORBIT_END, 1.35 * body.r)
 
 
@@ -172,8 +212,10 @@ class Leg:
     """An in-system leg: waypoints (start, pass points, end), keep-out fixes, the never-straight bow, a speed profile
     and its timing. flybys: list of (body, hero)."""
 
-    def __init__(self, sy, kind, start, h0, end, h1, flybys, v0, v1, pace, note='', mids=None, pre=None):
-        """pre: waypoints right after the start, before any pass point (an open leg's run-out)."""
+    def __init__(self, sy, kind, start, h0, end, h1, flybys, v0, v1, pace, note='', mids=None, pre=None,
+                 free_rest=False):
+        """pre: waypoints right after the start, before any pass point (an open leg's run-out). free_rest: the ship
+        starts at rest off an orbit (the start rule)."""
         self.sy, self.kind, self.note = sy, kind, note
         self.start, self.h0 = np.array(start, float), unit(h0)
         self.end, self.h1 = np.array(end, float), unit(h1)
@@ -181,6 +223,7 @@ class Leg:
         self.mids = [np.array(m, float) for m in (mids or [])]
         self.pre = [np.array(m, float) for m in (pre or [])]
         self.v0, self.v1, self.pace = v0, v1, pace
+        self.free_rest = free_rest
         self.build()
 
     def waypoints(self):
@@ -198,16 +241,17 @@ class Leg:
         return pts
 
     def obstacles(self):
-        return Leg.obstacle_list(self.sy, self.start, self.end, self.flybys)
+        return Leg.obstacle_list(self.sy, self.start, self.end, self.flybys, self.h0 if self.free_rest else None)
 
     @staticmethod
-    def obstacle_list(sy, start, end, flybys):
+    def obstacle_list(sy, start, end, flybys, h0=None):
         """The keep-outs of a leg from start to end with these flybys: the star, and every body with a keep-out (a
         flyby's is 0.8 of its pass; a body within 15 of the start (not a flyby) or of the end keeps at most 0.7 of
-        that distance)."""
+        that distance). h0: the heading of a free start at rest (the start rule, start_keep), else None."""
         start, end = np.asarray(start, float), np.asarray(end, float)
         fly = {id(b) for b, _ in flybys}
-        obs = [(np.zeros(2), star_keep(sy), 'star')]
+        k = star_keep(sy)
+        obs = [(np.zeros(2), k if h0 is None else start_keep(k, (0.0, 0.0), sy.star_r, start, h0, True), 'star')]
         for b in sy.bodies:
             k = keep_out(sy, b)
             if k <= 0:
@@ -215,6 +259,8 @@ class Leg:
             if id(b) in fly:
                 hero = [h for bb, h in flybys if bb is b][0]
                 k = 0.8 * pass_distance(b, hero, sy)
+            elif h0 is not None:
+                k = start_keep(k, b.pos, b.r, start, h0)
             if np.linalg.norm(np.array(b.pos) - start) < 15 and id(b) not in fly:
                 k = min(k, 0.7 * np.linalg.norm(np.array(b.pos) - start))
             if np.linalg.norm(np.array(b.pos) - end) < 15:

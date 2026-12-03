@@ -26,7 +26,12 @@ Class GalaxyMapNormandyRoute extends Object;
 //   cure is a wider path, never a slower ship;
 // - the slow rule: a candidate whose time at any of its speed profiles passes SlowGrace + length / (SlowAverage x
 //   pace) is out of the race (it counts as OutFails fails), and one no quicker at any profile than the quickest that
-//   passes so far is skipped; both stop its work at that profile.
+//   passes so far is skipped; both stop its work at that profile;
+// - the start rule (StartKeep, geometry.py start_keep): a free start beside the star or a planet has less room than the
+//   keep-out asks for. Its room is its distance, or, with the nose toward the body, how near a turn of StartTurn units
+//   away from it passes; when that is under the keep-out, the keep-out is StartRoom of it, or a little more to stay
+//   StartGap off the drawn surface when the start allows. A start with room for the whole keep-out keeps it all, and so
+//   does every start from an orbit.
 // Route search (bake-off 3, 2026-11-26, angle B "search first"; openleg.py open_leg, _evaluate, _fallback_search):
 // - early out: a candidate whose path alone fails (a keep-out, more than MaxInflections, from an orbit a first turn to
 //   port, turning under MinTurnDeg - TurnMarginDeg, or a tight turn on its first speed profile) leaves the race before
@@ -36,9 +41,13 @@ Class GalaxyMapNormandyRoute extends Object;
 //   FallbackFull built; then the swings, waypoints on the shortest Dubins way of each radius in SwingRadii from a
 //   departure to a spiral start, at most SwingTries built a radius; the first that passes wins, and the trip then
 //   leaves from its start (a fallback or a swing may leave the orbit from another spot);
+// - turns last: a free start the start rule applies to tries the turns after the swings, when they did not come first;
 // - completion: when still none passes, the CompleteCount best first candidates out on their path alone are built again
 //   and run in full, and when none in the race flies in FailLong s or less, the best fallbacks and swings too; the
-//   failing winner is one over FailLong s only when every one is.
+//   failing winner is one over FailLong s only when every one is;
+// - second search: a candidate that passes but takes over FailLong s does not end the search, and a winner over that is
+//   not taken yet: everything is searched once more with SecondShare of every keep-out (KeepShare), and the best of both
+//   searches wins. A planet close to the star or to another planet can leave no way round at the whole keep-outs.
 // Jerk limit (spike S20, plan feel2 R6, 2026-11-26; curves.py JERK_SECONDS, Motion, ease_motion): the speed profile
 // changes its acceleration at once where its passes meet a limit, and the tables used to read it with a constant speed
 // between two samples, so the ship's speed went in steps (G1: 0.27 then 0.63 u/s at 2 s) and a leg ended on a flat
@@ -127,8 +136,10 @@ enum ERouteStep
 // relay arrival): one passes, it wins; none, the first candidates follow; RQ_Tier the first candidates (Options); RQ_Fallback the fixed fallback rows (Fallback*), only when none of those passes
 // a leg into an orbit; RQ_Swing the swings of each radius in SwingRadii; RQ_Complete, when still none passes, the best
 // CompleteCount first candidates that left on their path alone, run again in full; RQ_CompleteFallback, when no
-// candidate in the race is FailLong s or under, the same for the fallbacks and swings; RQ_Done the winner kept. SetSearch
-// is its one setter; ResetSearch (from FreeWork: every way out of PN_Building) clears what it holds.
+// candidate in the race is FailLong s or under, the same for the fallbacks and swings; RQ_Done the winner kept. Two more
+// ways through it: RQ_Turn after RQ_Swing for a free start inside a keep-out (TurnLast), and once from the end back to the
+// start when the winner takes over FailLong s (SearchAgain). SetSearch is its one setter; ResetSearch (from FreeWork:
+// every way out of PN_Building) clears what it holds.
 enum ERouteSearch
 {
     RQ_Idle,
@@ -305,6 +316,12 @@ var float MinTurnDeg;
 var float SlowSpeed;
 var int YawAccRounds;
 var float StarDestShare;
+// The start rule (StartKeep; geometry.py START_*): the turn away from the body it counts on (units), the share of the
+// room kept clear, the most of it kept clear for the star's drawn surface, and the gap off a drawn surface (units).
+var float StartTurn;
+var float StartRoom;
+var float StartStar;
+var float StartGap;
 var float PlanetR;
 var float ObjectR;
 var float StarR0;
@@ -345,7 +362,8 @@ var int MaxSteps;
 // every SwingArcStep deg of turn, none closer than SwingGap; a last turn to starboard also ending SwingLead before W; a
 // same-way straight bowed by each of SwingBows; the polyline's clear test every SwingClearStep. The screen: ScreenSamples
 // a segment, the tight test ScreenEdge units clear of the orbit ends. When none passes: CompleteCount candidates run again
-// in full; a failing winner over FailLong s only when every one is. DepartSteps: OrbitDepartureClear's turns (deg).
+// in full; a failing winner over FailLong s only when every one is. SecondShare: the share of every keep-out the second
+// search keeps (SearchAgain). DepartSteps: OrbitDepartureClear's turns (deg).
 // CostSpiralStart, CostCsc, CostClearPoint, CostScreenSample: the estimates of a spiral start of the swing list, a Dubins
 // way, a clear-test point against one obstacle, a screen sample.
 var bool bGeometryOut;
@@ -371,6 +389,7 @@ var int ScreenSamples;
 var float ScreenEdge;
 var int CompleteCount;
 var float FailLong;
+var float SecondShare;
 var array<int> DepartSteps;
 var int CostSpiralStart;
 var int CostCsc;
@@ -417,9 +436,7 @@ var transient bool bStarDest;
 var transient Vector StartPos;
 var transient Vector StartHeading;
 var transient Vector EndPos;
-var transient Vector EndHeading;
 var transient Vector WPoint;
-var transient bool bHasW;
 var transient int DestCode;
 var transient int OriginCode;
 var transient string Problem;
@@ -557,6 +574,8 @@ var transient int TurnSlot;
 var transient int TurnBuilt;
 var transient int TurnWays;
 var transient LTTurn CurTurn;
+// the share of every keep-out the running search keeps: 1, SecondShare in the second search (ResetSearch: 1 again)
+var transient float KeepShare;
 
 // ---- the best candidate so far, and the result --------------------------------------------------------------------
 var transient bool bHaveBest;
@@ -694,15 +713,7 @@ public function SetPlanner(EPlanner NewState, string Why)
         $ Why $ ")", 'GalaxyMapNormandy');
     if (NewState == EPlanner.PN_Building)
     {
-        if (TurnFirst())
-        {
-            BeginTurns();
-        }
-        else
-        {
-            SetStep(ERouteStep.RP_Candidate, "");
-            SetSearch(ERouteSearch.RQ_Tier, "the first candidates");
-        }
+        StartSearch();
     }
     else
     {
@@ -711,6 +722,25 @@ public function SetPlanner(EPlanner NewState, string Why)
     if (NewState == EPlanner.PN_Idle)
     {
         FreeAll();
+    }
+}
+
+// The search from its start (PN_Building, and SearchAgain's second one): the turns when they come first, else the first
+// candidates.
+public function StartSearch()
+{
+    CandIndex = 0;
+    PlainInfl = -1;
+    GeoOuts.Length = 0;
+    if (TurnFirst())
+    {
+        BeginTurns("the destination lies " $ int(Round(TurnDeg(StartHeading, BodyPos(DestBody) - StartPos)))
+            $ " deg off the nose: the turns first");
+    }
+    else
+    {
+        SetStep(ERouteStep.RP_Candidate, "");
+        SetSearch(ERouteSearch.RQ_Tier, "the first candidates");
     }
 }
 
@@ -765,6 +795,7 @@ public function ResetSearch()
     TurnWays = 0;
     bGeoOut = FALSE;
     bRebuild = FALSE;
+    KeepShare = 1.0;
 }
 
 public function bool IsBuilding()
@@ -1034,12 +1065,16 @@ public function bool LoadSystem(int Code)
     return TRUE;
 }
 
+// Body I's centre; -1, the star's (the destination of a trip to a spot by the star).
 public function Vector BodyPos(int I)
 {
     local Vector P;
 
-    P.X = Bodies[I].X;
-    P.Y = Bodies[I].Y;
+    if (I >= 0)
+    {
+        P.X = Bodies[I].X;
+        P.Y = Bodies[I].Y;
+    }
     return P;
 }
 
@@ -1084,7 +1119,7 @@ public function int OrbitBodyAt(Vector P)
     return Found;
 }
 
-// geometry.py keep_out: the room kept round a body the ship does not fly by.
+// geometry.py keep_out: the room kept round a body the ship does not fly by (KeepShare of it in the running search).
 public function float KeepOut(int I)
 {
     if (Bodies[I].Kind == 3 || Bodies[I].Kind == 4 || Bodies[I].bNever)
@@ -1093,18 +1128,71 @@ public function float KeepOut(int I)
     }
     if (Bodies[I].Kind == 2)
     {
-        return 12.0;
+        return KeepShare * 12.0;
     }
     if (Bodies[I].Kind == 1)
     {
-        return Bodies[I].R + 8.0;
+        return KeepShare * (Bodies[I].R + 8.0);
     }
-    return FMax(4.0 * Bodies[I].R, Bodies[I].R + 8.0);
+    return KeepShare * FMax(4.0 * Bodies[I].R, Bodies[I].R + 8.0);
 }
 
 public function float StarKeep()
 {
-    return FMax(FMax(2.5 * StarR, 0.12 * ShownOrbit), 12.0);
+    return KeepShare * FMax(FMax(2.5 * StarR, 0.12 * ShownOrbit), 12.0);
+}
+
+// geometry.py start_keep, the start rule: what is left of the keep-out K of a body (centre C, drawn radius R; bStar: the
+// star) for a ship that starts at rest from a free spot. Its room is its distance from C, or, with its nose toward C, how
+// near C a turn of radius StartTurn away from it passes. A room of K or more changes nothing. Less: the keep-out is
+// StartRoom of the room, or more to stay StartGap off the drawn surface as far as the start allows (the star: up to
+// StartStar of the room; a planet: up to StartRoom of the distance). At the centre itself the room is 0: no keep-out.
+public function float StartKeep(float K, Vector C, float R, bool bStar)
+{
+    local Vector A;
+    local Vector H;
+    local float D;
+    local float Room;
+
+    if (bOrbitStart)
+    {
+        return K;
+    }
+    A = StartPos - C;
+    H = Unit2(StartHeading);
+    D = Len2(A);
+    Room = D;
+    if (Dot2(A, H) < 0.0)
+    {
+        Room = Sqrt(D * D + StartTurn * StartTurn + 2.0 * StartTurn * Abs(Cross2(A, H))) - StartTurn;
+    }
+    if (Room >= K)
+    {
+        return K;
+    }
+    return FMax(StartRoom * Room, FMin((bStar ? StartStar * Room : StartRoom * D), R + StartGap));
+}
+
+// geometry.py start_inside: the start rule lowers a keep-out for this start, the star's or a body's.
+public function bool StartInside()
+{
+    local float K;
+    local int I;
+
+    K = StarKeep();
+    if (StartKeep(K, vect(0.0, 0.0, 0.0), StarR, TRUE) < K)
+    {
+        return TRUE;
+    }
+    for (I = 0; I < Bodies.Length; I++)
+    {
+        K = KeepOut(I);
+        if (StartKeep(K, BodyPos(I), Bodies[I].R, FALSE) < K)
+        {
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 // geometry.py pass_distance (not a hero): r / sin(3 deg), held in [max(r + 5, 15), min(45, max(0.45 R, r + 6))].
@@ -1118,8 +1206,13 @@ public function float PassDistance(int I)
     return FMin(FMax(D, FMax(Bodies[I].R + 5.0, PassMin)), Hi);
 }
 
+// How far from body I's centre a trip to it ends; -1 (the star): StarDestShare star keep-outs, the whole ones.
 public function float OrbitDist(int I)
 {
+    if (I < 0)
+    {
+        return StarDestShare * StarKeep() / KeepShare;
+    }
     return FMax(OrbitEnd, 1.35 * Bodies[I].R);
 }
 
@@ -1148,6 +1241,8 @@ public function bool Begin(int Code, int PacePct, bool bOrbit, int FromWorld, Ve
     local int J;
 
     Clear("a new plan");
+    // A planner's first plan too: Clear does nothing while it is idle.
+    KeepShare = 1.0;
     Problem = "";
     SysCode = Code / 100 * 100;
     Pace = FClamp(float(PacePct) / 100.0, 0.5, 3.0);
@@ -1187,10 +1282,7 @@ public function bool Begin(int Code, int PacePct, bool bOrbit, int FromWorld, Ve
     }
     bOrbitStart = OriginBody >= 0;
     // The goal the departure turns toward: the destination's centre (route.py passes bd.pos).
-    if (DestBody >= 0)
-    {
-        Goal = BodyPos(DestBody);
-    }
+    Goal = BodyPos(DestBody);
     if (bOrbitStart)
     {
         // openleg.py orbit_departure: on the orbit circle, along its tangent with the planet to port, the goal
@@ -1198,10 +1290,6 @@ public function bool Begin(int Code, int PacePct, bool bOrbit, int FromWorld, Ve
         // that spot is inside another body's keep-out.
         C = BodyPos(OriginBody);
         Ro = OrbitDist(OriginBody);
-        if (bStarDest)
-        {
-            Goal = vect(0.0, 0.0, 0.0);
-        }
         Gamma = Atan2(Goal.Y - C.Y, Goal.X - C.X) * RadToDeg;
         Turns[0] = 0;
         Turns[1] = 20;
@@ -1247,12 +1335,6 @@ public function bool Begin(int Code, int PacePct, bool bOrbit, int FromWorld, Ve
         StartPos.Z = 0.0;
         StartHeading = HeadingOfYaw(Yaw);
     }
-    if (bStarDest)
-    {
-        // A spot by the star, StarDestShare star keep-outs out, 35 deg round from the start's bearing, the star to port.
-        EndPos = Rot2(Unit2(StartPos), 35.0) * (StarDestShare * StarKeep());
-        EndHeading = Rot2(Unit2(-EndPos), ApproachPortDeg);
-    }
     PlanLines.Length = 0;
     AddLine("plan in system " $ SysCode $ " at pace " $ int(Round(Pace * 100.0)) $ " %, " $ Bodies.Length
         $ " rows, star radius " $ StarR $ ", widest orbit shown " $ ShownOrbit $ ": from "
@@ -1273,9 +1355,7 @@ public function bool Begin(int Code, int PacePct, bool bOrbit, int FromWorld, Ve
         RunOutText = "none (RunOut 0)";
     }
     AddLine("  " $ Options.Length $ " candidates; the run-out variant: " $ RunOutText);
-    CandIndex = 0;
     CandNo = 0;
-    PlainInfl = -1;
     StepsDone = 0;
     OpsDone = 0;
     TicksUsed = 0;
@@ -1340,7 +1420,7 @@ public function BuildOptions()
     {
         Cand.Length = 6;
     }
-    Seg = (bStarDest ? EndPos : BodyPos(DestBody)) - StartPos;
+    Seg = BodyPos(DestBody) - StartPos;
     L0 = Len2(Seg);
     for (I = 0; I < Cand.Length && Options.Length < MaxCandidates; I++)
     {
@@ -1426,7 +1506,7 @@ public function int StepCost()
     {
         case ERouteStep.RP_Candidate:
             // the approach spiral's 24 starts, each way in measured on WideSamples + 1 points
-            return 2000 + (bStarDest ? 0 : 24 * (WideSamples + 1) * CostWaySample);
+            return 2000 + 24 * (WideSamples + 1) * CostWaySample;
         case ERouteStep.RP_FixPath:
         case ERouteStep.RP_StraightPath:
         case ERouteStep.RP_FinalPath:
@@ -1636,7 +1716,7 @@ public static function CopyScaled(const out array<float> From, out array<float> 
 }
 
 // The candidate done (passed its checks, or out of the race): on to the next one of the search (openleg.py open_leg's
-// order). A fallback or a swing that passes ends the search: the first that passes wins.
+// order). A fallback, a swing or a turn that passes in FailLong s or less ends the search: the first one wins.
 public function NextCandidate()
 {
     CandNo++;
@@ -1648,7 +1728,7 @@ public function NextCandidate()
             SetStep(ERouteStep.RP_Candidate, "");
             return;
         case ERouteSearch.RQ_Fallback:
-            if (HavePass())
+            if (PassInTime())
             {
                 EndSearch("a fallback row passes");
                 return;
@@ -1657,7 +1737,7 @@ public function NextCandidate()
             SetStep(ERouteStep.RP_Fallback, "");
             return;
         case ERouteSearch.RQ_Swing:
-            if (HavePass())
+            if (PassInTime())
             {
                 EndSearch("a swing passes");
                 return;
@@ -1667,7 +1747,7 @@ public function NextCandidate()
             SetStep(ERouteStep.RP_SwingNext, "");
             return;
         case ERouteSearch.RQ_Turn:
-            if (HavePass())
+            if (PassInTime())
             {
                 EndSearch("a turn passes");
                 return;
@@ -1687,6 +1767,12 @@ public function bool HavePass()
     return bHaveBest && BestFails == 0;
 }
 
+// openleg.py pass_in_time: the one in hand flies in FailLong s or less, so the search is over.
+public function bool PassInTime()
+{
+    return HavePass() && BestTime <= FailLong;
+}
+
 // The search is over: the winner cut into legs (RP_Finish), or the plan failed when no candidate reached its checks.
 public function EndSearch(string Why)
 {
@@ -1702,7 +1788,7 @@ public function EndSearch(string Why)
 // ---- a candidate: its waypoints and obstacles (openleg.py open_leg, geometry.py Leg) --------------------------------
 
 // RP_Candidate (RQ_Tier): the next first candidate, or, after the last, the fallbacks (no candidate passes a leg into an
-// orbit) or the completion.
+// orbit in FailLong s) or the completion.
 public function StartCandidate()
 {
     if (CandIndex < Options.Length)
@@ -1711,12 +1797,12 @@ public function StartCandidate()
         BeginCandidate();
         return;
     }
-    if (HavePass())
+    if (PassInTime())
     {
         EndSearch("a first candidate passes");
         return;
     }
-    if (!bStarDest && FallbackDep.Length > 0)
+    if (FallbackDep.Length > 0)
     {
         SetSearch(ERouteSearch.RQ_Fallback, "no first candidate passes");
         FallbackRow = 0;
@@ -1724,7 +1810,7 @@ public function StartCandidate()
         SetStep(ERouteStep.RP_Fallback, "");
         return;
     }
-    BeginComplete("no first candidate passes");
+    NonePasses("no first candidate passes");
 }
 
 // Options entry I's start, waypoints and end (openleg.py open_leg's first candidates: no flyby, the run-out, a flyby).
@@ -1750,7 +1836,6 @@ public function SetupTier(int I)
     }
     Pts.Length = 0;
     Pts[0] = CandStart;
-    bHasW = FALSE;
     H0 = Unit2(CandHeading);
     // openleg.py: the point before the way in and the ship's heading there (none after a flyby)
     Prev = CandStart;
@@ -1768,30 +1853,17 @@ public function SetupTier(int I)
         Prev = BodyPos(FlybyBody);
         bPrevH = FALSE;
     }
-    if (bStarDest)
-    {
-        B = EndPos;
-        HB = Unit2(EndHeading);
-    }
-    else
-    {
-        ApproachSpiral(DestBody, Prev, bPrevH, PrevH, ApproachArcDeg, SpiralShrink, FALSE, B, HB, W, HW);
-        WPoint = W;
-        bHasW = TRUE;
-    }
+    ApproachSpiral(DestBody, Prev, bPrevH, PrevH, ApproachArcDeg, SpiralShrink, FALSE, B, HB, W, HW);
+    WPoint = W;
     if (FlybyBody >= 0)
     {
         // geometry.py Leg.waypoints: the flyby's pass point between the start and the next waypoint
-        Pp = PassPoint(Pts[Pts.Length - 1], FlybyBody, bHasW ? W : B, PassDistance(FlybyBody));
+        Pp = PassPoint(Pts[Pts.Length - 1], FlybyBody, W, PassDistance(FlybyBody));
         Pts[Pts.Length] = Pp;
     }
-    if (bHasW)
-    {
-        Pts[Pts.Length] = W;
-    }
+    Pts[Pts.Length] = W;
     Pts[Pts.Length] = B;
     EndPos = B;
-    EndHeading = HB;
     H1 = Unit2(HB);
     CandLabel = CandName();
 }
@@ -1823,13 +1895,13 @@ public function string CandName()
 }
 
 // openleg.py run_out_point's test: the run-out point Q is clear of the star's keep-out and of every body's but the
-// origin's (the planet the leg leaves).
+// origin's (the planet the leg leaves), each as the start rule leaves it.
 public function bool RunOutClear(Vector Q)
 {
     local float K;
     local int I;
 
-    if (Len2(Q) < StarKeep())
+    if (Len2(Q) < StartKeep(StarKeep(), vect(0.0, 0.0, 0.0), StarR, TRUE))
     {
         return FALSE;
     }
@@ -1840,7 +1912,7 @@ public function bool RunOutClear(Vector Q)
         {
             continue;
         }
-        if (Len2(BodyPos(I) - Q) < K)
+        if (Len2(BodyPos(I) - Q) < StartKeep(K, BodyPos(I), Bodies[I].R, FALSE))
         {
             return FALSE;
         }
@@ -2017,7 +2089,8 @@ public function Vector PassPoint(Vector Prev, int Body, Vector Next, float D)
 }
 
 // geometry.py Leg.obstacles: the star, and every body with a keep-out (a flyby's is 0.8 of its pass; a body within 15
-// of the candidate's start (not a flyby) or of its end keeps at most 0.7 of that distance).
+// of the candidate's start (not a flyby) or of its end keeps at most 0.7 of that distance). The start rule (StartKeep)
+// comes first: a free start by the star or a planet keeps what room it has.
 public function BuildObstacles()
 {
     local LTObstacle O;
@@ -2027,7 +2100,7 @@ public function BuildObstacles()
 
     Obstacles.Length = 0;
     O.C = vect(0.0, 0.0, 0.0);
-    O.K = StarKeep();
+    O.K = StartKeep(StarKeep(), vect(0.0, 0.0, 0.0), StarR, TRUE);
     O.Body = -1;
     Obstacles[0] = O;
     for (I = 0; I < Bodies.Length; I++)
@@ -2040,6 +2113,10 @@ public function BuildObstacles()
         if (I == FlybyBody)
         {
             K = 0.8 * PassDistance(I);
+        }
+        else
+        {
+            K = StartKeep(K, BodyPos(I), Bodies[I].R, FALSE);
         }
         D = Len2(BodyPos(I) - CandStart);
         if (D < 15.0 && I != FlybyBody)
@@ -2202,9 +2279,7 @@ public function SetupFallback(int Row)
     Pts[Pts.Length] = W;
     Pts[Pts.Length] = B;
     WPoint = W;
-    bHasW = TRUE;
     EndPos = B;
-    EndHeading = HB;
     H0 = Hs;
     H1 = Unit2(HB);
     CandLabel = FallbackName(Row);
@@ -2289,7 +2364,7 @@ public function string ScreenWhy()
         {
             continue;
         }
-        if (!bStarDest && Ss[I] > S - ScreenEdge)
+        if (Ss[I] > S - ScreenEdge)
         {
             continue;
         }
@@ -2343,12 +2418,12 @@ public function ScreenStep()
     BeginCandidate();
 }
 
-// No fallback row passes: the swings of the first radius (their shortlist first), else the completion.
+// No fallback row passes: the swings of the first radius (their shortlist first), else what follows the swings.
 public function BeginSwings()
 {
     if (SwingRadii.Length == 0)
     {
-        BeginComplete("no fallback row passes");
+        SwingsDone("no fallback row passes");
         return;
     }
     SetSearch(ERouteSearch.RQ_Swing, "no fallback row passes");
@@ -2636,9 +2711,7 @@ public function SetupSwing(LTSwing Sw, float R, float Bow)
     H0 = Unit2(Sw.HA);
     H1 = Unit2(Sw.HB);
     EndPos = Sw.B;
-    EndHeading = Sw.HB;
     WPoint = Sw.W;
-    bHasW = TRUE;
     CandLabel = "swing: radius " $ Num(R) $ ", " $ int(Round(Sw.Length)) $ " units"
         $ (Sw.Lead > 0.0 ? (", lead " $ Num(Sw.Lead)) : "") $ (Bow > 0.0 ? (", bow " $ Num(Bow)) : "");
     BuildObstacles();
@@ -2650,7 +2723,7 @@ public function SetupSwing(LTSwing Sw, float R, float Bow)
 }
 
 // RP_SwingNext: the next shortlist entry and bow to try (an entry built, or every bow of it dropped, moves to the next);
-// after SwingTries built or the last entry, the next radius's shortlist, else the completion.
+// after SwingTries built or the last entry, the next radius's shortlist, else what follows the swings.
 public function SwingNextStep()
 {
     while (TRUE)
@@ -2664,7 +2737,7 @@ public function SwingNextStep()
             }
             else
             {
-                BeginComplete("no swing passes");
+                SwingsDone("no swing passes");
             }
             return;
         }
@@ -2677,6 +2750,17 @@ public function SwingNextStep()
     }
     SetupSwing(Swings[SwingSlot], CurRadius, SwingBows[SwingBow]);
     SetStep(ERouteStep.RP_SwingClear, "");
+}
+
+// No swing passes: the turns, when they come last, else the completion.
+public function SwingsDone(string Why)
+{
+    if (TurnLast())
+    {
+        BeginTurns(Why $ ", the ship starts inside a keep-out: the turns");
+        return;
+    }
+    NonePasses(Why);
 }
 
 // RP_SwingClear (openleg.py swing_clear): the waypoint polyline at SwingClearStep units or less clear of every keep-out
@@ -2758,7 +2842,7 @@ public function bool TurnFirst()
 {
     local Vector D;
 
-    if (bOrbitStart || bStarDest || DestBody < 0 || TurnSides.Length == 0 || TurnRadii.Length == 0)
+    if (bOrbitStart || TurnSides.Length == 0 || TurnRadii.Length == 0)
     {
         return FALSE;
     }
@@ -2770,7 +2854,14 @@ public function bool TurnFirst()
     return TurnDeg(StartHeading, D) >= TurnFirstDeg;
 }
 
-public function BeginTurns()
+// A free start inside a keep-out whose turns did not come first tries them after the swings: the way out of a tight place
+// the spline alone kinks on.
+public function bool TurnLast()
+{
+    return !bOrbitStart && TurnSides.Length > 0 && TurnRadii.Length > 0 && !TurnFirst() && StartInside();
+}
+
+public function BeginTurns(string Why)
 {
     Turns.Length = 0;
     TurnSideI = 0;
@@ -2779,8 +2870,7 @@ public function BeginTurns()
     TurnBuilt = 0;
     TurnWays = 0;
     SetStep(ERouteStep.RP_TurnList, "");
-    SetSearch(ERouteSearch.RQ_Turn, "the destination lies " $ int(Round(TurnDeg(StartHeading, BodyPos(DestBody)
-        - StartPos))) $ " deg off the nose: the turns first");
+    SetSearch(ERouteSearch.RQ_Turn, Why);
 }
 
 // The relay of the system to plan in (Live's mailbox: bOn when it is this system's and known), for the turns.
@@ -3035,9 +3125,7 @@ public function SetupTurn(LTTurn Tn)
     H0 = Unit2(StartHeading);
     H1 = Unit2(Tn.HB);
     EndPos = Tn.B;
-    EndHeading = Tn.HB;
     WPoint = Tn.W;
-    bHasW = TRUE;
     CandLabel = "turn: " $ (Tn.D1 > 0 ? "starboard" : "port") $ " radius " $ Num(Tn.R1) $ " for "
         $ int(Round(Tn.A1 * RadToDeg)) $ " deg, then radius " $ int(Round(Len2(Tn.P - Tn.C2))) $ " "
         $ (Tn.D2 > 0 ? "starboard" : "port") $ ", " $ int(Round(Tn.Length)) $ " units";
@@ -3049,13 +3137,18 @@ public function SetupTurn(LTTurn Tn)
     }
 }
 
-// RP_TurnNext: the next entry to its clear test; after TurnTries built or the last entry, the first candidates.
+// RP_TurnNext: the next entry to its clear test; after TurnTries built or the last entry, the first candidates, or, when
+// the turns came last, the completion.
 public function TurnNextStep()
 {
     if (TurnBuilt >= TurnTries || TurnSlot >= Turns.Length)
     {
+        if (!TurnFirst())
+        {
+            NonePasses("no turn passes");
+            return;
+        }
         SetSearch(ERouteSearch.RQ_Tier, "no turn passes");
-        CandIndex = 0;
         SetStep(ERouteStep.RP_Candidate, "");
         return;
     }
@@ -3086,6 +3179,34 @@ public function GeoOut()
     T.Swing = CurSwing;
     GeoOuts[GeoOuts.Length] = T;
     NextCandidate();
+}
+
+// Every family tried and none passes in FailLong s: the completion, or, with one in hand that passes but takes longer, the
+// second search.
+public function NonePasses(string Why)
+{
+    if (HavePass())
+    {
+        SearchAgain(Why);
+        return;
+    }
+    BeginComplete(Why);
+}
+
+// openleg.py SECOND_SHARE: the first search is over and its winner takes over FailLong s: everything once more with
+// SecondShare of every keep-out, the best of both kept (KeepBest); else the search is over.
+public function SearchAgain(string Why)
+{
+    if (KeepShare < 1.0 || (bHaveBest && BestTime <= FailLong))
+    {
+        EndSearch(Why);
+        return;
+    }
+    KeepShare = SecondShare;
+    AddLine("search again with " $ Hundredth(KeepShare) $ " of every keep-out: " $ Why $ ", "
+        $ (bHaveBest ? ("the best way takes " $ Tenth(BestTime) $ " s") : "no way in hand"));
+    BuildOptions();
+    StartSearch();
 }
 
 // The completion (openleg.py open_leg's end, when no candidate passes): the CompleteCount first candidates out on their
@@ -3155,7 +3276,7 @@ public function CompleteStep()
     {
         if (Search != ERouteSearch.RQ_Complete || (bHaveBest && BestTime <= FailLong))
         {
-            EndSearch(bHaveBest ? "the fewest fails win" : "none to run in full");
+            SearchAgain(bHaveBest ? "the fewest fails win" : "none to run in full");
             return;
         }
         SetSearch(ERouteSearch.RQ_CompleteFallback, "no candidate in the race flies in " $ Num(FailLong) $ " s");
@@ -4645,7 +4766,7 @@ public function TurnNumbers()
     KI = -1;
     for (I = 0; I < N; I++)
     {
-        if ((bOrbitStart && Tm[I] < NoPivotEdge) || (!bStarDest && Tm[I] > TLast - NoPivotEdge))
+        if ((bOrbitStart && Tm[I] < NoPivotEdge) || Tm[I] > TLast - NoPivotEdge)
         {
             continue;
         }
@@ -4767,7 +4888,7 @@ public function Finish()
     LegArcs.Length = 0;
     LegParams.Length = 0;
     KSplit = -1;
-    if (bHasW && BestPts.Length > 2)
+    if (!bStarDest && BestPts.Length > 2)
     {
         Split = -1;
         for (I = 1; I < BestPts.Length - 1; I++)
@@ -5253,6 +5374,10 @@ defaultproperties
     SlowSpeed = 2.0
     YawAccRounds = 4
     StarDestShare = 1.6
+    StartTurn = 20.0
+    StartRoom = 0.7
+    StartStar = 0.85
+    StartGap = 0.5
     PlanetR = 0.746697634
     ObjectR = 10.782368
     StarR0 = 6.0
@@ -5300,6 +5425,8 @@ defaultproperties
     ScreenEdge = 6.0
     CompleteCount = 2
     FailLong = 120.0
+    SecondShare = 0.6
+    KeepShare = 1.0
     DepartSteps = (0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100, 120, -120, 140, -140, 160, -160, 180)
     CostSpiralStart = 60
     CostCsc = 90

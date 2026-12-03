@@ -7,6 +7,7 @@ Run with python3 -I (see README.txt):
     python3 -I live_travel.py stage1 --out OUT        (Stage 1's reference legs: reference-legs.txt and .json)
     python3 -I live_travel.py stage1 --g2a-start X,Y,YAW --out OUT    (G2a from the free spot a game run logs)
     python3 -I live_travel.py sweep --out OUT         (every in-system trip Stage 1 can plan: sweep.txt and .json)
+    python3 -I live_travel.py near --every N --out OUT   (free starts beside the star and big planets: near.txt, .json)
 """
 import argparse
 import json
@@ -32,7 +33,8 @@ def main(argv=None):
     ap.add_argument('--g2a-start', default=None, metavar='X,Y,YAW',
                     help="stage1: G2a's free spot and nose yaw in degrees (default: the entry spot from Fortuna, nose "
                          "to the star)")
-    ap.add_argument('command', choices=['crossings', 'openlegs', 'poses', 'bake', 'all', 'stage1', 'sweep'])
+    ap.add_argument('--every', type=int, default=211, help='near: one trip of this many of the grid (1: all of it)')
+    ap.add_argument('command', choices=['crossings', 'openlegs', 'poses', 'bake', 'all', 'stage1', 'sweep', 'near'])
     a = ap.parse_args(argv)
     for d in a.site:
         sys.path.insert(0, os.path.abspath(d))
@@ -102,6 +104,11 @@ def main(argv=None):
         res = stage1.sweep(ctx)
         dump('sweep.json', res)
         log('sweep:', text('sweep.txt', stage1.sweep_text(res)))
+    if a.command == 'near':
+        from ltlib import near
+        res = near.near(ctx, a.every)
+        dump('near.json', res)
+        log('near:', text('near.txt', near.near_text(res)))
     return 0
 
 
