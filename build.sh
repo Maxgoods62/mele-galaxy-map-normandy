@@ -333,9 +333,9 @@ SFX_LOG="$BUILD/sfx"
 rm -rf "$BUILD/GalaxyMapNormandy_SFX.pcc" "$SFX_LOG"
 mkdir -p "$SFX_LOG"
 python3 -I - "$LE1" "$LE3" "$SFX" "$(win "$S")" "$(win "$V")" "$V/manifest.tsv" "$S/travel_whoosh.wav" "$S/travel_loop.wav" \
-    "$SR1_UINDEX" "$TRAIL_UINDEX" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool sfx batch failed"
+    "$SR1_UINDEX" "$TRAIL_UINDEX" "$RELAY_BODY_UINDEX" "$RELAY_GLOW_UINDEX" "$RELAY_RINGS_MAT_UINDEX" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool sfx batch failed"
 import json, sys, wave
-le1, le3, sfx, s_win, v_win, manifest, whoosh_wav, loop_wav, sr1, trail, log = sys.argv[1:12]
+le1, le3, sfx, s_win, v_win, manifest, whoosh_wav, loop_wav, sr1, trail, relay_body, relay_glow, relay_rings, log = sys.argv[1:15]
 def frames(p):
     with wave.open(p) as w:
         return str(w.getnframes())
@@ -360,6 +360,9 @@ emit("loop", ["buildsound", f"{le1}\\snd_gui.pcc", "c_galaxymap_enter", f"{s_win
 emit("portmesh", ["portmesh", f"{le1}\\BIOA_ICE20_11_LAY.pcc", sr1, sfx, "SR1_Normandy"])
 emit("cubeshrink", ["cubeshrink", sfx, "BIOG_NOR.StarsCube01_Tex", "256", "DXT1"])
 emit("portfx", ["portfx", f"{le3}\\BioA_Nor_203aGalaxyMap.pcc", trail, sfx, "EngineTrail"])
+emit("relay_body", ["portmesh", f"{le1}\\NOR10_01_DS2_Flyby_CIN.pcc", relay_body, sfx, "MassRelay_VEH"])
+emit("relay_glow", ["portmesh", f"{le1}\\BIOA_LOS50_06_LAY.pcc", relay_glow, sfx, "RelayGlow_PS"])
+emit("relay_rings", ["portfx", f"{le3}\\BioA_Nor_203aGalaxyMap.pcc", relay_rings, sfx, "RelayRings_Mat"])
 PY
 for f in "$SFX_LOG"/*.log; do tr -d '\r' < "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
 grep -E '^wave' "$SFX_LOG/whoosh.log" || true
@@ -369,18 +372,21 @@ while IFS=$'\t' read -r name file ch n vol mode; do
 done < "$V/manifest.tsv"
 grep -E '^wave' "$SFX_LOG/loop.log" || true
 if grep -E 'BROKEN' "$SFX_LOG/portmesh.log"; then die "broken material in the SR-1 port"; fi
+# The port copies the SR-1's star cube map whole: six 1024x1024 uncompressed faces, 25 MB once loaded, for a reflection
+# its material draws only on the window strips. 256 DXT1 with mips is what the cube's own LOD group asks for
+# (TEXTUREGROUP_Environment_64: MaxLODSize 256), about 266 KB.
 grep -E '^BIOG_NOR\.StarsCube01_Tex	6 faces 256x256 PF_DXT1' "$SFX_LOG/cubeshrink.log" || die "the star cube map is still whole: the toolkit needs cubeshrink"
+# The engine trail of ME3's galaxy map Normandy (ME2's look), with its LE3 materials, textures and shaders. portfx stops
+# with ERROR on a broken material or on anything LE1 can't load.
 grep -E '^[0-9]+	ParticleSystem	EngineTrail	' "$SFX_LOG/portfx.log" || die "no EngineTrail: the toolkit needs portfx, or export $TRAIL_UINDEX is not Normandy_Engine_Trails"
 # The mass relay in system view (GalaxyMapNormandyRelay loads each piece by its path when it first shows the relay): LE1's
 # model and Ilos's ring glow, each with its materials and textures. The new name says nothing about the source, so the
 # package each one brings along is the check that the export number still points at it.
-lectool portmesh "$LE1\\NOR10_01_DS2_Flyby_CIN.pcc" "$RELAY_BODY_UINDEX" "$SFX" MassRelay_VEH
-if grep -E 'BROKEN' "$OUT"; then die "broken material in the relay model port"; fi
-grep -E '^[0-9]+	SkeletalMesh	MassRelay_VEH	' "$OUT" && grep -qE '^[0-9]+	Package	BIOG_VEH_MassRelay	' "$OUT" \
+if grep -E 'BROKEN' "$SFX_LOG/relay_body.log"; then die "broken material in the relay model port"; fi
+grep -E '^[0-9]+	SkeletalMesh	MassRelay_VEH	' "$SFX_LOG/relay_body.log" && grep -qE '^[0-9]+	Package	BIOG_VEH_MassRelay	' "$SFX_LOG/relay_body.log" \
     || die "export $RELAY_BODY_UINDEX of NOR10_01_DS2_Flyby_CIN.pcc is not BIOG_VEH_MassRelay.VEH_MassRelay_MDL"
-lectool portmesh "$LE1\\BIOA_LOS50_06_LAY.pcc" "$RELAY_GLOW_UINDEX" "$SFX" RelayGlow_PS
-if grep -E 'BROKEN' "$OUT"; then die "broken material in the relay glow port"; fi
-grep -E '^[0-9]+	ParticleSystem	RelayGlow_PS	' "$OUT" && grep -qE '^[0-9]+	Package	BIOG_V_Cin_MassRelay	' "$OUT" \
+if grep -E 'BROKEN' "$SFX_LOG/relay_glow.log"; then die "broken material in the relay glow port"; fi
+grep -E '^[0-9]+	ParticleSystem	RelayGlow_PS	' "$SFX_LOG/relay_glow.log" && grep -qE '^[0-9]+	Package	BIOG_V_Cin_MassRelay	' "$SFX_LOG/relay_glow.log" \
     || die "export $RELAY_GLOW_UINDEX of BIOA_LOS50_06_LAY.pcc is not BIOG_V_Cin_MassRelay.Particles.RingActivation"
 # The material LE2's galaxy map draws its relay's rings with, from LE3's map, which holds the same one (LE2's can't be
 # ported to LE1, LE3's can): 02_rings_INST, its parent, textures and shaders. Ilos's own material fades a sprite out
@@ -388,57 +394,114 @@ grep -E '^[0-9]+	ParticleSystem	RelayGlow_PS	' "$OUT" && grep -qE '^[0-9]+	Packa
 # rings would show only round the model's outline. The parent has that distance as a parameter, Depth, and LE2's
 # instance sets it to -1 for the map, so the rings draw over the model behind them and the parts in front cut them, as
 # in LE2.
-lectool portfx "$LE3\\BioA_Nor_203aGalaxyMap.pcc" "$RELAY_RINGS_MAT_UINDEX" "$SFX" RelayRings_Mat
-grep -E '^[0-9]+	MaterialInstanceConstant	RelayRings_Mat	' "$OUT" \
-    && grep -qE '^[0-9]+	Material	BioVFX_Cin_MassRelay\.Materials\.02_rings	' "$OUT" \
+grep -E '^[0-9]+	MaterialInstanceConstant	RelayRings_Mat	' "$SFX_LOG/relay_rings.log" \
+    && grep -qE '^[0-9]+	Material	BioVFX_Cin_MassRelay\.Materials\.02_rings	' "$SFX_LOG/relay_rings.log" \
     || die "export $RELAY_RINGS_MAT_UINDEX of LE3's BioA_Nor_203aGalaxyMap.pcc is not" \
         "BioVFX_Env_Galaxymap.Materials.02_rings_INST"
-uindex() { awk -F'\t' -v c="$1" -v n="$2" '$2 == c && $3 == n { print $1 }' "$OUT"; }
-RINGS_MAT="$(uindex MaterialInstanceConstant RelayRings_Mat)"
-# The rings that grow out of the relay's core (GalaxyMapNormandyRelay.MakeGlow) are Ilos's glow with the expanding
-# rings (ParticleSpriteEmitter_1) of LE2's galaxy map (Mass_Relay_Mini in LE2_MAP draws Ilos's first and third
-# emitters, rescaled), drawn with the material above. The soft glow (ParticleSpriteEmitter_0) is off: LE1 draws LE2's
-# soft-glow material white whatever the particles' colour, Ilos's own one shows only round the model's outline, and the
-# user had it removed on 2026-11-13. An emitter is turned off by its RequiredModule's bEnabled: when the file loads, LE1
-# copies that flag into each of the emitter's LOD levels, so a LOD level's own bEnabled in the file counts for nothing.
-# The flag is absent from the file (true) until set, so it is set true then false, which stores it whatever the tool
-# takes an absent flag for. The second ring flipbook (ParticleSpriteEmitter_2) and the sparks (ParticleSpriteEmitter_3)
-# stay on, as Ilos has them: every look of the relay the user saw had them, and off they make the hub whiter. The
-# rings get LE2's values where Ilos's differ: sprites 200 to 400 units wide at birth (in X only, as LE2 stores it: both
-# games draw these sprites square, from X), 5 a second (not 8), overbright blue, between (0.074, 0.133, 5) and
-# (0.074, 0.5, 2). Their lifetime (1-2 s), growth (x5 in X) and fade are already LE2's.
-# mele-mcp keeps a copy of the file before each edit; here they go to build/.
-mcpe() { MELE_BACKUP_DIR="$(win "$BUILD/mcp-backups")" mcp "$@"; }
-python3 -I - "$SFX" "$RINGS_MAT" > "$BUILD/relayglow.set.args" <<'EOF'
+RINGS_MAT="$(awk -F'\t' '$2 == "MaterialInstanceConstant" && $3 == "RelayRings_Mat" { print $1 }' "$SFX_LOG/relay_rings.log")"
+# The relay's flare (LE2's star rays and soft ring) and the exit arrow's Gradient texture (from LE3's SFXGame.pcc):
+# materials don't cross games, pixels do. Extract all 3 sprites in parallel via lectool_batch, darken them (gamma 2.2,
+# since addtexture stores DXT5 not sRGB; never --argb, which violates startup-memory even for on-demand packages) in
+# parallel via ffmpeg, then addtexture them into $SFX and $A/gradient.pcc.
+R="$BUILD/relay"
+A="$BUILD/arrow"
+rm -rf "$R" "$A"
+mkdir -p "$R" "$A"
+python3 -I - "$LE2_MAP" "$LE3\\SFXGame.pcc" "$RELAY_RAYS" "$RELAY_RING" "$(win "$R")" "$(win "$A")" "$(win "$SFX_LOG")" <<'PY' | lectool_batch || die "lectool texpng batch failed"
 import json, sys
-package, rings_mat = sys.argv[1:3]
+le2_map, le3_sfx, rays, ring, r_win, a_win, log = sys.argv[1:8]
+print(json.dumps({"id": "tex_rays", "game": "LE2", "args": ["texpng", le2_map, rays, f"{r_win}\\RelayFlare_Rays_le2.png"], "outFile": f"{log}\\tex_rays.log"}))
+print(json.dumps({"id": "tex_ring", "game": "LE2", "args": ["texpng", le2_map, ring, f"{r_win}\\RelayFlare_Ring_le2.png"], "outFile": f"{log}\\tex_ring.log"}))
+print(json.dumps({"id": "tex_grad", "game": "LE3", "args": ["texpng", le3_sfx, "BioVFX_Z_TEXTURES.Gradients.Gradient", f"{a_win}\\gradient_le3.png"], "outFile": f"{log}\\tex_grad.log"}))
+PY
+[[ -f "$R/RelayFlare_Rays_le2.png" ]] || die "lectool wrote no picture of $RELAY_RAYS from $LE2_MAP"
+[[ -f "$R/RelayFlare_Ring_le2.png" ]] || die "lectool wrote no picture of $RELAY_RING from $LE2_MAP"
+[[ -f "$A/gradient_le3.png" ]] || die "lectool wrote no picture of BioVFX_Z_TEXTURES.Gradients.Gradient from LE3's SFXGame.pcc"
+GREY=colorchannelmixer=.299:.587:.114:0:.299:.587:.114:0:.299:.587:.114:0
+UNDO="lutrgb=r='255*pow(val/255,2.2)':g='255*pow(val/255,2.2)':b='255*pow(val/255,2.2)'"
+ff -i "$R/RelayFlare_Rays_le2.png" -vf "format=rgba,$GREY,scale=256:256,$UNDO" -pix_fmt rgba "$R/RelayFlare_Rays.png" &
+pid_rays=$!
+ff -i "$R/RelayFlare_Ring_le2.png" -vf "format=rgba,$GREY,scale=256:256,$UNDO" -pix_fmt rgba "$R/RelayFlare_Ring.png" &
+pid_ring=$!
+ff -i "$A/gradient_le3.png" -vf "format=rgba,$UNDO" -pix_fmt rgba "$A/gradient.png" &
+pid_grad=$!
+wait "$pid_rays" "$pid_ring" "$pid_grad"
+cp "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$A/gradient.pcc"
+python3 -I - "$SFX" "$(win "$R")" "$(win "$A")" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool addtexture batch failed"
+import json, sys
+sfx, r_win, a_win, log = sys.argv[1:5]
+print(json.dumps({"id": "add_rays", "game": "LE1", "args": ["addtexture", sfx, "RelayFlare_Rays", f"{r_win}\\RelayFlare_Rays.png"], "outFile": f"{log}\\add_rays.log"}))
+print(json.dumps({"id": "add_ring", "game": "LE1", "args": ["addtexture", sfx, "RelayFlare_Ring", f"{r_win}\\RelayFlare_Ring.png"], "outFile": f"{log}\\add_ring.log"}))
+print(json.dumps({"id": "add_grad", "game": "LE1", "args": ["addtexture", f"{a_win}\\gradient.pcc", "Gradient", f"{a_win}\\gradient.png"], "outFile": f"{log}\\add_grad.log"}))
+print(json.dumps({"id": "pre_grad_list", "game": "LE1", "args": ["pkglist", sfx], "outFile": f"{log}\\pre_grad_list.log"}))
+PY
+for f in add_rays add_ring add_grad pre_grad_list; do
+    tr -d '\r' < "$SFX_LOG/$f.log" > "$SFX_LOG/$f.log.tmp" && mv "$SFX_LOG/$f.log.tmp" "$SFX_LOG/$f.log"
+done
+grep -E '^[0-9]+	RelayFlare_Rays	256x256	' "$SFX_LOG/add_rays.log" || die "lectool added no RelayFlare_Rays: the toolkit needs addtexture"
+grep -E '^[0-9]+	RelayFlare_Ring	256x256	' "$SFX_LOG/add_ring.log" || die "lectool added no RelayFlare_Ring: the toolkit needs addtexture"
+grep -E '^[0-9]+	Gradient	64x64	' "$SFX_LOG/add_grad.log" || die "lectool added no Gradient: the toolkit needs addtexture"
+grep -qE '^[0-9]+	Package	BioVFX_Z_TEXTURES\.Gradients	' "$SFX_LOG/pre_grad_list.log" \
+    || die "no BioVFX_Z_TEXTURES.Gradients in the SFX package: the engine trail's port changed"
+grep -qE '^[0-9]+	Texture2D	BioVFX_Z_TEXTURES\.Gradients\.Gradient	' "$SFX_LOG/pre_grad_list.log" \
+    && die "the SFX package already holds a BioVFX_Z_TEXTURES.Gradients.Gradient: the arrow's would not be ours"
+# Apply all SFX package mutations in one pkg_batch save (backup=false on this freshly built scratch package):
+# 1. Trim RelayGlow_PS to LE2's relay core (soft glow off via RequiredModule bEnabled true->false so it is stored,
+#    rings material -> RelayRings_Mat with Depth -1, LE2 size/spawn/colour values).
+# 2. Clone EngineTrail -> RelayCore (beam off via ParticleModuleRequired_517, halo & hot core cyan-blue).
+# 3. Import the DXT5 Gradient into BioVFX_Z_TEXTURES.Gradients before porting GMN_ExitArrow so the port links to it.
+python3 -I - "$SFX" "$RINGS_MAT" "$(win "$A/gradient.pcc")" > "$BUILD/sfx.batch.args" <<'EOF'
+import json, sys
+package, rings_mat, grad_pcc = sys.argv[1:4]
 if not rings_mat.isdigit():
     sys.exit("no export number for RelayRings_Mat")
 g = "RelayGlow_PS."
-changes = []
-# The soft glow's RequiredModule (its LOD levels name it).
-changes.append((g + "ParticleModuleRequired_0", "bEnabled", "True"))
-changes.append((g + "ParticleModuleRequired_0", "bEnabled", "False"))
-changes.append((g + "ParticleModuleRequired_3", "Material", "#" + rings_mat))
-changes.append(("RelayRings_Mat", "ScalarParameterValues[0].ParameterValue", "-1.0"))
+glow_changes = [
+    (g + "ParticleModuleRequired_0", "bEnabled", "True"),
+    (g + "ParticleModuleRequired_0", "bEnabled", "False"),
+    (g + "ParticleModuleRequired_3", "Material", "#" + rings_mat),
+    ("RelayRings_Mat", "ScalarParameterValues[0].ParameterValue", "-1.0"),
+]
 for i, v in enumerate((200.0, 400.0, 200.0, 400.0)):
     for axis, w in zip("XYZ", (v, 0.0, 0.0)):
-        changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTable[%d].%s" % (i, axis), str(w)))
-changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTableMinOut", "0.0"))
-changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTableMaxOut", "400.0"))
+        glow_changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTable[%d].%s" % (i, axis), str(w)))
+glow_changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTableMinOut", "0.0"))
+glow_changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTableMaxOut", "400.0"))
 for i in range(4):
-    changes.append((g + "ParticleModuleSpawn_9833", "Rate.LookupTable[%d]" % i, "5.0"))
+    glow_changes.append((g + "ParticleModuleSpawn_9833", "Rate.LookupTable[%d]" % i, "5.0"))
 for i, rgb in enumerate((("0.0738279969", "0.133", "5.0"), ("0.0738279969", "0.5", "2.0"))):
     for axis, v in zip("XYZ", rgb):
-        changes.append((g + "ParticleModuleColorOverLife_3", "ColorOverLifeRw.LookupTable[%d].%s" % (i, axis), v))
-changes.append((g + "ParticleModuleColorOverLife_3", "ColorOverLifeRw.LookupTableMaxOut", "5.0"))
-print(json.dumps({"game": "LE1", "package": package,
-                  "changes": [{"export": e, "propertyPath": p, "value": v} for e, p, v in changes]}))
+        glow_changes.append((g + "ParticleModuleColorOverLife_3", "ColorOverLifeRw.LookupTable[%d].%s" % (i, axis), v))
+glow_changes.append((g + "ParticleModuleColorOverLife_3", "ColorOverLifeRw.LookupTableMaxOut", "5.0"))
+
+c = "RelayCore."
+core_changes = [
+    (c + "ParticleModuleRequired_517", "bEnabled", "True"),
+    (c + "ParticleModuleRequired_517", "bEnabled", "False"),
+]
+for module, rgb in (("ParticleModuleColorOverLife_0", (0.6, 1.5, 3.6)), ("ParticleModuleColorOverLife_2", (0.6, 1.5, 3.0))):
+    for axis, v in zip("XYZ", rgb):
+        core_changes.append((c + module, "ColorOverLifeRw.LookupTable[0]." + axis, str(v)))
+    core_changes.append((c + module, "ColorOverLifeRw.LookupTableMinOut", str(min(rgb))))
+    core_changes.append((c + module, "ColorOverLifeRw.LookupTableMaxOut", str(max(rgb))))
+
+print(json.dumps({
+    "game": "LE1",
+    "package": package,
+    "backup": False,
+    "ops": [
+        {"op": "export_set_batch", "changes": [{"export": e, "propertyPath": p, "value": v} for e, p, v in glow_changes]},
+        {"op": "export_clone", "export": "EngineTrail", "addToLevelActors": False, "name": "core"},
+        {"op": "export_rename", "export": "core", "newName": "RelayCore"},
+        {"op": "export_set_batch", "changes": [{"export": e, "propertyPath": p, "value": v} for e, p, v in core_changes]},
+        {"op": "export_import", "sourcePackage": grad_pcc, "export": "Gradient", "targetParent": "BioVFX_Z_TEXTURES.Gradients"},
+    ],
+}))
 EOF
-mcpe export_set_batch "$(cat "$BUILD/relayglow.set.args")" > "$BUILD/relayglow.set.json" \
-    || { cat "$BUILD/relayglow.set.json" >&2
-         die "could not trim RelayGlow_PS to LE2's relay core: Ilos's glow changed shape"; }
-# Read back: the soft glow's RequiredModule stores bEnabled false, and it is the one its LOD levels name.
+mcp pkg_batch "$(cat "$BUILD/sfx.batch.args")" > "$BUILD/sfx.batch.json" \
+    || { cat "$BUILD/sfx.batch.json" >&2
+         die "could not configure RelayGlow_PS / RelayCore / Gradient in the SFX package"; }
+# Read back RelayGlow_PS, RelayRings_Mat and RelayCore properties.
 mcp export_get "$(json game LE1 package "$SFX" export RelayGlow_PS.ParticleModuleRequired_0)" > "$BUILD/relayglow.req0.txt" \
     || die "could not read RelayGlow_PS.ParticleModuleRequired_0 back"
 grep -qE '^ *bEnabled = False' "$BUILD/relayglow.req0.txt" \
@@ -447,62 +510,10 @@ mcp export_get "$(json game LE1 package "$SFX" export RelayGlow_PS.ParticleSprit
     > "$BUILD/relayglow.lod0.txt" || die "could not read the soft glow's LOD level back"
 grep -qE "RequiredModule = .*'RelayGlow_PS\.ParticleModuleRequired_0'" "$BUILD/relayglow.lod0.txt" \
     || die "ParticleModuleRequired_0 is not the soft glow's: Ilos's glow changed shape"
-# Read back: the instance still names Depth (the parameter the -1 above is for).
 mcp export_get "$(json game LE1 package "$SFX" export RelayRings_Mat)" > "$BUILD/RelayRings_Mat.txt" \
     || die "could not read RelayRings_Mat back"
 grep -q 'ParameterName = Depth' "$BUILD/RelayRings_Mat.txt" && grep -qE 'ParameterValue = -1' "$BUILD/RelayRings_Mat.txt" \
     || die "RelayRings_Mat has no Depth of -1: LE3's 02_rings_INST changed shape"
-# The relay's flare: LE2's star rays and soft ring. Materials don't cross games, pixels do: each sprite's top mip, made
-# grey so that the flare row's tint sets the colour, at 256. addtexture stores DXT5 and not sRGB, as LE1's own flare
-# sprites are drawn, so the pixels are darkened first (gamma 2.2). Never --argb: art at 4 bytes a pixel breaks the
-# startup-memory rule, even in this package that loads only with the map.
-R="$BUILD/relay"
-rm -rf "$R"
-mkdir -p "$R"
-GREY=colorchannelmixer=.299:.587:.114:0:.299:.587:.114:0:.299:.587:.114:0
-UNDO="lutrgb=r='255*pow(val/255,2.2)':g='255*pow(val/255,2.2)':b='255*pow(val/255,2.2)'"
-for sprite in "$RELAY_RAYS RelayFlare_Rays" "$RELAY_RING RelayFlare_Ring"; do
-    read -r src name <<< "$sprite"
-    LECGAME=LE2 lectool texpng "$LE2_MAP" "$src" "$(win "$R/${name}_le2.png")"
-    [[ -f "$R/${name}_le2.png" ]] || die "lectool wrote no picture of $src from $LE2_MAP"
-    ff -i "$R/${name}_le2.png" -vf "format=rgba,$GREY,scale=256:256,$UNDO" -pix_fmt rgba "$R/$name.png"
-    lectool addtexture "$SFX" "$name" "$(win "$R/$name.png")"
-    grep -E "^[0-9]+	$name	256x256	" "$OUT" || die "lectool added no $name: the toolkit needs addtexture"
-done
-# The relay's glowing core (GalaxyMapNormandyRelay.MakeCore), under the rings above: a copy of the engine trail,
-# RelayCore, with its halo and hot core and without its beam, both made a paler cyan-blue than the engines' deep blue.
-# Nothing new is ported: the copy draws with the trail's own material.
-CORE_JSON="$BUILD/relaycore.json"
-python3 -I -c 'import json, sys; print(json.dumps({"game": "LE1", "package": sys.argv[1], "export": "EngineTrail",
-    "addToLevelActors": False}))' "$SFX" > "$BUILD/relaycore.args"
-mcpe export_clone "$(cat "$BUILD/relaycore.args")" > "$CORE_JSON" || { cat "$CORE_JSON" >&2; die "could not copy EngineTrail"; }
-CORE_COPY="$(python3 -I -c 'import json, sys; c = json.load(open(sys.argv[1]))["copy"]; print(c["uIndex"])' "$CORE_JSON")" \
-    || die "export_clone gave no copy: $(cat "$CORE_JSON")"
-mcpe export_rename "$(json game LE1 package "$SFX" export "$CORE_COPY" newName RelayCore)" > "$BUILD/relaycore.rename.json" \
-    || { cat "$BUILD/relaycore.rename.json" >&2; die "could not name the copy of EngineTrail RelayCore"; }
-# The beam is the third emitter (ParticleSpriteEmitter_8, a mesh emitter that the Size parameter stretches): off, by
-# bEnabled false on its RequiredModule, ParticleModuleRequired_517 (LE1 copies that flag into the emitter's LOD levels
-# when the file loads, so their own flag in the file counts for nothing; set true then false so that it is stored). With
-# no Size the beam drew nothing anyway (tested 2026-11-13). The wide faint halo (the first emitter, ColorOverLife_0) and the bright hot core (the second,
-# ColorOverLife_2, drawn at 50 times its colour) become cyan-blue, brighter in blue than in green and red: the core's
-# centre reads near white, its edge blue, and the rings in front of it still show, as in LE2.
-python3 -I - "$SFX" > "$BUILD/relaycore.set.args" <<'EOF'
-import json, sys
-c = "RelayCore."
-changes = [
-    (c + "ParticleModuleRequired_517", "bEnabled", "True"),
-    (c + "ParticleModuleRequired_517", "bEnabled", "False"),
-]
-for module, rgb in (("ParticleModuleColorOverLife_0", (0.6, 1.5, 3.6)), ("ParticleModuleColorOverLife_2", (0.6, 1.5, 3.0))):
-    for axis, v in zip("XYZ", rgb):
-        changes.append((c + module, "ColorOverLifeRw.LookupTable[0]." + axis, str(v)))
-    changes.append((c + module, "ColorOverLifeRw.LookupTableMinOut", str(min(rgb))))
-    changes.append((c + module, "ColorOverLifeRw.LookupTableMaxOut", str(max(rgb))))
-print(json.dumps({"game": "LE1", "package": sys.argv[1],
-                  "changes": [{"export": e, "propertyPath": p, "value": v} for e, p, v in changes]}))
-EOF
-mcpe export_set_batch "$(cat "$BUILD/relaycore.set.args")" > "$BUILD/relaycore.set.json" \
-    || { cat "$BUILD/relaycore.set.json" >&2; die "could not set RelayCore's beam and colour: the copy of EngineTrail changed shape"; }
 mcp export_get "$(json game LE1 package "$SFX" export RelayCore.ParticleSpriteEmitter_8.ParticleLODLevel_503)" \
     > "$BUILD/relaycore.lod.txt" || die "could not read RelayCore's beam LOD level back"
 grep -qE "RequiredModule = .*'RelayCore\.ParticleModuleRequired_517'" "$BUILD/relaycore.lod.txt" \
@@ -510,53 +521,34 @@ grep -qE "RequiredModule = .*'RelayCore\.ParticleModuleRequired_517'" "$BUILD/re
 mcp export_get "$(json game LE1 package "$SFX" export RelayCore.ParticleModuleRequired_517)" > "$BUILD/relaycore.req.txt" \
     || die "could not read RelayCore's beam RequiredModule back"
 grep -qE '^ *bEnabled = False' "$BUILD/relaycore.req.txt" || die "RelayCore's beam is still on: no bEnabled false stored"
-lectool pkglist "$SFX"
-grep -qE '^[0-9]+	ParticleSystem	RelayCore	' "$OUT" || die "no ParticleSystem RelayCore in the SFX package"
-# The edge's arrows in system view (the director's MakeArrows loads GMN_ExitArrow by its path): ME3's galaxy map arrow,
-# Galaxy_Arrow, and its material. The material's one texture, BioVFX_Z_TEXTURES.Gradients.Gradient in LE3's SFXGame.pcc,
-# is 64x64 A8R8G8B8 there: a copy at the same path, made DXT5 by addtexture, goes in first, so the port links the
-# material to it and copies no art at 4 bytes a pixel. addtexture stores it not sRGB, so its pixels are darkened first
-# (gamma 2.2), as the relay's flare sprites are. The engine trail above brought the Gradients package.
-A="$BUILD/arrow"
-rm -rf "$A"
-mkdir -p "$A"
-LECGAME=LE3 lectool texpng "$LE3\\SFXGame.pcc" BioVFX_Z_TEXTURES.Gradients.Gradient "$(win "$A/gradient_le3.png")"
-[[ -f "$A/gradient_le3.png" ]] || die "lectool wrote no picture of BioVFX_Z_TEXTURES.Gradients.Gradient from LE3's SFXGame.pcc"
-ff -i "$A/gradient_le3.png" -vf "format=rgba,$UNDO" -pix_fmt rgba "$A/gradient.png"
-cp "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$A/gradient.pcc"
-lectool addtexture "$(win "$A/gradient.pcc")" Gradient "$(win "$A/gradient.png")"
-grep -E '^[0-9]+	Gradient	64x64	' "$OUT" || die "lectool added no Gradient: the toolkit needs addtexture"
-lectool pkglist "$SFX"
-grep -qE '^[0-9]+	Package	BioVFX_Z_TEXTURES\.Gradients	' "$OUT" \
-    || die "no BioVFX_Z_TEXTURES.Gradients in the SFX package: the engine trail's port changed"
-grep -qE '^[0-9]+	Texture2D	BioVFX_Z_TEXTURES\.Gradients\.Gradient	' "$OUT" \
-    && die "the SFX package already holds a BioVFX_Z_TEXTURES.Gradients.Gradient: the arrow's would not be ours"
-mcpe export_import "$(json game LE1 sourcePackage "$(win "$A/gradient.pcc")" export Gradient targetPackage "$SFX" \
-    targetParent BioVFX_Z_TEXTURES.Gradients)" > "$A/gradient.import.json" \
-    || { cat "$A/gradient.import.json" >&2; die "could not copy the arrow's Gradient into the SFX package"; }
-lectool portfx "$LE3\\BioA_Nor_203aGalaxyMap.pcc" "$ARROW_UINDEX" "$SFX" GMN_ExitArrow
-grep -E '^[0-9]+	StaticMesh	GMN_ExitArrow	' "$OUT" \
-    && grep -qE '^[0-9]+	Material	BioVFX_Env_Galaxymap\.Materials\.Galaxy_Arrow_mat	' "$OUT" \
+# Port the exit arrow (after DXT5 Gradient is in place), then force BIOG_NOR (must come AFTER every portfx/portmesh,
+# which clear ForcedExport on every export of the file), then read back pkglist to verify RelayCore & forced BIOG_NOR.
+python3 -I - "$LE3" "$ARROW_UINDEX" "$SFX" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool arrow/forcepackage batch failed"
+import json, sys
+le3, arrow, sfx, log = sys.argv[1:5]
+print(json.dumps({"id": "arrow", "game": "LE1", "args": ["portfx", f"{le3}\\BioA_Nor_203aGalaxyMap.pcc", arrow, sfx, "GMN_ExitArrow"], "outFile": f"{log}\\arrow.log"}))
+print(json.dumps({"id": "forcepackage", "game": "LE1", "args": ["forcepackage", sfx, "BIOG_NOR", "--move-out", "BIOG_NOR.StarsCube01_Tex"], "outFile": f"{log}\\forcepackage.log"}))
+print(json.dumps({"id": "final_list", "game": "LE1", "args": ["pkglist", sfx], "outFile": f"{log}\\final_list.log"}))
+PY
+for f in arrow forcepackage final_list; do
+    tr -d '\r' < "$SFX_LOG/$f.log" > "$SFX_LOG/$f.log.tmp" && mv "$SFX_LOG/$f.log.tmp" "$SFX_LOG/$f.log"
+done
+grep -E '^[0-9]+	StaticMesh	GMN_ExitArrow	' "$SFX_LOG/arrow.log" \
+    && grep -qE '^[0-9]+	Material	BioVFX_Env_Galaxymap\.Materials\.Galaxy_Arrow_mat	' "$SFX_LOG/arrow.log" \
     || die "export $ARROW_UINDEX of LE3's BioA_Nor_203aGalaxyMap.pcc is not BioVFX_Env_Galaxymap.Meshes.Galaxy_Arrow"
-if grep -E '^copied ' "$OUT"; then die "the arrow's port copied art of its own: only the mesh and its material belong to it"; fi
+if grep -E '^copied ' "$SFX_LOG/arrow.log"; then die "the arrow's port copied art of its own: only the mesh and its material belong to it"; fi
 mcp export_get "$(json game LE1 package "$SFX" export BioVFX_Z_TEXTURES.Gradients.Gradient)" > "$A/gradient.get.txt" \
     || die "could not read the arrow's Gradient back"
 grep -qE 'Format = EPixelFormat\.PF_DXT5' "$A/gradient.get.txt" || die "the arrow's Gradient is not DXT5 in the SFX package"
 mcp export_refs "$(json game LE1 package "$SFX" export BioVFX_Z_TEXTURES.Gradients.Gradient)" > "$A/gradient.refs.txt" \
     || die "could not list what uses the arrow's Gradient"
 grep -q 'Galaxy_Arrow_mat' "$A/gradient.refs.txt" || die "Galaxy_Arrow_mat does not draw with the DXT5 Gradient: the port made its own"
-# The ship's materials and textures load under the game's own paths (BIOG_NOR.Base.VEH_NOR_Diff_Stack), as forced
-# exports, the way the game's levels store them. The game then uses its own copy when one is in memory, and a texture
-# override that repaints the Normandy (M3's .m3to, matched by full path, as in Alliance Vehicle Consistency) reaches
-# ours too. The cube map is ours (smaller), so it moves out to the top level, under the file's name. This comes after
-# portfx and the relay's portmesh, which clear ForcedExport on every export of the file.
-lectool forcepackage "$SFX" BIOG_NOR --move-out BIOG_NOR.StarsCube01_Tex
-grep -E '^top	[0-9]+	Package	BIOG_NOR	forced	' "$OUT" || die "the SR-1's materials are not under the game's paths: the toolkit needs forcepackage"
+grep -E '^top	[0-9]+	Package	BIOG_NOR	forced	' "$SFX_LOG/forcepackage.log" || die "the SR-1's materials are not under the game's paths: the toolkit needs forcepackage"
+grep -qE '^[0-9]+	ParticleSystem	RelayCore	' "$SFX_LOG/final_list.log" || die "no ParticleSystem RelayCore in the SFX package"
 # Read back from the saved file: every export under BIOG_NOR is still forced. A port that ran after forcepackage would
 # clear the flag with no error of its own and undo v1.5's fix for retexture mods, so this stays the last check of step 6.
-lectool pkglist "$SFX"
 awk -F'\t' '$1 > 0 && ($3 == "BIOG_NOR" || index($3, "BIOG_NOR.") == 1) { n++; if ($4 != "F") bad++ }
-    END { exit !(n > 0 && bad == 0) }' "$OUT" \
+    END { exit !(n > 0 && bad == 0) }' "$SFX_LOG/final_list.log" \
     || die "BIOG_NOR is not forced in the saved GalaxyMapNormandy_SFX.pcc: every port must come before forcepackage"
 # 7. The M3 mod folder: the files of mod/ that git sees, the packages, and LICENSE and NOTICE in a LICENSE folder.
 # moddesc.ini's [UPDATES] section makes M3's deployment put the LICENSE folder and README.txt in the 7z beside the mod;
