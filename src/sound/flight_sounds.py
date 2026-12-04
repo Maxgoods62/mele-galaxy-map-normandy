@@ -13,6 +13,7 @@
 # a choice of wave by map level. Pitch is in cents and changes speed too, as in Wwise. LPF is Wwise's 0-100 low-pass
 # value, mapped to a one-pole filter (WwiseLpfHz: an approximation; Wwise's own table is not public).
 # Needs ffmpeg on PATH; nothing but the standard library.
+from concurrent.futures import ProcessPoolExecutor
 import math
 import os
 import struct
@@ -261,6 +262,27 @@ def build_cue(wavdir, tmp, comps, frames, key):
     return mix([component(wavdir, tmp, comp, frames, '%s_%d' % (key, i)) for i, comp in enumerate(comps)])
 
 
+def _build_part(args):
+    wavdir, tmp, n, part, comps, rev, warm, body, xf = args
+    key = 'v%d_%s' % (n, part)
+    if part == 'whoosh':
+        chans = whoosh(wavdir, tmp, comps, key)
+        if rev:
+            tail = int(RATE * rev[0] * 1.2)
+            chans = reverb(tmp, [c + [0.0] * tail for c in chans], rev, key)
+        return part, chans
+    chans = build_cue(wavdir, tmp, comps, warm + body + xf, key)
+    if rev:
+        chans = [c[warm:] for c in reverb(tmp, chans, rev, key)]
+    return part, loop_seam(chans, body, xf)
+
+
+def _write_part_pcm16(args):
+    path, chans, wave_gain = args
+    write_pcm16(path, scale(chans, wave_gain))
+    return path
+
+
 def main():
     wavdir, outdir = sys.argv[1], sys.argv[2]
     previews = sys.argv[sys.argv.index('--previews') + 1] if '--previews' in sys.argv else None
@@ -285,35 +307,32 @@ def main():
         volumes = {}
         rev = v.get('reverb')
         warm = int(RATE * rev[0] * 1.2) if rev else 0
-        for part in ('engine', 'drive', 'drive_system'):
-            if part in v:
-                key = 'v%d_%s' % (n, part)
-                chans = build_cue(wavdir, tmp, v[part], warm + body + xf, key)
-                if rev:
-                    chans = [c[warm:] for c in reverb(tmp, chans, rev, key)]
-                cues[part] = loop_seam(chans, body, xf)
-        cues['whoosh'] = whoosh(wavdir, tmp, v['whoosh'], 'v%d_whoosh' % n)
-        if rev:
-            tail = int(RATE * rev[0] * 1.2)
-            cues['whoosh'] = reverb(tmp, [c + [0.0] * tail for c in cues['whoosh']], rev, 'v%d_whoosh' % n)
-        # Loudness: the engine and the cluster drive together, as they play at full speed, at the variant's target.
-        probe = os.path.join(tmp, 'v%d_probe.wav' % n)
-        write_float(probe, mix([cues['engine'], cues['drive']]))
-        g = math.pow(10.0, (v['lufs'] - lufs(probe)) / 20.0)
-        # Each wave peaks at -1 dBFS at most; what that holds back goes into its cue's volume instead (the original
-        # sound's cues have 0.5), up to 1.0. So every cue keeps its share of the target loudness.
-        limit = math.pow(10.0, -1.0 / 20.0)
-        for part, chans in cues.items():
-            wave_gain = min(g, limit / peak(chans))
-            volume = CUE_VOLUME * g / wave_gain
-            if volume > 1.0:
-                report.append('v%d %s: %.1f dB short of the loudness target' % (n, part, 20 * math.log10(volume)))
-                volume = 1.0
-            name = 'c_flight%d_%s' % (n, part)
-            path = os.path.join(outdir, name + '.wav')
-            write_pcm16(path, scale(chans, wave_gain))
-            manifest.append((name, path, 2, len(chans[0]), volume, part != 'whoosh'))
-            volumes[part] = volume
+        part_order = [p for p in ('engine', 'drive', 'drive_system') if p in v] + ['whoosh']
+        tasks = [(wavdir, tmp, n, p, v[p], rev, warm, body, xf) for p in part_order]
+        with ProcessPoolExecutor(max_workers=len(tasks)) as ex:
+            built = dict(ex.map(_build_part, tasks))
+            for part in part_order:
+                cues[part] = built[part]
+            # Loudness: the engine and the cluster drive together, as they play at full speed, at the variant's target.
+            probe = os.path.join(tmp, 'v%d_probe.wav' % n)
+            write_float(probe, mix([cues['engine'], cues['drive']]))
+            g = math.pow(10.0, (v['lufs'] - lufs(probe)) / 20.0)
+            # Each wave peaks at -1 dBFS at most; what that holds back goes into its cue's volume instead (the original
+            # sound's cues have 0.5), up to 1.0. So every cue keeps its share of the target loudness.
+            limit = math.pow(10.0, -1.0 / 20.0)
+            write_tasks = []
+            for part, chans in cues.items():
+                wave_gain = min(g, limit / peak(chans))
+                volume = CUE_VOLUME * g / wave_gain
+                if volume > 1.0:
+                    report.append('v%d %s: %.1f dB short of the loudness target' % (n, part, 20 * math.log10(volume)))
+                    volume = 1.0
+                name = 'c_flight%d_%s' % (n, part)
+                path = os.path.join(outdir, name + '.wav')
+                write_tasks.append((path, chans, wave_gain))
+                manifest.append((name, path, 2, len(chans[0]), volume, part != 'whoosh'))
+                volumes[part] = volume
+            list(ex.map(_write_part_pcm16, write_tasks))
         report.append('v%d: gain %+.1f dB; cue volumes %s' % (
             n, 20 * math.log10(g), ', '.join('%s %.2f' % kv for kv in sorted(volumes.items()))))
         if previews:

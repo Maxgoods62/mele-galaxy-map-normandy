@@ -8,8 +8,13 @@
 # git, see build.env.example). Nothing is written outside build/ and dist/; the game files are only read.
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+declare -A EXPORTED=()
+for v in MELE_LE_DIR MELE_DOTNET MELE_TOOLKIT MELE_BUILD MELE_TOOL_CACHE MELE_VGMSTREAM; do
+    if [[ -v "$v" ]]; then EXPORTED[$v]="${!v}"; fi
+done
 if [[ -f "$HERE/build.env" ]]; then . "$HERE/build.env"; fi
+for v in "${!EXPORTED[@]}"; do printf -v "$v" '%s' "${EXPORTED[$v]}"; done
 
 TOOLKIT="${MELE_TOOLKIT:-$HERE/../../mele-maxgoods-toolkit}"
 # The toolkit commit a release is built with: scripts/release.sh refuses a build from any other. A test build at another
@@ -20,8 +25,15 @@ VGMSTREAM="${MELE_VGMSTREAM:-vgmstream-cli}"
 LE_DIR="${MELE_LE_DIR:?set MELE_LE_DIR to the Legendary Edition folder, as a Windows path}"
 LE1="$LE_DIR\\Game\\ME1\\BioGame\\CookedPCConsole"
 LE3="$LE_DIR\\Game\\ME3\\BioGame\\CookedPCConsole"
-BUILD="$HERE/build"
-DIST="$HERE/dist/Galaxy Map Normandy"
+BUILD="${MELE_BUILD:-build}"
+[[ "$BUILD" == /* ]] || BUILD="$HERE/$BUILD"
+BUILD="$(realpath -m "$BUILD")"
+[[ "$BUILD" != "$HERE" && "$HERE/" != "$BUILD/"* ]] || { echo "build.sh: MELE_BUILD=${MELE_BUILD:-build}: invalid build folder" >&2; exit 1; }
+for d in src mod scripts docs dist; do
+    [[ "$BUILD/" != "$HERE/$d/"* ]] || { echo "build.sh: MELE_BUILD=${MELE_BUILD:-build}: cannot be inside $d/" >&2; exit 1; }
+done
+if [[ "$BUILD" == "$HERE/build" ]]; then DIST_ROOT="$HERE/dist"; else DIST_ROOT="$BUILD/dist"; fi
+DIST="$DIST_ROOT/Galaxy Map Normandy"
 COOKED="$DIST/DLC_MOD_GalaxyMapNormandy/CookedPCConsole"
 
 # The three LE3 sources of Play_gui_galaxy_travel_start, in SFXGame.pcc's Wwise_Generic_Galaxy_Map bank: the whoosh,
@@ -38,16 +50,19 @@ TRAIL_UINDEX=757
 win() { wslpath -w "$1"; }
 die() { echo "build.sh: $*" >&2; exit 1; }
 
-for t in python3 ffmpeg git; do command -v "$t" >/dev/null || die "$t not found"; done
+for t in python3 ffmpeg git flock realpath; do command -v "$t" >/dev/null || die "$t not found"; done
 command -v "$DOTNET" >/dev/null || die "$DOTNET not found: set MELE_DOTNET to the Windows dotnet.exe (.NET SDK 10.0.402 or later, as the toolkit's global.json asks)"
 command -v "$VGMSTREAM" >/dev/null || die "$VGMSTREAM not found: set MELE_VGMSTREAM (Legendary Explorer ships exec/vgmstream/vgmstream.exe)"
 [[ -f "$TOOLKIT/tools/lectool/lectool.csproj" ]] || die "no toolkit at $TOOLKIT: set MELE_TOOLKIT to a mele-maxgoods-toolkit checkout"
 [[ -f "$TOOLKIT/tools/mele-mcp/external/LegendaryExplorer/LegendaryExplorer/LegendaryExplorerCore/LegendaryExplorerCore.csproj" ]] \
     || die "the toolkit's LEC submodule is missing: git -C '$TOOLKIT' submodule update --init"
+[[ -f "$TOOLKIT/tools/build-lib.sh" ]] || die "no $TOOLKIT/tools/build-lib.sh: update mele-maxgoods-toolkit"
 
 # A build that stops leaves no stamp: the old one goes now, and the new one is written last (step 9).
-rm -f "$HERE/dist/build.stamp" "$HERE/dist/build.stamp.tmp"
-mkdir -p "$BUILD/tools" "$BUILD/sound"
+rm -f "$DIST_ROOT/build.stamp" "$DIST_ROOT/build.stamp.tmp"
+mkdir -p "$BUILD/sound"
+exec 9> "$BUILD/.lock"
+flock -n 9 || die "another build runs in $BUILD: wait for it, or give this one its own MELE_BUILD"
 
 # in_git <folder>: the folder is the top of a git checkout, not a copy of the sources or a folder inside another one.
 in_git() { [[ "$(git -C "$1" rev-parse --show-toplevel 2> /dev/null)" -ef "$1" ]]; }
@@ -109,39 +124,31 @@ if [[ ! "$le1cp" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
     echo "note: no LE1 Community Patch version in DLC_MOD_LE1CP\\_metacmm.txt: scripts/release.sh refuses this build"
 fi
 
-# Tools: rebuilt when the toolkit's commit or working tree changed since the last build. The key is the toolkit's
-# git_state and the content of the files it only names. A toolkit that is not a git checkout has no key, so its tools
-# are built every time.
-stamp=""
-if [[ "${kit_state%% *}" != none ]]; then stamp="$kit_state $(unread_hash "$TOOLKIT")"; fi
-build_tool() {    # build_tool <name> <project dir> <csproj> <output file>
-    local out="$BUILD/tools/$1"
-    if [[ -n "$stamp" && -f "$out/$4" && -f "$out.stamp" && "$(cat "$out.stamp")" == "$stamp" ]]; then return; fi
-    echo "== building $1"
-    rm -rf "$out" "$out.stamp"
-    (cd "$2" && "$DOTNET" build "$3" -c Release -nologo -v q -o "$(win "$out")" | tr -d '\r' | grep -E ' error ' | sort -u) || true
-    [[ -f "$out/$4" ]] || die "$1 did not build"
-    chmod +x "$out/$4"    # a file Windows writes on the WSL disk has no exec bit
-    echo "$stamp" > "$out.stamp"
-}
-build_tool lectool "$TOOLKIT/tools/lectool" lectool.csproj lectool.exe
-build_tool mele-mcp "$TOOLKIT/tools/mele-mcp" src/MeleMcp/MeleMcp.csproj MeleMcp.dll
-LECTOOL="$BUILD/tools/lectool/lectool.exe"
+# Shared NTFS tool cache + persistent lectool & mele-mcp daemons (cleaned up on every exit).
+BACKUPS="$BUILD/backups"
+rm -rf "$BACKUPS"
+export MELE_BACKUP_DIR="$(win "$BACKUPS")"
+export MELE_LEVELS_JSON="$(win "$BUILD/levels.json")"
+# shellcheck source=../../mele-maxgoods-toolkit/tools/build-lib.sh
+. "$TOOLKIT/tools/build-lib.sh"
+mele_tools_init "$TOOLKIT"
+mele_register_cleanup
+lectool_start
+mcp_start
 
 # lectool <command> <args>: its output lands in $OUT; LEC's own log (stderr) is shown only on a failure.
 OUT="$BUILD/lectool.out"
 lectool() {
-    if ! MELE_LE_DIR="$LE_DIR" WSLENV="MELE_LE_DIR:LECGAME:WEMDIR:WEMIDS${WSLENV:+:$WSLENV}" "$LECTOOL" "$@" \
-            > "$OUT.raw" 2> "$BUILD/lectool.err"; then
+    if ! lectool_game "${LECGAME:-LE1}" "$@" > "$OUT.raw" 2> "$BUILD/lectool.err"; then
         tr -d '\r' < "$OUT.raw"; tr -d '\r' < "$BUILD/lectool.err" | tail -20 >&2
         die "lectool $1 failed"
     fi
     tr -d '\r' < "$OUT.raw" > "$OUT"
 }
 
-# mcp <tool> <json>: one call of the mele-mcp built above.
+# mcp <tool> <json>: one call of the mele-mcp built above (routes through persistent daemon).
 mcp() {
-    MELE_DOTNET="$DOTNET" MELE_DLL="$(win "$BUILD/tools/mele-mcp/MeleMcp.dll")" MELE_LE_DIR="$LE_DIR" \
+    MELE_DOTNET="$DOTNET" MELE_DLL="$MELE_MCP_DLL" MELE_LE_DIR="$LE_DIR" \
         python3 -I "$TOOLKIT/tools/mele-mcp/scripts/mcp_call.py" "$@"
 }
 # json <key> <value>...: a JSON object, every value a string. A key written <key>:= takes its value as JSON
@@ -198,13 +205,19 @@ TLK="$BUILD/tlk"
 rm -rf "$TLK"
 mkdir -p "$TLK"
 tlk_file() { echo "$TLK/DLC_MOD_GalaxyMapNormandy_GlobalTlk$1.pcc"; }
-tlk() {    # tlk <file suffix> <language>
-    lectool tlkpackage "$(win "$(tlk_file "$1")")" "$(win "$HERE/src/tlk/$2.tsv")" --ids-from "$(win "$HERE/src/tlk/INT.tsv")"
-    # lectool exits 0 on a command it does not know.
-    grep -F 'strings' "$OUT" || die "lectool wrote no $2 strings: the toolkit needs tlkpackage"
-}
-tlk "" INT
-for lang in FR DE IT ES PL RU JA; do tlk "_$lang" "$lang"; done
+python3 -I - "$(win "$TLK/DLC_MOD_GalaxyMapNormandy_GlobalTlk")" "$(win "$HERE/src/tlk")" "$(win "$TLK")" <<'PY' | lectool_batch || die "lectool tlkpackage batch failed"
+import json, sys
+tlk, src, log = sys.argv[1:4]
+int_tsv = src + "\\INT.tsv"
+for lang in ("INT", "FR", "DE", "IT", "ES", "PL", "RU", "JA"):
+    suf = "" if lang == "INT" else f"_{lang}"
+    print(json.dumps({"id": lang, "game": "LE1",
+                      "args": ["tlkpackage", f"{tlk}{suf}.pcc", f"{src}\\{lang}.tsv", "--ids-from", int_tsv],
+                      "outFile": f"{log}\\tlk_{lang}.log"}))
+PY
+for lang in INT FR DE IT ES PL RU JA; do
+    tr -d '\r' < "$TLK/tlk_$lang.log" | grep -F 'strings' || die "lectool wrote no $lang strings: the toolkit needs tlkpackage"
+done
 cp "$(tlk_file _FR)" "$(tlk_file _FE)"
 cp "$(tlk_file _DE)" "$(tlk_file _GE)"
 cp "$(tlk_file _IT)" "$(tlk_file _IE)"
@@ -227,26 +240,37 @@ mkdir -p "$S"
 LECGAME=LE3 WEMDIR="$(win "$S")" WEMIDS="$WHOOSH,$LOOP_A,$LOOP_B" lectool wwise "$LE3\\SFXGame.pcc" "$BANK_UINDEX"
 grep -E '^bank .*Wwise_Generic_Galaxy_Map' "$OUT" \
     || die "SFXGame.pcc export $BANK_UINDEX is not the Wwise_Generic_Galaxy_Map bank"
+vgm_pids=()
 for id in "$WHOOSH" "$LOOP_A" "$LOOP_B"; do
     [[ -f "$S/$id.wem" ]] || die "WEM $id was not in the bank"
     if [[ "$VGMSTREAM" == *.exe ]]; then
-        "$VGMSTREAM" -i -o "$(win "$S/$id.wav")" "$(win "$S/$id.wem")" > /dev/null
+        "$VGMSTREAM" -i -o "$(win "$S/$id.wav")" "$(win "$S/$id.wem")" > /dev/null &
     else
-        "$VGMSTREAM" -i -o "$S/$id.wav" "$S/$id.wem" > /dev/null
+        "$VGMSTREAM" -i -o "$S/$id.wav" "$S/$id.wem" > /dev/null &
     fi
+    vgm_pids+=($!)
 done
+for pid in "${vgm_pids[@]}"; do wait "$pid" || die "vgmstream failed"; done
 ff() { ffmpeg -v error -y "$@"; }
-# Whoosh: layer gain 0.8, then mono (its donor wave is mono).
-ff -i "$S/$WHOOSH.wav" -af "volume=0.8" -c:a pcm_s16le "$S/whoosh_stereo.wav"
-ff -i "$S/whoosh_stereo.wav" -ac 1 -c:a pcm_s16le "$S/travel_whoosh.wav"
-# Loop: LOOP_A cut at its last sound; LOOP_B without its encoder padding, stretched to the same length, on both
-# sides; mixed at 0.8 each.
-ff -i "$S/$LOOP_A.wav" -af "atrim=end_sample=111744" "$S/loop_a.wav"
-ff -i "$S/$LOOP_B.wav" -af "atrim=end_sample=97088,atempo=0.86885,pan=stereo|c0=c0|c1=c0,atrim=end_sample=111744,apad=whole_len=111744" "$S/loop_b.wav"
-ff -i "$S/loop_a.wav" -i "$S/loop_b.wav" \
-    -filter_complex "[0][1]amix=inputs=2:normalize=0,volume=0.8,atrim=end_sample=111744" -c:a pcm_s16le "$S/loop_mix.wav"
-# Seamless loop: the last 20 ms are crossfaded into the first 20 ms and cut off.
-python3 -I - "$S/loop_mix.wav" "$S/travel_loop.wav" <<'EOF'
+FLIGHT_SOUND="$(sed -n 's/^ *FlightSound = \([0-9][0-9]*\)$/\1/p' "$HERE/src/GalaxyMapNormandyDirector.uc")"
+[[ "$FLIGHT_SOUND" =~ ^[0-9]+$ ]] || die "no FlightSound in the director's defaultproperties"
+V="$S/variants"
+# Parallel audio pipelines: (A) whoosh, (B) loop_a + loop_b -> mix -> crossfade -> ogg, (C) flight_sounds variants -> ogg.
+(
+    ff -i "$S/$WHOOSH.wav" -af "volume=0.8" -c:a pcm_s16le "$S/whoosh_stereo.wav"
+    ff -i "$S/whoosh_stereo.wav" -ac 1 -c:a pcm_s16le "$S/travel_whoosh.wav"
+    ff -i "$S/travel_whoosh.wav" -c:a libvorbis -q:a 8 "$S/travel_whoosh.ogg"
+) &
+p_whoosh=$!
+(
+    ff -i "$S/$LOOP_A.wav" -af "atrim=end_sample=111744" "$S/loop_a.wav" &
+    p_la=$!
+    ff -i "$S/$LOOP_B.wav" -af "atrim=end_sample=97088,atempo=0.86885,pan=stereo|c0=c0|c1=c0,atrim=end_sample=111744,apad=whole_len=111744" "$S/loop_b.wav" &
+    p_lb=$!
+    wait "$p_la" && wait "$p_lb"
+    ff -i "$S/loop_a.wav" -i "$S/loop_b.wav" \
+        -filter_complex "[0][1]amix=inputs=2:normalize=0,volume=0.8,atrim=end_sample=111744" -c:a pcm_s16le "$S/loop_mix.wav"
+    python3 -I - "$S/loop_mix.wav" "$S/travel_loop.wav" <<'EOF'
 import struct, sys, wave
 src, dst = sys.argv[1:3]
 with wave.open(src) as w:
@@ -266,57 +290,70 @@ with wave.open(dst, 'wb') as w:
     w.setnchannels(ch); w.setsampwidth(2); w.setframerate(rate)
     w.writeframes(struct.pack('<%dh' % (m * ch), *[s for frame in zip(*out) for s in frame]))
 EOF
-for f in travel_whoosh travel_loop; do ff -i "$S/$f.wav" -c:a libvorbis -q:a 8 "$S/$f.ogg"; done
-frames() { python3 -I -c 'import sys, wave; print(wave.open(sys.argv[1]).getnframes())' "$1"; }
-# The flight sound variant the director plays (its FlightSound; 0 is the original sound above), from the same three
-# WEMs (docs/ASSETS.md): its waves and manifest.tsv (cue name, wave, channels, frames, cue volume, loop or once).
-FLIGHT_SOUND="$(sed -n 's/^ *FlightSound = \([0-9][0-9]*\)$/\1/p' "$HERE/src/GalaxyMapNormandyDirector.uc")"
-[[ "$FLIGHT_SOUND" =~ ^[0-9]+$ ]] || die "no FlightSound in the director's defaultproperties"
-V="$S/variants"
-python3 -I "$HERE/src/sound/flight_sounds.py" "$S" "$V" --variants "$FLIGHT_SOUND"
-while IFS=$'\t' read -r name file ch n vol mode; do
-    ff -i "$V/$file" -c:a libvorbis -q:a 6 "$V/$name.ogg" < /dev/null
-done < "$V/manifest.tsv"
+    ff -i "$S/travel_loop.wav" -c:a libvorbis -q:a 8 "$S/travel_loop.ogg"
+) &
+p_loop=$!
+(
+    python3 -I "$HERE/src/sound/flight_sounds.py" "$S" "$V" --variants "$FLIGHT_SOUND"
+    vpids=()
+    while IFS=$'\t' read -r name file ch n vol mode; do
+        ff -i "$V/$file" -c:a libvorbis -q:a 6 "$V/$name.ogg" < /dev/null &
+        vpids+=($!)
+    done < "$V/manifest.tsv"
+    for vp in "${vpids[@]}"; do wait "$vp"; done
+) &
+p_var=$!
+wait "$p_whoosh" || die "whoosh audio build failed"
+wait "$p_loop" || die "loop audio build failed"
+wait "$p_var" || die "variant audio build failed"
 
 # 6. GalaxyMapNormandy_SFX.pcc: the cues (on cloned LE1 donor cues), the SR-1 mesh and the engine trail.
 echo "== sfx"
 SFX="$(win "$BUILD/GalaxyMapNormandy_SFX.pcc")"
-rm -f "$BUILD/GalaxyMapNormandy_SFX.pcc"
-lectool buildsound "$LE1\\snd_gui.pcc" c_snd_guiswish "$(win "$S/travel_whoosh.ogg")" "$(frames "$S/travel_whoosh.wav")" 1 44100 \
-    "$SFX" c_travel_whoosh travel_whoosh 0.5
-grep -E '^wave' "$OUT" || true
-# The variant's cues, all stereo, on the same template as c_travel_loop: each wave gets its cue's name before the colon
-# of its <bank>:<title> name (--unique-wave), so each cue has a wave of its own. c_travel_loop comes last and keeps the
-# template's wave name, as in v0.24.
+SFX_LOG="$BUILD/sfx"
+rm -rf "$BUILD/GalaxyMapNormandy_SFX.pcc" "$SFX_LOG"
+mkdir -p "$SFX_LOG"
+python3 -I - "$LE1" "$LE3" "$SFX" "$(win "$S")" "$(win "$V")" "$V/manifest.tsv" "$S/travel_whoosh.wav" "$S/travel_loop.wav" \
+    "$SR1_UINDEX" "$TRAIL_UINDEX" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool sfx batch failed"
+import json, sys, wave
+le1, le3, sfx, s_win, v_win, manifest, whoosh_wav, loop_wav, sr1, trail, log = sys.argv[1:12]
+def frames(p):
+    with wave.open(p) as w:
+        return str(w.getnframes())
+def emit(cid, args, game="LE1"):
+    print(json.dumps({"id": cid, "game": game, "args": args, "outFile": f"{log}\\{cid}.log"}))
+
+emit("whoosh", ["buildsound", f"{le1}\\snd_gui.pcc", "c_snd_guiswish", f"{s_win}\\travel_whoosh.ogg",
+                frames(whoosh_wav), "1", "44100", sfx, "c_travel_whoosh", "travel_whoosh", "0.5"])
+for line in open(manifest, encoding="utf-8"):
+    line = line.rstrip("\r\n")
+    if not line:
+        continue
+    name, _file, ch, n, vol, mode = line.split("\t")
+    args = ["buildsound", f"{le1}\\snd_gui.pcc", "c_galaxymap_enter", f"{v_win}\\{name}.ogg",
+            n, ch, "44100", sfx, name, name[2:] if name.startswith("c_") else name, vol]
+    if mode == "loop":
+        args.append("--loop")
+    args.append("--unique-wave")
+    emit(f"var_{name}", args)
+emit("loop", ["buildsound", f"{le1}\\snd_gui.pcc", "c_galaxymap_enter", f"{s_win}\\travel_loop.ogg",
+              frames(loop_wav), "2", "44100", sfx, "c_travel_loop", "travel_loop", "0.5", "--loop"])
+emit("portmesh", ["portmesh", f"{le1}\\BIOA_ICE20_11_LAY.pcc", sr1, sfx, "SR1_Normandy"])
+emit("cubeshrink", ["cubeshrink", sfx, "BIOG_NOR.StarsCube01_Tex", "256", "DXT1"])
+emit("portfx", ["portfx", f"{le3}\\BioA_Nor_203aGalaxyMap.pcc", trail, sfx, "EngineTrail"])
+emit("forcepackage", ["forcepackage", sfx, "BIOG_NOR", "--move-out", "BIOG_NOR.StarsCube01_Tex"])
+PY
+for f in "$SFX_LOG"/*.log; do tr -d '\r' < "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
+grep -E '^wave' "$SFX_LOG/whoosh.log" || true
 while IFS=$'\t' read -r name file ch n vol mode; do
-    lectool buildsound "$LE1\\snd_gui.pcc" c_galaxymap_enter "$(win "$V/$name.ogg")" "$n" "$ch" 44100 \
-        "$SFX" "$name" "${name#c_}" "$vol" $([[ "$mode" == loop ]] && echo --loop) --unique-wave < /dev/null
-    # lectool exits 0 on an option it does not know: without --unique-wave, every cue here would play one shared wave.
-    grep -E '^wave' "$OUT" | grep -F "$name:" \
+    grep -E '^wave' "$SFX_LOG/var_$name.log" | grep -F "$name:" \
         || die "lectool gave $name no wave of its own: the toolkit needs buildsound --unique-wave"
 done < "$V/manifest.tsv"
-lectool buildsound "$LE1\\snd_gui.pcc" c_galaxymap_enter "$(win "$S/travel_loop.ogg")" "$(frames "$S/travel_loop.wav")" 2 44100 \
-    "$SFX" c_travel_loop travel_loop 0.5 --loop
-grep -E '^wave' "$OUT" || true
-lectool portmesh "$LE1\\BIOA_ICE20_11_LAY.pcc" "$SR1_UINDEX" "$SFX" SR1_Normandy
-if grep -E 'BROKEN' "$OUT"; then die "broken material in the SR-1 port"; fi
-# The port copies the SR-1's star cube map whole: six 1024x1024 uncompressed faces, 25 MB once loaded, for a reflection
-# its material draws only on the window strips. 256 DXT1 with mips is what the cube's own LOD group asks for
-# (TEXTUREGROUP_Environment_64: MaxLODSize 256), about 266 KB.
-lectool cubeshrink "$SFX" BIOG_NOR.StarsCube01_Tex 256 DXT1
-# The last line cubeshrink prints, once it has read the package back.
-grep -E '^BIOG_NOR\.StarsCube01_Tex	6 faces 256x256 PF_DXT1' "$OUT" || die "the star cube map is still whole: the toolkit needs cubeshrink"
-# The engine trail of ME3's galaxy map Normandy (ME2's look), with its LE3 materials, textures and shaders. portfx stops
-# with ERROR on a broken material or on anything LE1 can't load.
-lectool portfx "$LE3\\BioA_Nor_203aGalaxyMap.pcc" "$TRAIL_UINDEX" "$SFX" EngineTrail
-grep -E '^[0-9]+	ParticleSystem	EngineTrail	' "$OUT" || die "no EngineTrail: the toolkit needs portfx, or export $TRAIL_UINDEX is not Normandy_Engine_Trails"
-# The ship's materials and textures load under the game's own paths (BIOG_NOR.Base.VEH_NOR_Diff_Stack), as forced
-# exports, the way the game's levels store them. The game then uses its own copy when one is in memory, and a texture
-# override that repaints the Normandy (M3's .m3to, matched by full path, as in Alliance Vehicle Consistency) reaches
-# ours too. The cube map is ours (smaller), so it moves out to the top level, under the file's name. This comes after
-# portfx, which clears ForcedExport on every export of the file.
-lectool forcepackage "$SFX" BIOG_NOR --move-out BIOG_NOR.StarsCube01_Tex
-grep -E '^top	[0-9]+	Package	BIOG_NOR	forced	' "$OUT" || die "the SR-1's materials are not under the game's paths: the toolkit needs forcepackage"
+grep -E '^wave' "$SFX_LOG/loop.log" || true
+if grep -E 'BROKEN' "$SFX_LOG/portmesh.log"; then die "broken material in the SR-1 port"; fi
+grep -E '^BIOG_NOR\.StarsCube01_Tex	6 faces 256x256 PF_DXT1' "$SFX_LOG/cubeshrink.log" || die "the star cube map is still whole: the toolkit needs cubeshrink"
+grep -E '^[0-9]+	ParticleSystem	EngineTrail	' "$SFX_LOG/portfx.log" || die "no EngineTrail: the toolkit needs portfx, or export $TRAIL_UINDEX is not Normandy_Engine_Trails"
+grep -E '^top	[0-9]+	Package	BIOG_NOR	forced	' "$SFX_LOG/forcepackage.log" || die "the SR-1's materials are not under the game's paths: the toolkit needs forcepackage"
 # 7. The M3 mod folder: the files of mod/ that git sees, the packages, and LICENSE and NOTICE in a LICENSE folder.
 # moddesc.ini's [UPDATES] section makes M3's deployment put the LICENSE folder and README.txt in the 7z beside the mod;
 # M3 never installs them into the game, and it refuses to load the mod when one is missing.
@@ -400,6 +437,7 @@ read -r kit_commit kit_dirty _ <<< "$kit_state"
 [[ "$(git_state "$TOOLKIT")" == "$kit_state" ]] || kit_dirty=changed
 files="$(manifest_hash "$DIST")"
 printf '%s\n' "modver=$modver" "mod_commit=$mod_commit" "mod_dirty=$mod_dirty" "toolkit_commit=$kit_commit" \
-    "toolkit_dirty=$kit_dirty" "le1cp=$le1cp" "files=$files" > "$HERE/dist/build.stamp.tmp"
-sed 's/^/stamp: /' "$HERE/dist/build.stamp.tmp"
-mv "$HERE/dist/build.stamp.tmp" "$HERE/dist/build.stamp"
+    "toolkit_dirty=$kit_dirty" "le1cp=$le1cp" "files=$files" > "$DIST_ROOT/build.stamp.tmp"
+sed 's/^/stamp: /' "$DIST_ROOT/build.stamp.tmp"
+mv "$DIST_ROOT/build.stamp.tmp" "$DIST_ROOT/build.stamp"
+rm -rf "$BACKUPS"
