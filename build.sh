@@ -19,7 +19,7 @@ for v in "${!EXPORTED[@]}"; do printf -v "$v" '%s' "${EXPORTED[$v]}"; done
 TOOLKIT="${MELE_TOOLKIT:-$HERE/../../mele-maxgoods-toolkit}"
 # The toolkit commit a release is built with: scripts/release.sh refuses a build from any other. A test build at another
 # commit only gets a note. It is set here, so build.env can't change it.
-TOOLKIT_COMMIT=c5a1aa4d05a6df94f20563b596a763b20e1487d4
+TOOLKIT_COMMIT=de75f1357d9fd2a9cde0f668a4bfd788f292a4d7
 DOTNET="${MELE_DOTNET:-dotnet.exe}"
 VGMSTREAM="${MELE_VGMSTREAM:-vgmstream-cli}"
 LE_DIR="${MELE_LE_DIR:?set MELE_LE_DIR to the Legendary Edition folder, as a Windows path}"
