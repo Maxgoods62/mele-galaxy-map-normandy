@@ -51,7 +51,7 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   through a travel that starts a plot conversation. In Widow, a small system, the zoom is short. Not run: a game pause
   during the zoom, and a real controller.
 - Inside a cluster, a move to another system has no travel prompt and no flyby movie, docked or not. A docked
-  Normandy still plays the scene of it leaving dock.
+  Normandy still plays the scene of it leaving dock when Zoom Out did not leave the dock (below).
 - At cluster level, the relay system's banner reads its name, Mass Relay, then its notable planet, selected or not.
 - A cluster that another mod adds gets its relay in its first system.
 - A new setting, Mass relay size, makes the relay smaller or bigger in system view, from 50% to 200% in steps of 25%.
@@ -88,23 +88,31 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   relay, 74220036 and 74220037 (the Mass relay size row), and new English text in 74220022 (the description of the
   mod's row in Mod Settings). A translation mod made from an earlier version lacks the new ids: build its files again
   from this version's.
-- What the mod loads at game start, its classes and its English strings, takes about 228 KB instead of 72 KB. The relay
+- What the mod loads at game start, its classes and its English strings, takes about 257 KB instead of 72 KB. The relay
   adds about 1.8 MB to what loads with the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The
   mod lets go of it with the rest when the map closes: 75 seconds after the map closed, a test found the package, the
   relay's model, its core and its rings gone from memory.
 - Building the mod needs LE2 installed beside LE1 and LE3: the relay's flare uses two sprites of LE2's galaxy map.
 - The map opens where you left it, as in Mass Effect 2. Close it in system or cluster view, and it opens there again,
-  with the ship on the same spot and facing the same way. When the Normandy is docked, the map leaves the planet view
-  the game opens it in, and removes the planet's panel that the game shows a moment later. A travel, a jump, a save
-  load or leaving the Normandy forgets the spot. Close the map in the view of a planet you picked (the
-  controller's X), and it opens in system view with the ship at that planet. Tested in LE1 on 2026-11-25, docked at the
-  Citadel and Noveria and in space, the removal of the late planet panel included, and on 2026-12-02 for the close in a
-  planet's view, but not the zoom sounds or a real controller.
+  with the ship on the same spot and facing the same way. After a landing, the map leaves the planet view the game opens
+  it in, and removes the planet's panel that the game shows a moment later. Docked, the map stays in the planet's view,
+  where Zoom Out leaves the dock (below). A travel, a jump, a save load or leaving the Normandy forgets the spot. Close
+  the map in the view of a planet you picked (the controller's X), and it opens in system view with the ship at that
+  planet. Tested in LE1 on 2026-11-25, docked at the Citadel and Noveria and in space, the removal of the late planet
+  panel included, and on 2026-12-02 for the close in a planet's view, but not the zoom sounds or a real controller.
 - The controller's B works as in Mass Effect 2. Where Esc closes the map (cluster level, system view with the green
   circle, the cursor on the relay), B does nothing and the bar shows no B: close the map with X. At galaxy level after
   the relay, B reads Cancel and goes back to your relay, and X reads Exit. Planet view keeps B's Zoom Out. Esc and the
   mouse work as before. Cancel is the game's own string 168246, so translators need no new id. Tested in LE1 on
   2026-11-25 in English and French, with the controller's buttons sent by script, then by hand with an Xbox controller.
+- Docked at the Citadel, Noveria or Feros, zooming out of the planet's view (Esc, B or the Zoom Out button) now leaves
+  the dock. The game's departure scene plays, and the map comes back in the system's view with the Normandy beside the
+  planet, no longer docked. Before, the ship stayed docked until the next jump, which then played the departure before
+  the relay movie. Land docks again, as in the game. The controller's X still closes the map with the ship docked, and
+  nothing changes while the Normandy is locked down.
+- Tested in LE1 on 2026-12-04 and 2026-12-05 at the three docks, in English, French and Russian, with B and the Zoom
+  Out button sent by script, and with the Mass relay movie setting off. Not run: a real controller or mouse click, and
+  Alt+Tab during the scene.
 
 ## v1.5.1 (2026-12-13)
 

@@ -22,6 +22,8 @@ Class GalaxyMapNormandyDirector extends Actor
 // The map opens where the ship was left, as in ME2 (EKeptSpot, SetKeptSpot): the director notes the ship's spot at
 // cluster and system view of the Normandy's place, the last one before a planet's own view included, and the next opening
 // with the same Active_World cuts there (UpdateKeptSpot).
+// Docked, the zoom out of the dock planet's view leaves the dock: the game's departure scene plays through the
+// map's own SystemTransition chain, and the map comes back in the dock's system view (EUndock, SetUndock).
 // The player can scale speed, turn rate, response and size per level, set the flight sound volume and turn the relay
 // cinematic off, in LE1CP's Mod Settings Menu (ReadSettings, UpdateTravelLinks).
 // The flight sound is the variant that FlightSound names, or the original sound if that variant does not load. build.sh
@@ -156,6 +158,30 @@ enum EKeptSpot
     KS_Noted,
     KS_Waiting,
     KS_Placed
+};
+
+// Leaving a dock by zooming out of its planet view (UpdateUndock, UndockInactive). None: nothing to do. Watching:
+// docked, the map has settled in the dock planet's view in this opening and everything the departure needs is in
+// place, so the player's zoom out starts it. Sent: the links set, Active_World set to the dock's system and
+// SystemTransition fired; waiting for the map's pause. Away: the travel's Kismet has paused the map and plays the
+// departure; waiting for its Resume. SetUndock makes each change.
+enum EUndock
+{
+    UD_None,
+    UD_Watching,
+    UD_Sent,
+    UD_Away
+};
+
+// A dock UndockingScene knows (Docks): its Active_World (a planet code), the persistent map the Normandy is docked
+// in, the level that holds its departure scene, and the conditional UndockingScene checks for it
+// (Previous_Active_World is World).
+struct DockRow
+{
+    var int World;
+    var string MapName;
+    var string DepartureLevel;
+    var int LeaveConditional;
 };
 
 var transient BioCameraBehaviorGalaxy GalaxyCam;
@@ -428,6 +454,31 @@ var transient float KeptTime;
 // (SetLatePanelWatch is the only writer). LateWatchStart: WorldInfo.RealTimeSeconds at the cut.
 var transient BioSFPanel LatePanelWatch;
 var transient float LateWatchStart;
+// Leaving a dock (EUndock, SetUndock). UndockPanel: the opening's panel. UndockWait: seconds of active ticks in
+// UD_Sent, or in UD_Away before the departure's Resume. UndockFireTime: WorldInfo.RealTimeSeconds at the fire.
+// UndockRow: the Docks row. UndockOldWorld and UndockOldViewing: ints 13 and 105 before the fire; UndockSystem: the
+// dock's system code. UndockAt: the marker ops' ActivateCount at the fire, by UndockMark's index (empty until a fire).
+// UndockRefusal: the last reason the checks gave; UndockRetryAt: when they may run again (RealTimeSeconds; -1: not
+// before the next opening). UndockLoggedWhy: the last refusal line, logged once per opening and reason. UndockTravel:
+// the map's SystemTransition event, found once and kept only while the map is active (UndockWhy, UndockInactive).
+var transient EUndock Undock;
+var transient BioSFPanel UndockPanel;
+var transient float UndockWait;
+var transient float UndockFireTime;
+var transient int UndockRow;
+var transient int UndockOldWorld;
+var transient int UndockOldViewing;
+var transient int UndockSystem;
+var transient array<int> UndockAt;
+var transient string UndockRefusal;
+var transient float UndockRetryAt;
+var transient string UndockLoggedWhy;
+var transient BioSeqEvt_GalaxyMap UndockTravel;
+var transient bool bUndockEarlyLogged;
+var transient bool bUndockAwayLogged;
+// The panel whose controller A prompt is hidden while the map, back from a departure, zooms out of the dock planet's
+// view, or None (SetPadAPanel is the only writer).
+var transient BioSFPanel PadAPanel;
 // Seconds of trace: one log line per tick with the camera's state, for tests (0: off). Counted in ticks of 1/60 s.
 var float TraceTime;
 
@@ -679,6 +730,21 @@ var Name CircleTemplateTag;
 var bool bRememberSpot;
 var bool bSpotFromPlanetView;
 var float SpotTimeout;
+// Leaving a dock (UpdateUndock): with bUndockOnZoomOut, the player's zoom out of a dock planet's view plays the
+// dock's departure and leaves the Normandy undocked in that system. Docks: the docks UndockingScene knows.
+// DockedConditional: the game's Normandy_is_docked (what the airlock reads); LockdownConditional: its
+// Normandy_Locked_Down, no departure while it is true. UndockSentTimeout: the longest wait, in seconds of active
+// map, for the departure's pause, and for its Resume once the map is active again. UndockRetryInterval: seconds
+// between two runs of the checks while they refuse. UndockAwayLogTime: one log line when the departure has not
+// ended after this many seconds. UndockScenePath: the map's UndockingScene.
+var bool bUndockOnZoomOut;
+var array<DockRow> Docks;
+var int DockedConditional;
+var int LockdownConditional;
+var float UndockSentTimeout;
+var float UndockRetryInterval;
+var float UndockAwayLogTime;
+var string UndockScenePath;
 
 // After the player controller has read this frame's input, before the camera moves the cursor (LimitMouse).
 public event function PostBeginPlay()
@@ -708,6 +774,7 @@ public event function Tick(float DeltaTime)
     if (Mode == None || !Mode.bIsActive || Mode.GalaxyCam == None)
     {
         TripInactive();
+        UndockInactive();
         EdgeInactive();
         KeptSpotInactive();
         // A Kismet pause keeps the panel, and the watch goes on after the Resume; a close ends it.
@@ -764,6 +831,13 @@ public event function Tick(float DeltaTime)
     // closed the map before the tick.
     if (TakeBackClose())
     {
+        return;
+    }
+    // Leaving a dock: the fire, the wait for its pause and an active tick before the departure's Resume leave the rest
+    // of the tick alone.
+    if (UpdateUndock(DeltaTime))
+    {
+        LevelChanged();
         return;
     }
     if (TakeSinkCommand(DeltaTime) || UpdateTrip(DeltaTime))
@@ -5813,6 +5887,12 @@ public function NoteKeptSpot()
     }
     Level = GalaxyCam.m_nCurrentState;
     World = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+    // Docked (a docked system view comes only after a refused undock): no spot, so the next opening is the dock
+    // planet's view, where Zoom Out can try again.
+    if (DockToLeave(World))
+    {
+        return;
+    }
     // Only the Normandy's own place: its system in system view, its cluster at cluster view.
     if ((Level != 2 && Level != 3) || (Level == 3 && GalaxyCam.m_nActiveWorld / 100 != World / 100)
         || (Level == 2 && ViewedCluster() != World / 10000))
@@ -5894,6 +5974,10 @@ public function ArmKeptSpot()
     else if (World != KeptWorld)
     {
         SetKeptSpot(EKeptSpot.KS_None, "Active_World " $ World $ ", the spot's " $ KeptWorld);
+    }
+    else if (DockToLeave(World))
+    {
+        SetKeptSpot(EKeptSpot.KS_None, "docked at Active_World " $ World $ ": Zoom Out leaves from the planet view");
     }
     else if (GalaxyCam.m_nCurrentState == 4 && !bSpotFromPlanetView)
     {
@@ -5983,6 +6067,14 @@ public function string KeptBlocked(int Opened)
     if (Trip != ERelayTrip.RT_None)
     {
         return "a relay trip runs";
+    }
+    if (Undock == EUndock.UD_Sent || Undock == EUndock.UD_Away)
+    {
+        return "a departure from the dock runs";
+    }
+    if (DockToLeave(BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13)))
+    {
+        return "docked: the map stays in the dock planet's view";
     }
     if (Edge != EEdge.EG_Off)
     {
@@ -6273,6 +6365,18 @@ public function NoteOpening()
         $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) $ (bVanillaOpening ? ": vanilla map in this opening" : ""),
         'GalaxyMapNormandy');
     ArmKeptSpot();
+    // A new opening of this director never meets a running chain (the chain keeps its own panel paused until its
+    // Resume, and no map opens while a departure plays), so an undock still recorded ends here and a link kept for a
+    // chain goes back. A director made during a departure can meet one: RepairUndockLinks keeps R2 and R3 for it.
+    UndockRefusal = "";
+    UndockRetryAt = 0.0;
+    UndockLoggedWhy = "";
+    UndockTravel = None;
+    if (Undock != EUndock.UD_None)
+    {
+        SetUndock(EUndock.UD_None, "the map opened again");
+    }
+    RepairUndockLinks();
 }
 
 // Which gate the map needs now (EGate): cluster view of the Normandy's cluster with a relay, settled: Esc closes the map
@@ -6645,7 +6749,7 @@ public function SetPadText(BioSFPanel Panel, string Key, string Text)
 }
 
 // Cleanup (a pause or a close): a live panel gets the vanilla messages and the game's own button bar back (B shown with
-// its Zoom Out, X as the game shows it at this level); a closed one is only forgotten. The Back source goes too.
+// its Zoom Out, X as the game shows it at this level, A shown); a closed one is only forgotten. The Back source goes too.
 public function DropGate()
 {
     if (GatePanel != None && PanelLive(GatePanel))
@@ -6672,6 +6776,7 @@ public function DropGate()
         }
     }
     SetPadB(None, EPadB.PB_Vanilla, "the map paused or closed");
+    SetPadAPanel(None, "the map paused or closed");
     SetBackSource(EBackSource.BS_None);
     SetBackPending(EBackSource.BS_None);
     if (Gate != EGate.G_Vanilla)
@@ -7395,6 +7500,817 @@ public function SkipZoomBlur()
     }
 }
 
+// Leaving a dock, on each active tick before the trip (Tick): watches a docked opening in the dock planet's view,
+// fires the departure on the first tick of the player's zoom out of it (or, when no tick saw that zoom, on the first
+// settled tick of system view after it), then follows the travel's Kismet to its Resume, and hides the controller's A
+// while the map comes back from it and the game's zoom out finishes (SetPadAPanel). TRUE when the rest of the tick must
+// be left alone (the fire, the wait for the pause, an active tick before the departure's Resume).
+public function bool UpdateUndock(float DeltaTime)
+{
+    local int World;
+    local int Level;
+    local bool bZoomUp;
+    local bool bSettled;
+    local bool bFixed;
+    local string Why;
+
+    World = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+    Level = GalaxyCam.m_nCurrentState;
+    bZoomUp = Level == 4 && GalaxyCam.m_fZoomTime != 0.0 && !GalaxyCam.m_bTransitionDown && GalaxyCam.m_bFirstStage;
+    bSettled = GalaxyCam.m_fZoomTime == 0.0 && !GalaxyCam.m_bPaused;
+    if (PadAPanel != None && (PadAPanel != Handler.oPanel || !bZoomUp))
+    {
+        SetPadAPanel(None, "the zoom out of the planet view is over: level " $ Level);
+    }
+    if (Undock == EUndock.UD_None)
+    {
+        if (!bUndockOnZoomOut || bVanillaOpening || DockRowOf(World) == -1)
+        {
+            return FALSE;
+        }
+        Why = DockViewWhy(World);
+        if (Why != "")
+        {
+            if (bZoomUp)
+            {
+                LogUndockRefused(Why);
+            }
+            return FALSE;
+        }
+        if (bZoomUp)
+        {
+            LogUndockRefused(UndockRefusal != "" ? UndockRefusal
+                : "the dock planet's view never settled in this opening");
+            return FALSE;
+        }
+        // UndockRetryAt -1: the checks gave a reason that holds for the rest of the opening (UndockWhy's bFixed).
+        if (Level != 4 || !bSettled || UndockRetryAt < 0.0 || WorldInfo.RealTimeSeconds < UndockRetryAt)
+        {
+            return FALSE;
+        }
+        Why = UndockWhy(bFixed);
+        if (Why == "")
+        {
+            SetUndock(EUndock.UD_Watching, "docked at Active_World " $ World
+                $ " in the dock planet's view: Zoom Out leaves the dock");
+        }
+        else
+        {
+            UndockRefusal = Why;
+            UndockRetryAt = bFixed ? -1.0 : WorldInfo.RealTimeSeconds + UndockRetryInterval;
+        }
+        return FALSE;
+    }
+    if (Undock == EUndock.UD_Watching)
+    {
+        Why = !bUndockOnZoomOut ? "bUndockOnZoomOut is off" : DockViewWhy(World);
+        if (Why != "")
+        {
+            SetUndock(EUndock.UD_None, Why);
+            return FALSE;
+        }
+        if (Level == 4)
+        {
+            return bZoomUp && FireUndock("the player's zoom out of the dock planet's view", DeltaTime);
+        }
+        if (Level == 3)
+        {
+            return bSettled && FireUndock("the zoom out ended before a tick saw it", DeltaTime);
+        }
+        SetUndock(EUndock.UD_None, "the map left planet view for level " $ Level);
+        return FALSE;
+    }
+    if (Undock == EUndock.UD_Sent)
+    {
+        if (!UndockRan(0))
+        {
+            UndockWait += DeltaTime;
+            if (UndockWait > UndockSentTimeout)
+            {
+                SetUndock(EUndock.UD_None, "the map did not pause for the departure within " $ UndockSentTimeout
+                    $ " s of open map");
+            }
+            return TRUE;
+        }
+        SetUndock(EUndock.UD_Away, "the map paused and came back between two ticks");
+    }
+    // UD_Away, on an active tick. Before the departure's Resume, an active map is something else (a cinematic-mode
+    // toggle in the dock level's Kismet, a guess): wait, hands off, for at most UndockSentTimeout of such ticks.
+    if (UndockMark(4) >= 0 && !UndockRan(4))
+    {
+        UndockWait += DeltaTime;
+        if (!bUndockEarlyLogged)
+        {
+            bUndockEarlyLogged = TRUE;
+            LogInternal("Undock: the map is active before the departure's Resume (" $ UndockCounts() $ "); waiting",
+                'GalaxyMapNormandy');
+        }
+        if (UndockWait <= UndockSentTimeout)
+        {
+            return TRUE;
+        }
+    }
+    if (UndockDone())
+    {
+        Why = "undocked: Active_World " $ World $ ", Previous_Active_World "
+            $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(45) $ ", "
+            $ (WorldInfo.RealTimeSeconds - UndockFireTime) $ " s after the fire";
+    }
+    else if (!DockLeft())
+    {
+        Why = "the map came back, but the departure did not run";
+    }
+    else if (UndockWait > UndockSentTimeout)
+    {
+        Why = "the map stayed active " $ UndockSentTimeout $ " s before the departure's Resume";
+    }
+    else
+    {
+        Why = "the map is back before the departure's end";
+    }
+    SetUndock(EUndock.UD_None, Why);
+    if (bZoomUp)
+    {
+        SetPadAPanel(Handler.oPanel, "back from the departure, the zoom out of the planet view goes on");
+    }
+    return FALSE;
+}
+
+// Starts the dock's departure through the map's own travel chain: every check first, and nothing written on a
+// refusal. Then links R1 and R2 (R3 when it can), ints 13 and 105 to the dock's system, bPlayersOnly off and the
+// SystemTransition event. Int 45 still holds the dock code, so UndockingScene's conditional is true and its compare
+// finds the same system: R1 sends that to the departure. TravelScene then finds the same system too: R2 sends it to
+// BlackScreen_2, which takes the departure's black off. SeqAct_SetInt_0 then writes 45 := 13, and R3 skips the dock
+// system's arrival events. The camera's Active_World is left to the chain's Resume rebuild, which sets it from int 13,
+// except when no zoom runs (a catch-up fire at system view, or a call from outside at a settled view): the game then
+// accepts Close while the map is paused for the departure, and Close writes the camera's Active_World into int 13. Left
+// at the dock code, that kept the Normandy docked after its departure (seen in game 2026-12-05, 9 of 10 tries), so the
+// camera gets the dock's system here, the value the Resume would give it. A running zoom refuses Close. Sets its own
+// UndockPanel, so a test can call it from outside. TRUE when UD_Sent.
+public function bool FireUndock(string How, float DeltaTime)
+{
+    local BioGlobalVariableTable Globals;
+    local LevelStreaming Departure;
+    local Pawn Player;
+    local int Mark;
+    local string Why;
+    local bool bCamera;
+
+    Why = UndockWhy();
+    if (Why != "")
+    {
+        UndockRefusal = Why;
+        LogUndockRefused(Why);
+        SetUndock(EUndock.UD_None, "not sent: " $ Why);
+        return FALSE;
+    }
+    if (UndockLink(1, 1, How) != 1 || UndockLink(2, 1, How) != 1)
+    {
+        // Defensive: UndockWhy found both the game's in this same call.
+        UndockLink(1, 0, "the departure was not sent");
+        UndockLink(2, 0, "the departure was not sent");
+        SetUndock(EUndock.UD_None, "not sent: a link of the dock's chain could not be set");
+        return FALSE;
+    }
+    Why = UndockLink(3, 1, How) == 1 ? "" : "; R3 not set, so the dock's system arrival events will run";
+    Globals = BioWorldInfo(WorldInfo).GetGlobalVariables();
+    Player = GetALocalPlayerController().Pawn;
+    UndockPanel = Handler.oPanel;
+    UndockOldWorld = Globals.GetInt(13);
+    UndockOldViewing = Globals.GetInt(105);
+    UndockRow = DockRowOf(UndockOldWorld);
+    UndockSystem = UndockOldWorld / 100 * 100;
+    // UndockWhy found every marker op, so each count here is 0 or more.
+    UndockAt.Length = 5;
+    for (Mark = 0; Mark < 5; Mark++)
+    {
+        UndockAt[Mark] = UndockMark(Mark);
+    }
+    UndockFireTime = WorldInfo.RealTimeSeconds;
+    Departure = FindStreamingLevel(Docks[UndockRow].DepartureLevel);
+    Globals.SetInt(13, UndockSystem);
+    Globals.SetInt(105, UndockSystem);
+    bCamera = GalaxyCam.m_fZoomTime == 0.0;
+    if (bCamera)
+    {
+        GalaxyCam.m_nActiveWorld = UndockSystem;
+    }
+    // As FireJump and FireClusterEvent: native code clears it before it fires a map event.
+    WorldInfo.bPlayersOnly = FALSE;
+    SetUndock(EUndock.UD_Sent, How $ ": Active_World " $ UndockOldWorld $ " -> " $ UndockSystem $ ", level "
+        $ GalaxyCam.m_nCurrentState $ ", zoom " $ GalaxyCam.m_fZoomTime $ " left, frame " $ DeltaTime
+        $ ", departure level loaded " $ Departure.bShouldBeLoaded $ ", visible " $ Departure.bShouldBeVisible
+        $ (bCamera ? ", camera's Active_World set (no zoom runs)" : "") $ Why);
+    if (!UndockTravel.CheckActivate(Player, Player))
+    {
+        SetUndock(EUndock.UD_None, "the SystemTransition event did not start");
+        return FALSE;
+    }
+    return TRUE;
+}
+
+// The first reason the departure cannot be sent now, or "" when it can. Runs at the arming, at most every
+// UndockRetryInterval while it refuses, and at the fire. bFixed: the reason holds for the rest of the opening, so
+// UpdateUndock does not ask again before the next one: the persistent map, its streaming levels and the map's Kismet do
+// not change while the map is open (only a closed Gate_5 or a disabled event can change). The map's SystemTransition
+// event is searched once and kept in UndockTravel while the map is active (UndockInactive drops it), so a refusal never
+// walks the game's sequences again. A disabled event still answers CheckActivate TRUE and runs nothing, hence the
+// bEnabled test. The docked and the dock's own conditionals are read from the game, not from GMN's table: the first is
+// what the airlock reads. The lockdown wins: the game leaves a dock only by a travel pick, which the lockdown blocks.
+// Last, the dock's chain must be the game's where the departure goes through it. R1's and R2's outputs 2 must be the
+// game's (RepairUndockLinks put back any leftover of ours at the opening, so anything else is another mod), and
+// UndockingScene's compare must send outputs 1 and 3 (the systems differ) to the departure, each as one link to input
+// 0: a mod that sends them elsewhere removed the departure on purpose. R3 is optional, not checked.
+public function string UndockWhy(optional out bool bFixed)
+{
+    local BioWorldInfo BWI;
+    local BioGlobalVariableTable Globals;
+    local SeqAct_Gate TravelGate;
+    local SequenceOp Compare;
+    local SequenceOp Leave;
+    local int Row;
+    local int Mark;
+    local int Output;
+
+    bFixed = FALSE;
+    BWI = BioWorldInfo(WorldInfo);
+    Globals = BWI.GetGlobalVariables();
+    Row = DockRowOf(Globals.GetInt(13));
+    if (Row == -1)
+    {
+        return "Active_World " $ Globals.GetInt(13) $ " is not a dock the departure knows";
+    }
+    if (Trip != ERelayTrip.RT_None)
+    {
+        return "a relay trip runs";
+    }
+    if (Edge != EEdge.EG_Off)
+    {
+        return "the edge is " $ GetEnum(Enum'EEdge', Edge);
+    }
+    if (KeptSpot == EKeptSpot.KS_Waiting || KeptSpot == EKeptSpot.KS_Placed)
+    {
+        return "the kept spot is being put back";
+    }
+    if (Handler.m_bWaitingForMsgBox)
+    {
+        return "a message box is open";
+    }
+    if (GetALocalPlayerController() == None || GetALocalPlayerController().Pawn == None)
+    {
+        return "no player pawn";
+    }
+    if (!BWI.CheckConditional(DockedConditional, 0))
+    {
+        return "conditional " $ DockedConditional $ " (Normandy_is_docked) is false";
+    }
+    if (BWI.CheckConditional(LockdownConditional, 0))
+    {
+        return "conditional " $ LockdownConditional $ " (Normandy_Locked_Down) is true";
+    }
+    if (!BWI.CheckConditional(Docks[Row].LeaveConditional, 0))
+    {
+        return "conditional " $ Docks[Row].LeaveConditional $ " is false: UndockingScene would play no scene";
+    }
+    bFixed = TRUE;
+    if (!(PersistentMapName() ~= Docks[Row].MapName))
+    {
+        return "the persistent map is " $ PersistentMapName() $ ", the dock's is " $ Docks[Row].MapName;
+    }
+    if (FindStreamingLevel(Docks[Row].DepartureLevel) == None)
+    {
+        return "the departure level " $ Docks[Row].DepartureLevel $ " is not in the map's streaming levels";
+    }
+    // No log on a miss here (FindMapEvent logs one): a miss is logged once, as the refusal.
+    if (UndockTravel == None)
+    {
+        UndockTravel = FindMapEventIn(WorldInfo.GetGameSequence(), "SystemTransition", 0);
+    }
+    if (UndockTravel == None)
+    {
+        return "no SystemTransition event";
+    }
+    TravelGate = SeqAct_Gate(MapOp("SeqAct_Gate_5", Class'SeqAct_Gate'));
+    if (TravelGate == None || !LinksOnlyTo(UndockTravel, TravelGate, 0))
+    {
+        return "the SystemTransition event does not lead only to SeqAct_Gate_5";
+    }
+    bFixed = FALSE;
+    if (!UndockTravel.bEnabled)
+    {
+        return "the SystemTransition event is disabled";
+    }
+    if (!TravelGate.bOpen)
+    {
+        return "SeqAct_Gate_5 is closed";
+    }
+    bFixed = TRUE;
+    for (Mark = 0; Mark < 5; Mark++)
+    {
+        if (UndockMark(Mark) < 0)
+        {
+            return "an op of the travel chain is missing";
+        }
+    }
+    // Output stays 2 when R1 is not the game's; the loop ends at 5 when outputs 1 and 3 both go to the departure. R1
+    // the game's means the compare and the departure were found, in UndockingScene, of their classes.
+    Output = 2;
+    if (UndockLink(1, -1) == 0)
+    {
+        Compare = UndockOp(UndockScenePath, "SeqCond_CompareInt_0", 'SeqCond_CompareInt');
+        Leave = UndockOp(UndockScenePath, "BioSeqAct_SetStreamingState_4", 'BioSeqAct_SetStreamingState');
+        for (Output = 1; Output <= 3; Output += 2)
+        {
+            if (Compare.OutputLinks.Length <= Output || Compare.OutputLinks[Output].Links.Length != 1
+                || Compare.OutputLinks[Output].Links[0].LinkedOp != Leave
+                || Compare.OutputLinks[Output].Links[0].InputLinkIdx != 0)
+            {
+                break;
+            }
+        }
+    }
+    if (Output <= 3)
+    {
+        return "another mod changed the departure (UndockingScene.SeqCond_CompareInt_0 output " $ Output $ ")";
+    }
+    if (UndockLink(2, -1) != 0)
+    {
+        return "another mod changed the travel scene (TravelScene.SeqCond_CompareInt_0 output 2)";
+    }
+    return "";
+}
+
+// An op of the map's Kismet by its scene's path (with the trailing dot) and name: None unless it is there, in that
+// scene, of that class. Both scenes own an op named SeqCond_CompareInt_0, and GalaxyMap has a BlackScreen_2 of its
+// own, so the parent is checked. The class is checked by name, so no class has to be visible to the compiler.
+public function SequenceOp UndockOp(string ScenePath, string OpName, name ClassName)
+{
+    local Sequence Scene;
+    local SequenceOp Op;
+
+    Scene = Sequence(FindObject(Left(ScenePath, Len(ScenePath) - 1), Class'Sequence'));
+    Op = SequenceOp(FindObject(ScenePath $ OpName, Class'SequenceOp'));
+    if (Scene == None || Op == None || Op.ParentSequence != Scene || !Op.IsA(ClassName))
+    {
+        return None;
+    }
+    return Op;
+}
+
+// Link R1, R2 or R3 (Link), read in LE1CP's NOR10_03_DSG:
+//   R1  UndockingScene.SeqCond_CompareInt_0 output 2 (A == B): the game's SeqAct_FinishSequence_0, ours
+//       BioSeqAct_SetStreamingState_4 (the departure starts), both input 0.
+//   R2  TravelScene.SeqCond_CompareInt_0 output 2 (A == B): the game's SeqAct_FinishSequence_0, ours
+//       BioSeqAct_BlackScreen_2 (the departure's black off), both input 0.
+//   R3  GalaxyMap.SeqAct_SetInt_0 output 0 (after 45 := 13): the game's TransitionEvents input 1 (System), ours
+//       BioSeqAct_BioToggleCinematicMode_7 input 1 (Disable), past the system's arrival events.
+// UpdateTravelLinks changes only outputs 1 and 3 of the TravelScene compares; R2 is output 2. ClusterEventIdle checks
+// TransitionEvents' outputs into BioToggleCinematicMode_7; R3 adds a second link into it and changes neither.
+// Answers 0 when the link is the game's, 1 when it is ours, -1 for anything else (an op missing or out of place, no such
+// output, a link count other than one, another target or input). Want 0 or 1 first sets the link so (Want -1 only
+// reads): this is the only writer of the three links. A link another mod changed is left alone. One line per change;
+// the Kismet links are their own record. It reads and writes only that one output, so a put-back is never refused
+// because of another output (UndockWhy checks those, at the fire only).
+public function int UndockLink(int Link, int Want, optional string Why)
+{
+    local string Path;
+    local SequenceOp Src;
+    local SequenceOp Game;
+    local SequenceOp Ours;
+    local SequenceOp Linked;
+    local int Output;
+    local int Input;
+    local int State;
+
+    Path = Link == 1 ? UndockScenePath : (Link == 2 ? TravelScenePath : GalaxyMapPath);
+    if (Link == 3)
+    {
+        Src = UndockOp(Path, "SeqAct_SetInt_0", 'SeqAct_SetInt');
+        Game = UndockOp(Path, "TransitionEvents", 'Sequence');
+        Ours = UndockOp(Path, "BioSeqAct_BioToggleCinematicMode_7", 'BioSeqAct_BioToggleCinematicMode');
+        Input = 1;
+    }
+    else
+    {
+        Src = UndockOp(Path, "SeqCond_CompareInt_0", 'SeqCond_CompareInt');
+        Game = UndockOp(Path, "SeqAct_FinishSequence_0", 'SeqAct_FinishSequence');
+        if (Link == 1)
+        {
+            Ours = UndockOp(Path, "BioSeqAct_SetStreamingState_4", 'BioSeqAct_SetStreamingState');
+        }
+        else
+        {
+            Ours = UndockOp(Path, "BioSeqAct_BlackScreen_2", 'BioSeqAct_BlackScreen');
+        }
+        Output = 2;
+    }
+    // The game's and our target take the same input on each link.
+    State = -1;
+    if (Src != None && Game != None && Ours != None && Src.OutputLinks.Length > Output
+        && Src.OutputLinks[Output].Links.Length == 1 && Src.OutputLinks[Output].Links[0].InputLinkIdx == Input)
+    {
+        Linked = Src.OutputLinks[Output].Links[0].LinkedOp;
+        if (Linked == Game)
+        {
+            State = 0;
+        }
+        else if (Linked == Ours)
+        {
+            State = 1;
+        }
+    }
+    if (Want < 0 || State == Want)
+    {
+        return State;
+    }
+    if (State == -1)
+    {
+        LogInternal("Undock: link R" $ Link $ " left alone: another mod changed it", 'GalaxyMapNormandy');
+        return -1;
+    }
+    Src.OutputLinks[Output].Links[0].LinkedOp = Want == 1 ? Ours : Game;
+    LogInternal("Undock: link R" $ Link $ " " $ Src.ParentSequence.Name $ "." $ Src.Name $ " output " $ Output $ ": "
+        $ Linked.Name $ " -> " $ Src.OutputLinks[Output].Links[0].LinkedOp.Name $ " (" $ Why $ ")",
+        'GalaxyMapNormandy');
+    return Want;
+}
+
+// Links of ours left from an earlier departure go back to the game's (NoteOpening, at each new opening). R2 and R3
+// stay while a departure waits for its black-off: the departure (marker 1) has run more often than BlackScreen_2
+// (marker 2), or a count is unknown. A director made during a departure (its level loaded again with the Normandy's)
+// meets that chain at its first active tick, which is an opening for it. A departure only ever runs as the first travel
+// of a NOR10_03_DSG instance (it starts docked, and a Land loads the level again), so more departures than black-offs
+// means one is under way; BlackScreen_2 runs before SeqAct_SetInt_0, so the same test keeps R3. A kept R2 or R3 is
+// harmless (UndockLink's R2 turns off a black that is not on; R3 skips one arrival's events, which stay pending).
+public function RepairUndockLinks()
+{
+    local int Leave;
+    local int Clear;
+    local int Link;
+
+    Leave = UndockMark(1);
+    Clear = UndockMark(2);
+    for (Link = 1; Link <= 3; Link++)
+    {
+        if (UndockLink(Link, -1) == 1)
+        {
+            if (Link != 1 && (Leave < 0 || Clear < 0 || Leave > Clear))
+            {
+                LogInternal("Undock: link R" $ Link $ " kept: a departure's black-off has not run (Leave " $ Leave
+                    $ ", Clear " $ Clear $ ")", 'GalaxyMapNormandy');
+            }
+            else
+            {
+                UndockLink(Link, 0, "left from an earlier departure");
+            }
+        }
+    }
+}
+
+// How many times marker op Which has run (the engine's own count, as ResumeCount); -1 when there is no such op. The
+// markers: 0 GalaxyMap.BioSeqAct_PauseGalaxyMap_0 (the chain passed Gate_5 and paused the map); 1
+// UndockingScene.BioSeqAct_SetStreamingState_4 (the departure started: the plot's point of no return); 2
+// TravelScene.BioSeqAct_BlackScreen_2 (the departure's black is off); 3 GalaxyMap.SeqAct_SetInt_0 (45 := 13 has run, R3
+// has done its work); 4 the map's Resume (ResumeCount: the chain is over and the map rebuilt).
+public function int UndockMark(int Which)
+{
+    local SequenceOp Op;
+
+    if (Which == 4)
+    {
+        return ResumeCount();
+    }
+    if (Which == 1)
+    {
+        Op = SequenceOp(FindObject(UndockScenePath $ "BioSeqAct_SetStreamingState_4", Class'SequenceOp'));
+    }
+    else if (Which == 2)
+    {
+        Op = SequenceOp(FindObject(TravelScenePath $ "BioSeqAct_BlackScreen_2", Class'SequenceOp'));
+    }
+    else
+    {
+        Op = MapOp(Which == 0 ? "BioSeqAct_PauseGalaxyMap_0" : "SeqAct_SetInt_0", Class'SequenceOp');
+    }
+    return Op == None ? -1 : Op.ActivateCount;
+}
+
+// Marker op Which has run since the fire (UndockAt). An unreadable count counts as not run: a link waiting for it stays.
+public function bool UndockRan(int Which)
+{
+    return UndockMark(Which) > UndockAt[Which];
+}
+
+// The departure has started since the fire. An unreadable count counts as started: nothing is put back blind.
+public function bool DockLeft()
+{
+    return UndockMark(1) < 0 || UndockRan(1);
+}
+
+// The travel's Kismet ran to its end: Previous_Active_World is the dock's system and the map's Resume has run since
+// the fire (JumpTravelDone's idea).
+public function bool UndockDone()
+{
+    local BioGlobalVariableTable Globals;
+
+    Globals = BioWorldInfo(WorldInfo).GetGlobalVariables();
+    return Globals != None && UndockSystem != 0 && Globals.GetInt(45) == UndockSystem && UndockRan(4);
+}
+
+// The markers' counts, for the logs.
+public function string UndockCounts()
+{
+    return "Pause " $ UndockMark(0) $ ", Leave " $ UndockMark(1) $ ", Clear " $ UndockMark(2) $ ", SetInt "
+        $ UndockMark(3) $ ", Resume " $ UndockMark(4) $ ", Previous_Active_World "
+        $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(45);
+}
+
+// The only writer of Undock. Each change logs one line that starts with "Undock:" and restarts the wait. Watching
+// notes the opening's panel. Every entry to Away skips the zoom's blur, whose Matinee runs on while the map is paused.
+// The way to None from Sent or Away ends the departure (EndUndock: the plot while it has not started, the links), then
+// clears the fire's values. UndockRefusal, UndockRetryAt and UndockLoggedWhy stay: NoteOpening clears them at a new
+// opening.
+public function SetUndock(EUndock NewUndock, string Why)
+{
+    local EUndock OldUndock;
+
+    if (NewUndock == Undock)
+    {
+        return;
+    }
+    OldUndock = Undock;
+    Undock = NewUndock;
+    UndockWait = 0.0;
+    LogInternal("Undock: " $ GetEnum(Enum'EUndock', OldUndock) $ " -> " $ GetEnum(Enum'EUndock', NewUndock) $ " ("
+        $ Why $ ")", 'GalaxyMapNormandy');
+    if (NewUndock == EUndock.UD_Watching)
+    {
+        UndockPanel = Handler.oPanel;
+        UndockRefusal = "";
+    }
+    if (NewUndock == EUndock.UD_Away)
+    {
+        SkipZoomBlur();
+    }
+    if (NewUndock == EUndock.UD_None)
+    {
+        if (OldUndock == EUndock.UD_Sent || OldUndock == EUndock.UD_Away)
+        {
+            EndUndock(Why);
+        }
+        UndockPanel = None;
+        UndockRow = -1;
+        UndockOldWorld = 0;
+        UndockOldViewing = 0;
+        UndockSystem = 0;
+        UndockAt.Length = 0;
+        UndockFireTime = 0.0;
+        bUndockEarlyLogged = FALSE;
+        bUndockAwayLogged = FALSE;
+    }
+}
+
+// The only writer of PadAPanel. Back from a departure, the map is in the dock planet's view with the zoom out still
+// running, and the camera's refresh of that view, later in the same frame, labels the controller's A "Land", as on the
+// zoom out of any planet the ship can land on. The game refuses A while a zoom runs, and the planet panel with its PC
+// Land button is gone (the movie's OUT animation), so the bar would offer a Land that does nothing. A is hidden by its
+// clip's _visible, which no code of the game's writes (as B in SetPadB), from that tick (UpdateUndock) until the map
+// leaves the planet view or the zoom ends there; the game's own A shows again then, as it does in system view. None
+// shows A again on a live panel (a Kismet pause, the zoom's end) and forgets the panel (DropGate, a new panel).
+public function SetPadAPanel(BioSFPanel Panel, string Why)
+{
+    local string Clip;
+
+    if (Panel == PadAPanel)
+    {
+        return;
+    }
+    if (PadAPanel != None && PanelLive(PadAPanel))
+    {
+        Clip = PadClip(PadAPanel, "A");
+        if (PadAPanel.IsAvailable(Clip))
+        {
+            PadAPanel.SetClipVisibility(Clip, TRUE);
+        }
+    }
+    PadAPanel = None;
+    if (Panel != None)
+    {
+        Clip = PadClip(Panel, "A");
+        if (!Panel.IsAvailable(Clip))
+        {
+            LogInternal("Pad A: no controller clip " $ Clip $ " in the movie, its prompt left as it is",
+                'GalaxyMapNormandy');
+            return;
+        }
+        Panel.SetClipVisibility(Clip, FALSE);
+        PadAPanel = Panel;
+    }
+    LogInternal("Pad A: " $ (Panel == None ? "the game's again" : "hidden") $ " (" $ Why $ ")", 'GalaxyMapNormandy');
+}
+
+// Each inactive tick (Tick). It never reads GalaxyCam. It drops the kept SystemTransition event (UndockWhy finds it again
+// on the next active tick that needs it). A Kismet pause keeps the panel in the game's list, so PanelLive tells a pause
+// from a close. Away has no deadline here: the departure plays on a paused map, and one line after UndockAwayLogTime
+// is all; nothing is undone. A close during a departure can only follow a catch-up fire (at system view, no zoom
+// running): the game refuses Close while a zoom runs, and the main fire comes on the zoom's first tick. After a
+// catch-up fire the game also accepts Close while the map is paused for the departure ("the map closed during the
+// departure"). The departure then plays to its end on the closed map. Close writes the camera's Active_World into int
+// 13, so FireUndock gives the camera the dock's system at such a fire: before that (2026-12-05, 9 of 10 tries) the
+// Normandy stayed docked after its departure.
+public function UndockInactive()
+{
+    UndockTravel = None;
+    if (Undock == EUndock.UD_Watching)
+    {
+        SetUndock(EUndock.UD_None, "the map paused or closed");
+    }
+    else if (Undock == EUndock.UD_Sent)
+    {
+        if (UndockRan(0))
+        {
+            SetUndock(EUndock.UD_Away, PanelLive(UndockPanel) ? "the map paused for the departure"
+                : "the departure started as the map closed");
+        }
+        else if (!PanelLive(UndockPanel))
+        {
+            SetUndock(EUndock.UD_None, "the map closed before the departure started");
+        }
+    }
+    else if (Undock == EUndock.UD_Away)
+    {
+        if (!PanelLive(UndockPanel))
+        {
+            SetUndock(EUndock.UD_None, "the map closed during the departure");
+            return;
+        }
+        if (!bUndockAwayLogged && WorldInfo.RealTimeSeconds - UndockFireTime > UndockAwayLogTime)
+        {
+            bUndockAwayLogged = TRUE;
+            LogInternal("Undock: still away " $ UndockAwayLogTime $ " s after the fire: " $ UndockCounts()
+                $ "; nothing undone", 'GalaxyMapNormandy');
+        }
+    }
+}
+
+// The end of a departure that was sent (SetUndock, Sent or Away to None). Not started: the plot goes back
+// (RevertUndock), and a chain still running finds the same system with the game's R1 and R2 and finishes the game's
+// way, with no departure and no black. Started: the plot stays; the departure's black is on or coming, so R2 stays until
+// BlackScreen_2 has run, and R3 until SeqAct_SetInt_0 has run, so the dock's own system plays no arrival events. R1
+// always goes back. A kept R2 or R3 with no chain left is harmless (R2 turns off a black that is not on; R3 skips one
+// arrival's events, which stay pending), and the next opening puts both back once the black-off has run
+// (RepairUndockLinks).
+public function EndUndock(string Why)
+{
+    local bool bLeft;
+
+    bLeft = DockLeft();
+    if (!bLeft)
+    {
+        RevertUndock(Why);
+    }
+    else if (!UndockDone())
+    {
+        LogInternal("Undock: Active_World kept at " $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13)
+            $ ": the departure had started (" $ Why $ ")", 'GalaxyMapNormandy');
+    }
+    UndockLink(1, 0, Why);
+    if (bLeft && !UndockRan(3))
+    {
+        LogInternal("Undock: link R3 kept until the chain's SeqAct_SetInt_0 runs", 'GalaxyMapNormandy');
+    }
+    else
+    {
+        UndockLink(3, 0, Why);
+    }
+    if (bLeft && !UndockRan(2))
+    {
+        LogInternal("Undock: link R2 kept until TravelScene's BlackScreen_2 runs", 'GalaxyMapNormandy');
+    }
+    else
+    {
+        UndockLink(2, 0, Why);
+    }
+}
+
+// Puts back what FireUndock wrote when the departure never started (RevertJump's rule). Only FireUndock writes 105 :=
+// the dock's system (the Resume rebuild writes the dock planet, BuildGalaxy 0, the step from level 4 to 3 nothing), so
+// 105 there means our write is still there; it goes back on its own, not tied to 13. The camera's Active_World holds
+// the dock's system after a Resume rebuild copied 13 into it, or after a fire with no zoom running (FireUndock); it goes
+// back only on a live map: a closed map's camera is rebuilt from int 13 at the next opening. Close writes 13 := the
+// camera's Active_World when the map closes before the Resume: the dock code after a fire with a zoom running, the
+// dock's system after one with none. In that second case (a map closed before the departure started, never seen in
+// game) this puts the dock back on the first inactive tick; if the close's airlock check had already read int 13, the
+// airlock stays shut until the next close of the map or the next level load.
+public function RevertUndock(string Why)
+{
+    local BioGlobalVariableTable Globals;
+    local string Put;
+
+    Globals = BioWorldInfo(WorldInfo).GetGlobalVariables();
+    if (Globals == None || UndockSystem == 0 || Globals.GetInt(45) == UndockSystem)
+    {
+        LogInternal("Undock: " $ Why $ "; plot left as it is", 'GalaxyMapNormandy');
+        return;
+    }
+    if (Globals.GetInt(13) == UndockSystem)
+    {
+        Globals.SetInt(13, UndockOldWorld);
+        Put = "Active_World";
+        if (GalaxyCam != None && GalaxyCam.m_nActiveWorld == UndockSystem && PanelLive(UndockPanel))
+        {
+            GalaxyCam.m_nActiveWorld = UndockOldWorld;
+        }
+    }
+    if (Globals.GetInt(105) == UndockSystem)
+    {
+        Globals.SetInt(105, UndockOldViewing);
+        Put = Put $ (Put == "" ? "" : ", ") $ "Current_Galaxy_Viewing";
+    }
+    LogInternal("Undock: the departure did not start (" $ Why $ "): Active_World " $ Globals.GetInt(13)
+        $ ", put back: " $ (Put == "" ? "nothing" : Put), 'GalaxyMapNormandy');
+}
+
+// "" when the map shows the dock planet's view of World: World is a dock, and Previous_Active_World,
+// Current_Galaxy_Viewing and the camera's Active_World all name it (so before the fire, and still so at system view
+// after a vanilla zoom out). Else what differs, for the log.
+public function string DockViewWhy(int World)
+{
+    local BioGlobalVariableTable Globals;
+
+    Globals = BioWorldInfo(WorldInfo).GetGlobalVariables();
+    if (DockRowOf(World) != -1 && Globals.GetInt(45) == World && Globals.GetInt(105) == World
+        && GalaxyCam.m_nActiveWorld == World)
+    {
+        return "";
+    }
+    return "Previous_Active_World " $ Globals.GetInt(45) $ ", Current_Galaxy_Viewing " $ Globals.GetInt(105)
+        $ ", camera " $ GalaxyCam.m_nActiveWorld $ " (each must be " $ World $ ")";
+}
+
+// The row of Docks whose World is World, else -1.
+public function int DockRowOf(int World)
+{
+    local int Row;
+
+    for (Row = 0; Row < Docks.Length; Row++)
+    {
+        if (Docks[Row].World == World)
+        {
+            return Row;
+        }
+    }
+    return -1;
+}
+
+// Docked at a dock the zoom out leaves, with the feature on.
+public function bool DockToLeave(int World)
+{
+    return bUndockOnZoomOut && DockRowOf(World) != -1;
+}
+
+// The package of the persistent level: the outermost object above our WorldInfo (LE1's Object has no GetOutermost).
+// Copied from Better Normandy Cockpit.
+public function string PersistentMapName()
+{
+    local Object O;
+
+    O = WorldInfo;
+    while (O != None && O.Outer != None)
+    {
+        O = O.Outer;
+    }
+    return O != None ? string(O.Name) : "";
+}
+
+// The world's streaming level of that package, or None. Copied from Better Normandy Cockpit (FindStreaming).
+public function LevelStreaming FindStreamingLevel(string PackageName)
+{
+    local int I;
+
+    for (I = 0; I < WorldInfo.StreamingLevels.Length; I++)
+    {
+        if (WorldInfo.StreamingLevels[I] != None && string(WorldInfo.StreamingLevels[I].PackageName) ~= PackageName)
+        {
+            return WorldInfo.StreamingLevels[I];
+        }
+    }
+    return None;
+}
+
+// One line per opening and reason when a zoom out of a dock planet's view leaves the Normandy docked. NoteOpening
+// clears UndockLoggedWhy, so nothing here holds on to a closed map.
+public function LogUndockRefused(string Why)
+{
+    if (Why == UndockLoggedWhy)
+    {
+        return;
+    }
+    UndockLoggedWhy = Why;
+    LogInternal("Undock: not made at Active_World " $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) $ ": "
+        $ Why $ "; the game zooms out and the Normandy stays docked", 'GalaxyMapNormandy');
+}
+
 // The first BioSeqEvt_GalaxyMap of the game's sequences whose sEvent is EventName, searched as native code does (FireEvt):
 // the game sequence, the sequences in it, and the streamed levels' sequences (NestedSequences). The galaxy map's are in
 // BIOA_NOR10_03_DSG.
@@ -7672,7 +8588,7 @@ public function TraceTick(SFXGameModeGalaxy Mode, float DeltaTime)
         $ " sel " $ Sel $ (Sel != None && Sel.bDeleteMe ? "(deleted)" : "") $ " clu " $ Cam.m_pSelectedCluster $ " sys "
         $ Cam.m_pSelectedSystem $ " camWorld " $ Cam.m_nActiveWorld $ " exit " $ Cam.m_nExitMap $ " hl "
         $ Cam.m_nHighlightWorld $ " 13 " $ Globals.GetInt(13) $ " 45 " $ Globals.GetInt(45) $ " trip " $ Trip $ " dive "
-        $ DiveStep $ " gate " $ Gate $ " edge " $ Edge $ " spot " $ KeptSpot $ " reach " $ Cam.m_fMaxOrbitDistance $ " hover "
+        $ DiveStep $ " gate " $ Gate $ " edge " $ Edge $ " spot " $ KeptSpot $ " undock " $ Undock $ " reach " $ Cam.m_fMaxOrbitDistance $ " hover "
         $ bRelayHovered $ " ring " $ (Cam.m_pCrossHairObject != None ? string(Cam.m_pCrossHairObject.Location) : "none")
         $ " pov " $ Cam.m_pov.Location $ " ship "
         $ (Ship == None ? "none" : ((Ship.bHidden ? "hidden " : "shown ") $ Ship.Location)) $ " centre "
@@ -7969,6 +8885,8 @@ public function ReleaseSound(AudioComponent Sound)
 
 public event function Destroyed()
 {
+    // First, while the Kismet ops can still be found.
+    SetUndock(EUndock.UD_None, "the director is destroyed");
     if (Trip != ERelayTrip.RT_None)
     {
         SetTrip(ERelayTrip.RT_None, "the director is destroyed");
@@ -8150,6 +9068,15 @@ defaultproperties
     bRememberSpot = TRUE
     bSpotFromPlanetView = TRUE
     SpotTimeout = 2.0
+    bUndockOnZoomOut = TRUE
+    Docks = ({World = 10101, MapName = "BIOA_STA00", DepartureLevel = "BIOA_STA30_02_CIN", LeaveConditional = 1187}, {World = 80101, MapName = "BIOA_ICE00", DepartureLevel = "BIOA_ICE20_01leave_DSG", LeaveConditional = 1189}, {World = 110101, MapName = "BIOA_WAR00", DepartureLevel = "BIOA_WAR20_01_CIN", LeaveConditional = 1188})
+    DockedConditional = 1042
+    LockdownConditional = 791
+    UndockSentTimeout = 2.0
+    UndockRetryInterval = 0.1
+    UndockAwayLogTime = 60.0
+    UndockScenePath = "BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.UndockingScene."
+    UndockRow = -1
     EdgeExitMode = 1
     EntryTurnStep = 1820
     bEntryAim = TRUE

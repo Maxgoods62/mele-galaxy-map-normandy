@@ -460,7 +460,7 @@ the jump, and the map then dives into that cluster's relay system, with the ship
 | `GalaxyMapPath` | the `GalaxyMap` sequence | object path | Where the director reads the `ClusterTransition` event's Kismet |
 | `RelayLabel` | `"Plot Mass Relay Jump"` | text | The Enter button and the A prompt on the relay if string 74220035 is empty |
 | `TravelScenePath` | the `TravelScene` sequence | object path | Where the director changes the movie and flyby links |
-| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame for this long at 60 frames a second, with the camera and its place, the trip, the gate, the edge, the kept spot, the ship (`shown` or `hidden`, and where), the star (`centre`), the zoom's start, step and rotation (`zl`, `zd`, `zr`), the camera's eased place (`last`), the view's rotation (`povrot`), the `ClusterTransition` event's `bEnabled` and `TriggerCount` (`cte`), the landing's spot (`land`), the entry's spot during its zoom (`eplace`), the map cursor's draw scale (`rscale`), the trip the dive came from (`dtrip`) and the camera's planar pitch (`pitch`) |
+| `TraceTime` | `0.0` | seconds | For tests: logs one line per frame for this long at 60 frames a second, with the camera and its place, the trip, the gate, the edge, the kept spot, the undock, the ship (`shown` or `hidden`, and where), the star (`centre`), the zoom's start, step and rotation (`zl`, `zd`, `zr`), the camera's eased place (`last`), the view's rotation (`povrot`), the `ClusterTransition` event's `bEnabled` and `TriggerCount` (`cte`), the landing's spot (`land`), the entry's spot during its zoom (`eplace`), the map cursor's draw scale (`rscale`), the trip the dive came from (`dtrip`) and the camera's planar pitch (`pitch`) |
 
 `ClusterHosts` has one number per cluster, in the order of the cluster numbers, counted from 0: the number at index
 8 is for `Cluster08`. Each number is the relay system, the 02 of `System02`: the system where the relay shows and the
@@ -669,8 +669,30 @@ Effect 2.
 | Value | Default | Unit | What it does |
 |---|---|---|---|
 | `bRememberSpot` | `TRUE` | on or off | Opens the map again where the ship was left. Off, the map opens where the game puts it, and the spot kept so far is dropped |
-| `bSpotFromPlanetView` | `TRUE` | on or off | Docked, or after a landing, the game opens the map in planet view. On, the map leaves it for the spot. Off, a planet-view opening drops the spot |
+| `bSpotFromPlanetView` | `TRUE` | on or off | After a landing, or docked with `bUndockOnZoomOut` off, the game opens the map in planet view. On, the map leaves it for the spot. Off, a planet-view opening drops the spot. Docked with `bUndockOnZoomOut` on, the map keeps the planet view either way |
 | `SpotTimeout` | `2.0` | seconds | Longest wait, in seconds of open map, for the map's first settled tick. Past it the map stays where the game opened it |
+
+## Leaving a dock
+
+Docked at the Citadel, Noveria or Feros, the player's zoom out of the dock planet's view plays the game's departure
+scene, and the Normandy is no longer docked. [how-it-works.md](how-it-works.md#leaving-a-dock) says how.
+
+| Value | Default | Unit | What it does |
+|---|---|---|---|
+| `bUndockOnZoomOut` | `TRUE` | on or off | Turns the undock on. Off, Zoom Out at a dock goes up to system view with the ship docked, as in the normal game, and a docked opening goes to the kept spot again (`bSpotFromPlanetView`) |
+| `Docks` | 3 rows | list | The docks the departure scene knows, one row each: `World`, the dock planet's `Active_World` (10101, 80101, 110101); `MapName`, the persistent map docked there (`BIOA_STA00`, `BIOA_ICE00`, `BIOA_WAR00`); `DepartureLevel`, the level that holds its departure (`BIOA_STA30_02_CIN`, `BIOA_ICE20_01leave_DSG`, `BIOA_WAR20_01_CIN`); `LeaveConditional`, the conditional `UndockingScene` checks for it (1187, 1189, 1188) |
+| `DockedConditional` | `1042` | conditional | The game's `Normandy_is_docked`, which the airlock reads. No undock while it is false |
+| `LockdownConditional` | `791` | conditional | The game's `Normandy_Locked_Down`. No undock while it is true |
+| `UndockSentTimeout` | `2.0` | seconds | Longest wait, in seconds of active map, for the map's pause once the departure is sent, and for its Resume when the map is active during the departure. Past it the undock ends, and the plot goes back if the departure has not started |
+| `UndockRetryInterval` | `0.1` | seconds | Time between two runs of the checks while they refuse, in a docked planet view |
+| `UndockAwayLogTime` | `60.0` | seconds | One log line when the departure has not ended this long after it was sent. Nothing is undone |
+| `UndockScenePath` | the `UndockingScene` sequence | object path | Where the director finds the departure's Kismet in the map's `GalaxyMap` sequence |
+
+The director reads these values each time it uses them. A change to `bUndockOnZoomOut` while the map shows a docked
+planet view applies on the next tick; a departure already sent runs to its end. A check that refused for a reason the
+open map cannot change (the map, its levels, its Kismet) runs again only at the next opening, so close the map and open
+it again after a change to `Docks` or `UndockScenePath`. Each change of the undock logs a line that starts with
+`Undock:`.
 
 ## Values to read
 
@@ -697,6 +719,8 @@ its level loads again.
 | `KeptSpot` | Where the kept spot is: `KS_None`, `KS_Noted`, `KS_Waiting` or `KS_Placed` |
 | `KeptLevel`, `KeptWorld` | The kept spot's level (2 cluster, 3 system) and the `Active_World` it was noted with |
 | `LatePanelWatch` | After a cut out of planet view, the map's panel, watched for the game's planet panel that comes late; `None` when nothing is watched |
+| `Undock` | Where leaving a dock is: `UD_None`, `UD_Watching`, `UD_Sent` or `UD_Away` |
+| `PadAPanel` | After a departure, the map's panel whose controller A prompt is hidden while the map zooms out of the dock planet's view; `None` when A is the game's |
 | `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover`, `G_GalaxyReturn` or `G_SystemClose` |
 | `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel` or `PB_Exit` |
 | `BackSource` | The input of the last B, Esc or left click the sink saw: `BS_None`, `BS_Pad` or `BS_Other` |

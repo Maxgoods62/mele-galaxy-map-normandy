@@ -17,6 +17,8 @@ levels, and the way you travel from one cluster to another:
 - A system has an edge, as in Mass Effect 2: a green circle that you fly past to leave the system
   ([The system's edge](#the-systems-edge)).
 - The map opens where you left the ship, as in Mass Effect 2 ([Where the map opens](#where-the-map-opens)).
+- At a dock, Zoom Out in the planet's view leaves the dock, with the game's scene of the Normandy leaving
+  ([Leave a dock](#leave-a-dock)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
 ship flies. The name labels stay. At galaxy level and in planet view, there is no ship: the marker shows at galaxy
@@ -26,6 +28,29 @@ level, and the game draws none in planet view.
 
 Each cluster has one mass relay, in one of its systems: the relay system. You leave a cluster only through its relay,
 as in Mass Effect 2 and 3.
+
+### Leave a dock
+
+Docked at the Citadel, Noveria or Feros, the map opens in the view of the dock's planet, as in the normal game. Zoom
+Out there (Esc, B on a controller, or the Zoom Out button) leaves the dock:
+
+1. The planet's panel slides out, and the map starts to zoom out.
+2. The screen goes black, and the game's scene of the Normandy leaving dock plays, about 17 seconds.
+3. The map comes back on the planet, finishes its zoom out, and stops in the dock's system view (Widow, Pax or
+   Theseus), with the ship beside the planet. The Normandy is no longer docked.
+
+From there the map works as it does in space. The airlock is locked when you close the map, and a jump through the relay
+plays only the relay movie. To dock again, enter the planet's orbit and pick Land: the game loads, plays its docking
+scene and autosaves, as in the normal game.
+
+The controller's X still closes the map with the ship docked. With keyboard and mouse, the dock planet's view has no
+button or key that closes the map, as in the normal game, so leaving that view with Zoom Out also leaves the dock. You
+cannot look around the galaxy from a dock without leaving it.
+
+While the game has the Normandy locked down, Zoom Out at a dock works as in the normal game, and the ship stays
+docked. It does the same when the mod cannot start the scene, for example because another mod changed the map's travel
+scenes ([Zoom Out did not leave the dock](#zoom-out-did-not-leave-the-dock)). In the view of any other planet, Zoom
+Out works as in the normal game.
 
 ### Leave a cluster
 
@@ -39,7 +64,8 @@ as in Mass Effect 2 and 3.
    button reads Plot Mass Relay Jump.
 3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
    second, with the cursor on your cluster.
-4. Pick another cluster. The Normandy leaves dock if it is docked, and the relay movie plays. Then the map goes
+4. Pick another cluster, and the relay movie plays. If the Normandy is still docked, which happens only when Zoom Out
+   did not leave the dock ([Leave a dock](#leave-a-dock)), the scene of it leaving plays first. Then the map goes
    straight into system view of that cluster's relay system, as in Mass Effect 2: the view zooms in toward the relay,
    with the ship already parked beside it, and stops there with nothing selected. The first time you reach the
    Armstrong Nebula, the map stops at cluster level for Hackett's call first, as in the normal game.
@@ -78,7 +104,7 @@ nearly reaches the circle, the ship parks a little round the relay, on the star'
 | Galaxy level, after the relay | back down to your relay | back down to your relay; its prompt reads Cancel |
 | Cluster level | closes the map | nothing; no B prompt shows |
 | System view | closes the map | nothing; no B prompt shows |
-| Planet view | up to system view, as in the normal game | the same; its prompt reads Zoom Out |
+| Planet view | at a dock: leaves the dock (the scene of the Normandy leaving, then system view); elsewhere: up to system view, as in the normal game | the same; its prompt reads Zoom Out |
 
 Back down to your relay goes straight from galaxy view into its system view ([Leave a cluster](#leave-a-cluster)).
 B works as in Mass Effect 2: where Esc closes the map, B does nothing. Close the map with X there, and go up from a
@@ -88,8 +114,9 @@ and Exit are the game's own words, in your language. Esc and the mouse work as b
 
 ### Inside a cluster
 
-A move to another system of your cluster has no travel prompt and no flyby movie, docked or not, as in Mass Effect 2
-and 3. A docked Normandy still plays the scene of it leaving dock.
+A move to another system of your cluster has no travel prompt and no flyby movie, as in Mass Effect 2 and 3. At a dock
+the ship leaves before that, when you zoom out of the planet's view ([Leave a dock](#leave-a-dock)). Only when Zoom
+Out did not leave the dock does the move play the scene of the Normandy leaving.
 
 ### The banners
 
@@ -105,8 +132,9 @@ cluster of the Spectre Expansion Mod.
 
 ### The Mass relay movie setting
 
-The setting turns off the movie of a jump to another cluster. The jump still happens, and a docked Normandy still
-plays the scene of it leaving dock. Moves inside a cluster have no flyby movie, whatever the setting.
+The setting turns off the movie of a jump to another cluster. The jump still happens. The scene of the Normandy leaving
+a dock still plays when you zoom out at the dock ([Leave a dock](#leave-a-dock)), with the setting off too (tested on
+2026-12-05). Moves inside a cluster have no flyby movie, whatever the setting.
 
 ### The Mass relay size setting
 
@@ -205,13 +233,41 @@ frames a second in these tests and the captures caught about 13, so a single fra
 that starts a plot conversation was played by hand the same day, and the ship was at its spot from the start. Not run:
 a game pause during the zoom, and a real controller.
 
+Leaving a dock was tested in LE1 on 2026-12-04 and 2026-12-05, with frame captures and the mod's log. Esc left the dock
+at the Citadel, Noveria and Feros. The screen went black about half a second after the press, with no frame of system
+view before it. The map came back about 18 seconds after the press and settled in the dock's system view within about a
+second, with no planet panel and no Land button. A jump through the relay afterwards played the relay movie only, about
+9 seconds from the pick. The Zoom Out button and the controller's B, both sent by script, left the dock too. On the
+first test, B's return showed Land on the controller's A for about half a second while the map zoomed out. This version
+hides A until that zoom has left the planet's view, and a second test showed no Land. Also passed: X closing the map
+with the ship docked, and Esc followed by X a tenth of a second later (the map closed, still docked); Enter, A and Y
+doing nothing; the map closed on the first frame of system view, with Shepard standing in the CIC; a save made after
+leaving the dock, loaded at a new start (the airlock locked, the map in Widow's system view, Land offered on the
+Citadel); a Land on the Citadel that docked the ship again, and a second departure after it; Esc during the scene with
+Pause Anytime installed, whose pause screen held it for 41 seconds before it ended as usual; the scene with the game
+window in the background; French and Russian; and each case where the mod leaves the ship docked, forced in a running
+game. On 2026-12-05 these passed too: thirty presses of Esc in a row (one scene, then undocked); X pressed every 0.3
+seconds after Esc (an X before the zoom closed the map with the ship still docked, and later ones did nothing until the
+map had settled in system view); and the Mass relay movie setting off (the scene played, and a jump afterwards played
+no movie). The game crashed once, a few seconds after a Land on the Citadel had docked the ship again and three minutes
+after the scene had ended. The mod logged nothing before it, and the cause is not known.
+
+One rare case takes another path. If the game stalls just as the zoom out starts, the mod starts the scene from system
+view, where the game accepts X for a moment. Twelve tests forced this case on 2026-12-05, eleven at the Citadel and one
+at Noveria. Four times X closed the map as the scene started: the scene played to its end, Shepard was back in the CIC,
+and the Normandy was no longer docked. The other presses of X, from a few hundredths of a second to 12 seconds into the
+scene, did nothing, and the map came back undocked.
+
+Not run: a real controller, a real mouse click on Zoom Out, and Alt+Tab or the Steam overlay during the scene.
+
 ## Where the map opens
 
 Close the map in system view or cluster view, and it opens there again, with the ship on the same spot and facing the
-same way. This also works when the Normandy is docked: the map then leaves the planet view the game opens it in, so
-you see that view for one frame first, and may hear the planet panel's sound. In space, you may see the game's own
-view for one or two frames before the map jumps to your spot. If you close the map at galaxy level, it opens at the
-last spot the ship had in a cluster or a system.
+same way. You may see the game's own view for one or two frames before the map jumps to your spot. If you close the
+map at galaxy level, it opens at the last spot the ship had in a cluster or a system.
+
+Docked, the map always opens in the view of the dock's planet, as in the normal game, because Zoom Out there leaves
+the dock ([Leave a dock](#leave-a-dock)).
 
 If you close the map in the view of a planet you picked (X on the controller), it opens in system view with the ship
 at that planet.
@@ -219,9 +275,9 @@ at that planet.
 After a travel the map opens where the game puts it. A travel is a move to another system, a jump, or a landing.
 Loading a save or leaving the Normandy also forgets the spot.
 
-Going back to the spot plays the map's zoom sound once for each level it moves: none in space when you left the ship
-in system view, one to cluster view, one from a dock to system view, two from a dock to cluster view. This has not
-been tested in game yet ([What was tested](#what-was-tested)).
+Going back to the spot plays the map's zoom sound once for each level it moves: none when you left the ship in system
+view, one to cluster view, and one more when the map opened in a planet's view after a landing. This has not been
+tested in game yet ([What was tested](#what-was-tested)).
 
 ## Controls
 
@@ -371,7 +427,7 @@ Flight sound volume has its own list, from 0% to 140% in steps of 10%. 0% turns 
 Mass relay size has its own list too, from 50% to 200% in steps of 25%.
 
 Mass relay movie has no list: pick the row to switch it between On and Off. Off, the jump still happens, without the
-movie. If the Normandy is docked, the scene of it leaving dock still plays.
+movie. The scene of the Normandy leaving a dock still plays when you zoom out at the dock.
 
 Restore defaults, the last row of the page, sets the ten percent settings back to 100% and turns the mass relay movie
 back on.
@@ -408,6 +464,8 @@ Your choices apply the next time you open the galaxy map.
   system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
   Trackers 1.3. Galaxy Map Trackers was not run with the mass relays. Other galaxy map mods have not been tested.
 - The map forgets where you left the ship when you load a save or leave the Normandy.
+- At a dock, keyboard and mouse cannot close the map in the planet's view without leaving the dock: Zoom Out is the
+  only way out of that view. The controller's X closes the map with the ship still docked.
 - When the map opens again with the cursor on the relay, the controller's A prompt can show no word. Move the cursor
   off the relay and back to bring Plot Mass Relay Jump back. Seen in both tries, in tests that drove the controller by
   script.
@@ -466,11 +524,19 @@ The map opens where the game puts it after any travel, after a save load, and af
 with a logger ASI, the game log has a line that contains `Spot:` and `fail open` that says why the spot was not put
 back. A test saw that line when the mod's wait for the map was set to 0 seconds.
 
+### Zoom Out did not leave the dock
+
+If Zoom Out at a dock went up to system view with the Normandy still docked, the mod did not start the scene of it
+leaving, and the map worked as in the normal game. The ship then leaves dock at your next travel, as in the normal game.
+With a logger ASI, the game log has a line that starts with `Undock:` and says why, such as the game's lockdown or
+another mod's change to the map's travel scenes. The map keeps no spot while the ship is docked, so it opens in the
+planet's view again next time, and Zoom Out tries again.
+
 ### The planet's panel stays over the map
 
-After the map opens on your spot from a dock, the planet's panel, with its Travel and Zoom Out buttons, should not
-show. If it does, Esc still closes the map. With a logger ASI, the game log has lines that start with `Spot:` and say
-whether the mod saw the panel come and removed it. Please report it ([Report a problem](#report-a-problem)).
+After a landing, when the map opens on your spot from the planet's view, the planet's panel, with its buttons, should
+not show. If it does, Esc still closes the map. With a logger ASI, the game log has lines that start with `Spot:` and
+say whether the mod saw the panel come and removed it. Please report it ([Report a problem](#report-a-problem)).
 
 ### Report a problem
 

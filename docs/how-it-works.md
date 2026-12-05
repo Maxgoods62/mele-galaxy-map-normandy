@@ -350,7 +350,9 @@ star than the parking's limit (69.9), so the ship parks 30 degrees round the rel
 In the normal game, a pick at galaxy level only zooms in, and the travel to another cluster starts at the system pick,
 through the galaxy map's Kismet (`BIOA_NOR10_03_DSG`, sequence `GalaxyMap`). Its `SystemTransition` event runs the
 travel: pause the map, the undock scene when docked, the relay movie in `TravelScene`, plot int 45
-(`Previous_Active_World`) := 13, the arrival events, and the map rebuilt.
+(`Previous_Active_World`) := 13, the arrival events, and the map rebuilt. With `bUndockOnZoomOut` on, the Normandy
+leaves a dock when the player zooms out of the dock planet's view ([Leaving a dock](#leaving-a-dock)), so a jump plays
+the undock scene only when that did not happen.
 
 The director starts that same travel at the pick of another cluster, in `RT_Galaxy` only, on the first frame of the
 game's zoom into it (`FireJump`). It sets plot int 13 to the cluster's relay system and plot int 105
@@ -477,15 +479,15 @@ Each change logs a line that starts with `Pad B:`.
 
 The bar is the movie's `com.XController` in `_root.xControllerMC`. Its `setButtonActive` only dims a button, so the
 director hides B's clip itself (`_visible`). It finds the clip as the movie's `getButton` does, through `m_ButtonMap`,
-which swaps A and B when the game sets `_global.bSwapXandO` (not tested). No code of the game's writes that
-`_visible`, and the game writes B's label only when the movie starts (`InitializeGalaxyMapGui`), so `SetPadB` waits for
-`_root.bInitializeGalaxy` and then writes each change once. The game writes X at each change of level, blank at
-galaxy level although X closes the map there. In `PB_Cancel` the director shows Exit on X through the movie's
+which swaps A and B when the game sets `_global.bSwapXandO` (not tested). No code of the game's writes that `_visible`,
+and the game writes B's label only when the movie starts (`InitializeGalaxyMapGui`), so `SetPadB` waits for
+`_root.bInitializeGalaxy` and then writes each change once. The game writes X at each change of level, blank at galaxy
+level although X closes the map there. In `PB_Cancel` the director shows Exit on X through the movie's
 `updateControllerButton` (`SetPadX`), and shows it again each time it finds the game blanked it (`KeepPadB`), at most
 `PadXRepairsMax` times. Leaving `PB_Cancel`, X gets what the game would show at that level. `DropGate` puts the game's
-bar back on a live panel: B shown with Zoom Out, and X as the game shows it. The labels are the game's strings, so the
-game translates them. 168246 is the Cancel of the game's squad selection box, and it reads Cancel in both talk tables
-of all eight languages.
+bar back on a live panel: B shown with Zoom Out, X as the game shows it, and A shown if the director hid it after a
+departure ([Leaving a dock](#leaving-a-dock)). The labels are the game's strings, so the game translates them. 168246 is
+the Cancel of the game's squad selection box, and it reads Cancel in both talk tables of all eight languages.
 
 This was tested in LE1 on 2026-11-25, docked at Noveria, in English and French, with a jump to Newton. The controller's
 buttons were sent as input events, its bar was switched on by script (`HandleButtonRefresh`), and Esc was sent to the
@@ -517,11 +519,13 @@ outputs 1 and 3 of each:
 | `SeqCond_CompareInt_0`, systems | `BioSeqAct_BioToggleCinematicMode_4`, the flyby movie | `BioSeqAct_BlackScreen_2` while relays are on |
 
 `BlackScreen_2` is the step after the movies. It turns off the black screen an undock leaves on, so neither row ever
-goes to the sequence's end, which would leave the screen black for good. The director changes an output only when it
-is a single link, to input 0, of the vanilla op or `BlackScreen_2`. Anything else is another mod's change of the
-scene, left alone and logged once. Each op is found by its full path and checked to be in the scene: `UndockingScene`
-has a `SeqCond_CompareInt_0` too. When the map closes, both rows get their vanilla targets back. A pause leaves them,
-because the scene runs during the travel's pause. Loading the level restores them too.
+goes to the sequence's end, which would leave the screen black for good. For the travel that leaves a dock on Zoom Out,
+output 2 of the systems row (the same system) goes to `BlackScreen_2` too (link R2, [Leaving a dock](#leaving-a-dock)).
+The director changes an output only when it is a single link, to input 0, of the vanilla op or `BlackScreen_2`. Anything
+else is another mod's change of the scene, left alone and logged once. Each op is found by its full path and checked to
+be in the scene: `UndockingScene` has a `SeqCond_CompareInt_0` too. When the map closes, both rows get their vanilla
+targets back. A pause leaves them, because the scene runs during the travel's pause. Loading the level restores them
+too.
 
 #### The relay's look
 
@@ -788,6 +792,12 @@ zoom, no pause, no message box and no relay trip, the edge is not being built, l
 to land (`EG_Landing`), and the ship is shown. At cluster level only the Normandy's own cluster counts, and in system
 view only its own system. Galaxy level keeps what was noted last, because the ship has not moved.
 
+Docked at a dock in `Docks` with `bUndockOnZoomOut` on, the map keeps no spot, so a docked opening stays in the dock
+planet's view, where Zoom Out leaves the dock ([Leaving a dock](#leaving-a-dock)). `NoteKeptSpot` notes nothing while
+int 13 names such a dock (the map reaches a docked system view only after a refused undock), and `ArmKeptSpot` drops a
+spot noted before, by an older build or with the value off, with the line `Spot: KS_Noted -> KS_None (docked at
+Active_World 10101: Zoom Out leaves from the planet view)`.
+
 The controller's X also closes the map in planet view, and nothing can be noted there: there is no cursor or ship, the
 camera's centre object is another sphere, and the close destroys the map's planets before the director's next tick. So
 the spot is noted on the way in. For the first half of the zoom into the planet's view (about 0.5 s) the map is still at
@@ -828,25 +838,26 @@ when the reach changed since the close: the edge was up then and is not now, or,
 smaller than the map's own, the other way round. There is no zoom and no blur, but each level a cut crosses plays the
 map's zoom sound once (read in the game's code; nobody has listened for it yet).
 
-The game's docked opening also asks the movie to show the planet's panel. `ActivateGalaxyMap` calls the camera's
-"show planet panel" (0xc50180), which puts a `displayPlanetPanel` call in a list of the panel's calls to make later.
-In the test the movie made it about 0.1 s after the cut, after the director had removed the panel. The panel slid in
-over the restored view and stayed, with its Travel and Zoom Out buttons, 7 times in 7. So from the cut on, the
-director watches the movie (`WatchLatePanel`). On each tick, before the relay trip and the restore, it reads the
-movie's level, `_root.guiLevel`. Only planet view sets it to `planet`: the camera shows the panel only at the end of a
-zoom into a planet. When the map is at galaxy, cluster or system level and the movie's level is `planet`, the director
-removes the panel as the cut did (`DropPlanetPanel`), once, and logs a line that starts with `Spot:` and gives the
-seconds since the cut. If the panel came before the cut, the cut has removed it, and the watch waits until the map
-closes. The watch also ends when the map closes, when the player zooms into a planet (that panel is the right one),
-and at a new opening. A
-Kismet pause keeps the same movie, so the watch goes on after the Resume. While a message box is open, the director
-waits, because the removal turns the movie's keys back on. The watch is one value, `LatePanelWatch`: the panel it
-watches, or none. `SetLatePanelWatch` is its only writer. This passed in LE1 on 2026-11-25: in 10 docked openings at
-Noveria and the Citadel, the movie made its call 2 to 5 ticks after the cut (0.04 to 0.09 s), the director removed the
-panel each time, and no frame showed its text, picture or Travel button. One frame showed the panel's edge, and the
-Zoom Out button faded out over up to 0.2 s. Since then `DropPlanetPanel` hides that button at once
-(`_root.backAnim._visible`). A third test the same day, three docked openings at Noveria with frame captures, showed
-neither the button nor the panel's edge, and a planet view picked afterwards still had its Zoom Out button.
+The game's opening in planet view (after a landing, or docked with `bUndockOnZoomOut` off) also asks the movie to show
+the planet's panel. `ActivateGalaxyMap` calls the camera's "show planet panel" (0xc50180), which puts a
+`displayPlanetPanel` call in a list of the panel's calls to make later. In the test the movie made it about 0.1 s after
+the cut, after the director had removed the panel. The panel slid in over the restored view and stayed, with its Travel
+and Zoom Out buttons, 7 times in 7. So from the cut on, the director watches the movie (`WatchLatePanel`). On each tick,
+before the relay trip and the restore, it reads the movie's level, `_root.guiLevel`. Only planet view sets it to
+`planet`: the camera shows the panel only at the end of a zoom into a planet. When the map is at galaxy, cluster or
+system level and the movie's level is `planet`, the director removes the panel as the cut did (`DropPlanetPanel`), once,
+and logs a line that starts with `Spot:` and gives the seconds since the cut. If the panel came before the cut, the cut
+has removed it, and the watch waits until the map closes. The watch also ends when the map closes, when the player zooms
+into a planet (that panel is the right one), and at a new opening. A Kismet pause keeps the same movie, so the watch
+goes on after the Resume. While a message box is open, the director waits, because the removal turns the movie's keys
+back on. The watch is one value, `LatePanelWatch`: the panel it watches, or none. `SetLatePanelWatch` is its only
+writer. This passed in LE1 on 2026-11-25: in 10 docked openings at Noveria and the Citadel, the movie made its call 2 to
+5 ticks after the cut (0.04 to 0.09 s), the director removed the panel each time, and no frame showed its text, picture
+or Travel button. One frame showed the panel's edge, and the Zoom Out button faded out over up to 0.2 s. Since then
+`DropPlanetPanel` hides that button at once (`_root.backAnim._visible`). A third test the same day, three docked
+openings at Noveria with frame captures, showed neither the button nor the panel's edge, and a planet view picked
+afterwards still had its Zoom Out button. Those tests were docked. On 2026-12-05, after a landing on Luna, the director
+removed the late panel 0.02 s after the cut.
 
 The director keeps the spot in one state, `EKeptSpot`. `SetKeptSpot` is its only writer, and each change logs a line
 that starts with `Spot:`.
@@ -879,9 +890,10 @@ open`:
 The map then stays where it is, and the ship shows on the map's own cursor. The next settled tick notes that spot
 instead.
 
-Docked, the camera's `Active_World` holds the planet. After a spot at cluster level is put back, a pick of the
-Normandy's own system there is a travel to it (`SystemTransition`) that leaves the dock. The map's own Back, and the
-edge's way out, already lead to the same thing.
+With `bUndockOnZoomOut` on, a docked map cannot reach cluster view without leaving the dock. With it off, or after a
+refused undock, it can, and the camera's `Active_World` still holds the planet. The game's code reads that a pick of
+the Normandy's own system there sends `SystemTransition` with int 13 unchanged: `UndockingScene` finds the same system
+and ends, so no departure plays and the Normandy stays docked. This was not tested.
 
 This was tested in LE1 on 2026-11-25, docked at the Citadel and at Noveria, and in space in Pax and Strenuus. Passed:
 the spot in system view and in cluster view, from a dock and in space, with the same place and facing and no pan (the
@@ -902,6 +914,248 @@ and at 30100, at about 21 frames a second, with the controller's X sent by scrip
 Deimos, each selected again from the same place; a pick with the ship 75 units behind the cursor; a pick at the edge of
 the selection's range; two more openings with no move; a way back up to system view and a close there; and Luna's own
 view after a close with nothing picked. Not run: a real controller, and a planet whose view starts a story event.
+
+### Leaving a dock
+
+[using.md](using.md#leave-a-dock) says what the player sees. In the normal game the Normandy leaves a dock only through
+a travel. The map's `SystemTransition` event runs `UndockingScene`, which plays the dock's departure when plot int 45
+(`Previous_Active_World`) names the dock (conditionals 1187 for the Citadel, 1189 for Noveria, 1188 for Feros) and the
+travel goes to another system: int 13 / 100 differs from int 45 / 100. The zoom out of a planet's view, from level 4 to
+3, fires no Kismet event and writes no plot int (read in the game's code). So the director watches the camera, and on
+the player's zoom out of a dock planet's view it starts that same travel itself, to the dock's own system, with three
+links of the scene changed for that one travel.
+
+`Docks` lists the three docks `UndockingScene` knows: the Citadel 10101 (persistent map `BIOA_STA00`, departure level
+`BIOA_STA30_02_CIN`), Noveria 80101 (`BIOA_ICE00`, `BIOA_ICE20_01leave_DSG`) and Feros 110101 (`BIOA_WAR00`,
+`BIOA_WAR20_01_CIN`). Everywhere else Zoom Out stays the game's.
+
+#### The trigger and the checks
+
+A docked opening shows the dock planet's view. On a settled tick there (level 4, no zoom, no pause) with int 13, int 45,
+int 105 (`Current_Galaxy_Viewing`) and the camera's `m_nActiveWorld` all naming a dock of `Docks`, the director runs its
+checks. When they pass, the undock state goes to `UD_Watching`. While they refuse, they run again at most every
+`UndockRetryInterval`. A reason that cannot change while the map is open (the map, its levels, its Kismet) is not
+checked again before the next opening.
+
+Esc, B and the PC Zoom Out button all send the movie's Back. In planet view the movie slides the planet panel out
+(`closePlanetPanel`, about 0.4 s), then sends `ClosePlanet`, which starts the game's zoom out. On the zoom's first tick
+(level 4, `m_fZoomTime` not 0, the first half, upward) the director fires (`FireUndock`). It reads no input, so the
+three presses work the same. When no tick saw the zoom's first half, as after a frame longer than that half, it fires
+on the first settled tick of system view while still `UD_Watching` (the catch-up). The game refuses its Close while a
+zoom runs (read in the game's code), so the controller's X cannot close the map between the main fire and the travel's
+pause. After a catch-up fire there is no zoom: X closed the map in that window of one or two frames, and in the first
+frames of the map's pause for the departure ([What was tested](#what-was-tested)). So that fire also writes the camera
+([The fire and the links](#the-fire-and-the-links)).
+
+The checks (`UndockWhy`), in this order:
+
+- int 13 is a dock of `Docks`;
+- no relay trip, no system edge, no kept spot being put back, no message box, and a player pawn;
+- conditional 1042 (`Normandy_is_docked`, which the airlock reads) is true;
+- conditional 791 (`Normandy_Locked_Down`) is false. The game leaves a dock only by a travel pick, which its lockdown
+  blocks, so a Zoom Out does not get past it either;
+- the dock's own conditional (1187, 1189 or 1188) is true, or `UndockingScene` would play no scene;
+- the persistent map is the dock's, and the departure level is in its streaming levels;
+- the `SystemTransition` event is found, leads only to `SeqAct_Gate_5`, and is enabled, and that gate is open;
+- the five marker ops below are found;
+- R1 and R2 are the game's, and `UndockingScene`'s compare sends its outputs 1 and 3 (the systems differ) to the
+  departure, as the game does. Anything else is another mod's change, left alone.
+
+On a refusal the director writes nothing, and the game's zoom out goes on: the Normandy stays docked in the dock's
+system view. At the zoom it logs `Undock: not made at Active_World <dock>: <reason>; the game zooms out and the
+Normandy stays docked`, once per opening and reason.
+
+#### The fire and the links
+
+`FireUndock` sets links R1 and R2, and R3 when it is the game's. It writes int 13 and int 105 to the dock's system
+(10100 Widow, 80100 Pax, 110100 Theseus), turns `WorldInfo.bPlayersOnly` off and activates `SystemTransition`, as
+`FireJump` does. Int 45 still names the dock, so `UndockingScene`'s conditional is true, and its compare finds the same
+system. The travel's Resume rebuilds the map from int 13, which sets the camera's `m_nExitMap` to -1 and its
+`m_nActiveWorld` to the system, so the map's Close no longer writes the dock back into int 13 (read in the game's code).
+A fire with no zoom running (the catch-up) also writes the system into the camera's `m_nActiveWorld` at once, the value
+the Resume would give it: the game accepts Close before the Resume then, and Close writes that value into int 13.
+Without this write, such a close left the Normandy docked after its departure ([What was tested](#what-was-tested)).
+With a zoom running, the game refuses Close, and the director leaves the camera alone. After the travel, ints 13 and 45
+both hold the system, and conditional 1042 is false.
+
+The links, read in LE1CP's `BIOA_NOR10_03_DSG`, sequence `GalaxyMap`:
+
+| Link | Output | The game's target | The director's target | Why |
+|---|---|---|---|---|
+| R1 | `UndockingScene.SeqCond_CompareInt_0` output 2 (same system) | `SeqAct_FinishSequence_0` | `BioSeqAct_SetStreamingState_4` | the departure starts |
+| R2 | `TravelScene.SeqCond_CompareInt_0` output 2 (same system) | `SeqAct_FinishSequence_0` | `BioSeqAct_BlackScreen_2` | the departure's black goes off; without R2 the screen would stay black |
+| R3 | `GalaxyMap.SeqAct_SetInt_0` output 0 (after int 45 := int 13) | `TransitionEvents` input 1 (System) | `BioSeqAct_BioToggleCinematicMode_7` input 1 (Disable) | the dock's own system plays no arrival messages; they stay pending for the next arrival |
+
+The game's and the director's targets take the same input on each link. `UndockLink` is the only writer of the three.
+It changes an output only when that output has one link, to the game's target or the director's, at that input. Any
+other link is another mod's: it is left alone with the line `Undock: link R<n> left alone: another mod changed it`.
+R3 is optional: without it the chain runs `TransitionEvents` as the game does. The links are their own record, so the
+director keeps no copy of them. `UpdateTravelLinks` changes only outputs 1 and 3 of `TravelScene`'s compares, so R2
+does not clash with it, and R3 adds a link into `BioToggleCinematicMode_7` without changing the links that
+`TransitionEvents` sends there.
+
+The director follows the travel by the `ActivateCount` of five ops, read at the fire:
+`GalaxyMap.BioSeqAct_PauseGalaxyMap_0` (the map paused), `UndockingScene.BioSeqAct_SetStreamingState_4` (the departure
+started), `TravelScene.BioSeqAct_BlackScreen_2` (the departure's black is off), `GalaxyMap.SeqAct_SetInt_0` (int 45 :=
+int 13) and the map's Resume.
+
+#### States and log lines
+
+The undock is one state, `EUndock`. `SetUndock` is its only writer, and each change logs a line that starts with
+`Undock:`.
+
+| State | What happens | What `SetUndock` undoes |
+|---|---|---|
+| `UD_None` | Nothing to do | Coming from `UD_Sent` or `UD_Away`, it ends the travel (`EndUndock`, below) and clears the fire's values |
+| `UD_Watching` | Docked, the dock planet's view has settled in this opening, and every check passed. The zoom out fires | Nothing |
+| `UD_Sent` | The links are set, ints 13 and 105 hold the system, and `SystemTransition` was sent. The director waits for the map's pause, at most `UndockSentTimeout` (2 s) of active map, and leaves the rest of its tick alone | Nothing |
+| `UD_Away` | The travel paused the map and plays the departure. The director waits for its Resume, with no deadline while the map is paused. On every entry it moves the zoom's blur Matinee to its end, as for the jump | Nothing |
+
+The main path logs, at the Citadel:
+
+```
+Undock: UD_None -> UD_Watching (docked at Active_World 10101 in the dock planet's view: Zoom Out leaves the dock)
+Undock: link R1 UndockingScene.SeqCond_CompareInt_0 output 2: SeqAct_FinishSequence_0 -> BioSeqAct_SetStreamingState_4 (...)
+Undock: UD_Watching -> UD_Sent (the player's zoom out of the dock planet's view: Active_World 10101 -> 10100, level 4, zoom 0.5000 left, ...)
+Undock: UD_Sent -> UD_Away (the map paused for the departure)
+Undock: UD_Away -> UD_None (undocked: Active_World 10100, Previous_Active_World 10100, 17.0965 s after the fire)
+```
+
+R2 and R3 log the same kind of line as R1 at the fire, and all three again when they go back.
+
+`EndUndock` runs on the way to `UD_None` from `UD_Sent` or `UD_Away`. Before the departure has started, it puts back
+ints 13 and 105 where they still hold the director's write, and the camera's copy of int 13 if a Resume copied it
+(`RevertUndock`, with a line `the departure did not start`). Once the departure has started, the plot stays: the
+Normandy has left. R1 always goes back. R2 stays until `BlackScreen_2` has run, and R3 until `SeqAct_SetInt_0` has run,
+each with a line, because the chain still on its way needs them. At each new opening, `RepairUndockLinks` puts back any
+link of the director's. It keeps R2 and R3 only while the departure op has run more often than `BlackScreen_2`, which
+means a departure is under way. A director made during a departure (its level loaded again) meets that chain at its
+first opening.
+
+#### Every way out
+
+- The travel's Resume, with int 45 at the system: `undocked`, the normal end.
+- `SystemTransition` does not start, or the map does not pause within `UndockSentTimeout` of active map: `UD_None`,
+  the plot goes back, and the game's zoom ends in the dock's system view with the ship docked.
+- The map closes before the pause: the plot goes back. After a fire on the zoom, the map's Close writes the dock back
+  into int 13 as well. After a catch-up fire it writes the system, and the director's next tick puts the dock back. If
+  the close's airlock check ran before that tick, the airlock would stay shut until the next close or level load. This
+  close was never seen: in the tests, X before the fire closed the map with no departure, and X after it came once the
+  map had paused.
+- The map closes during the departure: the director leaves the plot as it is, and R2 and R3 stay until their ops run.
+  The line is `the departure started as the map closed` or `the map closed during the departure`. This can only follow
+  a catch-up fire, since the game refuses its Close during a zoom. In the tests the departure played on the closed map
+  and the Normandy ended undocked: ints 13 and 45 at the system, and `DisableDoor` on the airlock at the close
+  ([What was tested](#what-was-tested)).
+- An active map before the Resume (never seen): the director waits up to `UndockSentTimeout` of such ticks, logs
+  `the map is active before the departure's Resume`, then ends.
+- A pause screen during the departure: the departure waits, and so does the director, with no deadline while the map
+  is paused. One line comes after `UndockAwayLogTime` (60 s), `still away`, and nothing is undone.
+- A new opening, or the director destroyed (a save load, leaving the ship): `UD_None`, and the links are repaired as
+  above.
+- `bUndockOnZoomOut` turned off live: `UD_Watching` ends on the next tick. A travel already sent runs to its end.
+
+While a travel runs (`UD_Sent`, `UD_Away`) the kept spot is not put back. The gate stays `G_Vanilla` at level 4, so
+Back is the game's and B keeps Zoom Out. The edge, the relay, the dive and the jump do not change. The jump's own docked
+case still runs when the ship is docked at a relay pick, which needs `bUndockOnZoomOut` off or a refusal. After the
+undock the airlock locks when the map closes (the game's `re_CheckAirlock` takes `DisableDoor`), and a Land on the dock
+planet docks again the game's way: a load of the hub map, the docking scene and the game's autosave.
+
+#### The return
+
+The Resume rebuilds the map at level 4 with the zoom out still frozen in its first half, and the game finishes it:
+the dock planet's view for about half a second, then the dock's system view, with the cursor and the ship on the dock
+planet. On the return the game stalls for 0.24 to 0.32 s; the hub map's Kismet loads the Normandy's deck levels again
+around then. The stall falls on the black or on the planet view.
+
+During that zoom the game's camera labels the controller's A "Land", as on the zoom out of any planet the ship can land
+on. The game refuses A while a zoom runs, and the movie took the planet panel and its PC Land button away before the
+fire, so the bar would offer a Land that does nothing. From the return tick until the zoom leaves the planet's view,
+the director hides A's clip (`_visible`, which no code of the game's writes, as for B), then shows the game's A again.
+`SetPadAPanel` is the only writer, and each change logs a line that starts with `Pad A:`. A pause, a close or a new
+panel shows A again.
+
+#### What was tested
+
+This was tested in LE1 on 2026-12-04 and 2026-12-05, with the log, a trace of each tick, and frame captures at about
+47 frames a second. The controller's buttons were sent to the game as input events, its bar was switched on by script,
+and the PC Zoom Out button was pressed by calling the movie's `backOnPress`. Passed:
+
+- Esc at the Citadel and at Noveria, and at Feros, docked by a Land in the same game. The fire came on the zoom's first
+  tick, about 0.4 s after the press, and the black 0.09 to 0.13 s after the fire, with no frame of system view before
+  it. The map came back 16.5 to 17.6 s after the fire and settled in the dock's system view within about a second,
+  with no panel and no Land button. Ints 13 and 45 held the system and int 105 the dock planet, each marker op ran
+  once, and the three links were back to the game's. The last build passed this again at the Citadel.
+- A relay jump after the undock: the relay movie only, about 9 s from the pick, with no second departure.
+- The PC Zoom Out button and the controller's B. The first build showed "Land (A)" on the bar for about 0.45 s after
+  B's return. Since then the director hides A, and a second test showed no Land in any frame, after Esc, B and the
+  button. The game's own zoom out of a planet the ship can land on still shows Land, as in the normal game.
+- No fire: a docked opening left alone; X in the planet view (the map closed, `EnableDoor`, still docked); Esc then X
+  0.1 s later (the map closed before the zoom, still docked); Enter, A, E and Y; Zoom Out in the Citadel's orbit after
+  an undock (the plain zoom); `bUndockOnZoomOut` off.
+- The kept spot: no cut in a docked opening; a spot set by hand, dropped at a docked opening; the kept spot after an
+  undock.
+- Each refusal, forced in a running game: the event disabled; outputs 1 and 2 of `UndockingScene`'s compare pointed
+  elsewhere; another map name in `Docks`; int 45 changed; the lockdown; and R3 changed by hand, where the undock ran
+  without it and `TransitionEvents` ran once.
+- A travel that never starts (`Gate_5`'s output disabled): `UD_Sent -> UD_None` after 2 s, the plot put back, still
+  docked.
+- Esc during the departure, with Pause Anytime installed: its pause screen held the departure for 41 s, and the undock
+  ended after the resume.
+- The departure with the game window in the background, about ten times.
+- Thirty presses of Esc, about 0.1 s apart, through the slide, the zoom and the black: one fire, one departure,
+  undocked 18.5 s after the fire. With Pause Anytime installed, the presses during the black paused and resumed the
+  game, and the undock ended as usual.
+- The controller's X every 0.3 s after Esc. From 0.1 s after Esc, the first X came in the slide and closed the map
+  before the zoom, still docked. From 0.5 s after Esc, every X during the frozen zoom and the departure was refused, the
+  undock ended 17.1 s after the fire, and the first X in the settled system view closed the map.
+- The Mass relay movie setting off: undocked 17.1 s after the fire, the black gone, Widow's system view. A relay jump
+  afterwards played no movie.
+- The catch-up, forced by calling `LeavePlanetView` in the docked view: undocked, with one frame without the star flare
+  and a stall of about 0.25 s. A fire with the zoom's second half running at level 3: undocked.
+- A departure on a closed map, made by hand with `bUndockOnZoomOut` off: the three links set, X closed the docked map,
+  then the travel was sent with ints 13 and 105 at Widow. The departure played and the game gave control back: cinematic
+  mode was off, and Esc opened the Mission Computer. No airlock check ran after it, so the plot ended undocked with the
+  airlock still enabled. The director never left that state in the tests.
+- Esc on the first settled frame of system view: the map closed, and Shepard stood in the CIC with the crew there.
+- A Land on the Citadel after an undock docked the ship again, and a new Zoom Out left again.
+- A save made after an undock and loaded at a new start: the Citadel's map, the airlock locked, ints 13 and 45 at Widow,
+  the map in Widow's system view, and Land offered on the Citadel.
+- French and Russian: the bar's words were the game's. The mod has no new string.
+- The landing opening at Luna, the kept spot in space, the relay jump in space and B at galaxy level, as before.
+
+At Feros, `UndockingScene`'s `ForegroundStreamingDone` event fired twice, so its remote event to the departure ran
+twice. One departure played. Those are the game's nodes, and the normal game was not compared.
+
+Seen once: the game crashed about 6 s after a Land on the Citadel had docked the ship again (the second load of the
+Citadel's map in that session), 3 minutes after the undock had ended. No line of the mod's came before it, and the
+cause is not known.
+
+X after a catch-up fire, found and fixed on 2026-12-05. The catch-up was forced as above, and X sent at once or up to
+25 ms later, ten times. Nine times the map closed after the fire, the departure played to its end on the closed map,
+and the Normandy stayed docked: ints 13 and 45 at the Citadel, `EnableDoor` on the airlock, and the line
+`Active_World kept at 10101`. The map's Close had written the camera's `m_nActiveWorld`, still the dock, into int 13.
+With the fire's camera write, twelve tries, each on a fresh boot (eleven at the Citadel, one at Noveria), all ended
+undocked:
+
+- X sent with the fire closed the map three times at the Citadel and once at Noveria. The departure played on the
+  closed map, ints 13 and 45 held the system (`Active_World kept at 10100`, 80100 at Noveria), the airlock ran
+  `DisableDoor` at the close, control was back in the CIC, and the map opened again in the system view.
+- X 3 to 25 ms after the fire, and 1, 5 and 12 s into the departure, was refused while the map was paused. The map came
+  back 17.1 s after the fire, undocked.
+- With `Gate_5`'s output disabled, a catch-up fire that never paused the map put ints 13 and 105 and the camera back to
+  the dock after `UndockSentTimeout`. X then closed the map with the ship docked (`EnableDoor`).
+
+After a departure on a closed map, R2 and R3 stay changed until the next opening puts them back, and int 105 holds the
+system rather than the dock planet. The map opens in the system view either way. On the main path the game refuses X
+until the zoom ends after the return (the X test above).
+
+A guard that drops the map's Close between a catch-up fire and the pause was planned in case a departure on a closed
+map left the player stuck. It was not built: the departure on a closed map above gave control back. It would not have
+covered a close while the map is paused for the departure.
+
+Not run: a real controller; a real mouse click on Zoom Out; Alt+Tab and the Steam overlay during the departure; and A
+pressed while it is hidden.
 
 ### Mouse and controller
 
