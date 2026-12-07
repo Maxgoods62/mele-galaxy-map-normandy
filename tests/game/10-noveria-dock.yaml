@@ -1,0 +1,149 @@
+# Docked at Noveria (developer save 99, loaded by e2e.py at the game's start; in the noveria start 00-smoke opened and
+# closed the map twice and changed nothing, in the noveria-travel start this file runs first). Use cases: OPEN-01, then
+# UNDOCK-02 as the last check that changes the game: it leaves the Normandy undocked over the Pax system, the state
+# 20-pax-system and 23-cluster-travel start from.
+# SETTINGS-02 is left out: see README.md.
+suite: gmn
+id: 10-noveria-dock
+title: Docked at Noveria
+say: What happens when you open the galaxy map while the Normandy is docked at Noveria, and when you zoom out from there.
+game: LE1
+include: [_gmn.yaml]
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is at Port Hanshan on Noveria.
+  - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+    say: The Normandy is still docked at Noveria.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The Normandy is not locked down, so it is free to leave the dock.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
+    say: The option to leave the dock with a zoom out is on, as it is by default.
+
+checks:
+  - id: open-docked-noveria
+    row: OPEN-01
+    title: Opening the map while docked at Noveria shows Noveria up close, ready to leave the dock
+    say: You open the galaxy map at the Noveria dock. It shows Noveria up close and waits for a zoom out to leave the dock.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod gets ready to leave the dock if the player zooms out.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 4, Active_World 80101$'
+            - 'Undock: UD_None -> UD_Watching \(docked at Active_World 80101 in the dock planet''s view: Zoom Out leaves the dock\)'
+        say: The map opened on Noveria up close first, then the mod got ready to leave the dock.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Map opened at level \d, Active_World \d+(: vanilla map in this opening)?$', expect: 1}
+        say: The map opened once, not twice.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Sink: id \d+ at index \d+ of \d+, self-test passed', expect: 1}
+        say: The mod's listener for the Back button passed its own test.
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: Opening the map changed nothing, and the game still places the Normandy docked at Noveria.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80101}
+        say: The map's camera is on Noveria.
+      - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableString, args: [_root.guiLevel], expect: planet}
+        say: The map's screen is in its planet view.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+        say: No remembered spot pulls the map away from the dock.
+      # proven in game 2026-12-07 (was inferred): the ship model is made only at cluster and system views, so planet view has none (from the code).
+      - live_get: {object: '${dir}', property: Ship, expect: {null: true}}
+        say: No ship model is drawn in the planet close-up.
+      - screenshot: noveria-planet-view
+        say: A picture of the map on Noveria up close.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: zoom-out-leaves-noveria-dock
+    row: UNDOCK-02
+    title: Pressing Esc in Noveria's close-up while docked plays the departure, then the map comes back over Pax, undocked
+    say: You press Esc in Noveria's close-up. The Normandy's departure plays, and the map comes back over the Pax system with the ship out of the dock. Closing the map then locks the airlock.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod is ready to leave the dock if the player zooms out.
+      # proven in game 2026-12-07 (was inferred): the relay movie's Kismet object and its play count were read in one series of earlier test runs only.
+      - snapshot: {name: relay_movie_before, object: '${relay_movie}', props: [ActivateCount]}
+        say: The test notes how many times the mass relay movie has played.
+      - mark: press
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until:
+          log: {regex: 'Undock: UD_Away -> UD_None \(undocked: Active_World 80100, ', since: 'mark:press'}
+          expect: {min: 1}
+          timeout: 45
+          poll: 0.5
+        say: The departure plays and the map comes back with the ship out of the dock.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:press'
+          errors: false
+          order:
+            - 'Undock: UD_Watching -> UD_Sent \((the player''s zoom out of the dock planet''s view|the zoom out ended before a tick saw it): Active_World 80101 -> 80100, '
+            - 'Undock: UD_Sent -> UD_Away \('
+            - 'Undock: UD_Away -> UD_None \(undocked: Active_World 80100, Previous_Active_World 80100, '
+          only: 'Undock: UD_'
+        say: One departure, its three steps in order, and no other change of the dock state.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: 'Undock: UD_Away -> UD_None \(undocked: ', since: 'mark:press'}
+          expect: {min: 10, max: 30}
+          warn: {min: 15, max: 21}
+        say: The map is back 15 to 21 seconds after the key (seen 16.5 to 17.5). Outside 10 to 30 seconds is a failure.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The game now places the Normandy in the Pax system, out of the dock.
+      - assert_plot: {int: {105: {in: [80100, 80101]}}}
+        say: The map's last viewed place is Noveria or the Pax system (the game keeps either after a departure).
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
+        say: The map's camera is on the Pax system.
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The first of the three game links the mod borrowed for the departure is the game's own again.
+      - live_get: {object: '${undock_r2}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: TravelScene.SeqAct_FinishSequence_0}}
+        say: The second borrowed link is the game's own again.
+      - live_get: {object: '${undock_r3}', property: 'OutputLinks[0].Links[0].LinkedOp', expect: {contains: GalaxyMap.TransitionEvents}}
+        say: The third borrowed link is the game's own again.
+      # proven in game 2026-12-07 (was inferred): see the snapshot above.
+      - compare: {snapshot: relay_movie_before}
+        say: No mass relay movie played, since leaving a dock is not a relay jump.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Back and Esc now close the map, as they do over any star system.
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}, timeout: 5, poll: 0.1}
+        say: The ring at the edge of the star system is up.
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod remembers where the ship was left on the map.
+      - screenshot: pax-system-after-undock
+        say: A picture of the Pax system right after the departure.
+      - mark: close
+        say: The test notes where the game's logs are now, just before closing the map.
+      - use: {macro: PAD, with: {button: X}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 5, poll: 0.05}
+        say: The map closes.
+      - wait_until: {kismet: {contains: '${airlock_locked}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+        say: The Normandy's airlock locks, because the ship is no longer docked.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy stays out in the Pax system after the map closes.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Reads only: the last check that changes the game is the one above.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

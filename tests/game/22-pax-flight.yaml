@@ -1,0 +1,720 @@
+# Flying the ship over the Pax system, from the state 20-pax-system left (plot ints 13 and 45 = 80100, the map closed,
+# a spot kept in Pax's system view beside the relay). It runs in the noveria start between 20-pax-system and 21-relay,
+# and leaves the same state for 21-relay: the map closed, a spot kept at level 3 in Pax, the director's settings as the
+# profile has them. Nobody travels in this file.
+# Use cases: FLY-02 with SOUND-01 (the ship follows the cursor, turns toward where it flies, its sounds follow its
+# speed), SOUND-02 (a whoosh on every start, the first after a reopen too), SOUND-03 (volume 0 % and 140 %), BTN-01 (the
+# Enter button at system and cluster view, hidden elsewhere), FLY-05, SETTINGS-05 and PAD-03 (speed, turn and size set
+# live reach the ship and the cursor's speed), MOUSE-03 (the left button's binding back outside cluster and system
+# view, with FLY-05's ways out), OPEN-09 (a reopen while the flight sound fades keeps the files and plays a full sound).
+#
+# Settings: nothing here touches the profile. Each opening reads the player's settings again (ReadSettings, which also
+# resets LoopFadeOut and the other values of the flight sound), so a check changes the director's values in memory only,
+# after the map opened: PF_KEEP notes them, PF_DEFAULTS sets speed, turn, size, response and volume to 100 % so the
+# numbers below hold whatever the player chose, and PF_PUT_BACK (cleanup, before the close) writes back what PF_KEEP
+# noted and compares.
+#
+# Numbers, from src/GalaxyMapNormandyDirector.uc (defaultproperties, and SetupFlightSound for variant 5, the default
+# "Bright thrusters"): in system view the ship's step is capped each tick at SystemMaxSpeed 250 x SystemFlightSpeed 0.75
+# x SystemSpeedScale, so with the cursor 240 map units away the ship's top speed (PeakSpeed) is that cap: 187.5 at 100 %,
+# 375 at 200 %. The sound is at full speed above FlightSystemFullSpeed 120 x 0.75 = 90 (it scales with the same setting,
+# so the cap always reaches it): engine loop pitch 1.04 and volume 1.0, drive loop pitch 1.02 and volume 1.0, whoosh
+# pitch 0.94 and volume 1.0, every volume times FlightVolumeScale. The ship's yaw is its flight heading plus YawOffset
+# -16384: flying along +X gives yaw -16384, along +Y yaw 0 (65536 is a full turn). The cursor's speed is the camera's
+# m_fMovementScalar = VanillaMovementScalar x SpeedScale (0.75 at 100 %), the game's own value at galaxy level and after
+# a close.
+#
+# Cursor spots (RING_AT offsets from the star): the relay is at 0 deg, that is +X, 170.6 map units from the star, its
+# hover radius 32; the nearest planet is 147.6 from it and the map's selection radius is 10.95 (20-pax-system's logs,
+# "Relay: cluster 8" and "Relay: parked" lines). So (120, -60) is on nothing: 78 from the relay, at least 69 from any
+# planet, 134 from the star. Every flight spot stays within 130 of the star, inside the edge ring at 222.6, and at least
+# 64 from the relay; only BTN-01 flies past the edge on purpose.
+suite: gmn
+id: 22-pax-flight
+title: Flying over Pax
+say: How the ship flies on the galaxy map over the Pax system. It follows the cursor at the right speed and turns toward where it flies, its engine sounds follow its speed and the volume setting, a whoosh plays on every start, the Enter button reads what the cursor is on, the speed, turn and size settings take effect at once, the game's own cursor speed and left button come back outside the ship's views, and a quick reopen keeps the sounds.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  # The player's input object, which holds the game's key and mouse bindings (the left button's among them).
+  pf_input: '${pc}>PlayerInput'
+  # The Enter button's label field in the map's movie (ButtonPath and LayoutEnterLabel in the director).
+  pf_button_text: _root.gmnEnter.backBtn.buttonText.text.text
+  # A spot of system view on nothing, and the one the relay hover starts from (see the header).
+  pf_empty_dx: 120
+  pf_empty_dy: -60
+
+macros:
+  # Notes the director's settings as this opening read them, to put them back in the cleanup (PF_PUT_BACK).
+  PF_KEEP:
+    - snapshot: {name: pf_settings, object: '${dir}', props: [SystemSpeedScale, SystemTurnScale, SystemSizeScale, SystemResponseScale, FlightVolumeScale, LoopFadeOut]}
+      save_as: pf_settings
+      say: The test notes the flight settings the mod read for this opening, to put them back at the end.
+
+  # The default speed, turn, size, response and volume, in memory only (the profile is not touched).
+  PF_DEFAULTS:
+    - live_set: {object: '${dir}', property: SystemSpeedScale, value: 1.0}
+      say: In memory only, the test sets the ship's speed in system view to its default.
+    - live_set: {object: '${dir}', property: SystemTurnScale, value: 1.0}
+      say: In memory only, the test sets how fast the ship turns in system view to its default.
+    - live_set: {object: '${dir}', property: SystemSizeScale, value: 1.0}
+      say: In memory only, the test sets the ship's size in system view to its default.
+    - live_set: {object: '${dir}', property: SystemResponseScale, value: 1.0}
+      say: In memory only, the test sets how quickly the ship answers the cursor in system view to its default.
+    - live_set: {object: '${dir}', property: FlightVolumeScale, value: 1.0}
+      say: In memory only, the test sets the flight sound volume to 100 percent.
+
+  # Cleanup: the settings PF_KEEP noted, written back. Before CLOSE_MAP, so the close fades the sound as it would.
+  PF_PUT_BACK:
+    - live_set: {object: '${dir}', property: SystemSpeedScale, value: '${pf_settings.SystemSpeedScale}'}
+      say: The test puts the ship's speed setting back as it found it.
+    - live_set: {object: '${dir}', property: SystemTurnScale, value: '${pf_settings.SystemTurnScale}'}
+      say: The test puts the turn setting back as it found it.
+    - live_set: {object: '${dir}', property: SystemSizeScale, value: '${pf_settings.SystemSizeScale}'}
+      say: The test puts the size setting back as it found it.
+    - live_set: {object: '${dir}', property: SystemResponseScale, value: '${pf_settings.SystemResponseScale}'}
+      say: The test puts the setting for how quickly the ship answers back as it found it.
+    - live_set: {object: '${dir}', property: FlightVolumeScale, value: '${pf_settings.FlightVolumeScale}'}
+      say: The test puts the flight sound volume back as it found it.
+    - live_set: {object: '${dir}', property: LoopFadeOut, value: '${pf_settings.LoopFadeOut}'}
+      say: The test puts the length of the flight sound's fade-out back as it found it.
+    - compare: {snapshot: pf_settings}
+      say: Every flight setting is back as the test found it.
+
+  # After a move of the cursor: the ship stands on it and its flight sound has stopped.
+  PF_REST:
+    - use: SHIP_ON_RING
+    - wait_until: {get: {object: '${dir}', property: bFlying}, expect: false, timeout: 5, poll: 0.05}
+      say: The ship's flight has ended, and its engine sounds with it.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is still in the Noveria level, where the Normandy left the dock.
+  - assert_plot: {int: {13: 80100, 45: 80100}}
+    say: The game places the Normandy out in the Pax system, as the file before left it.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: KeptLevel, expect: {in: [0, 3]}}
+    say: The next opening shows the Pax system view, not the cluster view.
+  - live_get: {object: '${dir}', property: FlightSound, expect: 5}
+    say: The mod's default flight sound is chosen, the one the sound checks below are written for.
+  - live_get: {object: '${dir}', property: bClusterJump, expect: true}
+    say: The mass relays are on, as they are by default.
+  - live_get: {object: '${dir}', property: bSystemEdge, expect: true}
+    say: The ring at the edge of a star system is on, as it is by default.
+  - live_get: {object: '${dir}', property: bEnterButton, expect: true}
+    say: The mod's Enter button is on, as it is by default.
+  - live_get: {object: '${dir}', property: bMousePointer, expect: true}
+    say: The mouse steers the ship, as it does by default.
+  - live_get: {object: '${dir}', property: bTakeLeftButton, expect: true}
+    say: The mod takes the mouse's left button over in cluster and system view, as it does by default.
+  - live_get: {object: '${dir}', property: bVirtualStick, expect: true}
+    say: The mouse moves the cursor like a stick, as it does by default, so the ship's nose eases toward where it flies.
+
+checks:
+  - id: ship-follows-cursor
+    row: FLY-02, SOUND-01
+    title: The ship flies after the cursor at the system view's top speed and turns its nose toward where it flies, and its engine sounds follow it
+    say: You move the cursor across the Pax system. The ship flies after it, never faster than the system view's top speed, and turns its nose toward where it flies. At speed its two engine sounds play at their highest pitch and full volume; when it stops they fade out, and the whoosh of the start plays to its end.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PF_KEEP
+      - use: PF_DEFAULTS
+      # The engine loops fade over LoopFadeOut (0.4 s for this sound) when the ship stops: too short to read reliably.
+      - live_set: {object: '${dir}', property: LoopFadeOut, value: 3.0}
+        say: In memory only, the test makes the engine sounds' fade-out last three seconds instead of less than half a second, so it can see the fade.
+      - live_get: {object: '${dir}', property: LoadedFlightSound, expect: 5}
+        say: The mod loaded its default flight sound for this opening.
+      - use: {macro: RING_AT, with: {dx: -120, dy: -40}}
+      - use: PF_REST
+      - live_set: {object: '${dir}', property: PeakSpeed, value: 0.0}
+        say: The test clears the mod's record of the ship's top speed.
+      # 240 map units along +X.
+      - use: {macro: RING_AT, with: {dx: 120, dy: -40}}
+      - assert: {distance: {a: '${ship}', b: '${ring}', axis: xy}, expect: {min: 30}}
+        say: Right after the cursor moved, the ship is still far from it, so it flies there instead of jumping.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bFlying}, expect: true}
+            - {get: {object: '${dir}', property: 'LoopSound>PitchMultiplier'}, expect: {min: 1.03, max: 1.0405}}
+            - {get: {object: '${dir}', property: 'LoopSound>VolumeMultiplier'}, expect: {min: 0.99, max: 1.0005}}
+            - {get: {object: '${dir}', property: 'Loop2Sound>PitchMultiplier'}, expect: {min: 1.01, max: 1.0205}}
+            - {get: {object: '${dir}', property: 'Loop2Sound>VolumeMultiplier'}, expect: {min: 0.99, max: 1.0005}}
+          timeout: 4
+          poll: 0.05
+        say: While the ship flies fast, both engine sounds play at their highest pitch and at full volume.
+      - wait_until: {get: {object: '${dir}', property: bFlying}, expect: false, timeout: 6, poll: 0.05}
+        say: The ship slows down on the cursor and its flight ends.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: 'LoopSound>FadeOutStopTime'}, expect: {gt: 0}}
+            - {get: {object: '${dir}', property: 'Loop2Sound>FadeOutStopTime'}, expect: {gt: 0}}
+          timeout: 2
+          poll: 0.05
+        say: Both engine sounds fade out as the ship stops.
+      - live_get: {object: '${dir}', property: 'WhooshSound>FadeOutStopTime', expect: -1}
+        say: The whoosh of the start is left to play to its end, not faded out.
+      - use: SHIP_ON_RING
+      - live_get: {object: '${dir}', property: PeakSpeed, expect: {min: 178, max: 190}}
+        say: The ship flew at the system view's top speed, about 188 map units a second, and never faster.
+      - assert:
+          any:
+            - {get: {object: '${ship}', property: 'Rotation.Yaw'}, expect: {min: -18384, max: -14384}}
+            - {get: {object: '${ship}', property: 'Rotation.Yaw'}, expect: {min: 47152, max: 51152}}
+            - {get: {object: '${ship}', property: 'Rotation.Yaw'}, expect: {min: -83920, max: -79920}}
+        say: The ship's nose points the way it flew, within about ten degrees.
+      - live_get: {object: '${dir}', property: 'LoopSound>SoundCue', expect: {contains: c_flight5_engine}}
+        say: The first engine sound is the default flight sound's engine.
+      - live_get: {object: '${dir}', property: 'Loop2Sound>SoundCue', expect: {contains: c_flight5_drive_system}}
+        say: The second engine sound is the drive meant for system view.
+      - live_get: {object: '${dir}', property: 'WhooshSound>SoundCue', expect: {contains: c_flight5_whoosh}}
+        say: The start played the default flight sound's whoosh.
+      # 100 map units along +Y: the nose turns from yaw -16384 to 0.
+      - use: {macro: RING_AT, with: {dx: 120, dy: 60}}
+      - wait_until: {get: {object: '${dir}', property: bFlying}, expect: true, timeout: 3, poll: 0.05}
+        say: The ship flies again, at a right angle to its last flight.
+      - use: PF_REST
+      - assert:
+          any:
+            - {get: {object: '${ship}', property: 'Rotation.Yaw'}, expect: {min: -2000, max: 2000}}
+            - {get: {object: '${ship}', property: 'Rotation.Yaw'}, expect: {min: 63536, max: 67536}}
+            - {get: {object: '${ship}', property: 'Rotation.Yaw'}, expect: {min: -67536, max: -63536}}
+        say: The ship turned its nose a quarter turn toward its new way, within about ten degrees.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PF_PUT_BACK
+      - use: CLOSE_MAP
+
+  - id: whoosh-on-every-start
+    row: SOUND-02
+    title: Every start of the ship plays a whoosh, the first one after the map opens again too
+    say: You fly the ship three times in a row, then close the map, wait until the mod lets its sounds go, and open it again. Each start plays a whoosh from its beginning, the one before fades out, and the first start after the reopen plays one too, at full volume.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PF_KEEP
+      - use: PF_DEFAULTS
+      # PlayWhoosh fades the last whoosh over LoopFadeOut (0.4 s): three seconds make the fade readable.
+      - live_set: {object: '${dir}', property: LoopFadeOut, value: 3.0}
+        say: In memory only, the test makes a whoosh's fade-out last three seconds, so it can see the last whoosh fade when the next one starts.
+      - live_get: {object: '${dir}', property: bWhooshPlaying, expect: false}
+        say: No whoosh has played yet in this opening.
+      - live_get: {object: '${dir}', property: WhooshSound}
+        save_as: pf_w0
+        say: The test notes which of the mod's two whoosh players played last.
+      - use: {macro: RING_AT, with: {dx: -120, dy: 40}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bFlying}, expect: true}
+            - {get: {object: '${dir}', property: bWhooshPlaying}, expect: true}
+            - {get: {object: '${dir}', property: WhooshSound}, expect: {ne: '${pf_w0}'}}
+            - {get: {object: '${dir}', property: 'WhooshSound>FadeOutStopTime'}, expect: -1}
+            - {get: {object: '${dir}', property: 'WhooshSound>SoundCue'}, expect: {contains: c_flight5_whoosh}}
+          timeout: 3
+          poll: 0.05
+        say: The first start of this opening plays a whoosh on the other player, from its beginning, with no fade-out left over.
+      - live_get: {object: '${dir}', property: 'WhooshSound>PitchMultiplier', expect: 0.94}
+        say: The whoosh plays at the pitch the default flight sound has in system view.
+      - live_get: {object: '${dir}', property: 'WhooshSound>VolumeMultiplier', expect: 1.0}
+        say: The whoosh plays at full volume.
+      - use: PF_REST
+      - live_get: {object: '${dir}', property: WhooshSound}
+        save_as: pf_w1
+        say: The test notes which player played that whoosh.
+      - use: {macro: RING_AT, with: {dx: 120, dy: 40}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bFlying}, expect: true}
+            - {get: {object: '${dir}', property: WhooshSound}, expect: {ne: '${pf_w1}'}}
+            - {get: {object: '${dir}', property: 'WhooshSound>FadeOutStopTime'}, expect: -1}
+            - {get: {object: '${dir}', property: OldWhooshSound}, expect: '${pf_w1}'}
+            - {get: {object: '${dir}', property: 'OldWhooshSound>FadeOutStopTime'}, expect: {gt: 0}}
+          timeout: 3
+          poll: 0.05
+        say: The second start plays a new whoosh on the other player, and the first whoosh fades out instead of being cut.
+      - use: PF_REST
+      - live_get: {object: '${dir}', property: WhooshSound}
+        save_as: pf_w2
+        say: The test notes which player played the second whoosh.
+      - use: {macro: RING_AT, with: {dx: 0, dy: -110}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bFlying}, expect: true}
+            - {get: {object: '${dir}', property: WhooshSound}, expect: '${pf_w1}'}
+            - {get: {object: '${dir}', property: 'WhooshSound>FadeOutStopTime'}, expect: -1}
+            - {get: {object: '${dir}', property: OldWhooshSound}, expect: '${pf_w2}'}
+            - {get: {object: '${dir}', property: 'OldWhooshSound>FadeOutStopTime'}, expect: {gt: 0}}
+          timeout: 3
+          poll: 0.05
+        say: The third start plays a whoosh again, back on the first player, and the second whoosh fades out.
+      - use: PF_REST
+      - live_get: {object: '${dir}', property: WhooshSound}
+        save_as: pf_w3
+        say: The test notes which player played the last whoosh before the close.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: Esc closes the map.
+      # LoopFadeOut 3 s: the files go 3.5 s after the close (SFXReleaseTime).
+      - wait_until: {get: {object: '${dir}', property: SFXState}, expect: ESS_Released, timeout: 10, poll: 0.1}
+        say: Once the sounds have faded out, the mod lets its sound files go.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'SFX package let go: the next garbage collection frees it', expect: 1}
+        say: The mod let its files go once for this close.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PF_DEFAULTS
+      - live_get: {object: '${dir}', property: bWhooshPlaying, expect: false}
+        say: No whoosh has played yet in the new opening.
+      # inferred: FadeOut on a whoosh that had already ended leaves its fade values set (the comment of PlayCue, proven
+      # live 2026-11-06); whether the last swap found it ended or still playing depends on the whoosh's length.
+      - live_get: {object: '${dir}', property: 'OldWhooshSound>FadeOutStopTime', expect: {gt: 0}}
+        optional: true
+        say: The player the mod uses next still carries the fade-out of its last play, the case in which a whoosh used to play silent.
+      - use: {macro: RING_AT, with: {dx: -120, dy: 40}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bFlying}, expect: true}
+            - {get: {object: '${dir}', property: bWhooshPlaying}, expect: true}
+            - {get: {object: '${dir}', property: LoadedFlightSound}, expect: 5}
+            - {get: {object: '${dir}', property: WhooshSound}, expect: {ne: '${pf_w3}'}}
+            - {get: {object: '${dir}', property: 'WhooshSound>FadeOutStopTime'}, expect: -1}
+            - {get: {object: '${dir}', property: 'WhooshSound>SoundCue'}, expect: {contains: c_flight5_whoosh}}
+          timeout: 3
+          poll: 0.05
+        say: The first start after the reopen loads the sound again and plays a whoosh from its beginning, with no fade-out left over.
+      - live_get: {object: '${dir}', property: 'WhooshSound>VolumeMultiplier', expect: 1.0}
+        say: That whoosh plays at full volume.
+      - use: PF_REST
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PF_PUT_BACK
+      - use: CLOSE_MAP
+
+  - id: flight-sound-volume
+    row: SOUND-03
+    title: The flight sound volume silences the sounds at 0 percent and scales them at 140 percent
+    say: You set the flight sound volume to 0 percent and fly the ship, then to 140 percent and fly again. At 0 percent the whoosh and both engine sounds are silent; at 140 percent the mod asks for 1.4 times their normal volume.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PF_KEEP
+      - use: PF_DEFAULTS
+      - live_set: {object: '${dir}', property: FlightVolumeScale, value: 0.0}
+        say: In memory only, the test sets the flight sound volume to 0 percent, as the settings menu would for this opening.
+      - live_get: {object: '${dir}', property: WhooshSound}
+        save_as: pf_w0
+        say: The test notes which whoosh player played last.
+      - use: {macro: RING_AT, with: {dx: -120, dy: -40}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bFlying}, expect: true}
+            - {get: {object: '${dir}', property: WhooshSound}, expect: {ne: '${pf_w0}'}}
+            - {get: {object: '${dir}', property: 'WhooshSound>VolumeMultiplier'}, expect: 0}
+            - {get: {object: '${dir}', property: 'LoopSound>VolumeMultiplier'}, expect: 0}
+            - {get: {object: '${dir}', property: 'Loop2Sound>VolumeMultiplier'}, expect: 0}
+          timeout: 3
+          poll: 0.05
+        say: At 0 percent the start's whoosh and both engine sounds play silent.
+      - use: PF_REST
+      - live_set: {object: '${dir}', property: FlightVolumeScale, value: 1.4}
+        say: In memory only, the test sets the flight sound volume to 140 percent, the highest the menu offers.
+      - live_get: {object: '${dir}', property: WhooshSound}
+        save_as: pf_w1
+        say: The test notes which whoosh player played last.
+      - use: {macro: RING_AT, with: {dx: 120, dy: -40}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bFlying}, expect: true}
+            - {get: {object: '${dir}', property: WhooshSound}, expect: {ne: '${pf_w1}'}}
+            - {get: {object: '${dir}', property: 'WhooshSound>VolumeMultiplier'}, expect: 1.4}
+            - {get: {object: '${dir}', property: 'LoopSound>VolumeMultiplier'}, expect: {min: 1.39, max: 1.4005}}
+            - {get: {object: '${dir}', property: 'Loop2Sound>VolumeMultiplier'}, expect: {min: 1.39, max: 1.4005}}
+          timeout: 4
+          poll: 0.05
+        say: At 140 percent the mod plays the whoosh and, at full speed, both engine sounds at 1.4 times their volume at 100 percent.
+      - use: PF_REST
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PF_PUT_BACK
+      - use: CLOSE_MAP
+
+  - id: enter-button-label
+    row: BTN-01
+    title: The Enter button reads what the cursor is on, and hides on nothing and during a zoom
+    say: The mod's Enter button at the bottom of the map names what a press would do. On nothing it is not shown, on the mass relay it reads Plot Mass Relay Jump, on the Pax system in cluster view it reads Enter System, and it hides at once while the map zooms.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: EnterState}, expect: {ne: EBS_None}, timeout: 5, poll: 0.1}
+        say: The mod has added its Enter button to the map's screen.
+      # inferred: each opening loads a new movie whose panel starts in mouse mode; 21-relay's relay hovers logged the
+      # button's label after earlier controller presses, but this flag was never read.
+      - live_get: {object: '${panel}', property: bUsingGamepad, expect: false}
+        optional: true
+        say: The map is in mouse mode, where the button shows.
+      - live_get: {object: '${dir}', property: RelayText, expect: {ne: ''}}
+        save_as: pf_relay_text
+        say: The mod has its words for the relay's button.
+      - live_get: {object: '${dir}', property: SystemText, expect: {ne: ''}}
+        save_as: pf_system_text
+        say: The mod has its words for a star system's button.
+      - use: {macro: RING_AT, with: {dx: '${pf_empty_dx}', dy: '${pf_empty_dy}'}}
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {null: true}}
+            - {get: {object: '${dir}', property: bRelayHovered}, expect: false}
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_Hidden, EBS_FadingOut]}}
+          stable: 0.3
+          timeout: 6
+          poll: 0.1
+        say: With the cursor on nothing, the Enter button is not shown.
+      - mark: hover
+        say: The test notes where the game's logs are now, before the cursor moves onto the relay.
+      - use: HOVER_RELAY
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_Shown, EBS_Hover]}}
+            - {get: {object: '${dir}', property: ShownLabel}, expect: '${pf_relay_text}'}
+          timeout: 3
+          poll: 0.05
+        say: On the relay the Enter button shows and reads Plot Mass Relay Jump.
+      # Each attach resets the label and the widening (AttachEnterButton), and the English relay label is wider than the
+      # button's room: "Enter button: 'Plot Mass Relay Jump' is 144.7703 units wide, art widened 1.0724 times" was logged
+      # after every first relay hover of an opening in 20-pax-system and 21-relay.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:hover', errors: false, regex: 'Enter button: ''.+'' is [\d.]+ units wide, art widened [\d.]+ times', expect: 1}
+        say: The mod wrote the relay's words into the button once, widening the button to fit them.
+      # proven in game 2026-12-07 (was inferred): the label field's path is the one the code writes (LayoutEnterLabel); it was never read live.
+      - live_call: {object: '${panel}', function: GetVariableString, args: ['${pf_button_text}'], expect: '${pf_relay_text}'}
+        say: The button's text on screen holds those words.
+      - use: {macro: RING_AT, with: {dx: '${pf_empty_dx}', dy: '${pf_empty_dy}'}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bRelayHovered}, expect: false}
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_FadingOut, EBS_Hidden]}}
+          timeout: 3
+          poll: 0.05
+        say: Off the relay, on nothing, the button fades away.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Enter button: (strings 74220025-74220027 gave|string 74220035 gave nothing)', expect: 0}
+        say: The game's string table gave the mod every word of the button in this opening, so no built-in English stood in.
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up and the ship is inside it.
+      - mark: edge
+        say: The test notes where the game's logs are now, before the flight out.
+      - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+      - wait_until:
+          log: {regex: 'Edge: EG_Armed -> EG_Leaving \(the ship is \S+ from the star, past the edge at \S+\)', since: 'mark:edge'}
+          expect: {min: 1}
+          timeout: 20
+          poll: 0.25
+        say: The ship crosses the ring and the map starts up to cluster view.
+      - use: {macro: SETTLED, with: {level: 2}}
+      - assert_plot: {int: {13: 80100}}
+        say: 'Nobody travelled: the Normandy is still in the Pax system.'
+      - teleport: {object: '${ring}', near: '${own_system}'}
+        say: The test moves the map's cursor onto the Pax system.
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${own_system}'}}
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_Shown, EBS_Hover]}}
+            - {get: {object: '${dir}', property: ShownLabel}, expect: '${pf_system_text}'}
+          stable: 0.3
+          timeout: 6
+          poll: 0.1
+        say: In cluster view, with the cursor on Pax, the Enter button shows and reads Enter System.
+      # proven in game 2026-12-07 (was inferred): see the label field above.
+      - live_call: {object: '${panel}', function: GetVariableString, args: ['${pf_button_text}'], expect: '${pf_system_text}'}
+        say: The button's text on screen holds those words.
+      # The rest is PICK_OWN_SYSTEM (_gmn_travel.yaml) with a read of the button during the zoom in between.
+      - mark: pick
+        say: The test notes where the game's logs are now, just before the pick.
+      - live_call: {object: '${panel}', function: InvokeMethod, args: [selectHighlightedGalaxy]}
+        say: The test picks the highlighted system, as a mouse click does.
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {ne: 0}}
+            - {get: {object: '${dir}', property: EnterState}, expect: EBS_Hidden}
+          timeout: 3
+          poll: 0.05
+        say: While the map zooms into the system, the Enter button is hidden at once, not faded.
+      - wait_until:
+          any:
+            - {log: {regex: '${travel_signs}', since: 'mark:pick'}, expect: {min: 1}}
+            - all:
+                - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+                - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+          timeout: 20
+          poll: 0.25
+        say: The map zooms into the Pax system, unless the pick started a travel.
+      - assert_log: {since: 'mark:pick', errors: false, regex: '${travel_signs}', expect: 0}
+        say: 'Nobody travelled: the map asked nothing, did not pause for a travel and sent no jump.'
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: KeptLevel}, expect: 3, timeout: 10, poll: 0.1}
+        say: The mod remembers a spot in the Pax system again, so the next opening is in system view.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: settings-reach-the-ship
+    row: FLY-05, SETTINGS-05, PAD-03
+    title: The speed, turn and size settings change the ship and the cursor's speed at once
+    say: You change the ship's speed, turn and size settings for system view while the map is open. The cursor and the ship speed up with the speed setting, for the controller and the mouse alike; the ship turns slower with a low turn setting; and it is drawn larger with a larger size setting.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PF_KEEP
+      - use: PF_DEFAULTS
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bMovementScaled}, expect: true}
+            - {get: {object: '${dir}', property: SpeedScale}, expect: 0.75}
+          timeout: 3
+          poll: 0.05
+        say: In system view the mod runs the map's cursor at three quarters of the game's own speed, its default.
+      - live_get: {object: '${dir}', property: VanillaMovementScalar, expect: {gt: 0}}
+        save_as: pf_vanilla
+        say: The test notes the game's own cursor speed for this view, which the mod kept.
+      - live_get: {object: '${cam}', property: m_fMovementScalar, expect: {lt: '${pf_vanilla}'}}
+        say: At the default speed the map's cursor moves slower than in the game without the mod.
+      - live_set: {object: '${dir}', property: SystemSpeedScale, value: 2.0}
+        say: In memory only, the test doubles the ship's speed setting for system view.
+      - wait_until: {get: {object: '${dir}', property: SpeedScale}, expect: 1.5, timeout: 3, poll: 0.05}
+        say: The mod takes the new setting up at once.
+      - live_get: {object: '${cam}', property: m_fMovementScalar, expect: {gt: '${pf_vanilla}'}}
+        say: The map's cursor now moves faster than in the game without the mod, for the stick and the mouse alike.
+      - use: {macro: RING_AT, with: {dx: -120, dy: -40}}
+      - use: PF_REST
+      - live_set: {object: '${dir}', property: PeakSpeed, value: 0.0}
+        say: The test clears the mod's record of the ship's top speed.
+      - use: {macro: RING_AT, with: {dx: 120, dy: -40}}
+      - wait_until: {get: {object: '${dir}', property: bFlying}, expect: true, timeout: 3, poll: 0.05}
+        say: The ship flies toward the cursor.
+      - use: PF_REST
+      - live_get: {object: '${dir}', property: PeakSpeed, expect: {min: 356, max: 380}}
+        say: The ship flew at twice the default top speed, about 375 map units a second, and never faster.
+      # 1/0.75: the ship's speed is then exactly the game's cursor speed.
+      - live_set: {object: '${dir}', property: SystemSpeedScale, value: 1.3333334}
+        say: In memory only, the test sets the speed so that the ship flies exactly as fast as the game's own cursor.
+      - wait_until: {get: {object: '${dir}', property: SpeedScale}, expect: 1.0, timeout: 3, poll: 0.05}
+        say: The mod takes that setting up at once.
+      - live_get: {object: '${cam}', property: m_fMovementScalar, expect: '${pf_vanilla}'}
+        say: The map's cursor now moves exactly as fast as in the game without the mod.
+      - live_set: {object: '${dir}', property: SystemSpeedScale, value: 1.0}
+        say: In memory only, the test sets the speed back to its default.
+      # The nose eases toward the flight's way at SystemTurnSpeed 12 x SystemTurnScale per second: at 0.05 the 0.7 s of
+      # a 100-unit flight leave about two thirds of the quarter turn (yaw about -10600; at 1.0 it reaches 0).
+      - live_set: {object: '${dir}', property: SystemTurnScale, value: 0.05}
+        say: In memory only, the test makes the ship turn twenty times slower.
+      - use: {macro: RING_AT, with: {dx: 120, dy: 60}}
+      - wait_until: {get: {object: '${dir}', property: bFlying}, expect: true, timeout: 3, poll: 0.05}
+        say: The ship flies again, at a right angle to its last flight.
+      - use: PF_REST
+      - assert:
+          any:
+            - {get: {object: '${ship}', property: 'Rotation.Yaw'}, expect: {min: -16500, max: -4000}}
+            - {get: {object: '${ship}', property: 'Rotation.Yaw'}, expect: {min: 49036, max: 61536}}
+        say: The ship's nose turned only part of the way toward its new heading, as the slow turn setting asks.
+      - live_set: {object: '${dir}', property: SystemTurnScale, value: 1.0}
+        say: In memory only, the test sets the turn back to its default.
+      # The ship's scale is SystemShipScale 0.0375 x SystemSizeScale x the cursor's scale / 1.5: at 40 that is exactly
+      # the cursor's scale.
+      - live_get: {object: '${ring}', property: DrawScale, expect: {gt: 0}}
+        save_as: pf_ring_size
+        say: The test notes the scale of the map's cursor.
+      - live_set: {object: '${dir}', property: SystemSizeScale, value: 40.0}
+        say: In memory only, the test sets the ship's size forty times larger, which draws it at the cursor's own scale.
+      - wait_until: {get: {object: '${ship}', property: DrawScale}, expect: '${pf_ring_size}', timeout: 3, poll: 0.05}
+        say: The ship's scale follows the size setting at once.
+      - live_set: {object: '${dir}', property: SystemSizeScale, value: 1.0}
+        say: In memory only, the test sets the size back to its default.
+      - wait_until: {get: {object: '${ship}', property: DrawScale}, expect: {lt: '${pf_ring_size}'}, timeout: 3, poll: 0.05}
+        say: The ship is drawn at its normal size again.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PF_PUT_BACK
+      - use: CLOSE_MAP
+
+  - id: ways-out-give-back
+    row: FLY-05, PAD-03, MOUSE-03, BTN-01
+    title: At the galaxy view and after a close, the cursor's speed and the mouse's left button are the game's own again
+    say: With a faster speed setting, you press the mass relay to pull the map out to the galaxy view, dive back, then close the map. At the galaxy view and after the close the map's cursor has the game's own speed, the mouse's left button does what it does in the game without the mod, and no Enter button shows; back in system view the mod takes both over again.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PF_KEEP
+      - use: PF_DEFAULTS
+      - live_set: {object: '${dir}', property: SystemSpeedScale, value: 2.0}
+        say: In memory only, the test doubles the ship's speed setting for system view, so the cursor's speed differs from the game's own.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bMovementScaled}, expect: true}
+            - {get: {object: '${dir}', property: SpeedScale}, expect: 1.5}
+            - {get: {object: '${dir}', property: bLeftBindTaken}, expect: true}
+          timeout: 3
+          poll: 0.05
+        say: In system view the mod has sped up the map's cursor and taken the mouse's left button over for the ship.
+      - live_get: {object: '${dir}', property: VanillaMovementScalar, expect: {gt: 0}}
+        save_as: pf_vanilla
+        say: The test notes the game's own cursor speed, which the mod kept.
+      - live_get: {object: '${cam}', property: m_fMovementScalar, expect: {gt: '${pf_vanilla}'}}
+        save_as: pf_scaled
+        say: The map's cursor moves faster than the game's own.
+      - live_get: {object: '${dir}', property: SavedLeftBind, expect: {contains: BIOGUI_EVENT_MOUSE_BUTTON_LEFT}}
+        save_as: pf_left_bind
+        say: The mod kept the game's own command of the left button, to give it back later.
+      # proven in game 2026-12-07 (was inferred): the left button is entry 2 of the game's default bindings (Default__BioPlayerInput, 32 entries); the
+      # live list was never read.
+      - live_get: {object: '${pf_input}', property: 'StaticPCBinds[2].Name', expect: LeftMouseButton}
+        say: The game's list of bindings holds the left button where the test expects it.
+      # proven in game 2026-12-07 (was inferred): as above.
+      - live_get: {object: '${pf_input}', property: 'StaticPCBinds[2].Command', expect: ''}
+        say: In system view the left button has no command of the game's, so a press does not select under the ship.
+      - use: HOVER_RELAY
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The relay press pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - live_get: {object: '${dir}', property: bMovementScaled, expect: false}
+        say: The mod no longer scales the cursor's speed here.
+      - live_get: {object: '${cam}', property: m_fMovementScalar, expect: {ne: '${pf_scaled}'}}
+        say: At the galaxy view the map's cursor no longer has the ship's faster speed.
+      # proven in game 2026-12-07 (was inferred): LE1's map camera keeps one cursor speed for every level (the mod's docs say the game gets its own
+      # value back); if it had one per level, as LE2 and LE3 do, the galaxy level's could differ from system view's.
+      - live_get: {object: '${cam}', property: m_fMovementScalar, expect: '${pf_vanilla}'}
+        say: At the galaxy view the map's cursor has exactly the game's own speed again.
+      - live_get: {object: '${dir}', property: bLeftBindTaken, expect: false}
+        say: The mod gave the left button back at the galaxy view.
+      - live_get: {object: '${pf_input}', property: 'StaticPCBinds[*].Command', expect: {contains: '${pf_left_bind}'}}
+        say: The game's own command of the left button is back among its bindings, so a click selects as usual.
+      - live_get: {object: '${dir}', property: EnterState, expect: {in: [EBS_Hidden, EBS_None]}}
+        say: No Enter button is shown at the galaxy view.
+      - mark: dive
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: B}}
+      - wait_until:
+          log: {regex: 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)', since: 'mark:dive'}
+          expect: {min: 1}
+          timeout: 15
+          poll: 0.1
+        say: The map dives back into the Pax system and the ship stops beside the relay.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bMovementScaled}, expect: true}
+            - {get: {object: '${dir}', property: bLeftBindTaken}, expect: true}
+          timeout: 3
+          poll: 0.05
+        say: Back in system view the mod takes the cursor's speed and the left button over again.
+      # The mod notes the game's speed again when it takes the cursor over (ScaleMovementScalar), so compare with that.
+      - live_get: {object: '${dir}', property: VanillaMovementScalar, expect: {gt: 0}}
+        save_as: pf_vanilla_again
+        say: The test notes the game's own cursor speed, as the mod noted it again.
+      - live_get: {object: '${cam}', property: m_fMovementScalar, expect: {gt: '${pf_vanilla_again}'}}
+        say: The map's cursor moves faster than the game's own again.
+      - live_get: {object: '${dir}', property: GalaxyCam}
+        save_as: pf_map_camera
+        say: The test notes the map's camera, to read it after the close.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: Esc closes the map.
+      - live_get: {object: '${dir}', property: bMovementScaled, expect: false}
+        say: After the close the mod no longer scales the cursor's speed.
+      - live_get: {object: '${dir}', property: bLeftBindTaken, expect: false}
+        say: After the close the mod has given the left button back.
+      - live_get: {object: '${pf_input}', property: 'StaticPCBinds[*].Command', expect: {contains: '${pf_left_bind}'}}
+        say: The game's own command of the left button is back among its bindings, so clicks work as usual on foot.
+      # proven in game 2026-12-07 (was inferred): the map's camera object outlives the close (the galaxy game mode holds it); never read after a close.
+      - live_get: {object: '${pf_map_camera}', property: m_fMovementScalar, expect: '${pf_vanilla}'}
+        say: The map's camera keeps the game's own cursor speed after the close.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PF_PUT_BACK
+      - use: CLOSE_MAP
+
+  # Runs last of the map checks: it ends, like every check here, with the map closed in Pax's system view.
+  - id: reopen-while-sound-fades
+    row: OPEN-09
+    title: Opening the map again while the flight sound still fades keeps the sound files and plays a full flight sound
+    say: You close the map while the ship flies and open it again before its sound has faded out. The mod keeps its sound files instead of letting them go, and the first flight after the reopen plays the whoosh and both engine sounds at full volume, with nothing left of the fade.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PF_KEEP
+      - use: PF_DEFAULTS
+      # A known start: the spot kept at the close lies between here and the first flight's target, so the flight after
+      # the reopen (to the other side of the star) is long enough (about 175 units or more) to read its full volume.
+      - use: {macro: RING_AT, with: {dx: '${pf_empty_dx}', dy: '${pf_empty_dy}'}}
+      - use: SHIP_ON_RING
+      # The fade window is FMax(LoopFadeOut, LoopCrossfade) + 0.5 = 0.9 s for this sound, and an opening takes about
+      # 5 s here: 20 s puts the reopen inside it. The reopen's ReadSettings sets LoopFadeOut back to 0.4.
+      - live_set: {object: '${dir}', property: LoopFadeOut, value: 20.0}
+        say: In memory only, the test makes the flight sound's fade-out last 20 seconds instead of less than half a second, so that opening the map again, which takes about five seconds, falls inside it.
+      - use: {macro: RING_AT, with: {dx: -120, dy: -40}}
+      - wait_until: {get: {object: '${dir}', property: bFlying}, expect: true, timeout: 3, poll: 0.05}
+        say: The ship flies and its sounds play.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: Esc closes the map while the ship still flies.
+      - live_get: {object: '${dir}', property: SFXState, expect: ESS_Fading}
+        say: The mod keeps its sound files while the flight sound fades out.
+      - use: OPEN_MAP
+      - wait_until: {get: {object: '${dir}', property: SFXState}, expect: ESS_Held, timeout: 5, poll: 0.1}
+        say: The mod holds its files again for the new opening.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'SFX package let go: the next garbage collection frees it', expect: 0}
+        say: The mod never let its files go between the close and the reopen.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PF_DEFAULTS
+      - live_get: {object: '${dir}', property: LoadedFlightSound, expect: 5}
+        say: The default flight sound is loaded for the new opening.
+      - live_get: {object: '${dir}', property: WhooshSound}
+        save_as: pf_w0
+        say: The test notes which whoosh player played last.
+      - use: {macro: RING_AT, with: {dx: -120, dy: 40}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bFlying}, expect: true}
+            - {get: {object: '${dir}', property: 'LoopSound>VolumeMultiplier'}, expect: {min: 0.99, max: 1.0005}}
+            - {get: {object: '${dir}', property: 'LoopSound>FadeOutStopTime'}, expect: -1}
+            - {get: {object: '${dir}', property: 'Loop2Sound>FadeOutStopTime'}, expect: -1}
+          timeout: 4
+          poll: 0.05
+        say: The first flight after the reopen plays both engine sounds at full volume, with nothing left of the fade-out.
+      - live_get: {object: '${dir}', property: bWhooshPlaying, expect: true}
+        say: The start played a whoosh.
+      - live_get: {object: '${dir}', property: WhooshSound, expect: {ne: '${pf_w0}'}}
+        say: The whoosh played on the other player, so it is a new one.
+      - live_get: {object: '${dir}', property: 'WhooshSound>FadeOutStopTime', expect: -1}
+        say: The new whoosh has nothing left of the fade-out.
+      - live_get: {object: '${dir}', property: 'WhooshSound>SoundCue', expect: {contains: c_flight5_whoosh}}
+        say: The new whoosh is the default flight sound's.
+      - live_get: {object: '${dir}', property: 'LoopSound>SoundCue', expect: {contains: c_flight5_engine}}
+        say: The engine sound is the default flight sound's.
+      - use: PF_REST
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PF_PUT_BACK
+      - use: CLOSE_MAP
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

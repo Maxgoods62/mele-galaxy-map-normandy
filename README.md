@@ -94,6 +94,7 @@ hold for every save and apply the next time the map opens. Details: [docs/using.
 |---|---|
 | [docs/using.md](docs/using.md) | the full guide for players |
 | [docs/building.md](docs/building.md) | how to build the mod |
+| [tests/game/README.md](tests/game/README.md) | the in-game tests, and how to run them |
 | [docs/tuning.md](docs/tuning.md) | the values beyond the in-game settings |
 | [docs/how-it-works.md](docs/how-it-works.md) | how the mod works, and its files |
 | [docs/translating.md](docs/translating.md) | for translators: how to make a mod that translates this one |

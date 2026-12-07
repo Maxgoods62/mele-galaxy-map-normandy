@@ -1,0 +1,786 @@
+# Robustness at the Noveria dock, then a mashed departure (developer save 99, loaded by e2e.py at the game's start, in
+# its own game start "robust": this file runs alone there). It starts docked at Noveria with the map closed and ends
+# undocked over the Pax system (plot ints 13 and 45 = 80100) with the map closed and a spot kept in Pax's system view.
+#
+# Use cases: ROBUST-05 (the docked map opens eight times in a row), CLOSE-03 (the controller's X during a zoom, during
+# the way out at the edge, and right after a relay press), ROBUST-04 (Esc at the system, relay and cluster close gates,
+# five closes each with a reopen, then a mash of three Esc), UNDOCK-09 (Esc mashed into the departure, then the
+# controller's X until the map is closed), then ROBUST-02 and ROBUST-01 (the game still runs, no failure line).
+#
+# Order: every check before the departure keeps the Normandy docked. Esc in Noveria's close-up plays the departure
+# whenever the mod is ready for it (Undock UD_Watching), so the docked checks first turn the director's bUndockOnZoomOut
+# off in memory (RB_OPTION_OFF, as an undock test round did at the Citadel on 2026-12-05, with these lines) and press
+# Esc only after its "bUndockOnZoomOut is off" line and a second of UD_None; each cleanup turns it on again. With the
+# option off, Esc in the close-up is the game's own zoom out to Pax's system view (cam world stays 80101), and the next
+# opening goes back to the spot the mod kept; with it on again, the next docked opening forgets that spot (same round).
+# The relay press and the way out at the edge while docked are the same code as undocked (neither reads the dock): the
+# relay press docked was seen at the Citadel in a test round on 2026-12-04, the way out at the edge docked never.
+#
+# Mashes: the runner sends each key on its own (about 0.45 to 1 s apart, whatever gap_ms says), so a "mash" here is
+# three Esc in a row at a gate, six into the departure. An Esc that lands after the map closed opens the game's pause
+# menu (normal play), and one in a cutscene is Pause Anytime's world pause (its log: "Esc pressed: mode 6 (Cinematic) ...
+# paused the world"). RB_UNPAUSE takes back either: Pause Anytime's pause through Console.InputKey Escape (the path
+# of the Pause Anytime auto test, 2026-11-20), the pause menu with the controller's B (inferred). Every mash is bounded
+# (at most 12 presses of a kind) and followed by a wait for the map and the game to settle.
+#
+# Changes: only the director's bUndockOnZoomOut (in memory, no profile row), put back in each cleanup; the departure of
+# the last docked check is the one change to the game. No save, no profile write, no career load.
+suite: gmn
+id: 24-robust
+title: Closing at odd moments and mashing keys, docked at Noveria, then a mashed departure
+say: Whatever the player presses and whenever, the galaxy map never crashes the game and never leaves anything behind. Docked at Noveria, the map opens every time. Closing it in the middle of a zoom, a way out at the edge or a relay press leaves nothing running. Esc pressed again and again at every place where it closes the map only closes it. And mashing Esc and the controller's X around the Normandy's departure still gives one departure and an undocked ship.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  # The game's console object: an InputKey call on it reaches Pause Anytime's key hook and nothing else (a key Pause
+  # Anytime hands back goes nowhere on this path), so it resumes Pause Anytime's world pause safely.
+  rb_console: Transient.GameEngine_0.SFXGameViewportClient_0.Console_0
+  # The mod's opening line, as OPEN_MAP waits for it.
+  rb_opened: 'Map opened at level \d, Active_World \d+(: vanilla map in this opening)?$'
+  # KismetLogger lines of a docked opening, in this order at every opening of the 2026-12-07 noveria run.
+  rb_k_stream: GalaxyMap.BioSeqAct_SetStreamingState_0
+  rb_k_done: GalaxyMap.BioSeqEvt_ForegroundStreamingDone_2
+  rb_k_active: GalaxyMap.BioSeqAct_ActivateGalaxyMap_0 In
+  # The mod's line when Esc closed the map at a gate, and when Esc reached a map already closing (856b597).
+  rb_on_way_out: 'Back \(BS_\w+\) at G_\w+: the map''s panel is already on its way out, nothing sent'
+
+macros:
+  # ROBUST-05: one docked opening and its close with the controller's X. Ends with the map closed, still docked.
+  RB_DOCKED_ROUND:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 4}}
+    - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+      say: The mod gets ready to leave the dock, as at every docked opening.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:open', errors: false, regex: 'Map opened at level 4, Active_World 80101$', expect: 1}
+      say: The map opened once, on Noveria up close.
+    - assert_log: {since: 'mark:open', errors: false, regex: '${rb_opened}', expect: 1}
+      say: No second opening was reported.
+    - assert_log: {since: 'mark:open', errors: false, regex: 'Undock: UD_None -> UD_Watching \(docked at Active_World 80101 in the dock planet''s view: Zoom Out leaves the dock\)', expect: 1}
+      say: The mod got ready to leave the Noveria dock once.
+    - assert_kismet: {since: 'mark:open', order: ['${rb_k_stream}', '${rb_k_done}', '${rb_k_active}']}
+      say: The game loaded the map's level, waited until it was in, then started the map, in that order.
+    - assert_kismet: {since: 'mark:open', contains: '${rb_k_active}', expect: 1}
+      say: The game started the map once.
+    - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80101}
+      say: The map's camera is on Noveria.
+    - mark: rb_close
+      say: The test notes where the game's logs are now, just before the button.
+    - use: {macro: PAD, with: {button: X}}
+    - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+      say: The controller's X closes the map at once.
+    - wait_until:
+        log: {regex: 'Undock: UD_Watching -> UD_None \(the map paused or closed\)', since: 'mark:rb_close'}
+        expect: 1
+        timeout: 5
+        poll: 0.1
+      say: The mod stops waiting for a zoom out because the map closed.
+    - wait_until: {kismet: {contains: '${airlock_open}', since: 'mark:rb_close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+      say: The Normandy's airlock opens again, because the ship is still docked.
+
+  # A docked opening in the close-up, then the departure option off in memory (as in the 2026-12-05 round). Ends with
+  # the map open in the close-up, the mod not waiting for a zoom out, so Esc there is the game's own zoom out. Each
+  # check that uses it puts bUndockOnZoomOut back in its cleanup.
+  RB_OPTION_OFF:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 4}}
+    - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+      say: The mod gets ready to leave the dock if the player zooms out.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:open', errors: false, regex: 'Sink: id \d+ at index \d+ of \d+, self-test passed', expect: 1}
+      say: The mod's listener for Back and Esc passed its own test in this opening.
+    - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+      say: The game still places the Normandy docked at Noveria.
+    - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+      say: No remembered spot pulls the map away from the dock.
+    - mark: rb_option
+      say: The test notes where the game's logs are now, before it turns the option off.
+    - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: false}
+      say: The test turns the option to leave the dock with a zoom out off, in memory only. The check's cleanup turns it on again.
+    - wait_until:
+        log: {regex: 'Undock: UD_Watching -> UD_None \(bUndockOnZoomOut is off\)', since: 'mark:rb_option'}
+        expect: 1
+        timeout: 5
+        poll: 0.1
+      say: The mod stops waiting for a zoom out, since the option is off.
+    - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_None, stable: 1, timeout: 5, poll: 0.1}
+      say: The mod stays that way, so Esc can no longer start the departure.
+
+  # After RB_OPTION_OFF: Esc in the close-up, the game's own zoom out to Pax's system view, still docked. Sets mark
+  # rb_zoom.
+  RB_TO_SYSTEM:
+    - mark: rb_zoom
+      say: The test notes where the game's logs are now, just before the key.
+    - use: {macro: PRESS, with: {key: esc}}
+    - use: {macro: SETTLED, with: {level: 3}}
+    - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+      say: Esc now closes the map, as it does over any star system.
+    - wait_until: {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}, timeout: 8, poll: 0.1}
+      say: The ring at the edge of the Pax system is up.
+    - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+      say: The mod remembers where the ship is in this star system.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:rb_zoom', errors: false, regex: 'Undock: ', expect: 0}
+      say: The mod did nothing about the dock at the zoom out, since the option is off.
+    - assert_log: {since: 'mark:rb_zoom', errors: false, regex: 'Spot: KS_None -> KS_Noted \(level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80101\)', expect: 1}
+      say: The mod noted a spot in the Pax system, with the ship still docked.
+    - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+      say: The game still places the Normandy docked at Noveria.
+    - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80101}
+      say: The map shows the Pax system from the dock, as the game's own zoom out does.
+
+  # Presses the controller's X twice a second until the map is closed: at most 12 presses. The second branch never
+  # holds (no map is named no-such-map): it only presses while the map is open.
+  RB_PADX_UNTIL_CLOSED:
+    - wait_until:
+        any:
+          - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+          - all:
+              - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_X]}, expect: {ne: no-such-value}}
+              - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_X_RELEASE]}, expect: {ne: no-such-value}}
+              - {status: map, expect: no-such-map}
+        timeout: 6
+        poll: 0.5
+      say: The test presses the controller's X about twice a second, twelve times at most, until the map closes.
+
+  # Right after a close: the map is closed and every state of the mod on it is at rest.
+  RB_REST:
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+          - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+          - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+          - {get: {object: '${dir}', property: Edge}, expect: EG_Off}
+          - {get: {object: '${dir}', property: Gate}, expect: G_Vanilla}
+          - {get: {object: '${dir}', property: PadB}, expect: PB_Vanilla}
+        stable: 0.5
+        timeout: 5
+        poll: 0.1
+      say: The map is closed, and everything the mod was doing on it is at rest.
+
+  # CLOSE-03 after a close: nothing of the opening is left (Cleanup in src/GalaxyMapNormandyDirector.uc).
+  RB_LEFT_BEHIND:
+    - use: RB_REST
+    - use: MAP_STATE_BACK
+    - wait_until: {get: {object: '${dir}', property: SFXState}, expect: ESS_Released, timeout: 10, poll: 0.1}
+      say: Once the flight sound has faded out, the mod lets go of its ship and sound files.
+    - live_get: {object: '${dir}', property: Ship, expect: {null: true}}
+      say: The ship model is gone.
+    - wait_until: {get: {object: '${relay}', property: RelayState}, expect: RS_Released, timeout: 5, poll: 0.1}
+      say: The mass relay's model and effects are let go.
+    - live_get: {object: '${dir}', property: EdgeArrows, expect: {len: 0}}
+      say: No arrow of the ring at the edge is left.
+    # proven in game 2026-12-07 (was inferred): Cleanup empties these on every tick of a closed map (from the code); never read live after a close.
+    - live_get: {object: '${dir}', property: EngineTrails, expect: {len: 0}}
+      say: No engine trail is left.
+    - live_get: {object: '${dir}', property: bRelayHovered, expect: false}
+      say: The mod no longer thinks the cursor is on the relay.
+    - live_get: {object: '${dir}', property: RelayCircle, expect: {null: true}}
+      say: The relay's orbit line is gone.
+    - assert: {status: map, expect: BIOA_ICE00}
+      say: The game is still in the same level.
+    - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+      say: The Normandy is still docked at Noveria.
+
+  # A reopen after a close at an odd moment: the map stands still on Noveria up close or at the kept spot (KS_Waiting
+  # until the spot is back), opened once, nothing running, and away from the close-up one ship with its four trails.
+  RB_REOPEN_ANY:
+    - use: OPEN_MAP
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: KeptSpot}, expect: {in: [KS_None, KS_Noted]}}
+          - {get: {object: '${cam}', property: m_nCurrentState}, expect: {in: [2, 3, 4]}}
+          - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+          - {get: {object: '${cam}', property: m_bPaused}, expect: false}
+        stable: 1
+        timeout: 20
+        poll: 0.1
+      say: The map opens and stands still, on Noveria up close or at the spot the mod remembered.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:open', errors: false, regex: '${rb_opened}', expect: 1}
+      say: The map opened once.
+    - assert_log: {since: 'mark:open', errors: false, regex: 'Map opened at level 4, Active_World 80101$', expect: 1}
+      say: The game opened it on Noveria up close, as at any docked opening.
+    - live_get: {object: '${dir}', property: Trip, expect: RT_None}
+      say: No relay trip runs.
+    - live_get: {object: '${dir}', property: Undock, expect: UD_None}
+      say: The mod does not wait for a zoom out, since the option is still off.
+    - assert:
+        any:
+          - {get: {object: '${cam}', property: m_nCurrentState}, expect: 4}
+          - all:
+              - {get: {object: '${ship}', property: bHidden}, expect: false}
+              - {get: {object: '${dir}', property: EngineTrails}, expect: {len: 4}}
+      say: Unless the map stands on Noveria up close, the one ship is drawn with its four engine trails.
+
+  # A reopen at the spot kept at a close gate (use with: {level: 3} or {level: 2}). The docked game opens in the
+  # close-up and the mod takes the map back to the spot (the lines of the 2026-12-05 round).
+  RB_REOPEN_SPOT:
+    - use: OPEN_MAP
+    - use: SETTLED
+    - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+      say: The mod has put the ship back where it was left.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:open', errors: false, regex: '${rb_opened}', expect: 1}
+      say: The map opened once.
+    - assert_log:
+        since: 'mark:open'
+        errors: false
+        order:
+          - 'Map opened at level 4, Active_World 80101$'
+          - 'Spot: KS_Noted -> KS_Waiting \(map opened at level 4, Active_World 80101: back to level ${level}, '
+          - 'Spot: KS_Waiting -> KS_Placed \(level ${level}, .*, from level 4 after '
+          - 'Spot: KS_Placed -> KS_Noted \(restored\)'
+      say: The map opened on Noveria up close, then the mod took it back to the remembered spot.
+    - live_get: {object: '${dir}', property: Trip, expect: RT_None}
+      say: No relay trip runs.
+    - live_get: {object: '${dir}', property: Undock, expect: UD_None}
+      say: The mod does not wait for a zoom out, since the option is still off.
+
+  # One Esc at a gate: the map closes at once and the mod keeps the spot. Use with: {gate: G_SystemClose, level: 3}.
+  RB_ESC_CLOSE:
+    - mark: rb_close
+      say: The test notes where the game's logs are now, just before the key.
+    - use: {macro: PRESS, with: {key: esc}}
+    - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+      say: Esc closes the map at once.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:rb_close', errors: false, regex: 'Back \(BS_Other\) at ${gate}: the map closed', expect: 1}
+      say: The mod closed the map because of Esc, once.
+    - assert_log: {since: 'mark:rb_close', errors: false, regex: '${rb_on_way_out}', expect: 0}
+      say: No key reached the map while it was closing.
+    - assert_log: {since: 'mark:rb_close', errors: false, regex: 'Spot: kept level ${level}, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80101', expect: 1}
+      say: The mod keeps the ship's spot for the next opening.
+    - use: RB_REST
+
+  # Three Esc in a row at a gate (use with: {gate: G_SystemClose, level: 3}): one close, then whatever the other two
+  # reached is taken back. Sets mark rb_mash.
+  RB_ESC_MASH:
+    - mark: rb_mash
+      say: The test notes where the game's logs are now, just before the keys.
+    - key: {key: esc, hold_ms: 60, times: 3, gap_ms: 100}
+      say: The test presses Esc three times in a row, as fast as it can send keys (about half a second apart). The first press closes the map, the others reach whatever comes next.
+    - use: RB_NOT_PAUSED
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:rb_mash', errors: false, regex: 'Back \(BS_Other\) at ${gate}: the map closed', expect: 1}
+      say: The mod closed the map once, whatever the other presses did.
+    - assert_log: {since: 'mark:rb_mash', errors: false, regex: '${rb_on_way_out}', expect: {max: 2}}
+      say: At most the two extra presses reached the map while it was closing, and the mod sent nothing to it then.
+    - assert_log: {since: 'mark:rb_mash', errors: false, regex: 'Spot: kept level ${level}, ', expect: 1}
+      say: The mod kept the ship's spot once.
+    - assert_log: {since: 'mark:rb_mash', errors: false, regex: '${rb_opened}', expect: 0}
+      say: No press opened the map again.
+    - use: RB_REST
+
+  # Takes back a pause that extra Esc presses left: Pause Anytime's world pause through the console's InputKey (the
+  # Pause Anytime auto test's path, 2026-11-20), the game's pause menu with the controller's B (never sent this way, so
+  # the wait is optional). Its branches after the first never hold (no map is named no-such-map): they only press. At
+  # most 12 polls. Also used in cleanups.
+  RB_UNPAUSE:
+    # inferred: the controller's B closing the game's pause menu through HandleInputEvent was never tried.
+    - wait_until:
+        any:
+          - all:
+              - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+              - {status: bPlayersOnly, expect: false}
+              - {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+          - all:
+              - {get: {object: '${world}', property: Pauser}, expect: {null: false}}
+              - {call: {object: '${rb_console}', function: InputKey, args: [0, Escape, 0, 1.0, false]}, expect: {ne: no-such-value}}
+              - {call: {object: '${rb_console}', function: InputKey, args: [0, Escape, 1, 1.0, false]}, expect: {ne: no-such-value}}
+              - {status: map, expect: no-such-map}
+          - all:
+              - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+              - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+              - {status: bPlayersOnly, expect: true}
+              - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_B]}, expect: {ne: no-such-value}}
+              - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_B_RELEASE]}, expect: {ne: no-such-value}}
+              - {status: map, expect: no-such-map}
+        stable: 1.5
+        timeout: 12
+        poll: 1
+      optional: true
+      say: If an extra press paused the game, the test resumes it, at most twelve times, until the map is closed and nothing pauses the game for a second and a half.
+
+  # After a mash: RB_UNPAUSE, then the game must run.
+  RB_NOT_PAUSED:
+    - use: RB_UNPAUSE
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+          - {status: bPlayersOnly, expect: false}
+          - {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+        stable: 1
+        timeout: 5
+        poll: 0.25
+      say: The map is closed and the game runs, with no pause menu and no pause from Pause Anytime left.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is at Port Hanshan on Noveria, where test save 99 starts.
+  - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+    say: The game places the Normandy docked at Noveria, as test save 99 does.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The Normandy is not locked down, so it is free to leave the dock.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: Undock, expect: UD_None}
+    say: The mod is not in the middle of a departure.
+  - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+    say: The mod remembers no spot yet in this game.
+  - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
+    say: The option to leave the dock with a zoom out is on, as it is by default.
+  - live_get: {object: '${dir}', property: bRememberSpot, expect: true}
+    say: The option to open the map again where the ship was left is on, as it is by default.
+  - live_get: {object: '${dir}', property: bSpotFromPlanetView, expect: true}
+    say: That option also works from Noveria's close-up, as it does by default.
+  - live_get: {object: '${dir}', property: bSystemEdge, expect: true}
+    say: The ring at the edge of a star system is on, as it is by default.
+  - assert: {status: bPlayersOnly, expect: false}
+    say: No menu holds the game.
+  - assert: {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+    say: Pause Anytime does not hold the game either.
+
+checks:
+  - id: docked-opens-every-time
+    row: ROBUST-05
+    title: Docked at Noveria, the map opens on Noveria up close eight times in a row
+    say: You open and close the galaxy map eight times in a row while docked at Noveria. Every time, the game loads the map, the map opens on Noveria up close ready to leave the dock, and the controller's X closes it again with the Normandy still docked.
+    steps:
+      - use: RB_DOCKED_ROUND
+      - use: RB_DOCKED_ROUND
+      - use: RB_DOCKED_ROUND
+      - use: RB_DOCKED_ROUND
+      - use: RB_DOCKED_ROUND
+      - use: RB_DOCKED_ROUND
+      - use: RB_DOCKED_ROUND
+      - use: RB_DOCKED_ROUND
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: check, errors: false, regex: 'Map opened at level 4, Active_World 80101$', expect: 8}
+        say: Over the eight rounds, the map opened eight times, each on Noveria up close.
+      - assert_kismet: {since: check, contains: '${rb_k_active}', expect: 8}
+        say: The game started the map eight times.
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: The Normandy is still docked at Noveria.
+      - use: GMN_CLEAN
+    cleanup:
+      # Kept in the results: the streaming levels still pending, if an opening hung.
+      - status: {}
+        say: The test notes the game's state, for the report if an opening hung.
+      - use: CLOSE_MAP
+
+  - id: close-during-zoom
+    row: CLOSE-03
+    title: The controller's X pressed during the zoom out of Noveria's close-up crashes nothing and leaves nothing behind
+    say: With the departure option off in memory, you press Esc in Noveria's close-up and press the controller's X again and again while the map zooms out. The map closes without a crash, nothing the mod did on the map is left running, and the next opening is clean, with one ship.
+    steps:
+      - use: RB_OPTION_OFF
+      - mark: rb_act
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - use: RB_PADX_UNTIL_CLOSED
+      - use: RB_LEFT_BEHIND
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'Undock: ', expect: 0}
+        say: The mod did nothing about the dock, since the option is off.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'SFX package let go: the next garbage collection frees it', expect: {max: 1}}
+        say: The mod let go of its ship and sound files at most once (only if the ship was made before the close).
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: '${rb_opened}', expect: 0}
+        say: Nothing opened the map again.
+      - use: RB_REOPEN_ANY
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
+        say: The test turns the option to leave the dock with a zoom out on again, as it is by default.
+
+  - id: close-during-edge-rise
+    row: CLOSE-03
+    title: The controller's X pressed while the ship leaves the Pax system at the edge crashes nothing and leaves nothing behind
+    say: Still docked, with the departure option off in memory, you zoom out to the Pax system and fly the ship past the ring at its edge. As the map starts to rise to cluster view you press the controller's X again and again. The map closes without a crash, the ring and its arrows are gone, and the next opening is clean.
+    steps:
+      - use: RB_OPTION_OFF
+      - use: RB_TO_SYSTEM
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up and the ship is inside it.
+      - mark: rb_act
+        say: The test notes where the game's logs are now, before the flight.
+      - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+      # proven in game 2026-12-07 (was inferred): the way out at the edge was seen undocked only (20-pax-system); its code does not read the dock.
+      - wait_until:
+          log: {regex: 'Edge: EG_Armed -> EG_Leaving \(the ship is \S+ from the star, past the edge at \S+\)', since: 'mark:rb_act'}
+          expect: {min: 1}
+          timeout: 20
+          poll: 0.05
+        say: The ship crosses the ring and the mod starts the way out.
+      - use: RB_PADX_UNTIL_CLOSED
+      - use: RB_LEFT_BEHIND
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      # proven in game 2026-12-07 (was inferred): as above.
+      - assert_log:
+          since: 'mark:rb_act'
+          errors: false
+          order:
+            - 'Edge: EG_Armed -> EG_Leaving \(the ship is '
+            - 'Edge: EG_Leaving -> EG_Off \((at cluster view|the map paused or closed)\)'
+        say: The way out started, then ended once, at cluster view or with the close.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'Edge: EG_\w+ -> EG_(Building|Armed|Waiting) ', expect: 0}
+        say: The ring did not come back up after the way out started.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'SFX package let go: the next garbage collection frees it', expect: 1}
+        say: The mod let go of its ship and sound files once for this close.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'Undock: ', expect: 0}
+        say: The mod did nothing about the dock, since the option is off.
+      - use: RB_REOPEN_ANY
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
+        say: The test turns the option to leave the dock with a zoom out on again, as it is by default.
+
+  - id: close-right-after-relay-press
+    row: CLOSE-03
+    title: The controller's X pressed right after a relay press crashes nothing, ends the trip and leaves nothing behind
+    say: Still docked, with the departure option off in memory, you zoom out to the Pax system, put the cursor on the mass relay and press the controller's A, then X again and again while the map pulls out to the galaxy. The map closes without a crash, the relay trip ends, the relay's label and orbit line are gone, and the next opening is back on the relay with one ship and no trip running.
+    steps:
+      - use: RB_OPTION_OFF
+      - use: RB_TO_SYSTEM
+      - use: HOVER_RELAY
+      # A number, not the list: the mod lets its models go at a close and makes new ones at the next opening, so the
+      # objects differ after a reopen (4 each time on 2026-12-07, with new names).
+      - assert: {count: {class: DynamicSMActor_Spawnable}, expect: {min: 1}}
+        save_as: rb_dsm_before
+        say: The test counts the movable models in the level (the ship, the ring at the edge, its arrows and more).
+      - mark: rb_act
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: A}}
+      - use: RB_PADX_UNTIL_CLOSED
+      - use: RB_LEFT_BEHIND
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:rb_act'
+          errors: false
+          order:
+            - 'Trip: RT_None -> RT_Rising \(relay pressed \(\w+\)\)'
+            - 'Trip: RT_(Rising|Galaxy) -> RT_None \(the map closed\)'
+        say: The relay press started the pull-out, and the close ended the trip.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'Trip: RT_\w+ -> RT_None ', expect: 1}
+        say: The trip ended once.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'Relay look: _root\.gmnRelayTag \w+ -> none, (gone with its panel|removed from the movie)', expect: 1}
+        say: The relay's label went with the map's screen.
+      # proven in game 2026-12-07 (was inferred): Pax's relay orbit line was never seen in a log line (the Citadel's system has none).
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'Relay: orbit line down \(relay pressed\)', expect: 1}
+        say: The relay's orbit line came down at the press.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'SFX package let go: the next garbage collection frees it', expect: 1}
+        say: The mod let go of its ship and sound files once for this close.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'Spot: kept level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80101', expect: 1}
+        say: The mod kept the spot from before the pull-out, in the Pax system view.
+      - assert_log: {since: 'mark:rb_act', errors: false, regex: 'Undock: ', expect: 0}
+        say: The mod did nothing about the dock, since the option is off.
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - wait_until:
+          all:
+            - {get: {object: '${relay}', property: RelayState}, expect: RS_Shown}
+            - {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}}
+          timeout: 8
+          poll: 0.1
+        say: The mass relay and the ring at the edge are back in the Pax system.
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The ship is drawn.
+      - live_get: {object: '${dir}', property: EngineTrails, expect: {len: 4}}
+        say: The ship has its four engine trails, so it was made once for this opening.
+      - count: {find: {class: DynamicSMActor_Spawnable}, expect: '${rb_dsm_before}'}
+        say: The level holds as many movable models as before the press, so no old ship or arrow was left behind.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
+        say: The test turns the option to leave the dock with a zoom out on again, as it is by default.
+
+  - id: esc-system-gate
+    row: ROBUST-04
+    title: Esc over the Pax system closes the map five times in a row, and three Esc in a row close it once
+    say: Still docked, with the departure option off in memory, you zoom out to the Pax system. Esc closes the map at once, five times in a row, and each time the map opens again at the same spot. Then you press Esc three times in a row. The map closes once, the game does not crash, and nothing stays paused.
+    steps:
+      - use: RB_OPTION_OFF
+      - use: RB_TO_SYSTEM
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_SystemClose, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_SystemClose, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_SystemClose, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_SystemClose, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_SystemClose, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_MASH, with: {gate: G_SystemClose, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: The Normandy is still docked at Noveria.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: RB_UNPAUSE
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
+        say: The test turns the option to leave the dock with a zoom out on again, as it is by default.
+
+  - id: esc-relay-gate
+    row: ROBUST-04
+    title: Esc with the cursor on the mass relay closes the map five times in a row, and three Esc in a row close it once
+    say: Still docked, with the departure option off in memory, you zoom out to the Pax system and put the cursor on the mass relay. Esc closes the map at once, five times in a row, each time after the map opens again. Then you press Esc three times in a row on the relay. The map closes once, the game does not crash, and nothing stays paused.
+    steps:
+      - use: RB_OPTION_OFF
+      - use: RB_TO_SYSTEM
+      - use: HOVER_RELAY
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_RelayHover, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_RelayHover, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_RelayHover, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_RelayHover, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_RelayHover, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: RB_ESC_MASH, with: {gate: G_RelayHover, level: 3}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 3}}
+      - wait_until: {get: {object: '${relay}', property: RelayState}, expect: RS_Shown, timeout: 8, poll: 0.1}
+        say: The mass relay is drawn again.
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: The Normandy is still docked at Noveria.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: RB_UNPAUSE
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
+        say: The test turns the option to leave the dock with a zoom out on again, as it is by default.
+
+  - id: esc-cluster-gate
+    row: ROBUST-04
+    title: Esc in cluster view closes the map five times in a row, and three Esc in a row close it once
+    say: Still docked, with the departure option off in memory, you fly the ship past the ring at the edge of the Pax system up to cluster view. Esc closes the map at once, five times in a row, and each time the map opens again in cluster view at the same spot. Then you press Esc three times in a row. The map closes once, the game does not crash, and nothing stays paused.
+    steps:
+      - use: RB_OPTION_OFF
+      - use: RB_TO_SYSTEM
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up and the ship is inside it.
+      - mark: rb_edge
+        say: The test notes where the game's logs are now, before the flight.
+      - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+      # proven in game 2026-12-07 (was inferred): the way out at the edge was seen undocked only (20-pax-system); its code does not read the dock.
+      - wait_until:
+          log: {regex: 'Edge: EG_Armed -> EG_Leaving \(the ship is \S+ from the star, past the edge at \S+\)', since: 'mark:rb_edge'}
+          expect: {min: 1}
+          timeout: 20
+          poll: 0.25
+        say: The ship crosses the ring and the mod starts the way out.
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: Esc now closes the map, as it does in the Normandy's own cluster.
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: 'Nobody travelled: the Normandy is still docked at Noveria.'
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_ClusterClose, level: 2}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_ClusterClose, level: 2}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_ClusterClose, level: 2}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_ClusterClose, level: 2}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_CLOSE, with: {gate: G_ClusterClose, level: 2}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here again.
+      - use: {macro: RB_ESC_MASH, with: {gate: G_ClusterClose, level: 2}}
+      - use: {macro: RB_REOPEN_SPOT, with: {level: 2}}
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: The Normandy is still docked at Noveria.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: RB_UNPAUSE
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
+        say: The test turns the option to leave the dock with a zoom out on again, as it is by default.
+
+  # The one check that changes the game: it leaves the Normandy undocked over Pax. Two test runs at the Citadel
+  # (2026-12-05) gave one departure for 30 Esc about 110 ms apart, and for the controller's X every 300 ms through the
+  # departure. Six Esc here: the first plays the departure, the others land in its cutscene, where each one flips Pause
+  # Anytime's world pause (seen in Pause Anytime's log in an earlier run), so the loop resumes a pause left over.
+  - id: esc-mash-around-departure
+    row: UNDOCK-09
+    title: Esc mashed in Noveria's close-up and the controller's X mashed through the departure give one departure, undocked
+    say: With the departure option on again, you open the map at the Noveria dock and press Esc six times in a row, then the controller's X every few seconds until the map is closed. The departure plays once, the map comes back over the Pax system with the ship out of the dock, X then closes it, no second departure plays and nothing stays paused. The map then opens over Pax.
+    steps:
+      - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
+        say: The option to leave the dock with a zoom out is on, as it is by default.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod is ready to leave the dock if the player zooms out.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+        say: The mod forgot the spots the checks before kept, since the ship is docked and the option is on.
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: The game still places the Normandy docked at Noveria, so a zoom out leaves the dock.
+      # proven in game 2026-12-07 (was inferred): the relay movie's Kismet object and its play count were read in one series of earlier test runs only.
+      - snapshot: {name: rb_relay_movie, object: '${relay_movie}', props: [ActivateCount]}
+        say: The test notes how many times the mass relay movie has played.
+      - mark: rb_press
+        say: The test notes where the game's logs are now, just before the keys.
+      - key: {key: esc, hold_ms: 60, times: 6, gap_ms: 100}
+        save_as: rb_esc
+        say: The test presses Esc six times in a row, as fast as it can send keys (about half a second apart). The first press starts the departure, the others land in it.
+      # At most 12 polls: each presses X, and resumes Pause Anytime's pause first if one is left. The branches after
+      # the first never hold (no map is named no-such-map). The first holds once the departure is back, the map closed
+      # and nothing pauses the game.
+      - wait_until:
+          any:
+            - all:
+                - {log: {regex: 'Undock: UD_Away -> UD_None \(', since: 'mark:rb_press'}, expect: {min: 1}}
+                - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+                - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+                - {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+                - {status: bPlayersOnly, expect: false}
+            - all:
+                - {get: {object: '${world}', property: Pauser}, expect: {null: false}}
+                - {call: {object: '${rb_console}', function: InputKey, args: [0, Escape, 0, 1.0, false]}, expect: {ne: no-such-value}}
+                - {call: {object: '${rb_console}', function: InputKey, args: [0, Escape, 1, 1.0, false]}, expect: {ne: no-such-value}}
+                - {status: map, expect: no-such-map}
+            - all:
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_X]}, expect: {ne: no-such-value}}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_X_RELEASE]}, expect: {ne: no-such-value}}
+                - {status: map, expect: no-such-map}
+          timeout: 36
+          poll: 3
+        say: The test presses the controller's X every three seconds, twelve times at most, and resumes the game if an Esc left it paused, until the departure is over and the map is closed.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:rb_press', errors: false, regex: 'Undock: UD_Watching -> UD_Sent ', expect: 1}
+        say: The departure started once.
+      - assert_log:
+          since: 'mark:rb_press'
+          errors: false
+          order:
+            - 'Undock: UD_Watching -> UD_Sent \((the player''s zoom out of the dock planet''s view|the zoom out ended before a tick saw it): Active_World 80101 -> 80100, '
+            - 'Undock: UD_Sent -> UD_Away \('
+            - 'Undock: UD_Away -> UD_None \((undocked: Active_World 80100, Previous_Active_World 80100, |the map closed during the departure\))'
+          only: 'Undock: UD_'
+        say: One departure, its three steps in order, and no other change of the dock state.
+      - assert_log: {since: 'mark:rb_press', errors: false, regex: 'Undock: UD_None -> UD_Watching', expect: 0}
+        say: The mod never got ready to leave a dock again, so no second departure could start.
+      - assert:
+          elapsed:
+            from: {log: 'Undock: UD_Watching -> UD_Sent ', since: 'mark:rb_press'}
+            to: {log: 'Undock: UD_Away -> UD_None \(', since: 'mark:rb_press'}
+          expect: {min: 10, max: 40}
+          warn: {min: 15, max: 25}
+        say: The departure took 15 to 25 seconds (seen about 18, plus any pause an Esc left). Outside 10 to 40 seconds is a failure.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The game now places the Normandy in the Pax system, out of the dock.
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The first of the three game links the mod borrowed for the departure is the game's own again.
+      - live_get: {object: '${undock_r2}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: TravelScene.SeqAct_FinishSequence_0}}
+        say: The second borrowed link is the game's own again.
+      - live_get: {object: '${undock_r3}', property: 'OutputLinks[0].Links[0].LinkedOp', expect: {contains: GalaxyMap.TransitionEvents}}
+        say: The third borrowed link is the game's own again.
+      - wait_until: {kismet: {contains: '${airlock_locked}', since: 'mark:rb_press'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+        say: The Normandy's airlock locks after the close, because the ship is no longer docked.
+      # proven in game 2026-12-07 (was inferred): the departure's own Kismet was never read for an airlock line.
+      - assert_kismet: {since: 'mark:rb_press', contains: '${airlock_open}', expect: 0}
+        say: The airlock never opened since the keys, so the game never took the ship for docked again.
+      # proven in game 2026-12-07 (was inferred): see the snapshot above.
+      - compare: {snapshot: rb_relay_movie}
+        say: No mass relay movie played, since leaving a dock is not a relay jump.
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: The game is still in the same level, with no loading screen left.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_None, stable: 2, timeout: 5, poll: 0.1}
+        say: The mod does not offer to leave a dock, since the ship is already out.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Map opened at level 3, Active_World 80100$', expect: 1}
+        say: The map opened once, over the Pax system.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Undock: ', expect: 0}
+        say: The mod did nothing about a dock in this opening.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
+        say: The map's camera is on the Pax system.
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The ship is drawn.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: RB_UNPAUSE
+
+  - id: game-still-runs
+    row: ROBUST-02, ROBUST-01
+    title: After all of this the game still runs, the map still opens, and the mod wrote no failure line in this whole file
+    say: After every close, mash and departure above, the game is still running and nothing pauses it, the galaxy map still opens over the Pax system, the game logged no rendering crash, and over this whole file the mod reported nothing that failed and caused no script error.
+    steps:
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: The game is still at Port Hanshan on Noveria.
+      - assert: {status: bPlayersOnly, expect: false}
+        say: No menu holds the game.
+      - assert: {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+        say: Pause Anytime does not hold the game either.
+      - live_get: {object: '${world}', property: TimeSeconds}
+        save_as: rb_time
+        say: The test reads the game's clock.
+      - live_get: {object: '${dir}', property: TickCount}
+        save_as: rb_ticks
+        say: The test reads how many frames the mod's helper has run so far.
+      - sleep: 2
+        say: The test waits two seconds.
+      - live_get: {object: '${world}', property: TimeSeconds, expect: {gt: '${rb_time}'}}
+        say: The game's clock went on, so the world is not paused.
+      - live_get: {object: '${dir}', property: TickCount, expect: {gt: '${rb_ticks}'}}
+        say: The mod's helper ran more frames, so it is alive.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: '${rb_opened}', expect: 1}
+        say: The map opened once.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still out in the Pax system.
+      - assert_log: {since: file, errors: false, regex: 'Rendering thread exception', expect: 0}
+        say: The game logged no crash of its drawing thread since this file began.
+      - use: GMN_FILE_CLEAN
+    cleanup:
+      - use: CLOSE_MAP

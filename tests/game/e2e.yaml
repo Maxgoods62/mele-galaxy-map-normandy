@@ -1,0 +1,13 @@
+# The in-game test run of Galaxy Map Normandy for the toolkit's e2e.py (README.md says how to run it). The build
+# command runs in the repo's root folder, with MELE_BUILD set to a build folder of e2e.py's own; the dist folder is
+# looked for in that build folder first, then in the repo's root. Suite files are named relative to this folder. Each
+# run starts the game straight into its developer save slot, then runs its suite files in this order in that one game.
+# This file is not a suite: run the folder through e2e.py, which splits it into its game starts.
+mod: Galaxy Map Normandy
+dlc: DLC_MOD_GalaxyMapNormandy
+build: {command: ./build.sh, dist: dist/Galaxy Map Normandy}
+runs:
+  - {name: noveria, slot: 99, map: BIOA_ICE00, suites: [00-smoke.yaml, 10-noveria-dock.yaml, 20-pax-system.yaml, 22-pax-flight.yaml, 21-relay.yaml]}
+  - {name: noveria-travel, slot: 99, map: BIOA_ICE00, suites: [10-noveria-dock.yaml, 23-cluster-travel.yaml]}
+  - {name: robust, slot: 99, map: BIOA_ICE00, suites: [24-robust.yaml]}
+  - {name: citadel, slot: 98, map: BIOA_STA00, suites: [29-citadel-refusals.yaml, 30-citadel-dock.yaml]}

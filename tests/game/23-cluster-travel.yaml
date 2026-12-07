@@ -1,0 +1,603 @@
+# Travel inside the Normandy's own cluster, from the state 10-noveria-dock left (plot ints 13 and 45 = 80100, the map
+# closed, a spot kept in Pax's system view at level 3). It runs in its own game start, "noveria-travel" (developer
+# save 99: 10-noveria-dock, then this file), and is the last file of that start: it travels, and never saves.
+# Use cases: EDGE-02 and RELAY-04 (the close) over Pax, SPOT-04 with PAD-02, DIVE-03 (the controller's A route; the
+# mouse route is DIVE-02 in 20-pax-system), DIVE-08 (the cursor on another cluster), then the one check that changes
+# the world: CLUSTER-01, ENTRY-01 by state only, SPOT-06 (a travel), RELAY-04 and EDGE-02 in Strenuus, the other
+# system of the Horse Head Nebula (not a relay system, and listed with no story call of its own). The story transmission
+# that plays on the way (sp125) is not Strenuus's: test save 99 has it pending and it starts on this travel (an earlier
+# test saw it start on a pick of Pax too).
+# Test save 99's story transmission starts on this travel in every fresh game of that save: the travel check makes
+# sure it starts and answers it with the controller's A, as JUMP-02 in 21-relay does.
+# The only director field this file changes is TraceTime (one log line per tick, a test aid), always put back to 0 in
+# the cleanup. Left out: see README.md.
+suite: gmn
+id: 23-cluster-travel
+title: Travel inside the Normandy's cluster
+say: What the galaxy map does around Pax and on a travel to Strenuus, the other star system of the same cluster. The ring at the edge of Pax points to Strenuus, closing the map from the galaxy view keeps your spot, the dive back to the relay never shows the cluster view, and picking Strenuus takes the Normandy there with no question, no fly-by movie and no black screen, the ship already waiting at the edge of the new system.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  # Strenuus, the other shown system of the Horse Head Nebula (string id 135810, System02 of the cluster), read in
+  # earlier test runs (the 2026-11-25 entry runs moved the cursor onto it by this path).
+  ct_strenuus: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135810
+  # The travel scene's fly-by step: the flyby row (flyby_row in _gmn_travel.yaml) leads to it on outputs 1 and 3 in the
+  # game without the mod (MAP_STATE_BACK reads those links), and it plays MovieBink_0 (relay_movie_0), the fly-by movie
+  # UCW_Loading_Flyby. It is the only op linked to it (kismet_read of the TravelScene, 2026-12-07).
+  ct_flyby: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene.BioSeqAct_BioToggleCinematicMode_4
+  # The last line of an entry into a system (LandEntry in src/GalaxyMapNormandyDirector.uc).
+  ct_entry_landed: 'Edge: EG_Landing -> EG_Armed \(landed at the entry spot\)'
+  # The last line of a dive back to the relay (SetTrip, as in 21-relay).
+  ct_dive_landed: 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)'
+
+macros:
+  # Opens the map over Pax, puts the cursor on the relay and presses it with the controller's A: the map ends at the
+  # galaxy view with the controller's B reading Cancel (as 21-relay's DIVE-01).
+  CT_TO_GALAXY:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 3}}
+    - use: HOVER_RELAY
+    - use: {macro: PAD, with: {button: A}}
+    - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+      say: The relay press pulls the map out to the galaxy view.
+    - use: {macro: SETTLED, with: {level: 1}}
+    - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Cancel, timeout: 3, poll: 0.05}
+      say: The controller's B prompt reads Cancel.
+
+  # The trace for the dive checks: one log line per game tick for about 8 seconds, put back to 0 by CT_TRACE_OFF.
+  CT_TRACE_ON:
+    - live_set: {object: '${dir}', property: TraceTime, value: 8}
+      say: The test asks the mod to write one log line per game frame for the next few seconds, in memory only. The cleanup turns it off again.
+  CT_TRACE_OFF:
+    - live_set: {object: '${dir}', property: TraceTime, value: 0}
+      say: The test turns the per-frame log lines off again.
+
+  # After a dive started at mark:dive: the frame log shows galaxy frames before and system frames after, and never a
+  # frame at cluster level. TraceTick writes "Trace: dt <s> active <bool> level <n> zoom ..." at the start of each tick.
+  CT_NO_CLUSTER_FRAME:
+    - assert_log: {since: 'mark:dive', errors: false, regex: 'Trace: dt \S+ active True level 1 zoom ', expect: {min: 1}}
+      say: The frame log covers the galaxy view before the dive, so the next two counts mean something.
+    - assert_log: {since: 'mark:dive', errors: false, regex: 'Trace: dt \S+ active True level 3 zoom ', expect: {min: 1}}
+      say: The frame log covers the system view after the dive.
+    - assert_log: {since: 'mark:dive', errors: false, regex: 'Trace: dt \S+ active True level 2 zoom ', expect: 0}
+      say: Not one frame showed the cluster view between the galaxy and the system.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is still in the Noveria level, where the Normandy left the dock.
+  - assert_plot: {int: {13: 80100, 45: 80100}}
+    say: The game places the Normandy out in the Pax system, as the Noveria file left it.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: KeptSpot, expect: KS_Noted}
+    say: The mod remembers where the ship was left on the map.
+  - live_get: {object: '${dir}', property: KeptLevel, expect: 3}
+    say: That spot is in the Pax system view.
+  - live_get: {object: '${dir}', property: KeptWorld, expect: 80100}
+    say: That spot belongs to the Pax system.
+  - live_get: {object: '${dir}', property: bRememberSpot, expect: true}
+    say: The option to open the map where the ship was left is on, as it is by default.
+  - live_get: {object: '${dir}', property: bSystemEdge, expect: true}
+    say: The ring at the edge of a star system is on, as it is by default.
+  - live_get: {object: '${dir}', property: bClusterJump, expect: true}
+    say: The mass relays are on, as they are by default.
+  - live_get: {object: '${dir}', property: bEntryAim, expect: true}
+    say: The aimed zoom into a new system is on, as it is by default.
+  - live_get: {object: '${dir}', property: DiveMode, expect: 1}
+    say: The dive back to the relay lets the game's own zoom run first, as it does by default.
+  - live_get: {object: '${dir}', property: TraceTime, expect: {max: 0}}
+    say: The per-frame log lines are off.
+
+checks:
+  - id: edge-ring-and-arrow-pax
+    row: EDGE-02, RELAY-04
+    title: Over Pax, the ring at the edge has one arrow, to Strenuus; the relay is let go when the map closes
+    say: You open the galaxy map over Pax. A thin green ring circles the system one and a half times as far out as its widest orbit, with one arrow and its name tag pointing to Strenuus, the only other system the cluster view shows. When you close the map, the mass relay and the ring's tags are let go.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up and the ship is inside it.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      # Seen in every Pax opening of the 2026-12-07 run, word for word.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Edge: EG_Building -> EG_Armed \(circle 222\.58\d* out \(widest orbit shown 148\.38\d*, the map''s 148\.38\d*\), 1 arrows; System02 \(135810\) at -83 deg \(table -83\); System03 not shown\)', expect: 1}
+        say: The mod built the ring about 222.6 map units out, with one arrow toward Strenuus and none toward the cluster's hidden third system.
+      - live_get: {object: '${dir}', property: EdgeOrbit, expect: {min: 148.38, max: 148.39}}
+        say: The ring is measured from Pax's widest orbit, about 148.4 map units.
+      # OrbitLine scales the ring mesh by a tenth of its radius: 0.1 x 1.5 x 148.3871 = 22.258.
+      - live_get: {object: '${dir}', property: 'EdgeCircle>DrawScale3D.X', expect: {min: 22.25, max: 22.27}}
+        say: The ring's size is one and a half widest orbits.
+      - assert: {distance: {a: '${dir}>EdgeCircle', b: '${centre}', axis: xy}, expect: {max: 1}}
+        say: The ring is centred on the star.
+      - live_get: {object: '${dir}', property: EdgeArrows, expect: {len: 1}}
+        say: There is exactly one arrow.
+      - live_get: {object: '${dir}', property: 'EdgeNames[0]', expect: 135810}
+        say: The arrow is Strenuus's.
+      - live_get: {object: '${dir}', property: 'EdgeSpots[0]'}
+        save_as: ct_arrow_spot
+        say: The test reads where the arrow stands.
+      - assert: {distance: {a: '${ct_arrow_spot}', b: '${centre}', axis: xy}, expect: {min: 222, max: 223.2}}
+        say: The arrow stands on the ring.
+      - wait_until: {get: {object: '${relay}', property: 'Clips[4].State'}, expect: CS_Shown, timeout: 5, poll: 0.1}
+        say: The arrow's name tag is shown.
+      - live_get: {object: '${relay}', property: 'Clips[5].State', expect: CS_None}
+        say: There is no second name tag, since there is no second arrow.
+      - live_get: {object: '${relay}', property: 'Clips[12].State', expect: {ne: CS_Shown}}
+        say: The arrow's tag has no Mass Relay box, since Strenuus has no relay.
+      - live_get: {object: '${relay}', property: View, expect: RV_System}
+        say: The mass relay is drawn in the Pax system, its home.
+      - live_get: {object: '${relay}', property: RelayState, expect: RS_Shown}
+        say: The relay's model is shown.
+      - screenshot: pax-edge-ring
+        say: A picture of the ring and its arrow over Pax.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - wait_until: {get: {object: '${relay}', property: RelayState}, expect: RS_Released, timeout: 5, poll: 0.1}
+        say: The mass relay's model and effects are let go.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Relay look: relay \w+ -> released, model, core, glow and flare let go', expect: 1}
+        say: The mod let go of the relay's model, core, glow and flare once for this close.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Relay look: _root\.gmnEdge0 shown -> none, gone with its panel', expect: 1}
+        say: The arrow's name tag went with the map's screen.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Edge: EG_Armed -> EG_Off \(the map paused or closed\)', expect: 1}
+        say: The ring came down with the map.
+      - live_get: {object: '${dir}', property: EdgeArrows, expect: {len: 0}}
+        say: No arrow is left.
+      - live_get: {object: '${dir}', property: EdgeCircle, expect: {null: true}}
+        say: No ring is left.
+      - live_get: {object: '${relay}', property: 'Clips[4].State', expect: CS_None}
+        say: No name tag is left.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: galaxy-close-keeps-spot
+    row: SPOT-04, PAD-02
+    title: At the galaxy view after the relay, X reads Exit and closes the map; it opens again on the relay
+    say: You press the mass relay over Pax with the controller. At the galaxy view the X button reads Exit, even though the game blanks it there. X closes the map, and when you open it again the ship is back on the relay, where it was before the pull-out.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: SHIP_ON_RING
+      - mark: press
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The relay press pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Cancel, timeout: 3, poll: 0.05}
+        say: The controller's B prompt reads Cancel.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_Noted}
+        say: The mod still remembers the ship's spot on the relay through the pull-out.
+      - live_get: {object: '${dir}', property: KeptLevel, expect: 3}
+        say: That spot is in the Pax system view.
+      - snapshot: {name: ct_spot_on_relay, object: '${dir}', props: [KeptLevel, KeptOffset, KeptWorld]}
+        say: The test notes the spot the mod remembers.
+      - sleep: 2
+        say: The test waits two seconds at the galaxy view, long enough for the game to blank the X button.
+      - live_get: {object: '${dir}', property: PadB, expect: PB_Cancel}
+        say: The controller's B prompt still reads Cancel.
+      # The clip is PadClip(Panel, "X") $ ".Text", the one KeepPadB reads; the panel's GetVariableFloat was read through
+      # the bridge on 2026-12-07, and the mod reads this clip itself in each relay press.
+      - live_call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlX.Text._visible], expect: true}
+        say: The X button's label is shown on the controller bar.
+      # The label's text is not read: ControlX.Text.text read empty on 2026-12-07 while the label showed, so the text
+      # field's real name inside the clip is unknown. PadXRepairs and the mod's line below prove "Exit" was put back.
+      - live_get: {object: '${dir}', property: PadXRepairs, expect: {max: 4}, warn: {min: 1, max: 1}}
+        say: The mod had to show Exit again at most four times out of the five it allows (seen once each time), so the game is not still blanking it.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'Pad B: the game blanked X at galaxy view, "Exit" shown again \(\d of at most 5\)', expect: {max: 4}, warn: {min: 1, max: 1}}
+        say: The mod wrote the same in its log.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: X}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 5, poll: 0.05}
+        say: X closes the map at the galaxy view.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Trip: RT_Galaxy -> RT_None \(the map closed\)', expect: 1}
+        say: The mod ended the relay trip because the map closed.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: kept level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80100', expect: 1}
+        say: The mod kept the spot from before the pull-out, in the Pax system view.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Pad B: PB_Cancel -> PB_Vanilla \(the map paused or closed\)', expect: 1}
+        say: The controller's B prompt went back to the game's own.
+      - sleep: 3
+        say: The test waits three seconds, in case the close started loading a level.
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: 'The game is still in the same level: closing the map at the galaxy view loaded nothing.'
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: Nobody travelled.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the ship back.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 3, Active_World 80100$'
+            - 'Spot: KS_Noted -> KS_Waiting \(map opened at level 3, Active_World 80100: back to level 3, '
+            - 'Spot: KS_Waiting -> KS_Placed \(level 3, '
+            - 'Spot: KS_Placed -> KS_Noted \(restored'
+        say: The map opened over Pax and the mod put the ship back at the spot from before the pull-out, not at the galaxy view.
+      - compare: {snapshot: ct_spot_on_relay, tol: 0.1}
+        say: The mod remembers the same spot as before the pull-out, to a tenth of a map unit.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bRelayHovered}, expect: true}
+            - {get: {object: '${dir}', property: Gate}, expect: G_RelayHover}
+          timeout: 6
+          poll: 0.1
+        say: The cursor is on the relay again, as before the pull-out.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: dive-own-cluster-pad-a
+    row: DIVE-03
+    title: Picking the Normandy's own cluster with the controller's A dives back to the relay without a cluster view
+    say: After a relay press, you press A on the controller with the cursor on the Normandy's own cluster. The map runs the game's own zoom for a moment, then cuts straight into the Pax system, and the ship stops beside the relay. No frame shows the cluster view and nobody travels.
+    steps:
+      - use: CT_TO_GALAXY
+      - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${own_cluster}'}, timeout: 5, poll: 0.1}
+        say: The cursor is on the Normandy's own cluster.
+      - use: CT_TRACE_ON
+      - mark: dive
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until:
+          log: {regex: '${ct_dive_landed}', since: 'mark:dive'}
+          expect: {min: 1}
+          timeout: 15
+          poll: 0.1
+        say: The map dives back into the Pax system and the ship stops beside the relay.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: CT_TRACE_OFF
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:dive'
+          errors: false
+          order:
+            - 'Trip: RT_Galaxy -> RT_Diving \(back to the relay \(movie, the game''s zoom\)\)'
+            - 'Relay: dive into 135809 \(Active_World 80100\), level 3, zoom '
+            - 'Trip: RT_Diving -> RT_Landing \(parked beside the relay, the zoom into system view aimed there\)'
+            - 'Relay: landed, the camera \S+ from the parked framing'
+            - 'Trip: RT_Landing -> RT_None \(landed\)'
+        say: The button started the dive with the game's own zoom, the map went straight into Pax, and the ship landed by the relay on the aimed zoom.
+      - use: CT_NO_CLUSTER_FRAME
+      # Seen 0.0005 to 0.0020 in the 2026-12-07 dives; the use case's bar is 0.02.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Relay: landed, the camera 0\.0[01]\d* from the parked framing', expect: 1}
+        say: The camera ended within 0.02 map units of the framing it aimed at, so nothing jumped at the end.
+      - assert:
+          elapsed:
+            from: {log: 'Trip: RT_Galaxy -> RT_Diving \(back to the relay', since: 'mark:dive'}
+            to: {log: 'Trip: RT_Landing -> RT_None \(landed\)', since: 'mark:dive'}
+          expect: {max: 6}
+          warn: {max: 1.5}
+        say: The dive takes about a second (seen 0.94 s). Over 6 seconds is a failure.
+      # inferred: the cluster step is held at Pax in the last builds (3 of 3 dives on 2026-12-07); a plot event in the
+      # cluster makes it run, and the dive then waits at cluster view by design.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Dive: ClusterTransition held \(TriggerCount \d+, bEnabled back to True\)', expect: 1}
+        optional: true
+        say: The mod held the game's cluster step, so no cluster view showed on the way.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'GalaxyMapNormandy\w* \S+: (Trip: RT_\w+ -> RT_Sent |Jump( to|:) |Travel prompt \()', expect: 0}
+        say: The dive sent no travel and no jump.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - use: SHIP_BY_RELAY
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The ship model is drawn again in system view.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CT_TRACE_OFF
+      - use: CLOSE_MAP
+
+  - id: dive-cursor-off-own-cluster
+    row: DIVE-08
+    title: B at the galaxy view with the cursor on another cluster still dives back to the Normandy's relay
+    say: After a relay press, you move the cursor onto the Attican Traverse, another cluster, and press B on the controller. The map does not go there; it cuts straight back into the Pax system, with no cluster view on the way, and the ship stops beside the relay.
+    steps:
+      - use: CT_TO_GALAXY
+      - teleport: {object: '${ring}', near: '${jump_cluster}'}
+        say: The test moves the map's cursor onto the Attican Traverse.
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${jump_cluster}'}}
+            - {get: {object: '${cam}', property: m_pSelectedSystem}, expect: {null: true}}
+          stable: 0.3
+          timeout: 6
+          poll: 0.1
+        say: The map highlights the Attican Traverse, not the Normandy's cluster.
+      - use: CT_TRACE_ON
+      - mark: dive
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: B}}
+      - wait_until:
+          log: {regex: '${ct_dive_landed}', since: 'mark:dive'}
+          expect: {min: 1}
+          timeout: 15
+          poll: 0.1
+        say: The map dives back into the Pax system and the ship stops beside the relay.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: CT_TRACE_OFF
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:dive'
+          errors: false
+          order:
+            - 'Back to the relay \(movie\): the cursor is not on the Normandy''s cluster; the dive cuts'
+            - 'Trip: RT_Galaxy -> RT_Diving \(back to the relay \(movie\)\)'
+            - 'Relay: dive into 135809 \(Active_World 80100\), level 3, zoom '
+            - 'Trip: RT_Diving -> RT_Landing \(parked beside the relay, the zoom into system view aimed there\)'
+            - 'Relay: landed, the camera \S+ from the parked framing'
+            - 'Trip: RT_Landing -> RT_None \(landed\)'
+        say: B saw the cursor off the Normandy's cluster, cut the dive straight into Pax, and the ship landed by the relay on the aimed zoom.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Back to the relay \(movie\): ', expect: 1}
+        say: The mod handled B once.
+      - use: CT_NO_CLUSTER_FRAME
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Relay: landed, the camera 0\.0[01]\d* from the parked framing', expect: 1}
+        say: The camera ended within 0.02 map units of the framing it aimed at.
+      - assert:
+          elapsed:
+            from: {log: 'Trip: RT_Galaxy -> RT_Diving \(back to the relay', since: 'mark:dive'}
+            to: {log: 'Trip: RT_Landing -> RT_None \(landed\)', since: 'mark:dive'}
+          expect: {max: 6}
+          warn: {max: 1}
+        say: The cut dive takes about half a second, the length of the zoom into the system. Over 6 seconds is a failure.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'GalaxyMapNormandy\w* \S+: (Trip: RT_\w+ -> RT_Sent |Jump( to|:) |Travel prompt \()', expect: 0}
+        say: The press sent no travel and no jump to the highlighted cluster.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
+        say: The map shows the Pax system.
+      - use: SHIP_BY_RELAY
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CT_TRACE_OFF
+      - use: CLOSE_MAP
+
+  # Last: the only check that changes the world (the Normandy travels to Strenuus). It answers a crew message with the
+  # controller's A, as JUMP-02 does, closes the map and opens it again in Strenuus, so no check after it depends on it.
+  - id: travel-in-cluster
+    row: CLUSTER-01, ENTRY-01, SPOT-06, RELAY-04, EDGE-02
+    title: Picking Strenuus in the cluster view travels there with no question, no fly-by and no black screen, and lands on the ship at the edge
+    say: You fly out of Pax to the cluster view and pick Strenuus. The game asks nothing, plays no fly-by movie and leaves no black screen. The map zooms straight onto the ship, already waiting just inside the ring at the edge of Strenuus on the side it came from, and the arrow to Pax carries a Mass Relay box. The spot remembered in Pax is forgotten, Strenuus shows no relay, and the next opening is in Strenuus. The test save has not heard this travel's story transmission yet, so it plays on the way, and the test answers it with the controller's A.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Travel cutscene''s flyby row, output [13]: BioSeqAct_BioToggleCinematicMode_4 -> BioSeqAct_BlackScreen_2', expect: 2}
+        say: At the opening the mod sends both routes of the travel scene's fly-by movie past it.
+      - live_get: {object: '${flyby_row}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BlackScreen_2}}
+        say: The travel scene now skips the fly-by movie on its first route.
+      - live_get: {object: '${flyby_row}', property: 'OutputLinks[3].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BlackScreen_2}}
+        say: The same on its second route.
+      - snapshot: {name: ct_flyby_before, object: '${ct_flyby}', props: [ActivateCount]}
+        say: The test notes how many times the fly-by movie's step has run.
+      - snapshot: {name: ct_relay_movie_before, object: '${relay_movie}', props: [ActivateCount]}
+        say: The test notes how many times the mass relay movie has played.
+      - snapshot: {name: ct_flyby_movie_before, object: '${relay_movie_0}', props: [ActivateCount]}
+        say: The test notes how many times the fly-by movie has played.
+      - live_get: {object: '${black_off}', property: ActivateCount}
+        save_as: ct_black_before
+        say: The test notes how many times the travel scene's step that clears the screen has run.
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up and the ship is inside it.
+      - mark: edge
+        say: The test notes where the game's logs are now, before the flight.
+      - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+      - wait_until:
+          log: {regex: 'Edge: EG_Armed -> EG_Leaving \(the ship is \S+ from the star, past the edge at \S+\)', since: 'mark:edge'}
+          expect: {min: 1}
+          timeout: 20
+          poll: 0.25
+        say: The ship crosses the ring and the map heads out of the system.
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: The map shows the Normandy's own cluster.
+      - wait_until: {get: {object: '${dir}', property: KeptLevel}, expect: 2, timeout: 5, poll: 0.1}
+        say: The mod now remembers the ship's spot in this cluster view.
+      - live_get: {object: '${dir}', property: KeptWorld, expect: 80100}
+        say: That spot still belongs to the Pax system.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system before the pick.
+      - teleport: {object: '${ring}', near: '${ct_strenuus}'}
+        say: The test moves the map's cursor onto Strenuus.
+      - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${ct_strenuus}'}, stable: 0.3, timeout: 6, poll: 0.1}
+        say: The map highlights Strenuus under the cursor.
+      - mark: pick
+        say: The test notes where the game's logs are now, just before the pick.
+      - live_call: {object: '${panel}', function: InvokeMethod, args: [selectHighlightedGalaxy]}
+        say: The test picks the highlighted system, as a mouse click does.
+      - wait_until:
+          log: {regex: 'Travel prompt \(pick of 135810\) answered Yes', since: 'mark:pick'}
+          expect: 1
+          timeout: 5
+          poll: 0.05
+        say: The mod answered the game's travel question itself, before it could be drawn.
+      # A crew message may start on the way (the 2026-11-25 runs: one call of about 70 s between the pick and the new
+      # system, the ring's entry kept through it). The waits below press A only while the game's interface reports a
+      # conversation, so A never reaches the map. Same pattern as JUMP-02 in 21-relay.
+      - wait_until:
+          any:
+            - {log: {regex: '${ct_entry_landed}', since: 'mark:pick'}, expect: {min: 1}}
+            - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+          timeout: 60
+          poll: 0.5
+        say: After the pick, the ship lands at the edge of Strenuus, or a crew message starts on the way.
+      # Test save 99 has not played the sp125 story transmission: it starts on this travel in every fresh game of that
+      # save (run of 2026-12-07, 35.7 s). If it stops playing, the in-cluster pick skipped a story call or the save
+      # changed. Answered with the pad's A on 2026-12-07. The second branch never holds (no map is named no-such-map):
+      # it only presses A while a conversation is on screen.
+      - assert: {call: {object: '${gui}', function: IsInConversation}, expect: true}
+        say: The story transmission this test save has not heard yet starts on the way, as it does without the mod. The quick travel does not skip it.
+      - wait_until:
+          any:
+            - all:
+                - {log: {regex: '${ct_entry_landed}', since: 'mark:pick'}, expect: {min: 1}}
+                - {call: {object: '${gui}', function: IsInConversation}, expect: false}
+            - all:
+                - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A]}, expect: {ne: no-such-value}}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A_RELEASE]}, expect: {ne: no-such-value}}
+                - {status: map, expect: no-such-map}
+          timeout: 150
+          poll: 2
+        say: If a crew message is on screen, the test answers it with the controller's A, and only then, until the ship has landed and no message is left.
+      - wait_until:
+          all:
+            - {log: {regex: '${ct_entry_landed}', since: 'mark:pick'}, expect: {min: 1}}
+            - {call: {object: '${gui}', function: IsInConversation}, expect: false}
+            - {get: {object: '${dir}', property: 'GalaxyCam>m_nCurrentState'}, expect: 3}
+            - {get: {object: '${dir}', property: 'GalaxyCam>m_bPaused'}, expect: false}
+          timeout: 15
+          poll: 0.25
+        say: The map is over Strenuus, the ship has landed at its edge, and no crew message is left on screen.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      # The entry's lines, from the 2026-11-25 runs Pax to Strenuus (189.0760 at 96 deg each time, with or without a
+      # crew message between the pick and the new system).
+      - assert_log:
+          since: 'mark:pick'
+          errors: false
+          order:
+            - 'Travel prompt \(pick of 135810\) answered Yes'
+            - 'Edge: EG_Off -> EG_Entering \(pick of 135810, heading -?\d+ deg, from Active_World 80100\)'
+            - 'Edge: entry \S+ from the star at 96 deg \(toward Active_World 801xx\), \S+ from the nearest planet, try \d+'
+            - 'Edge: entry aimed: start '
+            - 'Edge: EG_Entering -> EG_Building \(system view of Active_World 80200\)'
+            - 'Edge: EG_Building -> EG_Landing \(circle 226\.89\d* out \(widest orbit shown 151\.26\d*, the map''s 151\.26\d*\), 1 arrows; System01 \(135809, relay\) at 96 deg \(table 96\); System03 not shown; the entry''s zoom ends on the ship'
+            - 'Edge: landed, the camera \S+ from the entry framing'
+            - 'Edge: EG_Landing -> EG_Armed \(landed at the entry spot\)'
+          only: 'Edge: EG_\w+ -> EG_'
+        say: The pick started the entry, the mod placed the ship just inside the ring on the side of Pax, aimed the zoom at it, built the ring with its arrow to Pax first, then landed. The ring went through no other state.
+      # Seen 0.0000 to 0.0081 in the 2026-11-25 entries; the use case's bar is 0.01.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'Edge: landed, the camera 0\.00\d* from the entry framing', expect: 1}
+        say: The camera ended within a hundredth of a map unit of the framing it aimed at, so nothing moved after the landing.
+      - assert:
+          elapsed:
+            from: {log: 'Travel prompt \(pick of 135810\) answered Yes', since: 'mark:pick'}
+            to: {log: 'Edge: landed, the camera ', since: 'mark:pick'}
+          expect: {max: 150}
+          warn: {max: 50}
+        say: With the transmission the ship lands about 36 seconds after the pick (1 second without one). Over 50 seconds is a warning, over 150 a failure.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'Travel prompt \(pick of 135810\) answered Yes', expect: 1}
+        say: The mod answered the travel question once.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'GalaxyMapNormandy\w* \S+: (Travel prompt \(.*\): no message box found|System pick \()', expect: 0}
+        say: The pick went through on the first try, with no question left on screen and no refused pick.
+      - live_get: {object: '${dir}', property: 'Handler>m_bWaitingForMsgBox', expect: false}
+        say: The map waits for no answer to a question.
+      - assert_plot: {int: {13: 80200, 45: 80200}}
+        say: The game now places the Normandy in the Strenuus system.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80200}
+        say: The map's camera is on Strenuus.
+      - compare: {snapshot: ct_flyby_before}
+        say: The fly-by movie's step did not run.
+      # TravelScene (read from BIOA_NOR10_03_DSG with kismet_read on 2026-12-07): the cluster row (SeqCond_CompareInt_1)
+      # takes A == B inside a cluster, so MovieBink_1 (GLO_01_Relay) cannot run; the flyby row (SeqCond_CompareInt_0)
+      # takes A > B for 802 against 801, which the game leads to BioToggleCinematicMode_4 and MovieBink_0
+      # (UCW_Loading_Flyby), and the mod to BlackScreen_2 ("Black off"). No other link reaches those three ops.
+      - compare: {snapshot: ct_flyby_movie_before}
+        say: The fly-by movie did not play.
+      - compare: {snapshot: ct_relay_movie_before}
+        say: The mass relay movie did not play either.
+      - live_get: {object: '${black_off}', property: ActivateCount, expect: {gt: '${ct_black_before}'}}
+        say: The travel scene went to its step that turns the black screen off, so no black screen stays.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'GalaxyMapNormandy\w* \S+: (Trip: RT_\w+ -> RT_|Undock: UD_|Jump( to|:) )', expect: 0}
+        say: No relay trip, no jump and no second departure from Noveria played.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'Spot: KS_Noted -> KS_None \(Active_World 80100 -> 80200: the Normandy travelled\)', expect: 1}
+        say: The travel made the mod forget the spot it remembered in Pax.
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod now remembers the ship's new spot.
+      - live_get: {object: '${dir}', property: KeptWorld, expect: 80200}
+        say: That spot belongs to Strenuus.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'Spot: KS_None -> KS_Noted \(level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80200\)', expect: 1}
+        say: The mod noted the landing spot in the Strenuus system view.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Back and Esc close the map here, as they do over any star system.
+      - live_get: {object: '${dir}', property: Edge, expect: EG_Armed}
+        say: The ring at the edge of Strenuus is up.
+      - use: SHIP_ON_RING
+      - assert: {distance: {a: '${ship}', b: '${centre}', axis: xy}, expect: {min: 187, max: 191}}
+        say: The ship waits about 189 map units from the star, just inside the ring (227 out) and past the widest orbit (151).
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The ship model is drawn.
+      - wait_until:
+          all:
+            - {get: {object: '${relay}', property: 'Clips[4].State'}, expect: CS_Shown}
+            - {get: {object: '${relay}', property: 'Clips[12].State'}, expect: CS_Shown}
+          timeout: 5
+          poll: 0.1
+        say: The arrow to Pax has its name tag and, under it, a Mass Relay box, since Pax holds the cluster's relay.
+      - live_get: {object: '${relay}', property: View, expect: {ne: RV_System}}
+        say: No mass relay is drawn in Strenuus.
+      - live_get: {object: '${relay}', property: RelayState, expect: {ne: RS_Shown}}
+        say: The relay's model is not shown.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'Relay: cluster \d+, Active_World 802\d\d', expect: 0}
+        say: The mod did not look for a relay spot in Strenuus.
+      - screenshot: strenuus-after-pick
+        say: A picture of the map over Strenuus right after the travel.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: Esc closes the map.
+      - use: MAP_STATE_BACK
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: kept level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80200', expect: 1}
+        say: The mod keeps the ship's spot in Strenuus.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the ship back.
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of Strenuus is up again.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 3, Active_World 80200$'
+            - 'Spot: KS_Noted -> KS_Waiting \(map opened at level 3, Active_World 80200: back to level 3, '
+            - 'Spot: KS_Waiting -> KS_Placed \(level 3, '
+            - 'Spot: KS_Placed -> KS_Noted \(restored'
+        say: The game opened the map over Strenuus, and the mod put the ship back on its spot there.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Edge: EG_Building -> EG_Armed \(circle 226\.89\d* out \(widest orbit shown 151\.26\d*, the map''s 151\.26\d*\), 1 arrows; System01 \(135809, relay\) at 96 deg \(table 96\); System03 not shown\)', expect: 1}
+        say: The ring around Strenuus has one arrow, to Pax, marked as the relay system.
+      - wait_until: {get: {object: '${relay}', property: 'Clips[12].State'}, expect: CS_Shown, timeout: 5, poll: 0.1}
+        say: The arrow to Pax carries its Mass Relay box again.
+      - live_get: {object: '${relay}', property: View, expect: {ne: RV_System}}
+        say: Still no mass relay is drawn in Strenuus.
+      - live_get: {object: '${relay}', property: RelayState, expect: {ne: RS_Shown}}
+        say: The relay's model is not shown.
+      - screenshot: strenuus-reopened
+        say: A picture of the map opened again over Strenuus.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN
