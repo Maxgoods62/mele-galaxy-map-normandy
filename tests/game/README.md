@@ -38,7 +38,7 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-The whole folder holds 120 checks in nine game starts. Its last full run, on 2026-12-18, took 46 minutes, install and
+Without live travel, the folder holds 120 checks in nine game starts. Its last full run, on 2026-12-18, took 46 minutes, install and
 restore included, with a build it made itself (`--build`): 118 of the 120 passed. One failure was a mistake in the
 test: `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other, the on-foot
 check of `28-focus-departure.yaml`, needs the game window to lose the focus, and in that start it kept it. Both starts
@@ -49,11 +49,18 @@ three of their checks fail (a control run showed it for the focus start; for pau
 waits). On 2026-12-11 the 91 checks of five starts had taken 35 minutes, and on 2026-12-09 the 84
 checks of four starts 30 minutes.
 
+With live travel, this branch adds the live start (`26-live-interplay.yaml`). Its last full run, on 2026-12-11, before
+the files of 2026-12-18 came in, took 44 minutes, install and restore included, with a build made before (`--dist`):
+108 checks in six game starts, all passed, the new checks of that day included (the mission lines off by default: ML-09
+in `25-mission-lines.yaml`, the lines turned on by the checks that need them, and `27-settings-page.yaml` in its own
+start). On 2026-12-09 the 101 checks of five starts had taken 45 minutes; without live travel, relay-placement's checks
+took 30 minutes the same day.
+
 Since 2026-12-11 the mission lines are off by default, and the tests turn them on only where they need them: the
-setup of `25-mission-lines.yaml` and of `24-robust.yaml`, the jump check of `21-relay.yaml` and the two line checks of
-`23-cluster-travel.yaml`. Every other file that opens the map (`00`, `10`, `20`, `22`, `29`, `30` and the rest of `21`
-and `23`) runs with the lines off, unless your profile holds exactly 1 in their setting. Before that day, with the
-lines on by default, every file ran with them on.
+setup of `25-mission-lines.yaml`, `24-robust.yaml` and `26-live-interplay.yaml`, the jump check of `21-relay.yaml` and
+the two line checks of `23-cluster-travel.yaml`. Every other file that opens the map (`00`, `10`, `20`, `22`, `29`,
+`30` and the rest of `21` and `23`) runs with the lines off, unless your profile holds exactly 1 in their setting.
+Before that day, with the lines on by default, every file ran with them on.
 
 Run this folder through `e2e.py` only. `e2e.yaml` is not a test file: it tells `e2e.py` which files run in which game
 start. The toolkit's `scenario.py`, given the whole folder, would run every file in one game. To run single files by
@@ -76,6 +83,8 @@ the files run in order, in the same game, and each goes on from where the one be
 - **noveria-travel** (slot 99): `10-noveria-dock.yaml`, then `23-cluster-travel.yaml`, which travels to Strenuus. It
   needs its own game start: the Pax files need the Normandy in Pax.
 - **robust** (slot 99): `24-robust.yaml` alone, so a crash from its button mashing harms no other file.
+- **live** (slot 99): `10-noveria-dock.yaml`, then `26-live-interplay.yaml`, the planned trips. Its trips move the
+  ship and park it at Pax's planets, so it gets its own game start, as `23` does.
 - **citadel** (slot 98): `29-citadel-refusals.yaml`, then `30-citadel-dock.yaml`. A Citadel save is loaded only when
   the game starts: loading it again in a running game crashed about 4 times in 10. `29` never leaves the dock, so `30`
   still has the departure to test. The Citadel files are numbered 29 and 30 so that they sort after the Noveria files.
@@ -121,9 +130,10 @@ the window rather than minimizing it; that the game sees the same focus loss the
 
 - **`00-smoke.yaml`**, a quick first round. The mod is loaded once and running, and keeps none of its ship models or
   sounds in memory while the map is closed (VER-02). The map opens on Noveria up close and the mod's listener for the
-  Back button passes its own test (OPEN-01, short). The controller's X closes the map at the dock at once, and the
-  Normandy stays docked (CLOSE-02). Over the whole file, the mod logged no failure and caused no script error
-  (ROBUST-01). If this file fails, look here before the others.
+  Back button passes its own test (OPEN-01, short). The mod found its three parts that load with the Normandy (the
+  mission boxes, the mass relay and the planned trips) and made the mass relay (SMOKE-LINKS). The controller's X closes
+  the map at the dock at once, and the Normandy stays docked (CLOSE-02). Over the whole file, the mod logged no failure
+  and caused no script error (ROBUST-01). If this file fails, look here before the others.
 - **`10-noveria-dock.yaml`**, docked at Noveria. Opening the map shows Noveria up close, ready to leave the dock with a
   zoom out (OPEN-01). Then Esc there plays the Normandy's departure: the map comes back over the Pax system 15 to 21
   seconds later, the ship is out of the dock, the three game links the mod borrowed are the game's own again, no relay
@@ -191,21 +201,28 @@ the window rather than minimizing it; that the game sees the same focus loss the
   (SAVE-08). A key press takes about half a second to send, so the mashing is slower than a person's. The setup
   turns the mission lines on, in memory only, so the closes and zooms run with the full lines object, whose boxes
   must all go at each close; the teardown puts your setting back.
+- **`26-live-interplay.yaml`**, planned trips (live travel) beside the map's own features, in the live start: its
+  autosaves, its kept spot, the lockdown, the mission boxes and the controller's A. Every trip is planned through the
+  director's debug calls (plan mode's inputs without a controller) to Veles or Svarog at 200 % pace. Its 13 checks,
+  what each proves and their first results are under [The live travel checks](#the-live-travel-checks). The setup
+  turns the mission lines on, in memory only, so every trip runs beside the full lines object and LIVE-LINES-01 has
+  boxes to hide; the teardown puts your setting back.
 - **`26-pause-zoom.yaml`**, after the Noveria departure: the Steam overlay's pause (its event, called directly) in each
   half of the zoom into Pax and of the dive back to the relay, Esc in the second half of each, and the window's focus
   taken in the first half of each and given back in the second, after a check that the game pauses itself on foot
   without it (ROBUST-12, CLOSE-05, DIVE-07).
 - **`27-settings-page.yaml`**, the mod's page in Mod Settings, in its own game start. Mod Settings opens without the
   pause wheel, its first page has the Galaxy Map Normandy row, and the row opens the page. The page lists Flight sound
-  volume, Mass relay movie, Mission lines, Mass relay size, the four cluster rows, the four system rows and Restore
-  defaults, in that order, and Mission lines reads Off with its setting at 0 (SETTINGS-01). Its button turns the lines
-  on (stored 1, the row reads On) and off (stored 0, Off); with a stray 101 in its place the row reads Off, and one
-  press turns the lines on (ML-09). Restore defaults puts 0 in all twelve of the mod's settings, so the lines are off
-  and the relay movie is on (SETTINGS-07). Each press logs that the profile was not saved, as the game comes from a
-  test save (part of SETTINGS-02). Esc goes back to the first page and Esc again closes the menu. The setup notes the
-  mod's twelve settings one by one, and at the end each is put back as it was and read back, in memory; the teardown
-  does it again in case a check stopped early. Pictures of the page with Mission lines Off and On are for a person to
-  look at.
+  volume, Mass relay movie, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows and
+  Restore defaults, in that order, and Mission lines reads Off with its setting at 0 (SETTINGS-01). Its button turns
+  the lines on (stored 1, the row reads On) and off (stored 0, Off); with a stray 101 in its place the row reads Off,
+  and one press turns the lines on (ML-09). Restore defaults puts 0 in all twelve of the mod's settings, so the lines
+  are off and the relay movie is on, and leaves no Trip pace chosen (SETTINGS-07). Each press logs that the profile
+  was not saved, as the game comes from a test save (part of SETTINGS-02). Esc goes back to the first page and Esc
+  again closes the menu. The setup notes the mod's twelve settings and the Trip pace one by one, and at the end each
+  is put back as it was and read back, in memory (the Trip pace only written when it changed, so the profile's list
+  keeps its length); the teardown does it again in case a check stopped early. Pictures of the page with Mission lines
+  Off and On are for a person to look at.
 - **`28-focus-departure.yaml`**, docked at Noveria: two Alt+Tabs made by the focus helper during the departure scene,
   after a check that the game holds itself on foot when the focus goes; one departure, undocked over Pax (UNDOCK-16).
 - **`29-citadel-refusals.yaml`**, docked at the Citadel, before the departure. Two openings in a row (OPEN-02), a
@@ -234,6 +251,55 @@ the window rather than minimizing it; that the game sees the same focus loss the
 Every file starts and ends with the galaxy map closed. Every file's last check is also ROBUST-01: over the whole file,
 the mod logged no failure and caused no script error.
 
+## The live travel checks
+
+Added on 2026-12-09, when live travel was rebased onto relay-placement. They ran in the game for the first time in
+that day's full run, and all passed. The times are from that run, with every trip at 200 % pace.
+
+- **SMOKE-LINKS** (`00-smoke.yaml`): the mod finds the mission boxes, the mass relay and the planned trips in the
+  Normandy's level, and makes the real mass relay, not the small stand-in it keeps loaded from boot. This proves that
+  moving the relay out of the boot package works in the game. Passed: `ML_Level`, `RL_Level` and `LK_Level`, and a
+  `GalaxyMapNormandyRelay` object.
+- **LIVE-SAVE-01**: plan mode opened and left without a course makes no autosave, and the close after it is decided
+  once, as usual. Passed, 15 s.
+- **LIVE-SAVE-02**: plan mode opened before the opening's autosave is due holds that autosave (its wait stretched to
+  5 s in memory), and the autosave is decided once, after plan mode is left. Passed, 25 s.
+- **LIVE-LOCK-01**: with the Normandy locked down (bool 4388 set in memory, so conditional 791 is true), plan mode does
+  not open, the log says why, and the P key stays the game's. Passed, 12 s.
+- **LIVE-LOCK-02**: a lockdown that starts with a course ready hides Set Course. Set Course pressed anyway logs one
+  refusal per press, starts no trip and leaves the contract as it was; plan mode keeps its mark until Back. Passed,
+  15 s. The error sound plays in the code, but no test hears it.
+- **LIVE-SAVE-03**: a trip with the map open makes no autosave on the way, and one arrival autosave decision, logged
+  after the trip view gives the map back. The contract then reads parked (769 = 3), and the close after it is decided
+  once. Passed, 53 s.
+- **LIVE-SAVE-04**: a close during a trip makes no close autosave and leaves no spot in the story values (752 = 0).
+  The trip parks with the map closed and makes no arrival autosave. Passed, 115 s.
+- **LIVE-SPOT-01**: after a park, a close keeps the park as the ship's spot (752 to 756 against 776 and 777, within
+  1.5 tenths of a map unit), the next opening puts the ship at the park, and a close from plan mode with the
+  controller's X keeps the spot and the trip. Passed, 77 s.
+- **LIVE-SPOT-02**: as after a load, a system-view spot in the story values (the earlier park at Veles) loses to the
+  trip's park at Svarog, while a cluster-view spot wins and leaves the park unchanged. Passed, 139 s.
+- **LIVE-LINES-01**: while the trip view owns the map, the mission boxes are neither wanted nor worked out again; after
+  the trip view gives the map back they are wanted again. Test save 99 has no mission next to Pax, so the boxes under
+  the edge arrows are checked only where one waits. Passed, 69 s. Since 2026-12-11, with the lines off by default, the
+  file's setup turns them on and this check reads them on at its opening; passed on 2026-12-11.
+- **LIVE-LOCK-03**: a lockdown that starts during a trip stops the ship and parks the trip where it is (stopping, then
+  parked), and with the map open one arrival autosave decision follows. Passed, 18 s.
+- **LIVE-LOAD-01**: with a trip parked and the map closed, the director's read of the game's state as after a load
+  puts the ship's music back (int 74 from 8 to 0) and leaves the live link, the trip and the contract as they were.
+  The map then opens at the park. Passed, 85 s.
+- **LIVE-PAD-01**: on the relay, A reads Plot Mass Relay Jump. Plan mode takes the label away, and leaving plan mode
+  gives it back within 3 s, with at most 5 repairs of the label. Passed, 16 s.
+- **ROBUST-01**: over the whole file, no failure line and no script error. Passed.
+
+The file puts back every story value it changes (ints 752 to 756 and 74, bools 4388 and 2606); in that run each one
+came back. `gmn_failed` in `_gmn.yaml` gained four kinds of line: the relay's or live travel's class missing from the
+Normandy's level (`RL_Missing`, `LK_Missing`), and the live object's two guards against a plot table it no longer owns
+("contract not mine", "the plot table was replaced"), which only a save loaded in a running game should cause.
+
+What these checks do not prove: plan mode's real inputs (Y, P, its buttons, the mouse), a save written or loaded,
+trips outside the Pax system, and anything heard. The hand checks below cover part of that.
+
 ## Left out for now
 
 - **SETTINGS-02 in full** (a settings change in a game started from a developer save neither crashes nor writes the
@@ -261,6 +327,9 @@ the mod logged no failure and caused no script error.
   departure fits in a game start, and `30` uses it.
 - **JUMP-02 from a dock** (a jump with the relay movie off while the Normandy is docked and the dock departure is off):
   the noveria start jumps only after its departure.
+- **The edge arrow in two pictures to look at** (`25`'s lines on the arrow to Strenuus, `23`'s arrow back to Pax): the
+  pictures frame no arrow, in the runs of 2026-12-08 and 2026-12-09 alike. The checks themselves read the arrows' text
+  from the game, and passed.
 
 ## Checked by hand
 
@@ -282,6 +351,35 @@ folder and the profile put back afterwards:
 - The lines in Russian and Japanese games, and a test text in two of the mod's Russian strings.
 - A after a reopen on the relay in a French game (SPOT-09 runs in English).
 
+Live travel was checked by hand later that day, on the build the full run tested, in developer save 99 and in the
+career, with the save folder put back afterwards:
+
+- One arrival autosave written when a trip parks with the map open, after the trip view gives the map back, and the
+  save holds the same story values as the game. A close during a trip writes nothing; the next opening and close after
+  the park write one save each.
+- Saves loaded in a running game while a trip flies: a parked save, a save made during a trip with the map closed, and
+  a save with no trip. The old director writes nothing and logs at most its guard line; the new one resumes, parks or
+  stays idle as after a fresh start. A save made with the map open and a trip parked loads into a normal ship, with the
+  ship's music, and the next opening is at the park.
+- The lockdown refusing plan mode to the real P key, and Set Course to the debug call; A on the relay before, in and
+  after plan mode; the mission boxes in plan mode, during a trip and after a jump; the Mission lines and Trip pace rows
+  in Mod Settings, in English; the game's QuickSave key doing nothing while the map is open, in plan mode or during a
+  trip.
+- The 2026-12-05 checks again: undocks at the Citadel and Noveria, plan mode and a trip right after an undock, a stale
+  park at a dock ended, and the relay jump after an undock with a park in place (only the relay movie plays, one
+  autosave after the landing).
+
+In such a career run, `gmn_failed` also matches two kinds of line that are expected there: the mod's real autosaves
+(": written after") and the old director's guard after a load in a running game ("the plot table was replaced"). Sort
+those hits by hand.
+
+Not run in game yet, by hand or here: the saving box showing while the ship already flies with the mouse; the mod's
+lockdown refusal with a real save (this PC has saves from the first lockdown only, and there the game's own console
+refuses the map first) and its error sound heard, on the relay or on Set Course; a +N more box on an edge arrow; and
+Galaxy Map Trackers installed beside the mod. For live travel: a loaded save whose contract serial (768) equals the
+running trip's (it needs an edited save); the Plan button and pad Y's label while the saving box shows; a real
+controller; the Mod Settings rows in French or German; the frame cost while a route is planned; and the controller's X
+closing the map during a pause (the 2026-12-05 rare case, which the test press cannot reach).
 On 2026-12-18 these were checked by hand with a real Xbox controller and the mouse:
 
 - On the relay, A read Plot Mass Relay Jump and pulled out to the galaxy view. At the galaxy view, B read Cancel and
@@ -332,7 +430,9 @@ turn its comment into `# proven in game <date> (was inferred): ...`.
 On 2026-12-07, 48 such steps held in every run that reached them and became hard checks, and the full run after that
 passed all 64 checks. Ten stay soft on purpose, because what they read depends on timing or on a path the game takes
 only sometimes. The work of 2026-12-08 added eight more, listed after these, still marked `# inferred`. The full run
-of 2026-12-09 reached all eighteen and none failed; the eight can become hard checks once a second run agrees:
+of 2026-12-09 on relay-placement reached all eighteen and none failed, and the run of live travel rebased onto it, the
+same day, reached them again with no warning. That is the second run that agrees: the eight can now become hard
+checks, which is not done yet. `26-live-interplay.yaml` has no soft step.
 
 - `20-pax-system`: nothing of the mod's ship and sound package left in memory 75 seconds after a close (the game frees
   it at its own pace); the way out by the map's own zoom (a cut is the fallback); the game's cluster step held on the
@@ -358,12 +458,14 @@ second run agrees:
 - `_gmn.yaml`: the mod's own profile guard (`EnsureProfileLoaded`), called by `LINES_ON` before it notes the setting.
 - `27-settings-page`: Mod Settings found closed before the file opens it; the mod's "Profile not saved" line after
   each press (it shows only when the profile names a last save, as one that has played a career does).
+- `26-live-interplay`: the lines turned on by its setup (`LINES_ON`) and put back by its teardown, and LIVE-LINES-01's
+  read of them at its opening.
 
 The rest of `27-settings-page.yaml` and ML-09 in `25-mission-lines.yaml` are hard checks; all passed in their first
 run, on 2026-12-11. So did `LINES_ON` and `LINES_BACK`, which call the mod's static `GetPercent`, `SetPercent` and
 `IsMissionLinesOn` on its settings class's default object, as the noting and putting back of `27-settings-page.yaml`
 do. If such a call ever fails, every check that turns the lines on fails with it (`21`'s jump, `23`'s two line
-checks, and the whole of `24` and `25` through their setup).
+checks, and the whole of `24`, `25` and `26` through their setup).
 
 Added on 2026-12-18:
 
@@ -407,6 +509,10 @@ so a cap (vsync or a frame limiter) may hide a small cost. Turn that cap off and
   puts it back at its end and in its cleanup (or the file's teardown). The one exception is `27-settings-page.yaml`, in
   its own game start: it presses the settings page's rows, so the mod's settings code runs and asks for a profile save,
   which the mod refuses in a game from a test save.
+- Never write plot ints 768-779 (live travel's contract) by hand while the director's live object exists: the object
+  reads a value it did not write as another director's, or as a foreign write that stops its trip. End a trip through
+  the object itself, `live_call` of `${dir}>Live` `StopTrip(true, '<why>')` (`LIVE_CLEAN` in `26-live-interplay.yaml`),
+  which clears 769-779 and leaves the serial in 768.
 - Never read or set the profile's whole `IntStats` list. A read returns at most 64 items of a list, then a line that
   says how many more, and a set keeps a list's length; the list is longer (164 entries on this PC). Read or set one
   slot, `IntStats[111]`, on a list that reaches it, or call the mod's `GetPercent` and `SetPercent` on `${settings}`,
