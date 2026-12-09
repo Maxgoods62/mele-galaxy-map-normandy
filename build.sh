@@ -6,11 +6,9 @@
 #   MELE_BUILD=build-<key> ./build.sh   build in build-<key>/ instead of build/ (relative to this folder, or absolute): one
 #                         folder per agent, so parallel builds never share one; its dist then lands in build-<key>/dist/,
 #                         so dist/ stays build/'s
-#   MELE_GMN_SPIKE=1 ./build.sh         the live travel spike build (Batch A, S2 S6 S7 S8): the spike's own copy of the
-#                         director (src/spike/GalaxyMapNormandyDirector.uc, Batch A's, kept as it ran) with bLiveSpike
-#                         TRUE, the S8 probe class in GalaxyMapNormandy_NOR10.pcc and in the on-demand
-#                         GalaxyMapNormandy_Live.pcc, the enum check; a second mod folder, dist-plain, whose
-#                         GalaxyMapNormandy_NOR10.pcc has no probe (step 6b). It builds no live travel (step 6c).
+#   MELE_GMN_SPIKE=1 ./build.sh         RETIRED: stops at once. It was the live travel spike build (Batch A, S2 S6 S7
+#                         S8), from the spike's own copy of the director (src/spike, kept as it ran); its steps below
+#                         are kept for the record only.
 # Runs in WSL. The tools are Windows programs: lectool and mele-mcp are built from the toolkit (MELE_TOOLKIT) into
 # build/tools, vgmstream decodes the LE3 travel sound. The build reads LE1, LE2 (the mass relay's flare sprites) and LE3.
 # Settings come from the environment or from build.env (not in git, see build.env.example). Nothing is written outside
@@ -46,6 +44,10 @@ done
 if [[ "$BUILD" == "$HERE/build" ]]; then DIST_ROOT="$HERE/dist"; else DIST_ROOT="$BUILD/dist"; fi
 SPIKE="${MELE_GMN_SPIKE:-}"
 [[ -z "$SPIKE" || "$SPIKE" == 1 ]] || { echo "build.sh: MELE_GMN_SPIKE is 1 or unset" >&2; exit 1; }
+# The spike build has not compiled since the plan mode commit ("Live travel on the galaxy map: plan mode, routes, the
+# trip"): its copy of the director lacks the code the real one gained since, and it names GalaxyMapNormandyRelay, which
+# is no longer a startup class (step 4b). Its steps below are kept for the record only.
+[[ -z "$SPIKE" ]] || { echo "build.sh: MELE_GMN_SPIKE=1: the live travel spike build is retired: its copy of the director (src/spike) has not compiled since the plan mode commit (\"Live travel on the galaxy map: plan mode, routes, the trip\") and names GalaxyMapNormandyRelay, now a level class (step 4b); build without MELE_GMN_SPIKE" >&2; exit 1; }
 DIST="$DIST_ROOT/Galaxy Map Normandy"
 COOKED="$DIST/DLC_MOD_GalaxyMapNormandy/CookedPCConsole"
 
@@ -206,10 +208,10 @@ print(json.dumps(out))' "$@"
 # GalaxyMapNormandy_NOR10.pcc (mele-mcp export_import), the level LE1CP's Sideloader loads with the Normandy, so the
 # director finds them as GalaxyMapNormandy_NOR10.<tree>.<class>. Then the level is checked (pkglist, pkgcheck): every
 # class of the tree is there and not forced; each base is a forced copy, and no other startup class is (the bases of
-# every tree so far count, NOR10_BASES): a tree that named the director or the relay would carry a copy of it; the
-# director's class is still only an import and its actor is still in the level; pkgcheck finds no error (the director's
-# class is an import of the startup package, which no game file holds). Work files in <build>/trees/<tree>. Prints the
-# tree's DataSize with its bases' copies, which loads with the Normandy only.
+# every tree so far count, NOR10_BASES): a tree that named the director would carry a copy of it; the director's class
+# is still only an import and its actor is still in the level; pkgcheck finds no error (the director's class is an
+# import of the startup package, which no game file holds). Work files in <build>/trees/<tree>. Prints the tree's
+# DataSize with its bases' copies, which loads with the Normandy only.
 NOR10_BASES=""
 nor10_tree() {
     local tree="$1" work="$BUILD/trees/$1" nor10="$BUILD/GalaxyMapNormandy_NOR10.pcc" bases=() base_srcs=() srcs=() classes=()
@@ -271,13 +273,17 @@ nor10_tree() {
 
 # 1. Startup_MOD_GalaxyMapNormandy.pcc: the classes, loaded at startup through AutoLoad.ini. GalaxyMapNormandyLinesBase is
 # what the director and the relay know of the mission lines (docs/how-it-works.md, "Mission lines"); the lines
-# themselves go into the level package (step 4b). GalaxyMapNormandyLiveBase is what the director knows of live travel
-# (ai-docs/60-live-travel, design 7.1); the live classes themselves go into the level package (step 6c). The spike build
-# (MELE_GMN_SPIKE=1) compiles instead the spike's copy of the director, whose default bLiveSpike it makes TRUE, with the
-# S8 base GalaxyMapNormandyLiveProbeBase, and no live travel. Then the boot gate (workspace rule startup-memory): what
-# the mod keeps loaded from boot, the startup package's DataSize (pkglist column 6), must stay at most BOOT_MAX bytes.
+# themselves go into the level package (step 4b). GalaxyMapNormandyRelayBase is what the director knows of the mass
+# relay; the relay itself goes into the level package too (step 4b). GalaxyMapNormandyLiveBase is what the director
+# knows of live travel (ai-docs/60-live-travel, design 7.1); the live classes themselves go into the level package (step
+# 6c). The spike build (MELE_GMN_SPIKE=1, retired: see the top) compiled instead the spike's copy of the director, whose
+# default bLiveSpike it made TRUE, with the S8 base GalaxyMapNormandyLiveProbeBase, and no live travel. Then the first
+# boot gate (workspace rule startup-memory): the startup package's DataSize (pkglist column 6) must stay at most
+# BOOT_MAX bytes. Step 3b counts it again with the heaviest talk table, which also loads at boot.
 echo "== classes"
 BOOT_MAX=300000
+# Above this, step 3b warns: the margin under BOOT_MAX the design keeps (ai-docs/60-live-travel).
+BOOT_WARN=290000
 DIRECTOR_SRC="$HERE/src/GalaxyMapNormandyDirector.uc"
 LIVE_BASE_SRC="$HERE/src/GalaxyMapNormandyLiveBase.uc"
 if [[ -n "$SPIKE" ]]; then
@@ -292,15 +298,15 @@ else
     ! grep -qE 'bLiveSpike|Spike[A-Z]' "$DIRECTOR_SRC" || die "spike code in $DIRECTOR_SRC: it belongs in src/spike"
 fi
 STARTUP_SRCS=("$(win "$HERE/src/GalaxyMapNormandySettings.uc")" "$(win "$HERE/src/GalaxyMapNormandyShipLight.uc")"
-    "$(win "$HERE/src/GalaxyMapNormandyLinesBase.uc")" "$(win "$HERE/src/GalaxyMapNormandyRelay.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyLinesBase.uc")" "$(win "$HERE/src/GalaxyMapNormandyRelayBase.uc")"
     "$(win "$HERE/src/GalaxyMapNormandySink.uc")" "$(win "$LIVE_BASE_SRC")" "$(win "$DIRECTOR_SRC")")
 lectool compileclass "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")" GalaxyMapNormandy "${STARTUP_SRCS[@]}"
 grep -E '^log:|\sClass\s' "$OUT" || true
 lectool pkglist "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")"
 cp "$OUT" "$BUILD/startup-pkglist.txt"
 BOOT="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
-echo "$BOOT" > "$BUILD/bootmem.txt"
-echo "boot: Startup_MOD_GalaxyMapNormandy.pcc DataSize $BOOT bytes, at most $BOOT_MAX (relay-placement 55bca1c: 252629)"
+rm -f "$BUILD/bootmem.txt"
+echo "boot: Startup_MOD_GalaxyMapNormandy.pcc DataSize $BOOT bytes, at most $BOOT_MAX (relay-placement 3e804f9: 279064, the relay still in it)"
 (( BOOT <= BOOT_MAX )) || die "Startup_MOD_GalaxyMapNormandy.pcc keeps $BOOT bytes loaded from boot, over $BOOT_MAX:" \
     "move a class into the level package (nor10_tree), see $BUILD/startup-pkglist.txt"
 
@@ -351,6 +357,28 @@ cp "$(tlk_file _IT)" "$(tlk_file _IE)"
 cp "$(tlk_file _RU)" "$(tlk_file _RA)"
 cp "$(tlk_file _PL)" "$(tlk_file _PLPC)"
 
+# 3b. The boot gate on everything the mod keeps loaded from boot (workspace rule startup-memory): the startup package
+# (step 1) and the player's talk table package, one per language (AutoLoad.ini's GlobalTalkTable1, both tables), counted
+# at its heaviest. Over BOOT_MAX the build stops; over BOOT_WARN it warns. <build>/bootmem.txt holds the three numbers
+# (the startup package, the heaviest talk table and its language, the sum); it is written only when the gate passes.
+echo "== boot memory"
+TLK_MAX=0
+TLK_MAX_LANG=""
+for lang in INT FR DE IT ES PL RU JA; do
+    suf=""
+    [[ "$lang" == INT ]] || suf="_$lang"
+    lectool pkglist "$(win "$(tlk_file "$suf")")"
+    size="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
+    (( size > 0 )) || die "no DataSize in the $lang talk table package $(tlk_file "$suf")"
+    if (( size > TLK_MAX )); then TLK_MAX="$size"; TLK_MAX_LANG="$lang"; fi
+done
+BOOT_ALL=$(( BOOT + TLK_MAX ))
+echo "boot: Startup_MOD_GalaxyMapNormandy.pcc $BOOT + the $TLK_MAX_LANG talk tables $TLK_MAX = $BOOT_ALL bytes, at most $BOOT_MAX (warning over $BOOT_WARN)"
+(( BOOT_ALL <= BOOT_MAX )) || die "the mod keeps $BOOT_ALL bytes loaded from boot (startup $BOOT, $TLK_MAX_LANG talk tables $TLK_MAX), over" \
+    "$BOOT_MAX: move a class into the level package (nor10_tree), see $BUILD/startup-pkglist.txt"
+(( BOOT_ALL <= BOOT_WARN )) || echo "warning: the mod keeps $BOOT_ALL bytes loaded from boot, over $BOOT_WARN: less than 10 KB left under $BOOT_MAX"
+printf '%s\n' "startup $BOOT" "globaltlk $TLK_MAX $TLK_MAX_LANG" "total $BOOT_ALL" > "$BUILD/bootmem.txt"
+
 # 4. GalaxyMapNormandy_NOR10.pcc: an empty level with one director actor, sideloaded with the Normandy by LE1CP.
 echo "== level"
 rm -f "$BUILD/GalaxyMapNormandy_NOR10.pcc"
@@ -377,20 +405,34 @@ python3 -I "$HERE/tools/missions/make_table.py" --out "$MIS/GalaxyMapNormandyMis
     || die "the mission data in src/missions has problems (above)"
 MISSION_SRCS=("$MIS/GalaxyMapNormandyMissionTable.uc" "$HERE/src/missions/GalaxyMapNormandyMissionLines.uc")
 nor10_tree GalaxyMapNormandyMissions "$HERE/src/GalaxyMapNormandyLinesBase.uc" "${MISSION_SRCS[@]}"
+# The mass relay, loaded with the Normandy too: GalaxyMapNormandyRelay, the tree GalaxyMapNormandyMassRelay, on its
+# bases GalaxyMapNormandyLinesBase (where it notes its stacks) and GalaxyMapNormandyRelayBase (what the director knows
+# of it). The director finds it as GalaxyMapNormandy_NOR10.GalaxyMapNormandyMassRelay.GalaxyMapNormandyRelay
+# (RelayClassPath). Both trees carry LinesBase: the level must hold one copy of it, which both share.
+nor10_tree GalaxyMapNormandyMassRelay "$HERE/src/GalaxyMapNormandyLinesBase.uc:$HERE/src/GalaxyMapNormandyRelayBase.uc" \
+    "$HERE/src/GalaxyMapNormandyRelay.uc"
+[[ "$(grep -cP '^[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyLinesBase\t' "$BUILD/trees/GalaxyMapNormandyMassRelay/nor10-pkglist.txt")" == 1 ]] \
+    || die "GalaxyMapNormandy_NOR10.pcc has more or less than one copy of GalaxyMapNormandyLinesBase after the relay's tree" \
+        "(see $BUILD/trees/GalaxyMapNormandyMassRelay/nor10-pkglist.txt)"
 
 # 4c. The enum check: LEC's enum and struct names are global to one compile, so every startup class and every class of
-# the level's trees compile together into a throwaway package (<build>/missions/enumcheck.pcc, never shipped). Then the
-# value prefixes of this branch's new enums (NEW_ENUMS) must be theirs alone among the enums of src/ (an enum name twice,
-# or one value name in two enums, fails too; src/spike is left out: the live travel spike's copy of the director and its
-# probe repeat enums on purpose). Report: <build>/missions/enumcheck.txt.
+# the level's trees (the mission lines, the relay, live travel's four of step 6c) compile together into a throwaway
+# package (<build>/missions/enumcheck.pcc, never shipped). Then the value prefixes of this branch's new enums
+# (NEW_ENUMS) must be theirs alone among the enums of src/ (an enum name twice, or one value name in two enums, fails
+# too; src/spike is left out: the live travel spike's copy of the director and its probe repeat enums on purpose).
+# Report: <build>/missions/enumcheck.txt.
 echo "== enum check"
-NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip"
+NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip ERelayLink"
+LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
 ENUM_SRCS=("${STARTUP_SRCS[@]}")
-for f in "${MISSION_SRCS[@]}"; do ENUM_SRCS+=("$(win "$f")"); done
+for f in "${MISSION_SRCS[@]}" "$HERE/src/GalaxyMapNormandyRelay.uc"; do ENUM_SRCS+=("$(win "$f")"); done
+ENUM_SRCS+=("${LIVE_SRCS[@]}")
 rm -f "$MIS/enumcheck.pcc"
 lectool compileclass "$(win "$MIS/enumcheck.pcc")" GalaxyMapNormandy "${ENUM_SRCS[@]}" --no-referencer
-grep -qP '\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyMissionLines\t' "$OUT" \
-    || die "the enum check compile has no GalaxyMapNormandyMissionLines"
+for c in GalaxyMapNormandyMissionLines GalaxyMapNormandyRelay GalaxyMapNormandyLive GalaxyMapNormandyPlanView; do
+    grep -qP "\tClass\tGalaxyMapNormandy\.$c\t" "$OUT" || die "the enum check compile has no $c"
+done
 python3 -I - "$MIS/enumcheck.txt" "$HERE/src" "$MIS/GalaxyMapNormandyMissionTable.uc" $NEW_ENUMS <<'PYEOF' \
     || die "enum check failed: see $MIS/enumcheck.txt"
 import collections, pathlib, re, sys
@@ -852,8 +894,6 @@ if [[ -z "$SPIKE" ]]; then
     LV="$BUILD/live"
     mkdir -p "$LV"
     rm -f "$LV/LiveTravel.pcc" "$LV/enumcheck.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"
-    LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
-        "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
     LIVE_CLASSES=(GalaxyMapNormandyLive GalaxyMapNormandyRoute GalaxyMapNormandyPlanView GalaxyMapNormandyTripView)
     lectool compileclass "$(win "$LV/LiveTravel.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
         --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
@@ -878,6 +918,14 @@ if [[ -z "$SPIKE" ]]; then
         || die "the director's class is no longer an import of GalaxyMapNormandy_NOR10.pcc"
     ! grep -qP '^[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyDirector\t' "$OUT" \
         || die "GalaxyMapNormandy_NOR10.pcc carries a copy of the director's class"
+    # The level with its three trees: one forced copy each of the three bases they build on, and no other startup class.
+    for c in GalaxyMapNormandyLinesBase GalaxyMapNormandyRelayBase GalaxyMapNormandyLiveBase; do
+        [[ "$(grep -cP "^[0-9]+\tClass\tGalaxyMapNormandy\.$c\tF\t" "$OUT")" == 1 ]] \
+            || die "GalaxyMapNormandy_NOR10.pcc does not hold exactly one forced copy of $c (see $LV/nor10-pkglist.txt)"
+    done
+    bad="$(awk -F'\t' '$1 > 0 && $2 == "Class" && index($3, "GalaxyMapNormandy.") == 1 && $3 != "GalaxyMapNormandy.GalaxyMapNormandyLinesBase" \
+        && $3 != "GalaxyMapNormandy.GalaxyMapNormandyRelayBase" && $3 != "GalaxyMapNormandy.GalaxyMapNormandyLiveBase" { printf "%s ", $3 }' "$OUT")"
+    [[ -z "$bad" ]] || die "GalaxyMapNormandy_NOR10.pcc carries a copy of the startup class(es) $bad (see $LV/nor10-pkglist.txt)"
     NOR10_SIZE="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
     LIVE_SIZE="$(awk -F'\t' '$1 > 0 && (index($3, "GalaxyMapNormandyLiveTravel") == 1 || index($3, "GalaxyMapNormandy.GalaxyMapNormandyLiveBase") == 1 || index($3, "GalaxyMapNormandy.Default__GalaxyMapNormandyLiveBase") == 1) { s += $6 } END { print s + 0 }' "$OUT")"
     lectool compileclass "$(win "$BUILD/GalaxyMapNormandy_Live.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
@@ -969,11 +1017,6 @@ cp "$BUILD"/{Startup_MOD_GalaxyMapNormandy,ModSettings_Submenus_GalaxyMapNormand
 cp "$BUILD/GalaxyMapNormandy_Live.pcc" "$COOKED/"
 echo "built $(win "$DIST") (modver $modver)"
 ls -l "$COOKED" | tail -n +2
-# What the mod keeps loaded from boot (workspace rule startup-memory): the startup package's DataSize, pkglist column 6.
-lectool pkglist "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")"
-BOOT="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
-echo "boot: Startup_MOD_GalaxyMapNormandy.pcc DataSize $BOOT bytes (relay-placement 5a03fb9: 231885)"
-[[ -n "$SPIKE" ]] || echo "$BOOT" > "$BUILD/live/bootmem.txt"
 if [[ -n "$SPIKE" ]]; then
     echo "$BOOT" > "$BUILD/spike/bootmem.txt"
     # The second mod folder: the same, but GalaxyMapNormandy_NOR10.pcc without the probe class (S8's level route), for a

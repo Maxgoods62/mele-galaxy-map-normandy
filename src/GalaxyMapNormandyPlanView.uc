@@ -101,7 +101,9 @@ var transient string LeftPattern;
 var transient string ClockPattern;
 var transient string SecondsPattern;
 var transient string NoRouteWord;
-// The banner clips (0 the marked body's name, 1 the travel time box, 2 the trip's time left box), in ClipPanel.
+// The banner clips (0 the marked body's name, 1 the travel time box, 2 the trip's time left box), in ClipPanel. Their
+// depths, 1042200 to 1042202, are above the mission lines' (1042000 to 1042199), so a line box never covers the mark's
+// name or a time box; 1042200 to 1042299 are kept for live travel's clips.
 var transient BioSFPanel ClipPanel;
 var transient BioSFPanel AttachPanel;
 var array<PlanClip> Clips;
@@ -652,6 +654,17 @@ public function Confirm(string How)
             $ ": nothing done");
         return;
     }
+    // The Normandy is locked down: refused as the relay's press is, with the refusal sound and no click. Plan mode, the
+    // mark and its route stay; Back or X leave.
+    if (Live.TravelLock != "")
+    {
+        PlanLog("Travel refused (Set Course, " $ How $ "): " $ Live.TravelLock);
+        if (Live.RefuseSound != "" && Live.MapHandler != None)
+        {
+            Live.MapHandler.PlayGuiSoundString(Live.RefuseSound);
+        }
+        return;
+    }
     Answer = Live.SetCourse("plan mode, " $ How);
     if (Left(Answer, 10) == "course set")
     {
@@ -667,7 +680,7 @@ public function Confirm(string How)
 public function bool CanConfirm()
 {
     return Plan == EPlan.PL_Marked && Live.Plan != None && Live.PlanDest == MarkWorld && Live.Plan.IsReady()
-        && EtaShown >= ConfirmDelay;
+        && EtaShown >= ConfirmDelay && Live.TravelLock == "";
 }
 
 // The mark (design 4.5): a shown planet or station of the Normandy's system, a plan to it asked for at once.
@@ -2121,7 +2134,7 @@ public function string PadText(int I)
 
 defaultproperties
 {
-    Clips = ({Name = "gmnPlanName", Depth = 1041000}, {Name = "gmnPlanEta", Depth = 1041001}, {Name = "gmnTripLeft", Depth = 1041002})
+    Clips = ({Name = "gmnPlanName", Depth = 1042200}, {Name = "gmnPlanEta", Depth = 1042201}, {Name = "gmnTripLeft", Depth = 1042202})
     Pads = ({Key = "Y"}, {Key = "A"})
     PadCheckTicks = 3
     PadRewriteMax = 12

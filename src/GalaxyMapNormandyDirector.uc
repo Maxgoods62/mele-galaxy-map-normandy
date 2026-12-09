@@ -32,6 +32,9 @@ Class GalaxyMapNormandyDirector extends Actor
 // UpdateTravelLinks).
 // The flight sound is the variant that FlightSound names, or the original sound if that variant does not load. build.sh
 // builds only these two (SetupFlightSound, LoadFlightSound).
+// Boot memory: this class loads at boot (Startup_MOD_GalaxyMapNormandy.pcc), and a comment inside a function body
+// counts in its DataSize, one byte a character, while one above a function costs nothing (measured 2026-12-09: 500
+// characters inside LiveMailbox, +506 bytes). New notes go above the function.
 
 // The Enter button's clip in the map's movie. SetEnterButton makes every change and the movie calls each one needs.
 enum EEnterButtonState
@@ -209,6 +212,18 @@ enum EMissionLink
     ML_None,
     ML_Level,
     ML_Missing
+};
+
+// The mass relay's code (docs/how-it-works.md, "What loads and when"; RelayStartup): where the director's relay class came
+// from. None: not looked for yet (each director looks once, at its first tick). Level: GalaxyMapNormandyRelay, which
+// GalaxyMapNormandy_NOR10.pcc carries (package tree GalaxyMapNormandyMassRelay) and LE1CP's Sideloader loads with the
+// Normandy, as it loads this director. Missing: not found; no relay is made or drawn, and the map keeps the game's own
+// relay travel (RelayWantedAtOpening). SetRelayLink makes each change.
+enum ERelayLink
+{
+    RL_None,
+    RL_Level,
+    RL_Missing
 };
 
 // The game's travel box while the Normandy is locked down (UpdatePrompt's backstop, TravelLockWhy). None: the game waits
@@ -437,7 +452,14 @@ var string BackVanillaLabel;
 var string PadCancelLabel;
 var transient BioSFPanel OpenPanel;
 var transient bool bVanillaOpening;
-var transient GalaxyMapNormandyRelay Relay;
+// The mass relay (ERelayLink, SetRelayLink). RelayClass: GalaxyMapNormandyRelay, found by its path RelayClassPath at the
+// director's first tick (RelayStartup) and held for the director's life (a class nothing holds is collected). Relay: the
+// relay object, made at the first active tick of an opening when the class was found, and kept until the director goes;
+// the director gives it the map's facts right before each call (SyncRelay).
+var transient ERelayLink RelayLink;
+var transient GalaxyMapNormandyRelayBase Relay;
+var transient Class<GalaxyMapNormandyRelayBase> RelayClass;
+var string RelayClassPath;
 // The mission lines (docs/how-it-works.md, "Mission lines"; EMissionLink, SetMissionLink). LinesClass: the full lines
 // class, found by its path LinesClassPath at the director's first tick (LinesStartup) and held for the director's life
 // (a class nothing holds is collected). Lines: the lines object, made on the open map's ticks after the relay
@@ -910,6 +932,9 @@ var string UndockScenePath;
 var transient ELiveLink LiveLink;
 var transient Class<GalaxyMapNormandyLiveBase> LiveClass;
 var transient GalaxyMapNormandyLiveBase Live;
+// The live object's ParkArrivals as LiveTick last saw it (0 for a new object): a new count is a trip that parked, whose
+// arrival save goes when the map's panel is up.
+var transient int LiveArrivalsSeen;
 var transient bool bLivePanel;
 var transient bool bLiveWatched;
 var string LiveClassPath;
@@ -1039,10 +1064,14 @@ public function MapTick(float DeltaTime)
     UpdateTripVeil(DeltaTime);
     Mode = FindGalaxyMode();
     TraceTick(Mode, DeltaTime);
-    // Once per director, map open or not: the mission lines' class, held from now on.
+    // Once per director, map open or not: the mission lines' class and the relay's class, held from now on.
     if (MissionLink == EMissionLink.ML_None)
     {
         LinesStartup("the director's first tick");
+    }
+    if (RelayLink == ERelayLink.RL_None)
+    {
+        RelayStartup("the director's first tick");
     }
     // Once per director, before the drop check: what the save holds (the music, the streaming, the kept spot).
     TakeSavedState(Mode);
@@ -1109,10 +1138,10 @@ public function MapTick(float DeltaTime)
     {
         ReadSettings();
     }
-    if (Relay == None)
+    if (Relay == None && RelayClass != None)
     {
-        Relay = new (self) Class'GalaxyMapNormandyRelay';
-        Relay.Director = self;
+        Relay = new (self) RelayClass;
+        Relay.Init(self);
     }
     // The lines of this opening, held hidden until UpdateLines (after the trip and the edge, which can end the tick
     // early) says whether they may show.
@@ -2775,6 +2804,7 @@ public function DrawMap(BioHUD H)
     }
     if (Relay != None)
     {
+        SyncRelay();
         Relay.Draw(H.Canvas);
     }
     if (Lines != None)
@@ -2825,6 +2855,49 @@ public function LinesStartup(string Why)
         return;
     }
     SetMissionLink(EMissionLink.ML_Level, Why $ ": " $ PathName(LinesClass));
+}
+
+// The only writer of RelayLink; each change logs one "Relay: link" line.
+public function SetRelayLink(ERelayLink NewLink, string Why)
+{
+    local ERelayLink OldLink;
+
+    if (NewLink == RelayLink)
+    {
+        return;
+    }
+    OldLink = RelayLink;
+    RelayLink = NewLink;
+    LogInternal("Relay: link " $ GetEnum(Enum'ERelayLink', OldLink) $ " -> " $ GetEnum(Enum'ERelayLink', NewLink)
+        $ " (" $ Why $ ")", 'GalaxyMapNormandy');
+}
+
+// Once per director, at its first tick, map open or not: the relay's class by its path (the level route, as the lines':
+// the director's own GalaxyMapNormandy_NOR10.pcc carries it, so it is in memory whenever this director is), held from
+// then on. Not found: RL_Missing, no relay object is ever made, and the openings keep the game's relay travel.
+public function RelayStartup(string Why)
+{
+    local Object Found;
+
+    Found = FindObject(RelayClassPath, Class'Class');
+    RelayClass = Class<GalaxyMapNormandyRelayBase>(Found);
+    if (RelayClass == None)
+    {
+        SetRelayLink(ERelayLink.RL_Missing, (Found == None ? ("no class at " $ RelayClassPath)
+            : (PathName(Found) $ " is not a GalaxyMapNormandyRelayBase")) $ ": no relay, the game's relay travel stays");
+        return;
+    }
+    SetRelayLink(ERelayLink.RL_Level, Why $ ": " $ PathName(RelayClass));
+}
+
+// Right before each call into the relay: the map's facts it reads (the galaxy handler, the camera, the size setting).
+// The relay has no tick, timer or delegate of its own, so the facts are exact at each call.
+public function SyncRelay()
+{
+    if (Relay != None)
+    {
+        Relay.SetFacts(Handler, GalaxyCam, RelayScale());
+    }
 }
 
 // Whether this opening draws the mission lines: the player's option on, the test knob off, the class found, and a map
@@ -2878,7 +2951,10 @@ public function UpdateLinesClass()
         LogInternal("Missions: " $ PathName(Lines)
             $ (bOn ? " draws the mission lines" : (" draws none: " $ LinesOffWhy())), 'GalaxyMapNormandy');
     }
-    Relay.Lines = Lines;
+    if (Relay != None)
+    {
+        Relay.Lines = Lines;
+    }
     Lines.bWanted = FALSE;
     Lines.bMapSettled = FALSE;
 }
@@ -2909,10 +2985,13 @@ public function UpdateLines(float DeltaTime)
             Lines.RelayHostWorld = HostWorld;
         }
     }
+    // Live travel: no lines while a trip owns the map (the trip view, its wait included); no recheck while a trip is busy,
+    // plan mode is on (routes are being planned) or the trip view is up.
     Lines.bWanted = (Trip == ERelayTrip.RT_None || Trip == ERelayTrip.RT_Galaxy) && Undock != EUndock.UD_Sent
         && Undock != EUndock.UD_Away && Edge != EEdge.EG_Leaving && Edge != EEdge.EG_Entering
-        && Edge != EEdge.EG_Landing;
-    Lines.bMapSettled = !GalaxyCam.m_bPaused && GalaxyCam.m_fZoomTime == 0.0 && !Handler.m_bWaitingForMsgBox;
+        && Edge != EEdge.EG_Landing && (Live == None || Live.TripViewState() == 0);
+    Lines.bMapSettled = !GalaxyCam.m_bPaused && GalaxyCam.m_fZoomTime == 0.0 && !Handler.m_bWaitingForMsgBox
+        && !AutomationBlocked();
     Lines.TickLines(DeltaTime);
 }
 
@@ -4746,6 +4825,7 @@ public function UpdateRelay()
             bHover = !bLanding && Trip == ERelayTrip.RT_None && GalaxyCam.m_pSelectedObject == None
                 && VSize(Ring.Location - Spot) <= HoverRadius * RelayScale();
             SetRelayHovered(bHover);
+            SyncRelay();
             Relay.ShowInSystem(Spot, bHover);
             bShown = TRUE;
             bInSystem = TRUE;
@@ -4757,6 +4837,7 @@ public function UpdateRelay()
             {
                 SetRelayHovered(FALSE);
                 HostWorld = HostWorldOf(ViewedCluster());
+                SyncRelay();
                 Relay.ShowInCluster(Host, SystemNameRef(HostWorld), HostWorld);
                 bShown = TRUE;
             }
@@ -4765,6 +4846,7 @@ public function UpdateRelay()
     if (!bShown)
     {
         SetRelayHovered(FALSE);
+        SyncRelay();
         Relay.HideAll();
     }
     UpdateRelayCircle(bInSystem && GalaxyCam.m_fZoomTime == 0.0, Spot);
@@ -5279,6 +5361,7 @@ public function bool UpdateEdge(float DeltaTime)
         else
         {
             GalaxyCam.m_fMaxOrbitDistance = EdgeRaised;
+            SyncRelay();
             Relay.ShowEdge(EdgeSpots, EdgeNames, EdgeWorlds, EdgeRelayArrow);
             if (Edge == EEdge.EG_Waiting)
             {
@@ -5455,6 +5538,7 @@ public function DropEdge()
     EdgeRelayArrow = -1;
     if (Relay != None)
     {
+        SyncRelay();
         Relay.HideEdge();
     }
     if (EdgeRaised > 0.0 && GalaxyCam != None && GalaxyCam.m_fMaxOrbitDistance == EdgeRaised)
@@ -6717,14 +6801,16 @@ public function SetAutoSave(EAutoSave NewSave, string Why)
 
 // A settled map for a save: no pause (a Kismet pause, the opening's own until the movie's Initialize), no zoom, no
 // message box (a travel prompt, the Land box), no relay trip, no departure running, the edge not being built, left,
-// entered or landed, no kept spot being put back, and the mouse's left button up (LeftButtonDown).
+// entered or landed, no kept spot being put back, the mouse's left button up (LeftButtonDown), and live travel
+// holding nothing (AutomationBlocked: no busy trip, plan mode off, the trip view off): an open or arrival save waits
+// for those, never dropped for them.
 public function bool MapSettled()
 {
     return !GalaxyCam.m_bPaused && GalaxyCam.m_fZoomTime == 0.0 && !Handler.m_bWaitingForMsgBox
         && Trip == ERelayTrip.RT_None && Undock != EUndock.UD_Sent && Undock != EUndock.UD_Away
         && Edge != EEdge.EG_Building && Edge != EEdge.EG_Leaving && Edge != EEdge.EG_Entering
         && Edge != EEdge.EG_Landing && KeptSpot != EKeptSpot.KS_Waiting && KeptSpot != EKeptSpot.KS_Placed
-        && !LeftButtonDown();
+        && !LeftButtonDown() && !AutomationBlocked();
 }
 
 // The mouse's left button is down this frame: held, it flies the ship (UpdatePointer), and a short press selects. An
@@ -6763,6 +6849,11 @@ public function string SaveBlocked()
     {
         return "no game, player, pawn or Active_World";
     }
+    // A save holds the contract at a leg of the trip, which the trip's own checkpoints keep moving: none while one flies.
+    if (Live != None && Live.IsBusy())
+    {
+        return "a live trip runs";
+    }
     Gui = MassEffectGuiManager(PC.GetScaleFormManager());
     if (Gui == None)
     {
@@ -6772,7 +6863,7 @@ public function string SaveBlocked()
     {
         return "cinematic mode or a conversation";
     }
-    if (WI.CurrentGame.m_bSavingGame || WI.CurrentGame.m_fAutoSaveGUITimer != 0.0)
+    if (GameSaving())
     {
         return "the game is saving, or its last save notice still shows";
     }
@@ -6781,6 +6872,16 @@ public function string SaveBlocked()
         return "the game allows no save now" $ (Reason != "" ? " (" $ Reason $ ")" : "");
     }
     return "";
+}
+
+// The game is saving, or its last save's notice still shows (its timer, m_fAutoSaveGUITimer): the notice is a centre
+// box that takes the focus for about 0.25 s (SaveBlocked, PlanBlockWhy).
+public function bool GameSaving()
+{
+    local BioWorldInfo WI;
+
+    WI = BioWorldInfo(WorldInfo);
+    return WI.CurrentGame != None && (WI.CurrentGame.m_bSavingGame || WI.CurrentGame.m_fAutoSaveGUITimer != 0.0);
 }
 
 // Each active tick that the departure, the trip, the sink and the edge let through (Tick, after UpdatePadPrompt), at any
@@ -6854,6 +6955,14 @@ public function AutoSaveInactive(float DeltaTime)
         ClosedPanel = OpenPanel;
         if (WorldInfo.RealTimeSeconds - MapEndTime <= AutoSaveCloseLag)
         {
+            // A close during a live trip (its departure and wait included) has no save: a save later would catch the
+            // trip at an arbitrary leg with the map closed. A save still due goes with it.
+            if (Live != None && Live.IsBusy())
+            {
+                LogInternal("Autosave: no close save: the map closed during a live trip", 'GalaxyMapNormandy');
+                SetAutoSave(EAutoSave.AS_None, "the close during a live trip");
+                return;
+            }
             SetAutoSave(EAutoSave.AS_Close, "the map closed at Active_World " $ SettledWorld);
             return;
         }
@@ -8343,7 +8452,11 @@ public function bool RelayPress(string Source)
     // SetTrip takes the edge down (the camera's reach back to the map's own) before the pull-out starts.
     SetTrip(ERelayTrip.RT_Rising, "relay pressed (" $ Source $ ")");
     SetRelayHovered(FALSE);
-    Relay.HideAll();
+    if (Relay != None)
+    {
+        SyncRelay();
+        Relay.HideAll();
+    }
     DropRelayCircle("relay pressed");
     SetGate(EGate.G_Vanilla, FALSE);
     if (RiseMode == 1 && SendMovieCommand(Handler.oPanel, VanillaBack()) && GalaxyCam.m_nCurrentState == 3
@@ -9834,10 +9947,11 @@ public function UpdateTravelLinks(bool bVanilla)
     }
 }
 
-// Relays on in this opening (no Relay object is needed yet, unlike RelayWanted).
+// Relays on in this opening and the relay's class found (no Relay object is needed yet, unlike RelayWanted): with no
+// class (RL_Missing) the travel links stay the game's, as no relay will ever draw.
 public function bool RelayWantedAtOpening()
 {
-    return bClusterJump && !bVanillaOpening;
+    return bClusterJump && !bVanillaOpening && RelayClass != None;
 }
 
 public function SetRowLinks(SeqCond_CompareInt Row, SequenceOp VanillaOp, SequenceOp Wanted, SequenceOp BlackOff, string What)
@@ -10204,6 +10318,7 @@ public function Cleanup()
     RelayCircleSkipRead = 0;
     if (Relay != None)
     {
+        SyncRelay();
         Relay.ReleaseAll();
     }
     DropLines("the map paused or closed");
@@ -10294,6 +10409,7 @@ public function SetSFXState(ESFXState NewState)
     {
         if (Relay != None)
         {
+            SyncRelay();
             Relay.ReleaseAll();
         }
         DropLines("the SFX package is let go");
@@ -10342,7 +10458,10 @@ public event function Destroyed()
     }
     Lines = None;
     LinesClass = None;
+    Relay = None;
+    RelayClass = None;
     SetMissionLink(EMissionLink.ML_None, "the director is destroyed");
+    SetRelayLink(ERelayLink.RL_None, "the director is destroyed");
     if (LinksPanel != None)
     {
         UpdateTravelLinks(TRUE);
@@ -10412,6 +10531,8 @@ public function bool LiveStartup(string Why)
     }
     SetLiveLink(Route, Why $ ": " $ PathName(Live));
     Live.Init(self);
+    LiveArrivalsSeen = 0;
+    Live.RefuseSound = RefuseSound;
     PaceApplied = -1;
     ApplyPace();
     return TRUE;
@@ -10434,7 +10555,13 @@ public function LiveRelease(ELiveLink NewLink, string Why)
 }
 
 // Design 7.3 (1): the live object made at the first tick (and again for an on-demand route let go, once the map opens
-// or a trip is in the contract), told the map's facts, then ticked, map open or closed.
+// or a trip is in the contract), told the map's facts, then ticked, map open or closed. A trip in flight that parked in
+// this tick (ParkArrivals moved): ME2's arrival save, when the map's panel is up (the map open, or under a Kismet
+// pause). It replaces an open save still due, and goes as any arrival save once the trip view has handed the map back
+// (MapSettled) and the game allows one; by then the contract holds the park. Fallback 1 holds its package only while
+// live travel has work (design 7.1), and never lets it go on a table with no place in int 13 (a load's cleared table):
+// the object there has stopped writing for good (LV_TableGone), and one made again by this director would start on the
+// loaded game's table.
 public function LiveTick(float DeltaTime)
 {
     local SFXGameModeGalaxy Mode;
@@ -10461,15 +10588,27 @@ public function LiveTick(float DeltaTime)
     }
     LiveMailbox(Mode, bPanel);
     Live.TickLive(DeltaTime);
-    // Fallback 1 holds its package only while live travel has work (design 7.1).
+    if (Live.ParkArrivals != LiveArrivalsSeen)
+    {
+        LiveArrivalsSeen = Live.ParkArrivals;
+        if (bPanel && bAutoSaveOnMap)
+        {
+            SetAutoSave(EAutoSave.AS_Arrival, "a live trip parked, Active_World "
+                $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13));
+        }
+    }
     if (LiveLink == ELiveLink.LK_OnDemand && !bPanel && Live.TripState() == 0 && Live.PlannerState() == 0
+        && BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) != 0
         && BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(769) == 0)
     {
         LiveRelease(ELiveLink.LK_Released, "idle with the map closed: the on-demand package is let go");
     }
 }
 
-// The map's facts for the live object (GalaxyMapNormandyLiveBase's fields), before its tick.
+// The map's facts for the live object (GalaxyMapNormandyLiveBase's fields), before its tick. The lockdown (TravelLock)
+// is read only where it can matter (the map's panel up, a trip busy, a plan that Set Course could fly: the debug calls
+// make one with the map closed) and never on a table with no place in int 13 (a load's cleared table reads conditional
+// 791 true): plan mode, Set Course and a busy trip follow it.
 public function LiveMailbox(SFXGameModeGalaxy Mode, bool bPanel)
 {
     local BioCameraBehaviorGalaxy Cam;
@@ -10525,6 +10664,11 @@ public function LiveMailbox(SFXGameModeGalaxy Mode, bool bPanel)
         Live.RelaySpotOffset = Spot;
         Live.RelaySpotWorld = World;
         Live.RelayHover = HoverRadius * RelayScale();
+    }
+    Live.TravelLock = "";
+    if (World != 0 && (bPanel || Live.IsBusy() || Live.PlannerState() != 0))
+    {
+        Live.TravelLock = TravelLockWhy();
     }
     LivePlanFacts(Cam, H);
 }
@@ -11058,7 +11202,11 @@ public function LivePlanFacts(BioCameraBehaviorGalaxy Cam, BioSFHandler_GalaxyMa
 
 // Why plan mode cannot open now (Live.PlanBlock), "" when it can: Stage 1 (D10) plans in the Normandy's own system, at
 // system view, on a settled map with the director's sink, not docked (Live.DockedWhy: the undock chain is Stage 2),
-// with nothing of the director's own travel under way.
+// with nothing of the director's own travel under way. The map's panel must have the focus, but for the game's own
+// saving notice, which takes it for a moment while the game saves (GameSaving): plan mode stays offered under it, so
+// the Plan button and the Y label do not blink at each autosave. Any other panel still blocks then: a focus panel that
+// is neither the map's nor the notice's (CurrentGame.m_CurrentSaveMessageBox). A moment with no focus panel, or a
+// notice the game does not name, counts as the notice's.
 public function string PlanBlockWhy(BioCameraBehaviorGalaxy Cam, BioSFHandler_GalaxyMap H)
 {
     local BioPlayerController PC;
@@ -11093,6 +11241,10 @@ public function string PlanBlockWhy(BioCameraBehaviorGalaxy Cam, BioSFHandler_Ga
     {
         return Docked;
     }
+    if (Live != None && Live.TravelLock != "")
+    {
+        return "travel locked: " $ Live.TravelLock;
+    }
     if (Cam.m_fZoomTime != 0.0 || Cam.m_bPaused)
     {
         return "the map is zooming or paused";
@@ -11103,7 +11255,10 @@ public function string PlanBlockWhy(BioCameraBehaviorGalaxy Cam, BioSFHandler_Ga
     }
     PC = BioPlayerController(GetALocalPlayerController());
     Manager = PC != None ? PC.GetScaleFormManager() : None;
-    if (Manager == None || Manager.m_FocusPanel != H.oPanel)
+    if (Manager == None || (Manager.m_FocusPanel != H.oPanel && (!GameSaving() || (Manager.m_FocusPanel != None
+        && BioWorldInfo(WorldInfo).CurrentGame.m_CurrentSaveMessageBox != None
+        && BioWorldInfo(WorldInfo).CurrentGame.m_CurrentSaveMessageBox.oPanel != None
+        && Manager.m_FocusPanel != BioWorldInfo(WorldInfo).CurrentGame.m_CurrentSaveMessageBox.oPanel))))
     {
         return "another panel has the focus";
     }
@@ -11638,6 +11793,7 @@ defaultproperties
     BackVanillaLabel = "$136914"
     PadCancelLabel = "$168246"
     PadXRepairsMax = 5
+    RelayClassPath = "GalaxyMapNormandy_NOR10.GalaxyMapNormandyMassRelay.GalaxyMapNormandyRelay"
     LinesClassPath = "GalaxyMapNormandy_NOR10.GalaxyMapNormandyMissions.GalaxyMapNormandyMissionLines"
     PadARepairsMax = 5
     ShipScale = 0.06

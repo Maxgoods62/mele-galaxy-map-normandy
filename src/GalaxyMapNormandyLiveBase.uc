@@ -69,6 +69,17 @@ var transient bool bTripShown;
 // (GoToPark, which clears it) or the map closes, no spot is noted (NoteKeptSpot), so nothing moves the park and the next
 // opening goes to it.
 var transient bool bParkAway;
+// How many times a trip in flight has parked (spooling, under way, held or stopping to parked: SetLiveTrip counts
+// them), never a departure that falls back to its park nor a park resumed from the contract. The director compares it
+// with the count it saw last (LiveArrivalsSeen) for the map's arrival save: one save for each such park with the map's
+// panel up.
+var transient int ParkArrivals;
+// The Normandy's lockdown (the director's TravelLockWhy, conditional 791), set by the director each tick while the
+// map's panel is up, a trip is busy or a plan exists, and int 13 names a place (a load's cleared table reads 791 true),
+// else "": plan mode is not offered, Set Course is refused, and a busy trip stops and parks. RefuseSound: the
+// director's refusal sound, played when Set Course is refused for it.
+var transient string TravelLock;
+var transient string RefuseSound;
 // The free start of a trip in flight, handed from a director being destroyed to the next one (an elevator ride): only
 // in this class's default object (Class'GalaxyMapNormandyLiveBase'.default), which lives in the startup package for the
 // whole session, while the live classes go with the Normandy's level. HandoffSerial: int 768 when DirectorGone wrote it

@@ -1,4 +1,4 @@
-Class GalaxyMapNormandyRelay extends Object;
+Class GalaxyMapNormandyRelay extends GalaxyMapNormandyRelayBase;
 
 // Galaxy Map Normandy's mass relay, the part the player sees (docs/how-it-works.md). The director decides what shows and
 // where (the trip, the gate, the hover test, the parking); this object draws what it is told, every tick:
@@ -23,6 +23,11 @@ Class GalaxyMapNormandyRelay extends Object;
 // The model, the core glow and two flare sprites are in GalaxyMapNormandy_SFX.pcc, the package that loads with the ship;
 // they are loaded here by their paths when the relay first shows, and let go with the ship. No default property points
 // at an asset. Nothing here is saved.
+// This class is compiled into GalaxyMapNormandy_NOR10.pcc (package tree GalaxyMapNormandyMassRelay), the level LE1CP's
+// Sideloader loads with the Normandy, so nothing of it is loaded at boot. The startup director knows only
+// GalaxyMapNormandyRelayBase: it finds this class by its path at its first tick (RelayStartup) and never names it, and
+// this class never names the director's (the level package carries a copy of the base, which the game resolves to the
+// startup package's class, already in memory).
 
 // What the director asked for at its last call. SetView makes each change.
 enum ERelayView
@@ -113,8 +118,8 @@ const EdgeClip = 4;
 const EdgeClipCount = 8;
 const EdgeSubClip = 12;
 
-var GalaxyMapNormandyDirector Director;
-
+// Director (the director actor), Lines (the director's mission lines, where Draw notes each stack's end), MapHandler,
+// MapCam and RelayScale come from GalaxyMapNormandyRelayBase: the director sets them before each call (SyncRelay).
 var transient ERelayView View;
 var transient ERelayState RelayState;
 var transient BioSFPanel ClipPanel;
@@ -151,9 +156,6 @@ var transient BioSFPanel SwapPanel;
 // director's last ShowInCluster (0 for none), and the system each edge banner names, beside EdgeRefs (0 for none).
 var transient int HostWorld;
 var transient array<int> EdgeWorlds;
-// The director's mission lines (it sets this after it makes them, a plain GalaxyMapNormandyLinesBase while the lines are
-// off): where Draw notes each stack's end. None: nothing is noted.
-var transient GalaxyMapNormandyLinesBase Lines;
 
 // Tuning; all can be changed live on this object while the map is open.
 var array<RelayClip> Clips;
@@ -447,7 +449,7 @@ public function ShowRelay(Vector Spot)
         SetRelay(ERelayState.RS_Hidden);
     }
     Front = InFrontOfRelay(Spot);
-    Size = Director.RelayScale();
+    Size = RelayScale();
     ShowAt(Body, Spot, BodyScale * Size);
     ShowAt(Flare, Front, FlareScale * Size);
     ShowAt(Core, CoreSpot(Spot, Size), CoreScale * Size);
@@ -611,7 +613,7 @@ public function string MakeBody()
         return "missing (no spawn)";
     }
     Body.SetCollision(FALSE, FALSE, FALSE);
-    Body.SetDrawScale(BodyScale * Director.RelayScale());
+    Body.SetDrawScale(BodyScale * RelayScale());
     Body.SkeletalMeshComponent.SetSkeletalMesh(Mesh);
     Light = DynamicLightEnvironmentComponent(Body.LightEnvironment);
     if (Light != None)
@@ -705,7 +707,7 @@ public function string MakeFlare(Vector Front)
             'GalaxyMapNormandy');
         Flare.Tag = FlareTag;
     }
-    Flare.SetDrawScale(FlareScale * Director.RelayScale());
+    Flare.SetDrawScale(FlareScale * RelayScale());
     Art = Texture2D(DynamicLoadObject(SunSpritePath, Class'Texture2D'));
     if (Art != None)
     {
@@ -812,7 +814,7 @@ public function string MakeCore()
     Lack = CoreLack(Template);
     if (Lack == "")
     {
-        Core = Director.Spawn(Class'EmitterSpawnable', , , CoreSpot(RelaySpot, Director.RelayScale()), , , , TRUE);
+        Core = Director.Spawn(Class'EmitterSpawnable', , , CoreSpot(RelaySpot, RelayScale()), , , , TRUE);
         if (Core == None)
         {
             Lack = "no spawn";
@@ -824,7 +826,7 @@ public function string MakeCore()
         return "missing (" $ Lack $ ")";
     }
     LogCore("");
-    Core.SetDrawScale(CoreScale * Director.RelayScale());
+    Core.SetDrawScale(CoreScale * RelayScale());
     Core.SetTemplate(Template, FALSE);
     Core.ParticleSystemComponent.ActivateSystem();
     return string(Template.Name) $ " made";
@@ -885,7 +887,7 @@ public function string MakeGlow()
     Lack = EffectLack(GlowPath, Template);
     if (Lack == "")
     {
-        Glow = Director.Spawn(Class'EmitterSpawnable', , , GlowSpot(RelaySpot, Director.RelayScale()), BodyRotation, , ,
+        Glow = Director.Spawn(Class'EmitterSpawnable', , , GlowSpot(RelaySpot, RelayScale()), BodyRotation, , ,
             TRUE);
         if (Glow == None)
         {
@@ -898,7 +900,7 @@ public function string MakeGlow()
         return "missing (" $ Lack $ ")";
     }
     LogGlow("");
-    Glow.SetDrawScale(BodyScale * GlowShare * Director.RelayScale());
+    Glow.SetDrawScale(BodyScale * GlowShare * RelayScale());
     Glow.SetTemplate(Template, FALSE);
     Glow.ParticleSystemComponent.ActivateSystem();
     return string(Template.Name) $ " made";
@@ -1079,9 +1081,9 @@ public function BindPanel()
     local int I;
 
     Panel = None;
-    if (Director != None && Director.Handler != None && IsLivePanel(Director.Handler.oPanel))
+    if (Director != None && MapHandler != None && IsLivePanel(MapHandler.oPanel))
     {
-        Panel = Director.Handler.oPanel;
+        Panel = MapHandler.oPanel;
     }
     if (Panel == ClipPanel)
     {
@@ -1110,7 +1112,7 @@ public function BindPanel()
 // The panel the clips are in, while it is still the map's; else None.
 public function BioSFPanel LivePanel()
 {
-    if (ClipPanel == None || Director == None || Director.Handler == None || Director.Handler.oPanel != ClipPanel
+    if (ClipPanel == None || Director == None || MapHandler == None || MapHandler.oPanel != ClipPanel
         || !IsLivePanel(ClipPanel))
     {
         return None;
@@ -1340,7 +1342,7 @@ public function PlaceTag(Canvas C, BioSFPanel Panel)
     local float MinY;
     local float MaxY;
 
-    Cam = Director.GalaxyCam;
+    Cam = MapCam;
     if (Cam == None || Cam.m_fZoomTime != 0.0 || Cam.m_bPaused || Cam.m_nCurrentState != 3)
     {
         HideClip(TagClip);
@@ -1381,7 +1383,7 @@ public function PlaceEdgeBanners(Canvas C, BioSFPanel Panel)
     local int I;
     local bool bRelayShown;
 
-    Cam = Director.GalaxyCam;
+    Cam = MapCam;
     if (Cam == None || Cam.m_fZoomTime != 0.0 || Cam.m_bPaused || Cam.m_nCurrentState != 3
         || !StageBounds(C, MinX, MaxX, MinY, MaxY))
     {
@@ -1461,7 +1463,7 @@ public function PlaceClusterBanners(Canvas C, BioSFPanel Panel)
     local float XScale;
     local float YScale;
 
-    Cam = Director.GalaxyCam;
+    Cam = MapCam;
     if (HostActor == None || HostActor.bDeleteMe || Cam == None || Cam.m_fZoomTime != 0.0 || Cam.m_bPaused
         || Cam.m_nCurrentState != 2)
     {
@@ -1657,7 +1659,7 @@ public function int MainNativeBanner(BioSFPanel Panel, Actor Host, out array<int
 
     Natives.Length = 0;
     Main = -1;
-    Cam = Director.GalaxyCam;
+    Cam = MapCam;
     if (Cam == None)
     {
         return -1;

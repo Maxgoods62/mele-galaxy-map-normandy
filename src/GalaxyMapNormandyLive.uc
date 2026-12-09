@@ -24,6 +24,18 @@ enum ELiveTrip
     LT_Parked
 };
 
+// The live object's start (SetLiveStart is its only writer): LV_Waiting until int 13 names a place, LV_Started once
+// FirstTick ran on that table, LV_TableGone once the table it started on was replaced (int 13 read 0 again: an
+// in-session load clears the table while the old director still ticks, and a quit to the main menu clears it too). One
+// way: LV_TableGone never ends, and from then on this object writes nothing (TickLive and EndTick return at once,
+// DirectorGone leaves no checkpoint and no handoff); the director made after the load has its own object.
+enum ELiveStart
+{
+    LV_Waiting,
+    LV_Started,
+    LV_TableGone
+};
+
 var transient ELiveTrip LiveTrip;
 var transient string TripWhy;
 // LT_Departing left from LT_Parked (set and cleared by SetLiveTrip only): a departure that does not get under way goes
@@ -35,7 +47,8 @@ var transient GalaxyMapNormandyPlanView PlanView;
 var transient GalaxyMapNormandyTripView TripView;
 // Real seconds in the current trip state.
 var transient float StateTime;
-var transient bool bStarted;
+// LiveStart: see ELiveStart. BornTime: when FirstTick ran (Init until then), the start of EndTick's LoadGraceSeconds.
+var transient ELiveStart LiveStart;
 var transient float BornTime;
 
 // ---- the plan (RequestPlan) and the trip (SetCourse) ---------------------------------------------------------------
@@ -116,6 +129,10 @@ var transient float FrameT;
 
 // ---- the contract (8.1) and the foreign-write watch (6.7) --------------------------------------------------------
 var transient int Serial;
+// The foreign 768 ContractMine last logged (bNotMineLogged: one was), so a checkpoint refused every second logs once
+// per value; a foreign 0 (a cleared table) is logged too. Cleared whenever the contract is this object's again.
+var transient bool bNotMineLogged;
+var transient int NotMineLogged;
 var transient int ExpectedWorld;
 var transient int Watch45;
 var transient float CheckpointAge;
@@ -253,13 +270,24 @@ public function bool BNCAnswers()
 
 public function TickLive(float DeltaTime)
 {
-    if (Director == None || Globals() == None)
+    if (Director == None || Globals() == None || LiveStart == ELiveStart.LV_TableGone)
     {
         return;
     }
-    if (!bStarted)
+    // Int 13 reads 0 only in a table that holds no game yet: before FirstTick the object waits for one (the same readiness
+    // the director's TakeSavedState waits for); after it, the table it started on is gone (LV_TableGone).
+    if (GetI(13) == 0)
     {
-        bStarted = TRUE;
+        if (LiveStart == ELiveStart.LV_Started)
+        {
+            SetLiveStart(ELiveStart.LV_TableGone,
+                "the plot table was replaced (int 13 reads 0): this live object writes nothing more");
+        }
+        return;
+    }
+    if (LiveStart == ELiveStart.LV_Waiting)
+    {
+        SetLiveStart(ELiveStart.LV_Started, "int 13 reads " $ GetI(13));
         FirstTick();
     }
     StateTime += DeltaTime;
@@ -283,6 +311,12 @@ public function TickLive(float DeltaTime)
     if (Trip != None && Trip.IsBuilding() && Trip.Step())
     {
         PlanDone(Trip, "resume plan");
+    }
+    // The Normandy locked down while a trip is busy (only a forced lock reaches this): a trip in flight stops and parks, a
+    // departure ends (back to its park, if it left one); a stop already under way goes on.
+    if (TravelLock != "" && IsBusy())
+    {
+        StopTrip(FALSE, "travel locked: " $ TravelLock);
     }
     switch (LiveTrip)
     {
@@ -617,6 +651,22 @@ public function string PoseText()
 
 // ---- the lifecycle ---------------------------------------------------------------------------------------------------
 
+// The only writer of LiveStart. Each change logs "Live: start old -> new (why)". LV_TableGone is final: no change
+// leaves it.
+public function SetLiveStart(ELiveStart NewStart, string Why)
+{
+    local ELiveStart OldStart;
+
+    if (NewStart == LiveStart || LiveStart == ELiveStart.LV_TableGone)
+    {
+        return;
+    }
+    OldStart = LiveStart;
+    LiveStart = NewStart;
+    LiveLog("start " $ GetEnum(Enum'ELiveStart', OldStart) $ " -> " $ GetEnum(Enum'ELiveStart', NewStart) $ " (" $ Why
+        $ ")");
+}
+
 // The only writer of LiveTrip. Each change logs "Live: trip old -> new (why)" and does all its entry work: the
 // contract block, the markers, the parked spot. Every transition to LT_None clears the contract (769 = 0, 770-779 0,
 // 768 last), destroys the markers and frees the trip's tables (7.2). LT_Departing writes nothing (D6: 769 keeps 0 or 3);
@@ -638,6 +688,11 @@ public function SetLiveTrip(ELiveTrip NewTrip, string Why)
     LiveTrip = NewTrip;
     StateTime = 0.0;
     TripWhy = Why;
+    if (NewTrip == ELiveTrip.LT_Parked && (OldTrip == ELiveTrip.LT_Spooling || OldTrip == ELiveTrip.LT_Underway
+        || OldTrip == ELiveTrip.LT_Held || OldTrip == ELiveTrip.LT_Stopping))
+    {
+        ParkArrivals++;
+    }
     bDepartFromPark = NewTrip == ELiveTrip.LT_Departing && OldTrip == ELiveTrip.LT_Parked;
     LiveLog("trip " $ TripName(OldTrip) $ " -> " $ TripName(NewTrip) $ " (" $ Why $ ")");
     if (bParkAway)
@@ -786,16 +841,43 @@ public function int Bump(BioGlobalVariableTable G)
     return Serial;
 }
 
-// A trip block (769 = 1 underway, Spooling and Held included, or 2 stopping).
-public function WriteTrip(string Why)
+// Whether the contract in the plot is still this object's: 768 is the serial of its own last write (Bump), or the one
+// it took at FirstTick or Set Course. Else another writer moved it (an old director's object after an in-session load
+// that never saw the cleared table, or a hand edit): What is left as it is, with one line, and nothing else changes
+// here. Never after LV_TableGone: the table is another game's (its line was logged once, by SetLiveStart).
+public function bool ContractMine(string What)
+{
+    local int Now768;
+
+    if (LiveStart == ELiveStart.LV_TableGone)
+    {
+        return FALSE;
+    }
+    Now768 = GetI(768);
+    if (Now768 == Serial)
+    {
+        bNotMineLogged = FALSE;
+        return TRUE;
+    }
+    if (!bNotMineLogged || Now768 != NotMineLogged)
+    {
+        bNotMineLogged = TRUE;
+        NotMineLogged = Now768;
+        LiveLog("contract not mine (768 " $ Now768 $ ", mine " $ Serial $ "): " $ What $ " left as it is");
+    }
+    return FALSE;
+}
+
+// A trip block (769 = 1 underway, Spooling and Held included, or 2 stopping). TRUE when it was written.
+public function bool WriteTrip(string Why)
 {
     local BioGlobalVariableTable G;
     local LTLeg L;
 
     G = Globals();
-    if (G == None || Trip == None || Leg >= Trip.Legs.Length)
+    if (G == None || Trip == None || Leg >= Trip.Legs.Length || !ContractMine("the trip block (" $ Why $ ")"))
     {
-        return;
+        return FALSE;
     }
     L = Trip.Legs[Leg];
     G.SetInt(769, LiveTrip == ELiveTrip.LT_Stopping ? 2 : 1);
@@ -814,6 +896,7 @@ public function WriteTrip(string Why)
     {
         LiveLog("contract " $ Why $ ": " $ Ints());
     }
+    return TRUE;
 }
 
 // A parked block (769 = 3): 772 the nose yaw, 774 the system, 775 the park kind, 776 and 777 the spot in tenths.
@@ -822,7 +905,7 @@ public function WriteParked(string Why)
     local BioGlobalVariableTable G;
 
     G = Globals();
-    if (G == None)
+    if (G == None || !ContractMine("the parked block (" $ Why $ ")"))
     {
         return;
     }
@@ -847,7 +930,7 @@ public function ClearContract(string Why)
     local int Id;
 
     G = Globals();
-    if (G == None)
+    if (G == None || !ContractMine("the clear (" $ Why $ ")"))
     {
         return;
     }
@@ -986,6 +1069,10 @@ public function FirstTick()
     local float Elapsed;
     local bool bAdopted;
 
+    // The grace window for 45 := 13 starts with the table this object starts on, and the contract in it is this object's
+    // from now on (the old director's last write, or the save's).
+    BornTime = Now();
+    Serial = GetI(768);
     bAdopted = Reconcile(LegAt, Fraction, Elapsed);
     TakeHandoff(bAdopted);
     State = GetI(769);
@@ -1494,7 +1581,7 @@ public function EndTick()
     local int W;
     local int A;
 
-    if (!Flying() || (bMapPanel && !bMapSettled))
+    if (LiveStart != ELiveStart.LV_Started || !Flying() || (bMapPanel && !bMapSettled))
     {
         return;
     }
@@ -1700,21 +1787,49 @@ public function DirectorGone()
     // The views first, while the director still answers for the map's panel (what a live movie holds goes back).
     PlanView.Gone();
     TripView.Gone();
-    if (Flying())
+    // A destroy on a table with no place in int 13 (a load or a quit cleared it before this object saw a tick of it)
+    // is the same end as TickLive's.
+    if (LiveStart == ELiveStart.LV_Started && GetI(13) == 0)
     {
-        WriteTrip("the director is destroyed: checkpoint, the trip goes on at the next spawn");
-        // The checkpoint moved 768: the markers take the new serial and this time, so the next director's reconcile
-        // adopts the trip and fast-forwards the time away (7.7, X12), instead of a resume from the checkpoint.
-        WriteMarkers();
-        LiveLog("markers left for the next director at serial " $ Serial
-            $ (bPose ? "" : " (no pose: not rewritten, the next director resumes from the contract)") $ ": "
-            $ MarkerText(PoseMarker) $ "; " $ MarkerText(SubjectMarker));
+        SetLiveStart(ELiveStart.LV_TableGone, "the plot table was replaced (int 13 reads 0 as the director is "
+            $ "destroyed): this live object writes nothing more");
     }
-    else if (LiveTrip == ELiveTrip.LT_Departing)
+    if (LiveStart == ELiveStart.LV_TableGone)
     {
-        LiveLog("the director is destroyed in LT_Departing: the trip had not started (769 stays " $ GetI(769) $ ")");
+        // The table is the next game's: no checkpoint, and no free start for a director of that game.
+        Class'GalaxyMapNormandyLiveBase'.default.HandoffSerial = 0;
+        LiveLog("the director is destroyed after the plot table was replaced: no checkpoint, no handoff");
     }
-    WriteHandoff();
+    else if (Flying())
+    {
+        if (WriteTrip("the director is destroyed: checkpoint, the trip goes on at the next spawn"))
+        {
+            // The checkpoint moved 768: the markers take the new serial and this time, so the next director's reconcile
+            // adopts the trip and fast-forwards the time away (7.7, X12), instead of a resume from the checkpoint.
+            WriteMarkers();
+            LiveLog("markers left for the next director at serial " $ Serial
+                $ (bPose ? "" : " (no pose: not rewritten, the next director resumes from the contract)") $ ": "
+                $ MarkerText(PoseMarker) $ "; " $ MarkerText(SubjectMarker));
+            WriteHandoff();
+        }
+        else
+        {
+            // Nothing of this trip is in the table (ContractMine logged why): the markers keep their old serial, which
+            // no reconcile adopts, and no free start is left.
+            Class'GalaxyMapNormandyLiveBase'.default.HandoffSerial = 0;
+            LiveLog("the director is destroyed: checkpoint not written (768 " $ GetI(768) $ ", mine " $ Serial
+                $ "): no markers rewritten, no handoff");
+        }
+    }
+    else
+    {
+        if (LiveTrip == ELiveTrip.LT_Departing)
+        {
+            LiveLog("the director is destroyed in LT_Departing: the trip had not started (769 stays " $ GetI(769)
+                $ ")");
+        }
+        WriteHandoff();
+    }
     DropResumeLongest("the director is destroyed");
     if (Plan != None)
     {
@@ -1915,6 +2030,11 @@ public function string SetCourse(string Why)
     {
         return "refused: a trip is " $ TripName(LiveTrip);
     }
+    // The backstop of plan mode's own refusal (PlanView.Confirm), for the debug calls: silent.
+    if (TravelLock != "")
+    {
+        return "refused: travel locked: " $ TravelLock;
+    }
     if (GetI(13) / 100 * 100 != PlanSys)
     {
         return "refused: int 13 is " $ GetI(13) $ ", the plan is in " $ PlanSys;
@@ -1942,6 +2062,12 @@ public function string SetCourse(string Why)
     ExpectedWorld = GetI(13);
     Leg = 0;
     LegTime = 0.0;
+    // Only the current director's open map reaches here: the contract is this object's.
+    if (Serial != GetI(768))
+    {
+        LiveLog("Set Course takes the contract at 768 " $ GetI(768) $ " (this object's last was " $ Serial $ ")");
+        Serial = GetI(768);
+    }
     SetLiveTrip(ELiveTrip.LT_Departing, "Set Course (" $ Why $ "): " $ TripOrigin $ " -> " $ TripDest $ ", "
         $ Trip.Legs.Length $ " legs, " $ Trip.Tenth(Trip.PlanTime) $ " s");
     return "course set: " $ TripOrigin $ " -> " $ TripDest $ ", " $ Trip.Legs.Length $ " legs, " $ Trip.Tenth(Trip.PlanTime)
