@@ -698,7 +698,7 @@ would cause this. With a logger ASI, the game log has a line that contains `Sink
 in a running game. A click on the relay should still pull out to galaxy level, but that was not tested.
 
 Without that handler the mod cannot tell B from Esc. In system view with the green circle, both close the map, and B's
-prompt reads Exit. With a logger ASI, the game log then has a line that contains `Pad B: closes the map in system view`.
+prompt reads Exit. With a logger ASI, the game log then has a line that contains `Pad B: closes the map, as Esc does`.
 B was tested this way on 2026-11-25, by forcing the case in a running game.
 
 ### No green circle in system view

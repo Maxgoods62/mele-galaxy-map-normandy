@@ -73,6 +73,7 @@ cp build.env.example build.env
 | `MELE_DOTNET` | `dotnet.exe` on `PATH` | WSL | The Windows `dotnet.exe` |
 | `MELE_VGMSTREAM` | `vgmstream-cli` on `PATH` | WSL | vgmstream |
 | `MELE_TOOLKIT` | `../../mele-maxgoods-toolkit` from this repo | WSL | The toolkit clone |
+| `MELE_BNC_SRC` | `../better-normandy-cockpit-live/src` or `../better-normandy-cockpit/src` from this repo, the first that exists | WSL | Better Normandy Cockpit's sources, read by live travel's enum check. With none, the check reads only this mod's and prints a note |
 
 `MELE_LE_DIR` is the folder that holds `Game\ME1`, `Game\ME2` and `Game\ME3`. `build.env` is a bash file that
 `build.sh` sources first, so a variable set there replaces the same one from the environment. When
@@ -99,13 +100,18 @@ time.
 | Header | Output | What it is |
 |---|---|---|
 | `== building <tool>` | `build/tools/lectool/`, `build/tools/mele-mcp/` | The two tools, when rebuilt |
-| `== classes` | `build/Startup_MOD_GalaxyMapNormandy.pcc` | The mod's classes, loaded at game start |
+| `== classes` | `build/Startup_MOD_GalaxyMapNormandy.pcc`, `build/startup-pkglist.txt` | The mod's classes, loaded at game start, and the size of each. The build stops when they hold more than 300,000 bytes |
 | `== menu` | `build/ModSettings_Submenus_GalaxyMapNormandy.pcc` | The settings pages |
 | `== strings` | `build/tlk/` | The mod's name, the menu's text, the number patterns, the button's words and the relay's, 13 packages |
-| `== level` | `build/GalaxyMapNormandy_NOR10.pcc` | A small level that holds the director |
+| `== boot memory` | `build/bootmem.txt` | What the mod keeps in memory from game start: the startup package plus the heaviest talk table package. Over 300,000 bytes the build stops, over 290,000 it warns. The file holds the three numbers |
+| `== level` | `build/GalaxyMapNormandy_NOR10.pcc` | A small level that holds the director. It loads with the Normandy, and the next steps add classes to it |
+| `== mission lines` | `build/missions/`, `build/trees/` | The mission table, checked and written from `src/missions`, then two packages of classes added to the level: the mission lines' (`GalaxyMapNormandyMissions`) and the mass relay's (`GalaxyMapNormandyMassRelay`). They load with the Normandy, not at game start |
+| `== enum check` | `build/missions/enumcheck.txt` | A test compile of every class together, never shipped. It stops the build when two enums share a name or a value prefix |
 | `== sound` | `build/sound/` | The travel sound and the flight sound waves |
 | `== sfx` | `build/GalaxyMapNormandy_SFX.pcc` | The sound cues, the SR-1 model, the engine trail and the mass relay |
+| `== live travel` | `build/live/`, `build/GalaxyMapNormandy_Live.pcc` | Live travel's classes, added to the level as a third package (`GalaxyMapNormandyLiveTravel`), and a second copy in a package of their own, which the director loads only when the level has none. Then a check of both packages, and of live travel's enum names against the rest of the mod and Better Normandy Cockpit's |
 | `== dist` | `dist/Galaxy Map Normandy/` | The M3 mod folder |
+| `== strings shown` | `build/strings_shown.json` | What each of the game's languages shows of the mod's strings, read from the mod folder as the game reads it. An error or a warning stops the build |
 | None, last | `dist/build.stamp` | What the build was made from |
 
 The `.uc` files in `src/` are UnrealScript, the game's script language. mele-mcp decompiles the menu's base class
@@ -139,6 +145,7 @@ dist/Galaxy Map Normandy/
         CookedPCConsole/
             ConfigDelta-GalaxyMapNormandy.m3cd
             DLC_MOD_GalaxyMapNormandy_GlobalTlk*.pcc (13 files)
+            GalaxyMapNormandy_Live.pcc
             GalaxyMapNormandy_NOR10.pcc
             GalaxyMapNormandy_SFX.pcc
             ModSettings_Submenus_GalaxyMapNormandy.pcc
@@ -218,7 +225,26 @@ are released, and how to check a download.
 - `lectool wrote no <language> strings`, `lectool gave <cue> no wave of its own`, `the star cube map is still whole`
   or `the SR-1's materials are not under the game's paths`: the toolkit is older than the mod. Check out
   `TOOLKIT_COMMIT`.
+- `Startup_MOD_GalaxyMapNormandy.pcc keeps <n> bytes loaded from boot, over 300000` or `the mod keeps <n> bytes
+  loaded from boot (startup <n>, <language> talk tables <n>), over 300000`: the classes loaded at game start, alone or
+  with the heaviest talk table package, hold more than the mod allows itself. Move a class into the level package, as
+  the mission lines, the mass relay and live travel are (`nor10_tree` in `build.sh`). `build/startup-pkglist.txt` lists
+  each export of the startup package with its size in the sixth column. The `warning: ... over 290000` line says less
+  than 10 KB is left.
 - `level_new failed`: mele-mcp's reply is printed above it and kept in `build/level_new.json`.
+- `make_table.py --mutations failed` or `the mission data in src/missions has problems`: the lines above it name the
+  check and the place.
+- `GalaxyMapNormandy_NOR10.pcc has more or less than one copy of GalaxyMapNormandyLinesBase after the relay's tree`,
+  `GalaxyMapNormandy_NOR10.pcc does not hold exactly one forced copy of <class>` or `GalaxyMapNormandy_NOR10.pcc
+  carries a copy of the startup class(es) <classes>`: the level package must hold one copy of each small base class its
+  class packages build on (`GalaxyMapNormandyLinesBase`, `GalaxyMapNormandyRelayBase`, `GalaxyMapNormandyLiveBase`),
+  and no other class of the startup package. A class that names another startup class brings a copy of it, so name that
+  class through its base instead. A toolkit older or newer than `TOOLKIT_COMMIT` can also copy a package differently:
+  check it out. The list file the message names shows what the level holds.
+- `the enum check compile has no <class>`: a source failed to compile with the others. The `log:` lines in
+  `build/lectool.out` show the script error.
+- `enum check failed: see <file>`: two enums share a name, or a value prefix such as `LT_`. The file lists every enum
+  and the problem. Rename the newer one.
 - `SFXGame.pcc export 53327 is not the Wwise_Generic_Galaxy_Map bank` or `WEM <id> was not in the bank`: the build
   finds the sound bank by its export number, its place in the package. Another game version, or a mod that changed
   LE3's `SFXGame.pcc`, can move it.
@@ -253,6 +279,10 @@ are released, and how to check a download.
 - `flight_sounds.py: no flight sound variant <n>`: set `FlightSound` to one of the numbers the message lists.
 - `broken material in the SR-1 port`: the `BROKEN material` lines above it name the material that LEC reports as broken.
 - `no moddesc.ini among the files of mod/ that git sees`: `mod/moddesc.ini` is missing, or git ignores it.
+- `strings_shown found errors or warnings (above)`: in one of the game's languages a string shows empty, or shows other
+  words than `src/tlk`'s. The lines above name the string, the language codes and the gender. `the toolkit has no
+  strings_shown tool` means the toolkit is older than the mod: check out `TOOLKIT_COMMIT`.
+- `MELE_GMN_SPIKE=1: the live travel spike build is retired`: build without `MELE_GMN_SPIKE`.
 - ffmpeg stops on the `libvorbis` encoder: install an ffmpeg that has it.
 - `package.sh: ... run ./package.sh without --no-build`: the folder in `dist/` does not match the sources, or the last
   build stopped before its end. Run `./package.sh` alone.

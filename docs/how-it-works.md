@@ -11,9 +11,10 @@ The build makes these packages (`.pcc` files, which hold the game's objects):
 
 | Package | Holds | Loaded |
 |---|---|---|
-| `Startup_MOD_GalaxyMapNormandy` | the director, the relay's look, the sink handler, the ship light, the settings helper, the base class of the mission lines | at startup |
+| `Startup_MOD_GalaxyMapNormandy` | the director, the sink handler, the ship light, the settings helper, and the small base classes of the mission lines, the mass relay and live travel | at startup |
 | `DLC_MOD_GalaxyMapNormandy_GlobalTlk*` | the mod's name, the settings strings, the number patterns, the button's words, the relay's words and the "+{0} more" box, one per language code, with two talk tables each (`GlobalTlk_tlk` and `GlobalTlk_tlk_M`) | at startup |
-| `GalaxyMapNormandy_NOR10` | an empty level with one director actor, and the package `GalaxyMapNormandyMissions`: the mission lines' class and their table ([Mission lines](#mission-lines)) | with the Normandy's levels |
+| `GalaxyMapNormandy_NOR10` | an empty level with one director actor, and three packages of classes: `GalaxyMapNormandyMissions`, the mission lines' class and their table ([Mission lines](#mission-lines)); `GalaxyMapNormandyMassRelay`, the class that draws the mass relays ([Mass relays](#mass-relays)); `GalaxyMapNormandyLiveTravel`, live travel's classes | with the Normandy's levels |
+| `GalaxyMapNormandy_Live` | a second copy of live travel's classes | by the director, only when the level package has none of them; let go when no trip and no plan need it with the map closed |
 | `GalaxyMapNormandy_SFX` | the SR-1 mesh, the engine trail, the sound cues, the relay's model, core, glow and flare sprites, the arrow of the system's edge | by the director, while the galaxy map is open: it lets go when the map closes, once the flight sounds have faded, and the game frees the package at its next garbage collection |
 | `ModSettings_Submenus_GalaxyMapNormandy` | the settings pages | when the player opens them |
 
@@ -27,21 +28,32 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-09: the startup package 279,064 bytes and
-the English talk table 4,698, against a limit of 300,000 for the startup package that `build.sh` checks. The relay
-work had brought the startup package to 252,629 bytes; the rest of this release adds:
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-09: the startup package 279,445 bytes, and
+the largest talk table package, the Japanese one with its two tables, 7,744 bytes, 287,189 together. `build.sh` checks
+two limits of 300,000 bytes: the startup package alone, right after it is compiled, and the startup package plus the
+largest talk table package, after the talk tables are built (step "boot memory"). It warns above 290,000 and writes
+the three numbers to `bootmem.txt` in the build folder. The startup package holds:
 
 | Part | Bytes |
 |---|---|
-| Autosaves and the spot in the save ([Autosaves](#autosaves)) | 9,064 |
-| Mission lines: the base class 3,562, the director's hooks 3,164, the relay's 2,166, the setting 428 | 9,320 |
-| The lockdown and the relay's A prompt ([Locked down](#locked-down)) | 4,318 |
-| Director code these share (the tick, cleanup, the class and its defaults) | 1,989 |
-| The tests' presses (`AskTestPress`, [tests/game](../tests/game/README.md)) | 1,740 |
-| Other | 4 |
+| The director, with its defaults | 259,409 |
+| The settings helper | 6,161 |
+| Live travel's base class | 6,061 |
+| The mission lines' base class | 3,562 |
+| The mass relay's base class | 1,865 |
+| The sink handler | 1,309 |
+| The ship light | 998 |
+| The package and its referencer | 80 |
 
-The mission lines' own class and table, 89,306 bytes, are in `GalaxyMapNormandy_NOR10` and load only with the
-Normandy's levels.
+In these classes a comment inside a function body counts in DataSize, about one byte a character, while a comment
+above a function costs nothing (measured 2026-12-09: 500 characters inside one function, +506 bytes).
+
+The classes that do the work load with the Normandy's levels, in `GalaxyMapNormandy_NOR10`: the mission lines' class
+and table (89,306 bytes with the copies of their bases), the mass relay's class (52,917 bytes with its bases' copies)
+and live travel's classes (253,014 bytes). At its first tick the director finds each by its path in that package and
+holds the class for the rest of its life. A class it cannot find leaves that part out (a `-> ML_Missing`,
+`-> RL_Missing` or `-> LK_Missing` line): no mission lines, the game's own relay travel, or no live travel. The relay
+class moved there from the startup package on 2026-12-09, which took it out of the boot set.
 
 ## Each frame while the map is open
 
@@ -1511,11 +1523,12 @@ the relay's Mass Relay box; a name banner uses frame 4 (`NameFrame`). Each place
 own (a container), so a frame moves one clip per place. The mod keeps Scaleform depths 1042000 to 1042199: containers
 `gmnMis0` to `gmnMis63` at 1042000 to 1042063 (`_root.createEmptyMovieClip`), boxes `l0` to `l7` inside each,
 `LinePitch` (35) apart (`attachMovie("PlanetName", ...)`), and name banners `gmnMisName0` to `gmnMisName15` at 1042100
-to 1042115. A study on 2026-12-08 proved the container route on the map's panel. Clips are made when first needed, at
-most `AttachBudget` (8) a frame, with `ClipAttachTries` (3) tries `ClipAttachDelay` (1 s) apart. Words wider than
-`LineMaxWidth` (476) are squeezed sideways in their field, to no less than `LineShrinkMin` (75%), and the field keeps
-its left edge. Each container and box is one state, `EMissionClip` (`MC_None`, `MC_Hidden`, `MC_Shown`), with `SetClip`
-and `SetBox` its only writers.
+to 1042115. Live travel's plan mode keeps 1042200 to 1042299, above these, so no line box covers the mark's name or a
+time box (it uses 1042200 to 1042202). A study on 2026-12-08 proved the container route on the map's panel. Clips are
+made when first needed, at most `AttachBudget` (8) a frame, with `ClipAttachTries` (3) tries `ClipAttachDelay` (1 s)
+apart. Words wider than `LineMaxWidth` (476) are squeezed sideways in their field, to no less than `LineShrinkMin`
+(75%), and the field keeps its left edge. Each container and box is one state, `EMissionClip` (`MC_None`, `MC_Hidden`,
+`MC_Shown`), with `SetClip` and `SetBox` its only writers.
 
 The lines hide in any frame where the camera zooms, the map is paused or a trip runs. The panel is checked once a
 frame (`FramePanel`): a call on a closed movie's panel crashes the game (0x1aead0). A close, a Kismet pause, a change of
@@ -1683,7 +1696,8 @@ plays a loop wave once, so the director restarts each loop with a crossfade. [tu
 | Path | What it holds | More |
 |---|---|---|
 | `src/GalaxyMapNormandyDirector.uc` | the director, with its values in `defaultproperties` | [tuning.md](tuning.md) |
-| `src/GalaxyMapNormandyRelay.uc` | the relay's look: model, flare, glow and banners, and the banners of the system's edge | [tuning.md](tuning.md#the-relays-look) |
+| `src/GalaxyMapNormandyRelay.uc` | the relay's look: model, flare, glow and banners, and the banners of the system's edge, compiled into `GalaxyMapNormandy_NOR10` | [tuning.md](tuning.md#the-relays-look) |
+| `src/GalaxyMapNormandyRelayBase.uc` | the startup part of the relay: what the director gives it (itself, the lines, the map's handler and camera, the relay's size) and the calls the director makes | [What loads and when](#what-loads-and-when) |
 | `src/GalaxyMapNormandySink.uc` | the handler that takes the movie's presses for the director | |
 | `src/GalaxyMapNormandyLinesBase.uc` | the startup part of the mission lines: where the relay's stacks end | [Mission lines](#mission-lines) |
 | `src/missions/GalaxyMapNormandyMissionLines.uc` | the mission lines, compiled into `GalaxyMapNormandy_NOR10` | [tuning.md](tuning.md#mission-lines) |

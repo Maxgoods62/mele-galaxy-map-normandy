@@ -610,9 +610,11 @@ with `Pad B:`. [how-it-works.md](how-it-works.md#the-controllers-b) says when B 
 ### The relay's look
 
 The relay's model, core, glow, flare and banners belong to a second object, of the class `GalaxyMapNormandyRelay` in
-[`src/GalaxyMapNormandyRelay.uc`](../src/GalaxyMapNormandyRelay.uc). Its defaults are at the end of that file. The
-director makes the object the first time the map opens, and it stays until the Normandy's level loads again. Its path
-for `live_get` and `live_set` is:
+[`src/GalaxyMapNormandyRelay.uc`](../src/GalaxyMapNormandyRelay.uc). Its defaults are at the end of that file. The class
+is in the level package `GalaxyMapNormandy_NOR10`, not in the startup package, so it loads with the Normandy's levels;
+the director knows it through its small base class, `GalaxyMapNormandyRelayBase`. The director makes the object the
+first time the map opens, and it stays until the Normandy's level loads again. Its path for `live_get` and `live_set`
+is:
 
 ```
 GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.GalaxyMapNormandyRelay_0
