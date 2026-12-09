@@ -190,10 +190,26 @@ On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
 On 2026-12-08 and 2026-12-09, in English games, the mission lines showed the game's own journal titles, such as
 Noveria: Peak 15, and a name banner of the mod's own showed the game's name for Strenuus.
 
-Still untested: the Mission lines row in any language, the "+{0} more" box on the screen (an English game drew one, by
-its log, with no picture), the mission lines in languages other than English, the Mass relay movie row in languages
-other than English, French and Russian, its description and On value in Russian, the Mass relay size row and the relay's
-words in languages other than English and French, the arrows' banners in languages other than English, the controller's
-B and X labels and its A prompt on the relay in languages other than English and French, the Scan word with a
-translation, the cases under [When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as
-untested.
+On 2026-12-09, in LE1:
+
+- An English game showed the Mission lines row with its description and its On value, and the "+{0} more" box as +2
+  more, at cluster and galaxy level.
+- In Russian and Japanese games, the mission lines showed the game's journal titles in Cyrillic and Japanese, and the
+  arrows' banners the game's system names. The relay's 74220034 showed this mod's words (Ретранслятор, マス リレイ).
+  The settings page showed the Mass relay movie and Mass relay size rows' names in the language, and 74220032 as Вкл.
+  and オン. In the Japanese game the Mission lines row, its description and the +2 more box showed the English that
+  this mod's Japanese file holds.
+- A test text in this mod's own Russian files for 74220070 and 74220072 showed on the Mission lines row, as the title of
+  the pane on the right, and in the box with the count put in (`TESTRU72 +2`). The description, 74220071, showed the
+  English that the Russian file holds.
+- In a French game, the controller's A prompt read Saut cosmodésique right after the map opened again on the relay.
+- In Russian and Japanese games, the map's own lines Arcturus Station and Pinnacle Station read in English. They are
+  not this mod's strings.
+
+Still untested: the mission lines in French, German, Italian, Spanish and Polish, the Mass relay movie row in German,
+Italian, Spanish and Polish, its description in Russian and Japanese, the Mass relay size row in German, Italian,
+Spanish and Polish, its description and step page in Russian and Japanese, the relay's words in German, Italian, Spanish
+and Polish, the Enter button's 74220035 on the relay in Russian and Japanese, the arrows' banners in French, German,
+Italian, Spanish and Polish, the controller's B and X labels and its A prompt on the relay in languages other than
+English and French, the Scan word with a translation, the cases under [When a string is
+missing](#when-a-string-is-missing), and what the toolkit page lists as untested.

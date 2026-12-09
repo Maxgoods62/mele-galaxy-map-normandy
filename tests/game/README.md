@@ -180,6 +180,30 @@ the mod logged no failure and caused no script error.
 - **JUMP-02 from a dock** (a jump with the relay movie off while the Normandy is docked and the dock departure is off):
   the noveria start jumps only after its departure.
 
+## Checked by hand
+
+Some cases need what these files never do: a career game, a real save written and loaded, a setting written to the
+profile, pictures, or the game window in front. They were checked by hand in a career game on 2026-12-09, with the save
+folder and the profile put back afterwards:
+
+- The mod's open, arrival and close saves, loaded in a running game and after a fresh start: the map's music and rooms
+  put back after a save made with the map open, Shepard out of any cutscene, and the next opening on the saved spot.
+  STATE-01 and SPOT-14 to SPOT-16 only make the director read the game's state again.
+- A dock at Noveria clearing the saved spot, and an older save of the same career or a save of another career opening
+  the game's way.
+- A close from Better Normandy Cockpit's seat, and its save loaded with Shepard in the cockpit.
+- Enter, the controller's A and the mouse while the game's saving box shows. SAVE-08 checks only that the travel box
+  search passes the saving box by.
+- The Mission lines row in Mod Settings, turned off and on (ML-06 switches the lines off in memory only), and pictures
+  of the lines at every level, on an edge arrow and as +2 more.
+- The lines in Russian and Japanese games, and a test text in two of the mod's Russian strings.
+- A after a reopen on the relay in a French game (SPOT-09 runs in English).
+
+Not run in game yet, by hand or here: the saving box showing while the ship already flies with the mouse; the mod's
+lockdown refusal with a real save (this PC has saves from the first lockdown only, and there the game's own console
+refuses the map first) and its error sound heard; a +N more box on an edge arrow; and Galaxy Map Trackers installed
+beside the mod.
+
 ## Steps not proven in game yet
 
 A step built on something read from the code but not yet seen in the game is `optional`: when it fails, the check goes

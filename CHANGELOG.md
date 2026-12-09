@@ -125,8 +125,10 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   Pinnacle Station's. A new setting, Mission lines, turns them off; it is kept in slot 111 of the gamer profile's
   `IntStats` list, and Restore defaults turns it back on. The lines' code and table, 89 KB, load with the Normandy's
   levels, not at game start. Tested in LE1 on 2026-12-08 and 2026-12-09 in English, in the in-game tests and in a
-  career game, with no measurable cost per frame (5.723 ms a frame on, 5.724 ms off). Not run: other languages, the
-  Mission lines row itself, a picture of the boxes on the edge arrows or of a +2 more box, and Galaxy Map Trackers.
+  career game, with no measurable cost per frame (5.723 ms a frame on, 5.724 ms off). On 2026-12-09 pictures showed the
+  boxes at every level, on an edge arrow and as +2 more, the Mission lines row turned them off and on again, and
+  Russian and Japanese games drew the journal's titles in their own letters. Not run: the other languages, a +N more
+  box on an arrow, and Galaxy Map Trackers.
 - Autosaves, as in Mass Effect 2: the game's own autosave about half a second after the map opens and stands still,
   after the ship reaches another system with the map open (after the landing and any call, never during the relay movie,
   whose save loaded with no music in a test), and about half a second after the map closes. None with the game's
@@ -137,20 +139,26 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   question now passes the saving box by: in a study, a save made right at a pick left the question on the screen and
   stopped every later autosave. Tested in LE1 on 2026-12-08 and 2026-12-09 in a career game in English: open, arrival,
   jump and close saves, none with the option off, and ten rounds of picks right as a save was written, all travelling.
-  Not run: loading any of these saves, a close from Better Normandy Cockpit's seat, a landing, and keys pressed while
-  the saving box shows.
+  On 2026-12-09 the saves were loaded in the running game and after a fresh start: a save made with the map open came
+  back with the ship's music and its lower decks, and the elevator and comm room worked. Also passed: a close from
+  Better Normandy Cockpit's seat, a dock at Noveria (no save of the mod's, the game's own on arrival), and Enter, A and
+  the mouse while the saving box showed. Not run: the box showing while the ship already flies with the mouse.
 - Saves keep where you left the ship on the map. The mod writes the spot into the game's story values (plot ints 752 to
   756) each time the map closes, and a load takes it back while the ship has not travelled since. A save from v1.5 or
-  before holds no spot. Tested by making the mod read those values again, as after a load; a real load was not run.
+  before holds no spot. Tested on 2026-12-09 by loading the mod's autosaves in a career game, in the running game and
+  after a fresh start: the map opened on the saved spot each time. A dock, an older save of the same career and a save
+  of another career gave the game's normal opening.
 - While the game has the Normandy locked down (before the first Citadel story is over, and after Virmire until the
   escape), the map takes the ship nowhere: the relay offers no jump, a press on it or a pick of another system plays
   the map's error sound, the game's travel question is answered No, and a lockdown that starts at galaxy level leaves a
   cluster pick as the game's own zoom. Before, only the departure from a dock checked the lockdown, and a relay jump
   left the Citadel anyway. Tested on 2026-12-08 and 2026-12-09 in English, with the lockdown's flag set by script. The
-  error sound started but was not heard, as the game was muted. Not run: a real save from after Virmire.
+  error sound started but was not heard, as the game was muted. A real save from before the first departure was loaded
+  on 2026-12-09: the game's own console refused the map, so the mod's refusal was not reached. Not run: a real save
+  from after Virmire.
 - The controller's A prompt on the relay now reads Plot Mass Relay Jump right after the map opens again with the cursor
   on the relay. Before, it showed no word until the cursor left the relay and came back. Tested on 2026-12-08 and
-  2026-12-09 in English, at Pax and Widow; not in French.
+  2026-12-09 in English, at Pax and Widow, and on 2026-12-09 in French. Not run: a real controller.
 
 ## v1.5.1 (2026-12-13)
 

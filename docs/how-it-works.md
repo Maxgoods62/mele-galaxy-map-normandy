@@ -439,7 +439,10 @@ shows A again whenever the game hid it or another word was read back (`KeepPadA`
 from the first write. While another panel or a box has the focus (a message box, the game's saving box), it writes and
 counts nothing. Each repair logs a line that starts with `Pad A:`. Tested on 2026-12-08 and 2026-12-09 in English, in
 the in-game tests and in a career game at Pax and Widow: A read Plot Mass Relay Jump from the first read after the
-opening.
+opening. On 2026-12-09, in a French career game, a reopen on the relay logged `Gate: G_Vanilla -> G_RelayHover` and,
+36 ms after the opening, `Pad A: the game hid A on the relay, shown again (1 of at most 5)`; all 41 reads from 0.24 s
+to 6 s after the map's camera came back had A visible with Saut cosmodésique. No controller was connected
+(`bUsingGamepad` false), so the bar was shown by script for about a second for the picture. Not run: a real controller.
 
 The sink is `GalaxyMapNormandySink`, a `BioSFHandler` with handler id 90. The director adds it once to each new map
 panel, at the end of its handler list, because the camera reads the first handler. The game hands a command to the
@@ -570,9 +573,10 @@ too.
 
 Conditional 791 (`Normandy_Locked_Down`, `!b3214 || (b3214 && b4388 && !b4392)`) is true before the first Citadel story
 is over and from the grounding after Virmire to the escape from the Citadel. The game keeps its lockdown off the map
-itself (the airlock and the mechanic), and its map has no such check. The mod's travel does not go through the game's
-checks, so a map reached anyway would carry the ship away. `TravelLockWhy` asks the conditional each time it is needed
-(`LockdownConditional`; 0 turns the check off) and keeps no state. While it holds:
+itself (the airlock, the mechanic and, before the first departure, the CIC console: seen below), and its map has no such
+check. The mod's travel does not go through the game's checks, so a map reached anyway would carry the ship away.
+`TravelLockWhy` asks the conditional each time it is needed (`LockdownConditional`; 0 turns the check off) and keeps no
+state. While it holds:
 
 - `RelayPress` refuses the press on the relay, and `ClusterPick` the pick of another system, before anything is sent;
 - `FireJump` refuses the jump when the lockdown began after the relay press, at galaxy level: the trip ends, and the
@@ -593,7 +597,14 @@ Tested on 2026-12-08 and 2026-12-09 in English, with bool 4388 set in memory: th
 picks of Strenuus by Enter and by a scripted click with the game's travel box answered No, and a lockdown started at
 galaxy level, in the in-game tests; and in a career game, where a pick of a cluster only zoomed in and the system pick's
 box was answered No before any frame drew it. The `GuiError` cue started each time; the game was muted, so nobody heard
-it. Not run: a real post-Virmire save, a real mouse click and a real controller.
+it.
+
+On 2026-12-09 every save on the test PC was scanned: none had the second lockdown (4388 on, 4392 off), and the only ones
+with 791 true were from before the first departure (3214 false). One of them was loaded, and Shepard was moved to the
+CIC by script. The console's own Kismet ran conditional 812, found bool 3214 false, ran transition 3649 and started the
+popup conversation `nor00_popup_text_dlg` with a sound. The map never opened. So the game's own check refuses the map in
+the first lockdown, and the mod's refusals could not be reached with a real save. Not run: a real post-Virmire save, the
+error sound heard, a real mouse click and a real controller.
 
 #### The relay's look
 
@@ -974,7 +985,23 @@ On 2026-12-08, 752 to 759 were free in the game's data, in the installed mods an
 The mod uses 752 to 756, keeps 757 to 759 free, and keeps 760 to 779 for later work. Tested on 2026-12-08 and 2026-12-09
 in the in-game tests, by making the director read the save's values again (`bSaveRead` false) in system view and in
 cluster view, and with 753 set to another system; and in a career game, where the close and arrival autosaves wrote 752
-to 756. Not run: a real load of such a save.
+to 756.
+
+Real loads were tested on 2026-12-09, in a career game in English, in the running game and after a fresh start of the
+game. The saves were the mod's own: close saves at level 2 and level 3 (Esc in Widow, Esc from Better Normandy
+Cockpit's seat, and the controller's X in a planet view at Strenuus, which stored the system-view spot the ship came
+from: 752 = 3, 753 = 80200), open saves and arrival saves. Each load logged `Spot: KS_None -> KS_Noted (from the save:
+...)`, and the next opening put the ship on the stored offset and yaw exactly, such as (21.2, -184.3) and yaw 1199
+after a fresh start. A dock at Noveria cleared the block at once (`Spot: KS_Noted -> KS_None (Active_World 80100 ->
+80101: the Normandy travelled)`, then `Spot: none in the save (int 13 changed)`): the game's own autosave on arrival
+held 0 in 752 to 756, and after the undock the map opened beside Noveria, not at the old Pax spot, though int 13 was
+80100 again. A save of the same career made before this build, in the system of the spot then in memory, and a save
+of another career both gave `KS_None` and the game's opening, and the other career's open and close saves held 0 in
+752 to 756.
+
+During a load in the running game, the director being torn down logs `Spot: KS_Noted -> KS_None (Active_World <n> ->
+0: the Normandy travelled)`, and once logged `Autosave: AS_None -> AS_Arrival (Active_World 80200 -> 0)`. It wrote no
+save, and the new director read the save right; only the log misleads.
 
 The restore fails open. In any of these cases the state goes back to `KS_Noted` with a log line that contains `fail
 open`:
@@ -1338,9 +1365,35 @@ all. In ten rounds of picks made right as a save was written, every pick travell
 written. The in-game tests check each save decision and when it comes, in the log, while the career guard and the dry
 run stop the write; the repair after a load was run by setting int 74 to 8 and running the map's opening step by hand,
 then making the director read the state again (`bSaveRead` false). A manual repair in the study brought `mus_normandy_1`
-back about 2.4 s after the step, and the ride down in the elevator and the comm room were as usual. Not run: a load of
-any of the mod's saves, a close from Better Normandy Cockpit's seat, a landing, and keys pressed while the saving box
-shows.
+back about 2.4 s after the step, and the ride down in the elevator and the comm room were as usual.
+
+On 2026-12-09, in the same career, the saves were loaded, in the running game and after a fresh start of the game:
+
+- The open save, loaded after a fresh start: `Save state: read after ...`, the `Music:` line and `Streaming:
+  stream_GalaxyMap was on with the map closed; the map's own close step run`. `mus_normandy_1` played at every poll
+  and int 74 read 0. `BIOA_NOR10_03_GM_LAY` was unloaded and the levels of decks 4 and 5 visible, the same set as after
+  a close save. The elevator from the crew deck to the cargo deck opened its doors after 11.6 s, and the comm room was
+  as usual. The same save loaded in the running game gave the same lines and result.
+- Arrival saves, loaded in the running game and after a fresh start, gave the same repair. One load was made with the
+  map open: it took 2.7 s and left Shepard at the console, out of cinematic mode. Quitting the game with the map open
+  wrote nothing, so the arrival save stayed the newest.
+- Close saves after Esc, after the controller's X in a planet view, and after Esc at Better Normandy Cockpit's seat
+  loaded with Shepard out of cinematic mode. Better Normandy Cockpit moved Shepard to the cockpit 0.12 s before the
+  write, so the save loaded with Shepard there.
+- A dock at Noveria: the mod wrote no save, and the game's own autosave on arrival followed. The director made in the
+  dock's level waited the full 10 s for the docking cutscene and logged `Save state: music and streaming left as they
+  are, cinematic mode still on after 10.0017 s`, as meant for an arrival that is not a load; music and decks were right,
+  and int 74 read 0.
+- Keys while the saving box shows: Enter and the controller's A during the box went on to the relay's pull-out
+  (`RT_Rising -> RT_Galaxy`) and left no box waiting (`m_bWaitingForMsgBox` false), also on an arrival's box; A's word
+  stayed visible in every sample. With real mouse input (the game in front), the pointer moved across the box, and a
+  left button held from 150 ms before a save was not lost. The box was on the screen for about 50 ms in the frame
+  captures. The ship sat on a planet, so it left about 0.3 s after the write (the click wait of 0.25 s) and flew past
+  the edge.
+
+Not run: a box that shows while the ship already flies with the mouse; it should stop the flight for about 0.3 s. The
+three Council holo levels, which the open-map save of the study lacked, were loaded in no state of this career, so
+that part of the repair has nothing checked.
 
 ### Mission lines
 
@@ -1447,9 +1500,25 @@ the cost per frame, `ML-08`: 5.723 ms a frame with the lines on and 5.724 ms off
 measurable cost (earlier runs: -0.005 and +0.000 ms). A test title wider than the widest box was squeezed to 83.6% and
 started where the other boxes did. A career game showed Pax's Mass Relay, Noveria, Noveria: Peak 15 and Noveria:
 Matriarch Benezia, Strenuus with Missing Person under a name banner of the mod's own, and a cluster with four missions
-at galaxy view; 73 closes of the cluster view with lines crashed nothing. Not run: other languages (the look of long
-Russian or Japanese titles), a picture of the edge arrows' lines (the test shots missed the arrows; the log and the
-movie's clips were checked), the settings row, and Galaxy Map Trackers.
+at galaxy view; 73 closes of the cluster view with lines crashed nothing.
+
+On 2026-12-09, pictures in a career game, cropped 1:1: at galaxy view, every cluster with a mission had its lines (log
+`Missions: lines at level 1: 10000 (4) 80000 (3) 90000 (2) 110000 (1) 170000 (1)`), and the Serpent Nebula two lines and
+a +2 more box. At cluster view, Widow selected showed Mass Relay, Citadel and all four missions, and unselected two
+missions and +2 more, left edges on the native name box. In Strenuus' system view, the arrow to Pax read Pax, Mass
+Relay, Noveria: Peak 15 and Noveria: Matriarch Benezia, at `EdgeMaxLines`. Frame bursts of a relay jump, a zoom out to
+cluster view and a close showed no box left behind, and the close logged `Missions: released (the map paused or closed):
+5 stacks and 1 name banners taken off the map`. At the landing in Pax's cluster view, the game's own Pax banner shows
+for one frame (about 20 ms) before the relay's Mass Relay box and the lines. In Mod Settings the Mission lines row read
+On with its description; Off logged `draws none: the player's option is off` and took the lines away at cluster and
+system view, On brought them back, and each press wrote `GamerProfile.pcsav`. In Russian (`RA`) and Japanese games the
+journal's titles drew in Cyrillic and Japanese, not as boxes or question marks, and a long title was squeezed and kept
+its left edge. In Japanese the mod's 74220070 to 74220072 showed the English that `JA.tsv` holds. In Russian a test text
+in `RU.tsv` for 74220070 and 74220072 showed on the row, as the pane's title, and in the box as `TESTRU72 +2`, and
+74220071 showed its English; the test text was then reverted. At galaxy view the lines of a cluster near the screen's
+right edge, such as Hades Gamma, can run past it until the view moves. Not run: French, German, Italian, Spanish and
+Polish, a +N more box on an arrow (no system of the test career has more than `EdgeMaxLines` missions), and Galaxy Map
+Trackers.
 
 ### Plot values
 
