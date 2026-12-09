@@ -24,6 +24,7 @@ setup:
     say: The galaxy map is closed.
   - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
     say: The option to leave the dock with a zoom out is on, as it is by default.
+  - use: GMN_NO_SAVE
   - live_call: {object: player, function: SetPhysics, args: [PHYS_None]}
     say: Shepard is held still for the move.
   - teleport: {to: '${airlock_exit}'}
@@ -135,7 +136,7 @@ checks:
         say: A picture of the Widow system right after the departure.
       - mark: close
         say: The test notes where the game's logs are now, just before closing the map.
-      - use: {macro: PAD, with: {button: X}}
+      - use: PAD_X
       - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 5, poll: 0.05}
         say: The map closes.
       - wait_until: {kismet: {contains: '${airlock_locked}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}

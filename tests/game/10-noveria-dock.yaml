@@ -1,7 +1,8 @@
 # Docked at Noveria (developer save 99, loaded by e2e.py at the game's start; in the noveria start 00-smoke opened and
 # closed the map twice and changed nothing, in the noveria-travel start this file runs first). Use cases: OPEN-01, then
-# UNDOCK-02 as the last check that changes the game: it leaves the Normandy undocked over the Pax system, the state
-# 20-pax-system and 23-cluster-travel start from.
+# UNDOCK-02 with SAVE-06 as the last check that changes the game: it leaves the Normandy undocked over the Pax system,
+# the state 20-pax-system and 23-cluster-travel start from. SAVE-06: the docked opening's autosave decision comes
+# before the departure, and the departure (80101 to 80100, the same system) is no arrival.
 # SETTINGS-02 is left out: see README.md.
 suite: gmn
 id: 10-noveria-dock
@@ -23,6 +24,7 @@ setup:
     say: The galaxy map is closed.
   - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
     say: The option to leave the dock with a zoom out is on, as it is by default.
+  - use: GMN_NO_SAVE
 
 checks:
   - id: open-docked-noveria
@@ -65,14 +67,26 @@ checks:
       - use: CLOSE_MAP
 
   - id: zoom-out-leaves-noveria-dock
-    row: UNDOCK-02
-    title: Pressing Esc in Noveria's close-up while docked plays the departure, then the map comes back over Pax, undocked
-    say: You press Esc in Noveria's close-up. The Normandy's departure plays, and the map comes back over the Pax system with the ship out of the dock. Closing the map then locks the airlock.
+    row: UNDOCK-02, SAVE-06
+    title: Pressing Esc in Noveria's close-up while docked plays the departure, then the map comes back over Pax, undocked; the departure is no arrival for the autosaves
+    say: You press Esc in Noveria's close-up. The Normandy's departure plays, and the map comes back over the Pax system with the ship out of the dock. Closing the map then locks the airlock. The mod's autosave for the opening came before the departure, and leaving the dock makes no arrival autosave, since the ship stays in the same star system.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 4}}
       - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
         say: The mod is ready to leave the dock if the player zooms out.
+      # SAVE-06: MapSettled lets UD_Watching through (only UD_Sent and UD_Away hold a save), so the docked opening's
+      # decision comes before the key.
+      - use: AUTOSAVE_OPEN_DONE
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Autosave: AS_\w+ -> AS_Open \(the map opened at Active_World 80101\)'
+            - 'Autosave: AS_Open -> AS_None \(the map opened: not written: no career in play \(a developer save\) after '
+        say: The mod made its opening autosave decision at the dock, and wrote nothing, since a test game is no career.
       # proven in game 2026-12-07 (was inferred): the relay movie's Kismet object and its play count were read in one series of earlier test runs only.
       - snapshot: {name: relay_movie_before, object: '${relay_movie}', props: [ActivateCount]}
         say: The test notes how many times the mass relay movie has played.
@@ -108,6 +122,9 @@ checks:
         say: The game now places the Normandy in the Pax system, out of the dock.
       - assert_plot: {int: {105: {in: [80100, 80101]}}}
         say: The map's last viewed place is Noveria or the Pax system (the game keeps either after a departure).
+      # SAVE-06: 80101 to 80100 is the same system (int 13 / 100), so UpdateAutoSave arms no arrival.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'Autosave: AS_\w+ -> AS_Arrival ', expect: 0}
+        say: Leaving the dock made no arrival autosave, since the ship is still in the same star system.
       - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
         say: The map's camera is on the Pax system.
       - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
@@ -129,7 +146,7 @@ checks:
         say: A picture of the Pax system right after the departure.
       - mark: close
         say: The test notes where the game's logs are now, just before closing the map.
-      - use: {macro: PAD, with: {button: X}}
+      - use: PAD_X
       - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 5, poll: 0.05}
         say: The map closes.
       - wait_until: {kismet: {contains: '${airlock_locked}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}

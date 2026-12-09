@@ -85,18 +85,21 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   and reopening the map were run again. On 2026-11-13 the soft glow was turned off live in Pax and Antaeus: the hub
   stayed blue in every shot.
 - For translators: new ids 74220034 (Mass Relay) and 74220035 (Plot Mass Relay Jump), Mass Effect 2's words for the
-  relay, 74220036 and 74220037 (the Mass relay size row), and new English text in 74220022 (the description of the
-  mod's row in Mod Settings). A translation mod made from an earlier version lacks the new ids: build its files again
-  from this version's.
-- What the mod loads at game start, its classes and its English strings, takes about 257 KB instead of 72 KB. The relay
-  adds about 1.8 MB to what loads with the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The
-  mod lets go of it with the rest when the map closes: 75 seconds after the map closed, a test found the package, the
-  relay's model, its core and its rings gone from memory.
+  relay, 74220036 and 74220037 (the Mass relay size row), 74220070 and 74220071 (the Mission lines row) and 74220072
+  (the "+{0} more" box of the mission lines), and new English text in 74220022 (the description of the mod's row in
+  Mod Settings). 74220070 to 74220072 hold the English text in every language for now. A translation mod made from an
+  earlier version lacks the new ids: build its files again from this version's.
+- What the mod loads at game start, its classes and its English strings, takes about 284 KB instead of 72 KB (measured
+  on 2026-12-09: 279,064 bytes of classes and 4,698 of English strings; the relay work alone took about 257 KB, and the
+  mission lines, autosaves, lockdown and A prompt below add the rest). The relay adds about 1.8 MB to what loads with
+  the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The mod lets go of it with the rest when
+  the map closes: 75 seconds after the map closed, a test found the package, the relay's model, its core and its rings
+  gone from memory.
 - Building the mod needs LE2 installed beside LE1 and LE3: the relay's flare uses two sprites of LE2's galaxy map.
 - The map opens where you left it, as in Mass Effect 2. Close it in system or cluster view, and it opens there again,
   with the ship on the same spot and facing the same way. After a landing, the map leaves the planet view the game opens
   it in, and removes the planet's panel that the game shows a moment later. Docked, the map stays in the planet's view,
-  where Zoom Out leaves the dock (below). A travel, a jump, a save load or leaving the Normandy forgets the spot. Close
+  where Zoom Out leaves the dock (below). A travel or a jump forgets the spot; a save keeps it (below). Close
   the map in the view of a planet you picked (the controller's X), and it opens in system view with the ship at that
   planet. Tested in LE1 on 2026-11-25, docked at the Citadel and Noveria and in space, the removal of the late planet
   panel included, and on 2026-12-02 for the close in a planet's view, but not the zoom sounds or a real controller.
@@ -113,6 +116,41 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
 - Tested in LE1 on 2026-12-04 and 2026-12-05 at the three docks, in English, French and Russian, with B and the Zoom
   Out button sent by script, and with the Mass relay movie setting off. Not run: a real controller or mouse click, and
   Alt+Tab during the scene.
+- Mission lines, as in Mass Effect 2 and 3: small blue boxes under the names on the map list the missions that wait
+  there, in the journal's own words, so they show in every language. At galaxy level under each cluster, at cluster
+  level under each system (under the relay system, after Mass Relay and its planet), and in system view on each arrow
+  at the edge, for the system it points to. At most three boxes a place, six under the cursor and two on an arrow; past
+  that the last box reads +2 more, +3 more and so on. A place whose name the map does not show gets a name banner of
+  the mod's own. The mod knows where 76 quests wait: the game's, Bring Down the Sky's, the LE1 Community Patch's and
+  Pinnacle Station's. A new setting, Mission lines, turns them off; it is kept in slot 111 of the gamer profile's
+  `IntStats` list, and Restore defaults turns it back on. The lines' code and table, 89 KB, load with the Normandy's
+  levels, not at game start. Tested in LE1 on 2026-12-08 and 2026-12-09 in English, in the in-game tests and in a
+  career game, with no measurable cost per frame (5.723 ms a frame on, 5.724 ms off). Not run: other languages, the
+  Mission lines row itself, a picture of the boxes on the edge arrows or of a +2 more box, and Galaxy Map Trackers.
+- Autosaves, as in Mass Effect 2: the game's own autosave about half a second after the map opens and stands still,
+  after the ship reaches another system with the map open (after the landing and any call, never during the relay movie,
+  whose save loaded with no music in a test), and about half a second after the map closes. None with the game's
+  Autosave option off, in a game from a developer save or for a landing, and none while a conversation or cutscene runs:
+  the save waits for its end. The game shows its saving box with each one, and they share the career's single autosave
+  with the game's own. A save made with the map open holds the map's music and leaves some rooms of the ship unloaded:
+  after a load the mod puts the ship's music back and runs the map's own close step. The mod's answer to the travel
+  question now passes the saving box by: in a study, a save made right at a pick left the question on the screen and
+  stopped every later autosave. Tested in LE1 on 2026-12-08 and 2026-12-09 in a career game in English: open, arrival,
+  jump and close saves, none with the option off, and ten rounds of picks right as a save was written, all travelling.
+  Not run: loading any of these saves, a close from Better Normandy Cockpit's seat, a landing, and keys pressed while
+  the saving box shows.
+- Saves keep where you left the ship on the map. The mod writes the spot into the game's story values (plot ints 752 to
+  756) each time the map closes, and a load takes it back while the ship has not travelled since. A save from v1.5 or
+  before holds no spot. Tested by making the mod read those values again, as after a load; a real load was not run.
+- While the game has the Normandy locked down (before the first Citadel story is over, and after Virmire until the
+  escape), the map takes the ship nowhere: the relay offers no jump, a press on it or a pick of another system plays
+  the map's error sound, the game's travel question is answered No, and a lockdown that starts at galaxy level leaves a
+  cluster pick as the game's own zoom. Before, only the departure from a dock checked the lockdown, and a relay jump
+  left the Citadel anyway. Tested on 2026-12-08 and 2026-12-09 in English, with the lockdown's flag set by script. The
+  error sound started but was not heard, as the game was muted. Not run: a real save from after Virmire.
+- The controller's A prompt on the relay now reads Plot Mass Relay Jump right after the map opens again with the cursor
+  on the relay. Before, it showed no word until the cursor left the relay and came back. Tested on 2026-12-08 and
+  2026-12-09 in English, at Pax and Widow; not in French.
 
 ## v1.5.1 (2026-12-13)
 

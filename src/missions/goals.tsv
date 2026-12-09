@@ -1,0 +1,338 @@
+# Made by tools/missions/goals.py from the LE1 game backup and the installed DLC_MOD_LE1CP 2.0, DLC_MOD_Vegas 2.2.1.
+# Do not edit: change places.tsv, then run goals.py.
+# Each placed quest's goals in journal order. The current goal is the last whose conditional (cond) or bool is true,
+# else goal 0 (as the journal and Quest Tracker pick it); -1 = no test. title: the goal's title strref; text: its INT text.
+# quest	order	cond	bool	title	text
+3324	0	-1	4327	154127	Feros: Geth in the Tunnels
+3324	1	-1	5519	154129	Feros: Geth in the Tunnels
+3324	2	1241	-1	154982	Feros: Geth in the Tunnels
+3564	0	-1	2785	154111	Feros: Water Restoration
+3564	1	1344	-1	163437	Feros: Water Restoration
+3564	2	-1	2517	159039	Feros: Water Restoration
+3564	3	-1	2782	154113	Feros: Water Restoration
+3564	4	1735	-1	173734	Feros: Water Restoration
+3564	5	1734	-1	173732	Feros: Water Restoration
+3597	0	-1	5237	144227	Race Against Time
+3597	1	1035	-1	144364	Race Against Time: Sovereign
+3597	2	-1	5252	144362	Race Against Time: Conduit
+3597	3	-1	2510	144366	Race Against Time: Final Battle
+3597	4	1036	-1	144370	Race Against Time: Victory
+3597	5	1037	-1	144368	Race Against Time: Victory
+3638	0	-1	2519	154143	Feros: Data Recovery
+3638	1	-1	2883	154145	Feros: Data Recovery
+3784	0	-1	2606	155861	Noveria: Quarantine
+3784	1	-1	2610	155869	Noveria: Quarantine
+3784	2	-1	2660	155871	Noveria: Quarantine
+3785	0	-1	2571	144329	Noveria: Rift Station
+3785	1	-1	2581	144333	Noveria: Rift Station
+3785	2	-1	2588	144335	Noveria: Rift Station
+3785	3	-1	2587	144337	Noveria: Rift Station
+3786	0	-1	2589	144249	Noveria: The Hot Labs
+3786	1	-1	3264	144251	Noveria: The Hot Labs
+3786	2	-1	5221	144253	Noveria: The Hot Labs
+3812	0	-1	4048	159043	Feros: Varren Meat
+3812	1	-1	2786	154092	Feros: Varren Meat
+3812	2	-1	2790	154094	Feros: Varren Meat
+3812	3	1745	-1	174232	Feros: Varren Meat
+3812	4	1738	-1	173728	Feros: Varren Meat
+3812	5	1739	-1	173730	Feros: Varren Meat
+4097	0	-1	6062	156356	Noveria: Leave Port Hanshan
+4097	1	-1	2678	156356	Noveria: Leave Port Hanshan
+4097	2	-1	2705	156362	Noveria: Leave Port Hanshan
+4097	3	-1	2687	156358	Noveria: Leave Port Hanshan
+4097	4	-1	2690	156360	Noveria: Leave Port Hanshan
+4097	5	-1	2693	156364	Noveria: Leave Port Hanshan
+4097	6	-1	2713	166687	Noveria: Leave Port Hanshan
+4097	7	-1	2809	156366	Noveria: Leave Port Hanshan
+4097	8	-1	6452	168046	Noveria: Leave Port Hanshan
+4098	0	-1	2678	167963	Noveria: Lorik Qui'in
+4098	1	-1	2681	168036	Noveria: Lorik Qui'in
+4098	2	-1	2687	168038	Noveria: Lorik Qui'in
+4098	3	-1	2690	168040	Noveria: Lorik Qui'in
+4098	4	-1	2693	168042	Noveria: Lorik Qui'in
+4098	5	-1	7073	171479	Noveria: Lorik Qui'in
+4099	0	-1	2696	156275	Noveria: Smuggling
+4099	1	-1	2702	156285	Noveria: Smuggling
+4099	2	-1	2703	156287	Noveria: Smuggling
+4099	3	-1	2705	156289	Noveria: Smuggling
+4099	4	-1	2709	156291	Noveria: Smuggling
+4152	0	-1	6063	159092	Noveria: Peak 15
+4152	1	-1	2725	156029	Noveria: Peak 15
+4152	2	-1	3196	156033	Noveria: Peak 15
+4163	0	-1	6581	166669	Noveria: Reactor Repair
+4163	1	-1	2940	166671	Noveria: Reactor Repair
+4169	0	-1	2732	166911	Noveria: Contamination
+4169	1	-1	6587	166913	Noveria: Contamination
+4169	2	-1	6588	166914	Noveria: Contamination
+4778	0	-1	2943	166676	Noveria: Reconnect Landlines
+4778	1	-1	2944	166678	Noveria: Reconnect Landlines
+4951	0	-1	5472	155931	Virmire: Wrex and the Genophage
+4951	1	-1	3029	155933	Virmire: Wrex is Dead
+4951	2	-1	3028	155935	Virmire: Wrex is Dead
+4951	3	-1	5543	155937	Virmire: Wrex is Dead
+4951	4	-1	3015	155943	Virmire: Wrex is Convinced
+4952	0	-1	4454	157064	Virmire: Assisting Kirrahe's Team
+4952	1	1260	-1	157070	Virmire: Captain Kirrahe is Dead
+4952	2	-1	4460	157078	Virmire: Kirrahe's Team
+4952	3	1262	-1	157072	Virmire: Kirrahe's Team Rescued
+4952	4	1261	-1	157074	Virmire: Kirrahe's Team Rescued
+7266	0	-1	3869	154168	Citadel: Doctor Michel
+7266	1	-1	3968	154170	Citadel: Doctor Michel is Safe
+7266	2	1488	-1	166290	Citadel: Doctor Michel Abandoned
+7280	0	-1	3876	153950	Citadel: Jahleed's Fears
+7280	1	-1	3880	153964	Citadel: Jahleed's Secret
+7280	2	-1	3881	153966	Citadel: Jahleed's Secret
+7280	3	-1	7234	173762	Citadel: Jahleed's Secret
+7280	4	-1	3886	153952	Citadel: Jahleed Arrested
+7280	5	-1	3883	153954	Citadel: Jahleed Set Free
+7280	6	-1	3885	153956	Citadel: Jahleed Returns Materials
+7280	7	1486	-1	166287	Citadel: Jahleed Abandoned
+7280	8	-1	6982	173106	Citadel: Jahleed and Chorban
+7308	0	-1	3888	153748	Citadel: Rita's Sister
+7308	1	-1	3893	154208	Citadel: Rita's Sister and Chellick
+7308	2	-1	3899	154198	Citadel: Rita's Sister is Safe
+7308	3	1484	-1	166282	Citadel: Rita's Sister Abandoned
+7334	0	-1	-1	154774	Citadel: Schells the Gambler
+7334	1	1234	-1	154782	Citadel: Schells' Scanner Given Away
+7334	2	1232	-1	154778	Citadel: Schells has his Data
+7334	3	1233	-1	154780	Citadel: Schells' Scanner is Taken
+7334	4	1483	-1	166278	Citadel: Schells Abandoned
+7501	0	-1	5337	170475	Wrex: Family Armor
+7501	1	1068	-1	170477	Wrex: Family Armor
+7501	2	-1	5336	170479	Wrex: Family Armor
+7501	3	1600	-1	170490	Wrex: Family Armor
+7501	4	1601	-1	170492	Wrex: Family Armor
+7676	0	-1	4027	154803	Citadel: Asari Consort
+7676	1	-1	5853	154807	Citadel: Asari Consort
+7676	2	1337	-1	154805	Citadel: Asari Consort
+7676	3	-1	4028	159218	Citadel: Asari Consort
+7676	4	1297	-1	158531	Citadel: Asari Consort
+7676	5	1482	-1	166294	Citadel: Asari Consort
+9004	0	-1	7006	170671	Investigate Samples
+9004	1	862	-1	139168	UNC: Colony of the Dead
+9004	2	863	-1	139169	UNC: Colony of the Dead
+9004	3	864	-1	139170	UNC: Colony of the Dead
+9005	0	-1	3874	172603	Citadel: Banes
+9005	1	-1	5890	138095	UNC: Missing Marines
+9005	2	-1	5889	138093	UNC: Missing Marines
+9005	3	-1	5047	156116	UNC: Missing Marines
+9006	0	1256	-1	156197	UNC: Cerberus
+9006	1	1255	-1	156199	UNC: Cerberus
+9006	2	-1	4846	138097	UNC: Cerberus
+9006	3	-1	4857	138098	UNC: Cerberus
+9007	0	-1	7201	173651	UNC: Hades' Dogs
+9007	1	-1	4608	173654	UNC: Hades' Dogs
+9245	0	-1	7010	170685	Missing Colony
+9245	1	-1	4662	136005	UNC: Missing Survey Team
+9245	2	-1	4664	136007	UNC: Missing Survey Team
+9258	0	-1	7011	170697	Missing Person
+9258	1	-1	4622	154218	UNC: Privateers
+9258	2	-1	4626	154219	UNC: Privateers
+9258	3	1231	-1	154227	UNC: Privateers
+9258	4	-1	4624	154229	UNC: Privateers
+9258	5	1518	-1	166504	UNC: Privateers
+9258	6	1519	-1	166506	UNC: Privateers
+9269	0	-1	4670	154258	UNC: Lost Module
+9269	1	-1	4672	154259	UNC: Lost Module
+9274	0	-1	4681	154270	UNC: Rogue VI
+9274	1	-1	4682	154271	UNC: Rogue VI
+9278	0	-1	4713	135872	UNC: Lost Freighter
+9278	1	-1	4716	135875	UNC: Lost Freighter
+9286	0	-1	5365	154885	UNC: Listening Post Alpha
+9286	1	-1	7173	154887	UNC: Listening Post Alpha
+9286	2	1237	-1	154886	UNC: Listening Post Alpha
+9299	0	-1	5868	154932	UNC: Listening Post Theta
+9299	1	-1	5869	154931	UNC: Listening Post Theta
+9299	2	1237	-1	154933	UNC: Listening Post Theta
+9308	0	-1	7273	154960	UNC: Depot Sigma-23
+9308	1	-1	4916	154962	UNC: Depot Sigma-23
+9308	2	1238	-1	154964	UNC: Depot Sigma-23
+9308	3	1239	-1	154966	UNC: Depot Sigma-23
+9349	0	-1	7008	170681	Mercenaries
+9349	1	-1	5254	154973	UNC: Asari Diplomacy
+9349	2	-1	4616	154974	UNC: Asari Diplomacy
+9349	3	1240	-1	154979	UNC: Asari Diplomacy
+9349	4	-1	4618	154975	UNC: Asari Diplomacy
+9349	5	1528	-1	166537	UNC: Asari Diplomacy
+9349	6	-1	7099	171842	Asari Diplomacy
+9403	0	-1	4637	170453	Garrus: Find Dr. Saleon
+9403	1	-1	5352	170460	Garrus: Dr. Saleon is Dead
+9403	2	-1	5351	170462	Garrus: Dr. Saleon is Dead
+9403	3	-1	5353	170464	Garrus: Dr. Saleon is Dead
+9403	4	-1	5361	170466	Garrus: Dr. Saleon is Dead
+9453	0	-1	-1	170642	Unusual Readings
+9453	1	-1	4640	155164	UNC: Distress Call
+9453	2	-1	4642	155165	UNC: Distress Call
+9763	0	-1	4731	156299	Citadel: The Fan
+9763	1	-1	4915	156301	Citadel: The Fan
+9763	2	-1	4914	156303	Citadel: The Fan
+9763	3	1490	-1	166296	Citadel: The Fan
+9841	0	-1	4745	142954	Citadel: Presidium Prophet
+9841	1	-1	4751	142956	Citadel: Presidium Prophet
+9841	2	-1	4749	142958	Citadel: Presidium Prophet
+9841	3	-1	4750	156328	Citadel: Presidium Prophet
+9841	4	1496	-1	166345	Citadel: Presidium Prophet
+9866	0	-1	7009	170693	Geth Activities
+9866	1	-1	4755	136012	UNC: Geth Incursions
+9866	2	-1	4763	156015	UNC: Geth Incursions
+9866	3	-1	5108	156019	UNC: Geth Incursions
+9935	0	-1	4778	142970	Citadel: Negotiator's Request
+9935	1	-1	4786	142972	Citadel: Negotiator's Request
+9935	2	-1	4784	142974	Citadel: Negotiator's Request
+9935	3	-1	4785	142976	Citadel: Negotiator's Request
+9935	4	1498	-1	166347	Citadel: Negotiator's Request
+9980	0	-1	7004	170665	Investigate Facility
+9980	1	-1	4799	136877	UNC: ExoGeni Facility
+9980	2	-1	4804	136883	UNC: ExoGeni Facility
+9980	3	-1	4805	136885	UNC: ExoGeni Facility
+10024	0	-1	4813	142986	Citadel: Signal Tracking
+10024	1	-1	5901	142996	Citadel: Signal Tracking
+10024	2	1499	-1	166349	Citadel: Signal Tracking
+10033	0	-1	4818	143000	Citadel: Homecoming
+10033	1	-1	4822	143002	Citadel: Homecoming
+10033	2	-1	4821	143004	Citadel: Homecoming
+10033	3	-1	4820	143006	Citadel: Homecoming
+10033	4	1500	-1	166351	Citadel: Homecoming
+10033	5	-1	5903	172723	Citadel: Homecoming
+10098	0	-1	4842	137682	UNC: Derelict Freighter
+10098	1	-1	4843	137688	UNC: Derelict Freighter
+10108	0	-1	4844	156454	Citadel: I Remember Me
+10108	1	-1	4861	156456	Citadel: I Remember Me
+10108	2	-1	4862	156458	Citadel: I Remember Me
+10108	3	-1	4863	156460	Citadel: I Remember Me
+10108	4	-1	4864	156462	Citadel: I Remember Me
+10108	5	-1	7174	173074	Citadel: I Remember Me
+10108	6	1502	-1	166355	Citadel: I Remember Me
+10115	0	-1	4847	156412	Citadel: Old Friends
+10115	1	-1	4850	156414	Citadel: Old Friends
+10115	2	-1	4852	156420	Citadel: Old Friends
+10115	3	-1	4854	156422	Citadel: Old Friends
+10115	4	-1	4855	156424	Citadel: Old Friends
+10115	5	1503	-1	166357	Citadel: Old Friends
+10218	0	-1	5931	156740	UNC: Hostage
+10218	1	-1	4890	155039	UNC: Hostage
+10218	2	-1	4885	155041	UNC: Hostage
+10218	3	-1	4883	155043	UNC: Hostage
+10218	4	-1	4886	155045	UNC: Hostage
+10253	0	-1	-1	170658	Strange Transmission
+10253	1	991	-1	139664	UNC: Major Kyle
+10253	2	992	-1	139412	UNC: Major Kyle
+10253	3	997	-1	139414	UNC: Major Kyle
+10253	4	996	-1	139416	UNC: Major Kyle
+10333	0	-1	4925	156436	Citadel: Old, Unhappy, Far-Off Things
+10333	1	-1	4928	156442	Citadel: Old, Unhappy, Far-Off Things
+10333	2	-1	4929	156444	Citadel: Old, Unhappy, Far-Off Things
+10333	3	-1	4930	156446	Citadel: Old, Unhappy, Far-Off Things
+10333	4	-1	4931	156448	Citadel: Old, Unhappy, Far-Off Things
+10333	5	1501	-1	166353	Citadel: Old, Unhappy, Far-Off Things
+10365	0	-1	4936	156219	UNC: Besieged Base
+10365	1	-1	4937	156221	UNC: Besieged Base
+10388	0	-1	6296	163940	Citadel: Reporter's Request
+10388	1	-1	4944	143010	Citadel: Reporter's Request
+10388	2	1382	-1	165249	Citadel: Reporter's Request
+10388	3	-1	4948	143012	Citadel: Reporter's Request
+10388	4	-1	4949	143014	Citadel: Reporter's Request
+10388	5	1491	-1	166298	Citadel: Reporter's Request
+10413	0	-1	4969	141048	Citadel: Planting a Bug
+10413	1	-1	4975	143024	Citadel: Planting a Bug
+10413	2	-1	4974	143026	Citadel: Planting a Bug
+10413	3	-1	4973	143028	Citadel: Planting a Bug
+10413	4	-1	4972	156314	Citadel: Planting a Bug
+10413	5	1492	-1	166314	Citadel: Planting a Bug
+10462	0	-1	4978	155828	Noveria: Espionage
+10462	1	-1	4979	155832	Noveria: Espionage
+10462	2	-1	4998	155834	Noveria: Espionage
+10462	3	-1	4997	155840	Noveria: Espionage
+10462	4	-1	5004	155842	Noveria: Espionage
+10462	5	-1	5003	155846	Noveria: Espionage
+10462	6	-1	4994	155848	Noveria: Espionage
+10462	7	-1	4995	155850	Noveria: Espionage
+10520	0	-1	7014	170699	Person of Interest
+10520	1	-1	5007	154996	UNC: Hostile Takeover
+10520	2	-1	5014	154998	UNC: Hostile Takeover
+10520	3	-1	5013	155000	UNC: Hostile Takeover
+10520	4	-1	5015	155002	UNC: Hostile Takeover
+10606	0	-1	7007	170675	Doctor at Risk
+10606	1	-1	5036	155993	UNC: Dead Scientists
+10606	2	1248	-1	155995	UNC: Dead Scientists
+10606	3	-1	5044	155997	UNC: Dead Scientists
+10606	4	1249	-1	155999	UNC: Dead Scientists
+10606	5	-1	5040	156001	UNC: Dead Scientists
+10606	6	-1	5038	156003	UNC: Dead Scientists
+10606	7	-1	5039	156005	UNC: Dead Scientists
+10682	0	-1	-1	170652	Investigate Shipments
+10682	1	-1	5066	156047	UNC: Espionage Probe
+10682	2	-1	5069	156049	UNC: Espionage Probe
+10682	3	1251	-1	156051	UNC: Espionage Probe
+10682	4	-1	5888	156061	UNC: Espionage Probe
+10693	0	-1	5070	156160	UNC: The Negotiation
+10693	1	-1	5073	156162	UNC: The Negotiation
+10693	2	-1	5072	156164	UNC: The Negotiation
+10809	0	-1	5102	143507	Citadel: Expose Saren
+10809	1	-1	5200	164921	Citadel: Expose Saren
+10809	2	-1	5206	172780	Citadel: Expose Saren
+10809	3	-1	3916	144073	Citadel: Expose Saren
+10930	0	-1	5246	143734	Find Liara T'Soni
+10930	1	-1	5138	143738	Find Liara T'Soni
+10992	0	-1	5244	144158	Noveria: Geth Interest
+10992	1	-1	5170	144160	Noveria: Matriarch Benezia
+10992	2	-1	5158	144162	Noveria: Death of a Matriarch
+11033	0	-1	5245	143890	Feros: Geth Attack
+11033	1	-1	2499	143892	Feros: The Thorian
+11033	2	-1	6253	143894	Feros: Colony Saved
+11033	3	-1	6380	143896	Feros: Colony Gone
+11033	4	-1	6254	143898	Feros: Colonists Paid
+11033	5	-1	6252	165771	Feros: Colony Saved
+11103	0	-1	5193	144024	Citadel: Shadow Broker
+11103	1	-1	5194	144026	Citadel: Wrex
+11103	2	-1	5199	144032	Citadel: Wrex
+11103	3	-1	5219	144028	Citadel: Wrex
+11107	0	-1	5196	144049	Citadel: Garrus
+11107	1	-1	5198	144051	Citadel: Garrus
+11107	2	-1	5213	144053	Citadel: Garrus
+11107	3	1742	-1	174003	Citadel: Garrus
+11305	0	-1	5247	144534	Virmire
+11305	1	-1	5255	156587	Virmire: The Salarian Camp
+11305	2	-1	5913	144641	Virmire: Saren's Plan
+11305	3	-1	5260	158533	Virmire: Assault
+11305	4	1637	-1	144683	Virmire: Base Destroyed
+11305	5	1636	-1	167799	Virmire: Base Destroyed
+11330	0	-1	5250	144578	Ilos: Find the Conduit
+11330	1	-1	5252	144580	Ilos: Find the Conduit
+11546	0	-1	6922	153338	Citadel: Scan the Keepers
+11546	1	-1	6921	170041	Citadel: Scan the Keepers
+11546	2	1227	-1	153340	Citadel: Scan the Keepers
+11546	3	1485	-1	166285	Citadel: Scan the Keepers
+11546	4	-1	6346	173716	Citadel: Scan the Keepers
+12144	0	-1	5521	159037	Feros: Power Cells
+12144	1	-1	5520	154076	Feros: Power Cells
+12144	2	-1	5522	154078	Feros: Power Cells
+12144	3	1736	-1	173736	Feros: Power Cells
+12144	4	1737	-1	173738	Feros: Power Cells
+17054	0	-1	4030	171703	Citadel: Xeltan's Complaint
+17054	1	-1	4031	171711	Citadel: Xeltan Convinced
+17054	2	-1	7093	171713	Citadel: Xeltan's Complaint.
+17686	0	-1	7304	174374	X57: Bring Down the Sky
+17686	1	-1	7299	174376	X57: Bring Down the Sky
+17686	2	-1	7317	174378	X57: Bring Down the Sky
+17686	3	-1	7315	175072	X57: Bring Down the Sky
+17686	4	-1	7316	175224	X57: Bring Down the Sky
+17686	5	-1	7327	176134	X57: Bring Down the Sky
+18049	0	1798	-1	179503	X57: Avoid the Blasting Caps
+18054	0	-1	7413	179554	X57: Three Missing Engineers
+18054	1	1806	-1	179642	X57: Two Missing Engineers
+18054	2	1808	-1	179644	X57: Two Missing Engineers
+18054	3	1807	-1	179646	X57: Two Missing Engineers
+18054	4	1804	-1	179636	X57: One Missing Engineer
+18054	5	1802	-1	179637	X57: One Missing Engineer
+18054	6	1803	-1	179640	X57: One Missing Engineer
+18054	7	1805	-1	179556	X57: Missing Engineers
+18401	0	-1	7555	182807	Pinnacle Station: Combat Missions
+18401	1	-1	7571	182871	Pinnacle Station: Combat Missions
+18401	2	-1	7568	182873	Pinnacle Station: Combat Missions
+18401	3	-1	7560	183400	Pinnacle Station: Combat Missions
+18617	0	-1	-1	182866	Pinnacle Station: Vidinos
+18617	1	-1	7567	182875	Pinnacle Station: Vidinos
+18823	0	-1	7560	183611	Pinnacle Station: Convoy
+18823	1	-1	7642	183613	Pinnacle Station: Convoy
+18823	2	-1	7641	183615	Pinnacle Station: Convoy

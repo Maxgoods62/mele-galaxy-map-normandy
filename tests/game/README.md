@@ -18,7 +18,9 @@ grammar of these files is in its
 - Two developer saves, the game's numbered save slots in its own `BioGame/Save` folder:
   - slot 99 (`BioSaveGame99.sav`): the Normandy docked at Noveria (Port Hanshan), before any departure;
   - slot 98 (`BioSaveGame98.sav`): the Normandy docked at the Citadel. It starts in the Normandy's airlock.
-  The tests only read these files. A test never saves, and never loads a save in a game already running.
+  The tests only read these files. A test never saves, and never loads a save in a game already running. The mod's
+  own autosaves are decided and logged but never written: a game started from a developer save belongs to no career,
+  which stops them, and every file's setup also turns on the mod's dry run (`bAutoSaveDryRun`, in memory only).
 - A clone of the toolkit with mele-mcp deployed, and WSL with Python 3 and PyYAML.
 - The game closed. The run starts its own game and closes only that one.
 
@@ -36,7 +38,8 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-The whole folder (64 checks, four game starts) took 23 minutes on 2026-12-07, build and restore included.
+The whole folder (84 checks, four game starts) took 30 minutes on 2026-12-09, install and restore included, with a
+build made before (`--dist`); all 84 passed.
 
 Run this folder through `e2e.py` only. `e2e.yaml` is not a test file: it tells `e2e.py` which files run in which game
 start. The toolkit's `scenario.py`, given the whole folder, would run every file in one game. To run single files by
@@ -54,7 +57,8 @@ finish).
 where the one before it left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
-  `21-relay.yaml`. `22` runs before `21` because `21` ends with a jump out of the Pax cluster.
+  `25-mission-lines.yaml`, `21-relay.yaml`. `22` and `25` run before `21` because `21` ends with a jump out of the Pax
+  cluster.
 - **noveria-travel** (slot 99): `10-noveria-dock.yaml`, then `23-cluster-travel.yaml`, which travels to Strenuus. It
   needs its own game start: the Pax files need the Normandy in Pax.
 - **robust** (slot 99): `24-robust.yaml` alone, so a crash from its button mashing harms no other file.
@@ -73,21 +77,28 @@ where the one before it left the game.
   zoom out (OPEN-01). Then Esc there plays the Normandy's departure: the map comes back over the Pax system 15 to 21
   seconds later, the ship is out of the dock, the three game links the mod borrowed are the game's own again, no relay
   movie played, and closing the map locks the airlock (UNDOCK-02). This check runs last because it changes the game:
-  the Pax files start from it.
+  the Pax files start from it. It also checks that the opening's autosave decision came before the departure, and that
+  the departure, which stays in the same system, makes no arrival autosave (SAVE-06).
 - **`20-pax-system.yaml`**, undocked over the Pax system. The map opens where the ship was left, with the ship drawn
   and the game's cursor ring hidden (FLY-01). Esc closes it at once, keeps the spot and loads no level (CLOSE-01), and
   after the controller's X everything the mod changed on the map is the game's own again (CLOSE-04). A spot of your own
   comes back after a close (SPOT-01). The ship models and sounds are let go after a close and come back at the next
   opening (BOOTMEM-02). Flying past the ring at the edge of the system goes up to cluster view (EDGE-01); a close there
   opens again in cluster view, and a pick of Pax goes back to system view (SPOT-02). After a dive back from the relay,
-  Esc closes the map in place (DIVE-02). Nobody travels in this file.
+  Esc closes the map in place (DIVE-02). The autosave on opening is decided about half a second after the map stands
+  still (SAVE-01), and the one on closing after the close, with the spot written into plot ints 752 to 756 (SAVE-02,
+  SPOT-13). The director is made to read those ints again, as after a load, and takes the spot back in system view
+  and in cluster view (SPOT-14, SPOT-15), but not a spot noted in another system (SPOT-16). Nobody travels in this
+  file.
 - **`21-relay.yaml`**, the mass relay over Pax. The cursor on the relay lights it up, B does nothing there and Esc
-  closes the map (RELAY-01). Enter on the relay pulls the map out to the galaxy view (RELAY-02), and B or Esc there
-  dives straight back to the relay (DIVE-01). B does nothing over the system or in the cluster view (PAD-01). Last, a
-  jump to the Attican Traverse with the relay movie turned off in memory only: no movie plays, the map lands beside
-  the new relay, and no second departure from Noveria plays (JUMP-02). The test save has not heard the Attican
-  Traverse's story transmission yet: the test checks that it still plays on arrival, and answers it with the
-  controller's A, only while the game shows a conversation.
+  closes the map (RELAY-01). A reopen on the relay shows Plot Mass Relay Jump on A at once (SPOT-09). Enter on the relay
+  pulls the map out to the galaxy view (RELAY-02), and B or Esc there dives straight back to the relay (DIVE-01). B does
+  nothing over the system or in the cluster view (PAD-01). A lockdown that starts at the galaxy view, set in memory,
+  stops the jump before anything is written (JUMP-10). Last, a jump to the Attican Traverse with the relay movie turned
+  off in memory only: no movie plays, the map lands beside the new relay, and no second departure from Noveria plays
+  (JUMP-02); the arrival autosave is decided only after the landing (SAVE-05), and the mission the arrival's call gives
+  gets its line (ML-04). The test save has not heard the Attican Traverse's story transmission yet: the test checks that
+  it still plays on arrival, and answers it with the controller's A, only while the game shows a conversation.
 - **`22-pax-flight.yaml`**, flying over the Pax system. The ship follows the cursor and turns toward where it flies
   (FLY-02). The speed, turn and size settings, changed in memory on the mod only, reach the map's numbers, and every
   way out puts the game's own cursor speed back (FLY-05, SETTINGS-05, PAD-03). The engine sounds follow the speed and
@@ -95,25 +106,39 @@ where the one before it left the game.
   test reads the sounds' volume and pitch, not what you hear). The game's left-button bind is back outside the map's
   cluster and system views (MOUSE-03), the Enter button reads what the ship is on and hides elsewhere (BTN-01), and a
   reopen while the sound fades keeps the mod's files loaded (OPEN-09, with the fade stretched to 20 s in memory: the
-  real 0.9 s window is too short for a scripted reopen). Every setting is put back in each check's cleanup.
+  real 0.9 s window is too short for a scripted reopen). Flying out to cluster view and picking Pax again makes no
+  arrival autosave (SAVE-04). Every setting is put back in each check's cleanup.
 - **`23-cluster-travel.yaml`**, travel inside the Pax cluster, in its own game start. A pick of Strenuus in cluster
   view travels with no prompt, no fly-by movie and no black screen (CLUSTER-01), and the map comes in at the ship's
   edge spot (ENTRY-01, by the mod's log lines and states, not by pictures). The green ring has one arrow per other
   system (EDGE-02), the relay is only in the relay system and is let go at a close (RELAY-04), travel forgets the kept
   spot (SPOT-06), X reads Exit at the galaxy view and a close there keeps the spot (PAD-02, SPOT-04), and the two dives
-  back to the relay work with the cursor on or off the ship's own cluster (DIVE-03, DIVE-08). The test save's story
-  transmission still plays on the way, and the test answers it with the controller's A. It ends in Strenuus.
+  back to the relay work with the cursor on or off the ship's own cluster (DIVE-03, DIVE-08). While the Normandy is
+  locked down, set in memory, a pick of Strenuus by Enter or by a click travels nowhere, and the game's own travel box
+  is answered No (CLUSTER-06). The arrival autosave is decided only after the landing (SAVE-03), and the mission the
+  arrival's call gives gets its line (ML-05). The test save's story transmission still plays on the way, and the test
+  answers it with the controller's A. It ends in Strenuus, where the edge arrow back to Pax carries Noveria's missions
+  (ML-03).
+- **`25-mission-lines.yaml`**, the blue mission boxes, in the noveria start before `21`. They show at the galaxy view
+  and the cluster view (ML-01, ML-02), an edge arrow carries the next system's missions (ML-03), every box goes at a
+  close and comes back at the next opening (ML-07), the lines can be turned off (ML-06), and their cost per frame is
+  recorded (ML-08). The test save's journal holds no quest, so each check first gives the game the Noveria mission
+  "Quarantine" through its story value (bool 2606), put back at the end of the file. `23-cluster-travel.yaml` does the
+  same before its arrow back to Pax.
 - **`24-robust.yaml`**, robustness, in its own game start. The docked map opens 8 times in a row (ROBUST-05). Esc
   pressed several times at each close step, and a close during a zoom, during the rise at the edge and right after a
   pick, crash nothing and leave nothing behind (ROBUST-04, CLOSE-03). Esc and X mashed around the Noveria departure
-  still give one departure and an undocked ship (UNDOCK-09). Last, the game still answers (ROBUST-02). A key press
-  takes about half a second to send, so the mashing is slower than a person's.
+  still give one departure and an undocked ship (UNDOCK-09). With the map closed, the map's music and rooms, set on
+  by hand as a save made with the map open leaves them, are put back when the director reads the game's state again
+  (STATE-01). The game still answers (ROBUST-02). Last, the travel box search passes the game's saving box by
+  (SAVE-08). A key press takes about half a second to send, so the mashing is slower than a person's.
 - **`29-citadel-refusals.yaml`**, docked at the Citadel, before the departure. Two openings in a row (OPEN-02), a
   wait, X, Enter, A, E and Y, and Esc with the departure option off: none leaves the dock (UNDOCK-06), and the next
   opening drops the kept spot (SPOT-07). Then six cases where the mod must refuse the departure (the travel event off,
   another mod's changes to the departure, the wrong dock level, the previous place differs, the ship locked down): Esc
   only zooms out, one line gives the exact reason, the ship stays docked and nothing is changed (UNDOCK-07). Each case
-  is set up in memory only and put back in the same check.
+  is set up in memory only and put back in the same check. With the lockdown set in memory, the Widow relay offers no
+  jump on A, and Enter and A on it play the map's error sound and take the ship nowhere (RELAY-11).
 - **`30-citadel-dock.yaml`**, docked at the Citadel, after `29` in the citadel start. The same two use cases at the
   Citadel (OPEN-02 and the departure part of UNDOCK-01, back over the Widow system). Then the map, opened again, comes
   back over Widow at the spot the ship was left, and no longer offers to leave a dock.
@@ -164,7 +189,8 @@ turn its comment into `# proven in game <date> (was inferred): ...`.
 
 On 2026-12-07, 48 such steps held in every run that reached them and became hard checks, and the full run after that
 passed all 64 checks. Ten stay soft on purpose, because what they read depends on timing or on a path the game takes
-only sometimes:
+only sometimes. The work of 2026-12-08 added eight more, listed after these, still marked `# inferred`. The full run
+of 2026-12-09 reached all eighteen and none failed; the eight can become hard checks once a second run agrees:
 
 - `20-pax-system`: nothing of the mod's ship and sound package left in memory 75 seconds after a close (the game frees
   it at its own pace); the way out by the map's own zoom (a cut is the fallback); the game's cluster step held on the
@@ -176,6 +202,28 @@ only sometimes:
 - `23-cluster-travel`: the cluster step held on a dive.
 - `24-robust`: the controller's B closing the game's pause menu, which only runs when an extra Esc paused the game.
 
+Added on 2026-12-08:
+
+- `20-pax-system`: a clean state after a close needs no repair when the director reads it again; the words of the
+  line that clears the spot in the save.
+- `21-relay`: the mod's repair of A after a reopen on the relay (a run where the game does not blank A proves less).
+- `24-robust`: the lower deck unloaded while the map's rooms are on.
+- `25-mission-lines`: the four reads of the game's frame times for ML-08.
+
+## The mission lines' cost
+
+ML-08 (`lines-cost` in `25-mission-lines.yaml`) only records numbers, as the runner cannot do sums: frame counts and
+the game clock while the ship flies at cluster view, twice with the mission lines on and twice off, with the game's
+frame rate cap off. After a run that reached it, apply its bars with the helper beside this file:
+
+```
+python3 -I tests/game/ml08_cost.py <the run's folder or its results.json>
+```
+
+It prints each sample and the lines' extra time per frame. Exit code 0 is a pass, 1 a fail (more than 1.0 ms a frame),
+2 a warning (more than 0.3 ms), 3 no numbers in the file, and 4 inconclusive: both ways ran at a common refresh rate,
+so a cap (vsync or a frame limiter) may hide a small cost. Turn that cap off and run the check again.
+
 ## Writing a check
 
 - Give every check and every step a `say`: one plain sentence that a player understands. The run's summary is made
@@ -183,6 +231,11 @@ only sometimes:
 - Quote log texts from `src/*.uc` exactly, and match them without `^`: the log line starts with the object that wrote
   it. Put a `mark: flush` step right before an `assert_log`, since the game writes its log out only every few seconds.
 - Open the map with `OPEN_MAP` and close it in the check's `cleanup` with `CLOSE_MAP`, so the next check starts clean.
+- Never close the map from a request: no `InvokeMethod` of `_root.exitGalaxyMap` and no controller X through
+  `HandleInputEvent`. Close it with `CLOSE_MAP`, or press X with `PAD_X`: both ask the director (`AskTestPress`), which
+  makes the press at the start of its next tick. MeleBridge runs a request at the first ProcessEvent after it comes,
+  which can be the update of one of the map panel's handlers, and a close there crashes the game
+  (`MassEffect1.exe+0x1a6037`, three times on 2026-12-08). Esc through `PRESS` is a real key and safe.
 - End a check with `use: GMN_CLEAN`, and a file with a ROBUST-01 check that uses `GMN_FILE_CLEAN`. A new failure line
   of the mod goes into `gmn_failed` in `_gmn.yaml`, never into a copy of the pattern. A normal fallback stays out of it.
 - Never save, load a save, start or close the game, or change a setting that the game writes to the profile.

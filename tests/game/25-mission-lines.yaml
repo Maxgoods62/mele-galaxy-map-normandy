@@ -1,0 +1,560 @@
+# The mission lines (the plan's F3), from the state 22-pax-flight left (plot ints 13 and 45 = 80100, the map closed, a
+# spot kept in Pax's system view). It runs in the noveria start between 22-pax-flight and 21-relay, and leaves the same
+# state for 21-relay: the map closed, a spot kept at level 3 in Pax (a close at the galaxy view keeps the relay spot;
+# the checks that fly out to the cluster view pick Pax again before they close; a check that fails before that makes the
+# mod forget the cluster-view spot in its cleanup, ML_SPOT_BACK), the director's settings as the profile has them.
+# Nobody travels in this file. Test save 99's journal holds no quest, so each check first gives the game one Noveria
+# mission by its plot bool (ML_QUEST, bool 2606, put back by restore at the end of the file).
+# Use cases: ML-01 (the lines at the galaxy view, and a long title squeezed), ML-02 (the cluster view, under the relay
+# host's boxes), ML-03 (an edge arrow carries the next system's missions, or none when none wait there; the arrow with
+# lines is ML-03's other half, in 23-cluster-travel after the travel to Strenuus), ML-07 (every clip let go at a close,
+# back at the next opening), ML-06 (the lines off: a plain lines object, no clip), ML-08 (the lines' cost per frame while
+# the ship flies at cluster view). ML-04 and ML-05, the lines after an arrival call, are steps of the travels in 21-relay
+# (JUMP-02) and 23-cluster-travel.
+#
+# The galaxy view is reached as elsewhere: the relay over Pax, then the controller's A (RT_Galaxy). The lines show
+# there while the relay trip waits at the galaxy view; they hide during the zooms.
+#
+# Settings: nothing here touches the profile. ML-06 and ML-08 turn the lines off through the director's in-memory knob
+# bMissionLinesForceOff (the player's option, profile IntStat 111, stays as it is: ML-06 reads it before and after),
+# put back in each cleanup. ML-08 turns the game's frame rate cap off in memory (GameEngine_0.bSmoothFrameRate), put back
+# at its end and in its cleanup to the value the setup read.
+#
+# Names this file reads (src/GalaxyMapNormandyDirector.uc, src/GalaxyMapNormandyLinesBase.uc and
+# src/missions/GalaxyMapNormandyMissionLines.uc): on the director Lines, MissionLink (ML_), bMissionLines,
+# bMissionLinesForceOff, EdgeWorlds, TickCount; on the lines object Data (MD_), Lit[*] {Quest, World, Text, bMission},
+# Stacks[*] {World, X, Y, Frame, ...}, RelayHostWorld, Anchors[*] {World, Count, ...}, Clips[*] {State (MC_), World,
+# bName, ...}, and its function ApplyBanner. A stack of lines is one container clip _root.gmnMis<n> with its boxes
+# l0, l1... inside (spike S2 passed, 2026-12-08). The log line "Missions: <place> hangs under ..." (NotePlace) gives where
+# a container's first line stands from what it hangs under, as the movie has it.
+#
+# ML-08 records numbers in named steps (the runner has no arithmetic): the director's frame count and the game's
+# real-time clock before and after each sample, two samples with the lines on and two with them off, while the ship
+# flies between Pax and Strenuus at cluster view (every container moves every frame then), with the frame rate cap off.
+# tests/game/ml08_cost.py, beside this file, applies the plan's bars to a run's results.json: the lines' extra frame time
+# above 1.0 ms FAILs, above 0.3 ms WARNs (README.md, "The mission lines' cost"). Run it after every run of this file.
+suite: gmn
+id: 25-mission-lines
+title: The mission lines on the galaxy map
+say: Under the names on the galaxy map, small blue boxes list the missions that wait there, in the game's own words. They show at the galaxy view and in the cluster view, the arrows at the edge of a star system carry the next system's missions, every box goes away when the map closes and comes back when it opens, the boxes can be turned off, and they cost the game little time.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+# Bool 2606 (ML_QUEST): set in the checks, never in setup, as the runner reads the values to put back after setup.
+restore: {bool: [2606]}
+
+vars:
+  # The first container's first box: its text field, and the box itself.
+  ml_box: _root.gmnMis0.l0
+  ml_text: _root.gmnMis0.l0.PlanetTextSub.text
+  # The lines object's path when the lines are on, and when they are off (the plain base the director makes).
+  ml_on: '\.GalaxyMapNormandyMissionLines_\d+$'
+  ml_off: '\.GalaxyMapNormandyLinesBase_\d+$'
+  # A shown container (not a name banner) that serves the Pax system (80100) or Strenuus (80200): one element of Clips,
+  # whatever the order of its fields.
+  ml_pax_shown: '\{(?=[^{}]*"bName": false)(?=[^{}]*"State": "MC_Shown")(?=[^{}]*"World": 80100[,}])[^{}]*\}'
+  ml_strenuus_shown: '\{(?=[^{}]*"bName": false)(?=[^{}]*"State": "MC_Shown")(?=[^{}]*"World": 80200[,}])[^{}]*\}'
+  # The anchor of Strenuus's arrow carrying one or two boxes (EdgeMaxLines 2): one element of Anchors.
+  ml_strenuus_anchor: '\{(?=[^{}]*"World": 80200[,}])(?=[^{}]*"Count": [12][,}])[^{}]*\}'
+  # The line NotePlace logs when Pax's container first hangs under the relay's stack, with the movie's place equal to
+  # the place sent. Under a box (frame 3) the first line is 0 across and below it; under a banner (frames 4 and 5) it
+  # is left of it (SubOffsets -33) and below it.
+  ml_pax_under_relay: 'Missions: 80100 hangs under the relay''s stack \((frame 3 at \d+ %, origin -?\d+, -?\d+\): its first line at 0, ([1-9]\d*) from it in the movie \(sent: 0, \2;|frame [45] at \d+ %, origin -?\d+, -?\d+\): its first line at (-[1-9]\d*), ([1-9]\d*) from it in the movie \(sent: \3, \4;)'
+  # Strenuus, the other shown system of the Horse Head Nebula (as in 23-cluster-travel).
+  ml_strenuus: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135810
+  # The game's engine object, whose frame rate cap ML-08 turns off for its samples.
+  ml_engine: Transient.GameEngine_0
+  # A title wider than the widest box (LineMaxWidth 476 units): spike S2 measured this text 569.45 units wide in the
+  # PlanetTextSub field on frame 3, so ApplyBanner squeezes it to 476 / 569.45 = 83.6 %.
+  ml_long_title: 'Spike line two, a longer second line for width'
+
+macros:
+  # Opens the map over Pax, presses the relay with the controller's A and waits at the galaxy view (the relay trip waits
+  # there, RT_Galaxy).
+  ML_TO_GALAXY:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 3}}
+    - use: HOVER_RELAY
+    - use: {macro: PAD, with: {button: A}}
+    - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+      say: The relay press pulls the map out to the galaxy view.
+    - use: {macro: SETTLED, with: {level: 1}}
+
+  # Opens the map over Pax and flies the ship out past the ring at the edge, to the cluster view of the Horse Head
+  # Nebula (as CLUSTER-06 does).
+  ML_TO_CLUSTER:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 3}}
+    - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+      say: The ring at the edge of the system is up and the ship is inside it.
+    - mark: edge
+      say: The test notes where the game's logs are now, before the flight.
+    - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+    - wait_until:
+        log: {regex: 'Edge: EG_Armed -> EG_Leaving \(the ship is ', since: 'mark:edge'}
+        expect: {min: 1}
+        timeout: 20
+        poll: 0.25
+      say: The ship crosses the ring and the map heads out of the system.
+    - use: {macro: SETTLED, with: {level: 2}}
+    - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+      say: The map shows the Normandy's own cluster.
+
+  # Each check's first step. Test save 99 is a developer save whose journal holds no quest: the run of 2026-12-08 lit
+  # none of the table's places at the galaxy or the cluster view (Lit empty), so ML-01 and ML-02 could not pass. The
+  # test gives the game one Noveria mission the way the story does, by its plot bool: bool 2606 is task 0 of quest 3784
+  # "Noveria: Quarantine" (place 080101, Noveria, in the Pax system), and the game's own SetBool puts the quest in the
+  # journal (probe of 2026-12-08: QuestIDs [10365] -> [10365, 3784], the lines then lit 80101, bMission true). Setting
+  # it again is a no-op. The file's restore puts the bool back at its end; the journal keeps the quest for the rest of
+  # this game session, which no save keeps (GMN_NO_SAVE; the runner closes the game without saving).
+  ML_QUEST:
+    - live_call: {object: '${world}', function: GetGlobalVariables}
+      save_as: ml_plot
+      say: The test finds the game's story values.
+    - live_call: {object: '${ml_plot.return}', function: SetBool, args: [2606, true]}
+      say: 'The test gives the game the Noveria mission "Quarantine" through its story value, as the story does, since the test save has no mission in its journal.'
+
+  # Every cleanup's last step, after CLOSE_MAP. A check that fails at the cluster view (before its PICK_OWN_SYSTEM) closes
+  # the map there, and the kept spot (KeptLevel 2) would bring every later opening back to the cluster view: each later
+  # check of this file would then time out waiting for the system view, and 21-relay's setup would refuse to start (the
+  # run of 2026-12-08 lost 13 checks that way). The test then makes the mod forget that spot, as SPOT-14 does, so the
+  # next opening is the game's own, over Pax (KeptLevel 0). A spot at level 3, or none, is left as it is. The call
+  # returns nothing, so the condition after it is false: the next poll reads KeptLevel 0.
+  ML_SPOT_BACK:
+    - wait_until:
+        any:
+          - {get: {object: '${dir}', property: KeptLevel}, expect: {in: [0, 3]}}
+          - {call: {object: '${dir}', function: SetKeptSpot, args: [KS_None, 'e2e: a check that failed left the spot at cluster view']}}
+        timeout: 3
+        poll: 0.5
+      say: If a check that failed left the remembered spot in the cluster view, the test makes the mod forget it, so the next opening shows the Pax system again.
+
+  # About nine seconds of flight at cluster view: the cursor goes from Strenuus to Pax and back, three times, and the ship
+  # follows it, so the camera and every box on the map move in each frame. Nothing is picked.
+  ML_FLY_LOOP:
+    - teleport: {object: '${ring}', near: '${ml_strenuus}'}
+      say: The test moves the map's cursor onto Strenuus, and the ship flies after it.
+    - sleep: 1.5
+      say: The ship flies for a second and a half.
+    - teleport: {object: '${ring}', near: '${own_system}'}
+      say: The test moves the cursor back onto Pax.
+    - sleep: 1.5
+      say: The ship flies back.
+    - teleport: {object: '${ring}', near: '${ml_strenuus}'}
+      say: The cursor goes to Strenuus again.
+    - sleep: 1.5
+      say: The ship flies.
+    - teleport: {object: '${ring}', near: '${own_system}'}
+      say: The cursor goes to Pax again.
+    - sleep: 1.5
+      say: The ship flies back.
+    - teleport: {object: '${ring}', near: '${ml_strenuus}'}
+      say: The cursor goes to Strenuus a third time.
+    - sleep: 1.5
+      say: The ship flies.
+    - teleport: {object: '${ring}', near: '${own_system}'}
+      say: The cursor goes to Pax a third time.
+    - sleep: 1.5
+      say: The ship flies back.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is still in the Noveria level, where the Normandy left the dock.
+  - assert_plot: {int: {13: 80100, 45: 80100}}
+    say: The game places the Normandy out in the Pax system.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: KeptLevel, expect: {in: [0, 3]}}
+    say: The next opening shows the Pax system view.
+  - live_get: {object: '${dir}', property: bMissionLines, expect: true}
+    say: The mission lines are on, as they are by default.
+  - live_get: {object: '${dir}', property: bMissionLinesForceOff, expect: false}
+    say: The test's own switch for the lines is off.
+  - live_get: {object: '${dir}', property: MissionLink, expect: ML_Level}
+    say: The mod found the lines' code in the Normandy's level.
+  - live_call: {object: '${world}', function: GetBioGamerProfile}
+    save_as: ml_profile
+    say: The test finds the game's settings profile, where the mod keeps its options.
+  - live_get: {object: '${ml_profile.return}', property: 'IntStats[111]'}
+    save_as: ml_lines_setting
+    say: The test notes the mission lines setting as it is now.
+  - live_get: {object: '${ml_engine}', property: bSmoothFrameRate}
+    save_as: ml_smooth
+    say: The test notes whether the game caps its frame rate, to put it back after the cost check.
+  - use: GMN_NO_SAVE
+
+checks:
+  - id: lines-at-galaxy-view
+    row: ML-01
+    title: At the galaxy view, the clusters with open missions carry blue mission boxes, and a long title is squeezed into its box
+    say: You press the mass relay over Pax and the map pulls out to the galaxy view. Under the name of each cluster where a mission waits, small blue boxes list those missions in the game's own words, at most three per cluster. A title too long for the widest box is squeezed sideways and still starts where the others do.
+    steps:
+      - use: ML_QUEST
+      - use: ML_TO_GALAXY
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked out which missions wait where.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Missions: MD_(None|Dirty) -> MD_Fresh ', expect: 1}
+        say: The mod worked them out once for this opening.
+      - live_get: {object: '${dir}', property: Lines, expect: {regex: '${ml_on}'}}
+        say: The lines' code is the full one, as the option is on.
+      - live_get: {object: '${lines}', property: Lit, expect: {len: {min: 1}}}
+        name: ml01_lit
+        say: At least one mission waits somewhere on the map.
+      - live_get: {object: '${lines}', property: 'Lit[*].Quest'}
+        name: ml01_lit_quests
+        say: The test records which missions the mod found (to compare between runs).
+      - live_get: {object: '${lines}', property: 'Lit[*].World', expect: {regex: '\b801\d\d\b'}}
+        say: Among them, the Noveria mission the test gave waits at Noveria, in the Horse Head Nebula.
+      - wait_until: {get: {object: '${lines}', property: 'Clips[*].State'}, expect: {contains: MC_Shown}, timeout: 5, poll: 0.1}
+        say: The boxes are shown.
+      - live_get: {object: '${lines}', property: 'Anchors[*].World', expect: {regex: '^\[\d+0000(, \d+0000)*\]$'}}
+        say: Every place that carries boxes at the galaxy view is a cluster.
+      - live_get: {object: '${lines}', property: 'Anchors[*].World', expect: {contains: 80000}}
+        say: The Horse Head Nebula, where Noveria's missions wait, is one of them.
+      # MaxLines 3, SelectedMaxLines 6 for the cluster under the cursor.
+      - live_get: {object: '${lines}', property: 'Anchors[*].Count', expect: {regex: '^\[[0-6](, [0-6])*\]$'}}
+        say: No cluster carries more than six boxes (three, or six under the cursor).
+      - wait_until: {get: {object: '${lines}', property: 'Clips[0].State'}, expect: MC_Shown, timeout: 5, poll: 0.1}
+        say: The first stack of boxes is shown.
+      - live_call: {object: '${panel}', function: GetVariableString, args: ['${ml_text}'], expect: {regex: '\S'}}
+        save_as: ml01_first
+        say: The first box on screen holds words.
+      - live_get: {object: '${lines}', property: 'Lit[*].Text', expect: {contains: '${ml01_first.return}'}}
+        say: Those words are the title of one of the missions the mod found, as the journal writes it.
+      - screenshot: {name: mission-lines-galaxy, review: true}
+        say: A picture of the galaxy view with the mission boxes, for a person to look at.
+      # The squeeze (ApplyBanner): words wider than LineMaxWidth (476) get the field's _xscale cut to LineMaxWidth /
+      # width, never under LineShrinkMin (75 %); the field keeps its own place, so its left edge stays where a short
+      # title's is, and the box's background is picked for the squeezed width. The game's movie puts the field 138.25
+      # units into a frame 3 box (read 2026-12-08), which the band below is written for.
+      - live_call: {object: '${panel}', function: GetVariableFloat, args: ['${ml_box}.PlanetTextSub._x'], expect: 138.25}
+        save_as: ml01_field_x
+        say: The test notes where the first box's words start, where the game's own box puts them.
+      # A function argument takes an object's own path, not a chain through the director: the panel's path is read first.
+      - live_get: {object: '${dir}>Handler', property: oPanel, expect: {null: false}}
+        save_as: ml01_panel
+        say: The test finds the map's screen.
+      - live_call: {object: '${lines}', function: ApplyBanner, args: ['${ml01_panel}', '${ml_box}', 3, '${ml_long_title}']}
+        say: The test writes a title too long for the widest box into the first box, in memory only, as a long translation would be.
+      - live_call: {object: '${panel}', function: GetVariableFloat, args: ['${ml_box}.PlanetTextSub._xscale'], expect: {min: 75, max: 99}}
+        name: ml01_squeeze
+        say: The mod squeezed the long words sideways (spike S2 measured these words at 84 percent of their width).
+      - live_call: {object: '${panel}', function: GetVariableFloat, args: ['${ml_box}.PlanetTextSub._width'], expect: {max: 477}}
+        say: The squeezed words are no wider than the widest box's room for them.
+      # Not equal to the short title's: the field's reported _x moves right by its 2-unit text margin's squeezed part,
+      # 2 x (1 - squeeze), in the movie's twentieths of a unit (run of 2026-12-08: _xscale 83.59, 138.25 -> 138.60, and
+      # 2 x 0.164 = 0.33), at most 0.5 at the 75 % floor: under a pixel. Exact equality failed for that reason, so the
+      # band is the short title's place to 0.5 to the right of it. Code that moved or centred the field would move it by
+      # tens of units (the squeeze cuts 93 units here).
+      - live_call: {object: '${panel}', function: GetVariableFloat, args: ['${ml_box}.PlanetTextSub._x'], expect: {min: '${ml01_field_x.return}', max: 138.75}}
+        say: The squeezed words start where the short title's words started, to less than a pixel.
+      - live_call: {object: '${panel}', function: GetVariableInt, args: ['${ml_box}.PlanetNameBackGround2._currentframe'], expect: 5}
+        say: The box under them is the widest one.
+      - screenshot: {name: mission-lines-long-title, review: true}
+        say: 'A picture for a person to look at: the long title in the first box starts at the same left edge as the other boxes and stays inside its blue box.'
+      - live_call: {object: '${lines}', function: ApplyBanner, args: ['${ml01_panel}', '${ml_box}', 3, '${ml01_first.return}']}
+        say: The test puts the first box's own title back.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: ML_SPOT_BACK
+
+  # The relay host (Pax) is the one place where the relay's own boxes come first: the lines chain after Relay's stack
+  # end (Stacks, noted by Relay at each stack end), never on their own. NotePlace logs where the container stands.
+  - id: lines-at-cluster-view
+    row: ML-02
+    title: In the cluster view, each system with missions carries its boxes, and Pax's come under the relay's
+    say: You fly the ship out of Pax to the Horse Head Nebula's cluster view. Each system where a mission waits carries its blue boxes. Under Pax, the boxes come straight under the Mass Relay box and never cover it or Noveria's.
+    steps:
+      - use: ML_QUEST
+      - use: ML_TO_CLUSTER
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked out which missions wait where.
+      - live_get: {object: '${lines}', property: 'Lit[*].World', expect: {regex: '\b801\d\d\b'}}
+        say: The Noveria mission the test gave waits at Noveria, in the Pax system.
+      - live_get: {object: '${lines}', property: RelayHostWorld, expect: 80100}
+        say: The mod knows Pax holds this cluster's relay.
+      - wait_until: {get: {object: '${lines}', property: 'Stacks[*].World'}, expect: {contains: 80100}, timeout: 3, poll: 0.1}
+        say: The relay's boxes under Pax are noted, so the mission boxes can follow them.
+      - live_get: {object: '${lines}', property: Stacks}
+        name: ml02_stacks
+        say: The test records where each stack of boxes ends.
+      - wait_until: {get: {object: '${lines}', property: 'Anchors[*].World'}, expect: {contains: 80100}, timeout: 3, poll: 0.1}
+        say: Pax is one of the places that carry mission boxes here.
+      - live_get: {object: '${lines}', property: 'Anchors[*].World', expect: {regex: '^\[80\d00(, 80\d00)*\]$'}}
+        say: Every place that carries boxes here is a system of the Horse Head Nebula.
+      - wait_until: {get: {object: '${lines}', property: Clips}, expect: {regex: '${ml_pax_shown}'}, timeout: 5, poll: 0.1}
+        say: A stack of mission boxes for Pax is shown.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: '${ml_pax_under_relay}', expect: {min: 1}}
+        say: Pax's first mission box stands right under the relay's last box, one box lower, where the mod sent it.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Missions: 80100 hangs under (the map''s banner|our name banner)', expect: 0}
+        say: Pax's boxes never hung under anything but the relay's boxes.
+      - screenshot: {name: mission-lines-cluster, review: true}
+        say: A picture of the cluster view with the mission boxes under the relay's, for a person to look at.
+      - use: PICK_OWN_SYSTEM
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: ML_SPOT_BACK
+
+  # Test save 99 may have no mission in Strenuus (only quest 9258 is placed there), so this side checks either case:
+  # nothing waits there and the arrow carries no box, or something does and the arrow carries at most two. The arrow
+  # with lines for sure is in 23-cluster-travel (lines-on-edge-arrow-to-pax), after the travel to Strenuus.
+  - id: lines-on-edge-arrows
+    row: ML-03
+    title: Over Pax, the arrow to Strenuus carries the missions that wait in Strenuus, and none when none wait there
+    say: Over the Pax system, the arrow at the edge that points to Strenuus shows Strenuus's name and, under it, the first mission that waits there and how many more, if any. With no mission in Strenuus, it carries no mission box.
+    steps:
+      - use: ML_QUEST
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up, with its arrows.
+      - live_get: {object: '${dir}', property: EdgeWorlds, expect: {contains: 80200}}
+        say: One arrow points to Strenuus.
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked out which missions wait where.
+      - wait_until: {get: {object: '${lines}', property: 'Stacks[*].World'}, expect: {contains: 80200}, timeout: 3, poll: 0.1}
+        say: The Strenuus arrow's boxes are noted, so its mission boxes can follow them.
+      - live_get: {object: '${lines}', property: 'Lit[*].World'}
+        name: ml03_lit_worlds
+        say: The test records where the mod found missions (those at 802xx wait in Strenuus).
+      - sleep: 1
+        say: The test gives the boxes a second to come up.
+      - assert:
+          any:
+            - all:
+                - {get: {object: '${lines}', property: 'Lit[*].World'}, expect: {regex: '^(?!.*\b802\d\d\b)'}}
+                - {get: {object: '${lines}', property: 'Anchors[*].World'}, expect: {regex: '^(?!.*\b80200\b)'}}
+                - {get: {object: '${lines}', property: Clips}, expect: {regex: '^(?!.*${ml_strenuus_shown})'}}
+            - all:
+                - {get: {object: '${lines}', property: 'Lit[*].World'}, expect: {regex: '\b802\d\d\b'}}
+                - {get: {object: '${lines}', property: Anchors}, expect: {regex: '${ml_strenuus_anchor}'}}
+                - {get: {object: '${lines}', property: Clips}, expect: {regex: '${ml_strenuus_shown}'}}
+        say: Either no mission waits in Strenuus and the arrow carries no mission box, or one does and the arrow carries one or two boxes for it.
+      - screenshot: {name: mission-lines-edge-arrow, review: true}
+        say: A picture of the arrow to Strenuus with its boxes, for a person to look at. With nothing waiting in Strenuus it carries none.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: ML_SPOT_BACK
+
+  - id: lines-let-go-on-close
+    row: ML-07
+    title: Closing the map takes every mission box away, and the next opening brings them back
+    say: You close the map at the galaxy view. Every mission box is taken off the map, and the mod forgets its list. When you open the map again, it works the list out once more and the boxes come back.
+    steps:
+      - use: ML_QUEST
+      - use: ML_TO_GALAXY
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked out which missions wait where.
+      - wait_until: {get: {object: '${lines}', property: 'Clips[*].State'}, expect: {contains: MC_Shown}, timeout: 5, poll: 0.1}
+        say: The boxes are shown.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the close.
+      - use: CLOSE_MAP
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Missions: released \(', expect: {min: 1}}
+        say: The mod took its boxes off the map when it closed.
+      - live_get: {object: '${lines}', property: Data, expect: MD_Dirty}
+        say: The mod will work the list out again at the next opening.
+      - live_get: {object: '${lines}', property: Stacks, expect: {len: 0}}
+        say: No stack of boxes is left noted.
+      # Past 64 clips (a name banner made: Clips[64] on) the list ends in "... N more".
+      - live_get: {object: '${lines}', property: 'Clips[*].State', expect: {regex: '^\[\]$|^\["MC_None"(, "MC_None")*(, "\.\.\. \d+ more")?\]$'}}
+        say: Every box is gone.
+      - use: ML_TO_GALAXY
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked the list out again.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Missions: MD_Dirty -> MD_Fresh ', expect: 1}
+        say: It did so once for this opening.
+      - wait_until: {get: {object: '${lines}', property: 'Clips[*].State'}, expect: {contains: MC_Shown}, timeout: 5, poll: 0.1}
+        say: The boxes are back.
+      - wait_until: {get: {object: '${lines}', property: 'Clips[0].State'}, expect: MC_Shown, timeout: 5, poll: 0.1}
+        say: The first stack of boxes is shown again.
+      - live_call: {object: '${panel}', function: GetVariableString, args: ['${ml_text}'], expect: {regex: '\S'}}
+        save_as: ml07_first
+        say: The first box on screen holds words again.
+      - live_get: {object: '${lines}', property: 'Lit[*].Text', expect: {contains: '${ml07_first.return}'}}
+        say: Those words are the title of one of the missions the mod found.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: ML_SPOT_BACK
+
+  # The knob is the test's own, in memory only: the player's option (IntStat 111) is read before and after.
+  - id: lines-off-no-clips
+    row: ML-06
+    title: With the lines off, the mod makes no mission box and runs none of their code
+    say: The test turns the mission lines off, in memory only. You open the map. No mission box shows, the relay's own boxes are as before, and the mod runs only the small part that notes where the relay's boxes end. With the lines on again, the next opening has them back. The player's setting is never touched.
+    steps:
+      - use: ML_QUEST
+      - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+        say: The galaxy map is closed.
+      - live_set: {object: '${dir}', property: bMissionLinesForceOff, value: true}
+        say: The test turns the mission lines off, in memory only. The cleanup turns them on again.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Lines}, expect: {regex: '${ml_off}'}, timeout: 3, poll: 0.1}
+        say: The mod uses the plain lines object, which draws nothing.
+      - live_get: {object: '${dir}', property: bMissionLines, expect: true}
+        say: The player's option is still on; only the test's switch is off.
+      - wait_until: {get: {object: '${lines}', property: 'Stacks[*].World'}, expect: {contains: 80200}, timeout: 5, poll: 0.1}
+        say: The plain object still notes where the relay's boxes end (the arrow to Strenuus here).
+      - live_call: {object: '${panel}', function: GetVariableString, args: [_root.gmnMis0._name], expect: ''}
+        say: No mission box exists on the map.
+      - screenshot: {name: mission-lines-off, review: true}
+        say: A picture of the map over Pax with the lines off, for a person to look at.
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bMissionLinesForceOff, value: false}
+        say: The test turns the mission lines on again.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Lines}, expect: {regex: '${ml_on}'}, timeout: 3, poll: 0.1}
+        say: The mod uses the full lines object again.
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: It has worked out which missions wait where.
+      - live_get: {object: '${ml_profile.return}', property: 'IntStats[111]', expect: '${ml_lines_setting}'}
+        say: The player's mission lines setting is as it was.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bMissionLinesForceOff, value: false}
+        say: The test makes sure the mission lines are on again.
+      - use: ML_SPOT_BACK
+
+  # Records only; tests/game/ml08_cost.py applies the bars (FAIL above 1.0 ms of extra frame time with the lines on,
+  # WARN above 0.3 ms; exit 4 when the frame rate stayed capped and the numbers cannot show a cost). The cluster view
+  # with the ship flying is the lines' worst case: each container moves every frame (PlaceStack sends SetClipLocation
+  # only when one moved). The frame time of a sample is (real time at its end - at its start) / (director ticks at its
+  # end - at its start); the frame rate cap is off for the samples, so a cost shows in it.
+  - id: lines-cost
+    row: ML-08
+    title: The mission lines cost little time per frame while the ship flies (numbers recorded with the lines on and off)
+    say: The test measures how long the game takes per frame while the ship flies back and forth in the Horse Head Nebula's cluster view, with the game's frame rate cap off, first with the mission lines on, then off, about ten seconds twice each way. A helper compares the numbers after the run; the lines may cost at most a thousandth of a second a frame.
+    steps:
+      - use: ML_QUEST
+      - use: ML_TO_CLUSTER
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked out which missions wait where.
+      - wait_until: {get: {object: '${lines}', property: Clips}, expect: {regex: '${ml_pax_shown}'}, timeout: 5, poll: 0.1}
+        say: Pax's mission boxes are shown, so the samples measure them.
+      - live_set: {object: '${ml_engine}', property: bSmoothFrameRate, value: false}
+        say: The test turns the game's frame rate cap off, in memory only, so a cost shows in the frame time. It is put back at the end.
+      - sleep: 1
+        say: The test gives the game a second to run at its own pace.
+      - live_get: {object: '${dir}', property: TickCount}
+        name: ml08_on_a_start_ticks
+        say: The test records how many frames the mod's helper has run (lines on, first sample, start).
+      - live_get: {object: '${world}', property: RealTimeSeconds}
+        name: ml08_on_a_start_rt
+        say: The test records the game's real-time clock (lines on, first sample, start).
+      - use: ML_FLY_LOOP
+      - live_get: {object: '${dir}', property: TickCount}
+        name: ml08_on_a_end_ticks
+        say: The test records how many frames the mod's helper has run (lines on, first sample, end).
+      - live_get: {object: '${world}', property: RealTimeSeconds}
+        name: ml08_on_a_end_rt
+        say: The test records the game's real-time clock (lines on, first sample, end).
+      # inferred: GetProfileTimes (three out floats) was described on the panel class, never called live.
+      - live_call: {object: '${panel}', function: GetProfileTimes}
+        name: ml08_on_a_end_prof
+        optional: true
+        say: The test records the map movie's own update, draw and advance times (lines on, first sample).
+      - live_get: {object: '${dir}', property: TickCount}
+        name: ml08_on_b_start_ticks
+        say: The test records how many frames the mod's helper has run (lines on, second sample, start).
+      - live_get: {object: '${world}', property: RealTimeSeconds}
+        name: ml08_on_b_start_rt
+        say: The test records the game's real-time clock (lines on, second sample, start).
+      - use: ML_FLY_LOOP
+      - live_get: {object: '${dir}', property: TickCount}
+        name: ml08_on_b_end_ticks
+        say: The test records how many frames the mod's helper has run (lines on, second sample, end).
+      - live_get: {object: '${world}', property: RealTimeSeconds}
+        name: ml08_on_b_end_rt
+        say: The test records the game's real-time clock (lines on, second sample, end).
+      # inferred: see above.
+      - live_call: {object: '${panel}', function: GetProfileTimes}
+        name: ml08_on_b_end_prof
+        optional: true
+        say: The test records the map movie's own update, draw and advance times (lines on, second sample).
+      - live_set: {object: '${ml_engine}', property: bSmoothFrameRate, value: '${ml_smooth}'}
+        say: The test puts the game's frame rate cap back as it was for the close and the reopen.
+      - use: PICK_OWN_SYSTEM
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bMissionLinesForceOff, value: true}
+        say: The test turns the mission lines off, in memory only. The cleanup turns them on again.
+      - use: ML_TO_CLUSTER
+      - wait_until: {get: {object: '${dir}', property: Lines}, expect: {regex: '${ml_off}'}, timeout: 3, poll: 0.1}
+        say: The mod uses the plain lines object, which draws nothing.
+      - live_set: {object: '${ml_engine}', property: bSmoothFrameRate, value: false}
+        say: The test turns the game's frame rate cap off again, as for the samples with the lines on.
+      - sleep: 1
+        say: The test waits a second, as with the lines on.
+      - live_get: {object: '${dir}', property: TickCount}
+        name: ml08_off_a_start_ticks
+        say: The test records how many frames the mod's helper has run (lines off, first sample, start).
+      - live_get: {object: '${world}', property: RealTimeSeconds}
+        name: ml08_off_a_start_rt
+        say: The test records the game's real-time clock (lines off, first sample, start).
+      - use: ML_FLY_LOOP
+      - live_get: {object: '${dir}', property: TickCount}
+        name: ml08_off_a_end_ticks
+        say: The test records how many frames the mod's helper has run (lines off, first sample, end).
+      - live_get: {object: '${world}', property: RealTimeSeconds}
+        name: ml08_off_a_end_rt
+        say: The test records the game's real-time clock (lines off, first sample, end).
+      # inferred: see above.
+      - live_call: {object: '${panel}', function: GetProfileTimes}
+        name: ml08_off_a_end_prof
+        optional: true
+        say: The test records the map movie's own update, draw and advance times (lines off, first sample).
+      - live_get: {object: '${dir}', property: TickCount}
+        name: ml08_off_b_start_ticks
+        say: The test records how many frames the mod's helper has run (lines off, second sample, start).
+      - live_get: {object: '${world}', property: RealTimeSeconds}
+        name: ml08_off_b_start_rt
+        say: The test records the game's real-time clock (lines off, second sample, start).
+      - use: ML_FLY_LOOP
+      - live_get: {object: '${dir}', property: TickCount}
+        name: ml08_off_b_end_ticks
+        say: The test records how many frames the mod's helper has run (lines off, second sample, end).
+      - live_get: {object: '${world}', property: RealTimeSeconds}
+        name: ml08_off_b_end_rt
+        say: The test records the game's real-time clock (lines off, second sample, end).
+      # inferred: see above.
+      - live_call: {object: '${panel}', function: GetProfileTimes}
+        name: ml08_off_b_end_prof
+        optional: true
+        say: The test records the map movie's own update, draw and advance times (lines off, second sample).
+      - live_set: {object: '${ml_engine}', property: bSmoothFrameRate, value: '${ml_smooth}'}
+        say: The test puts the game's frame rate cap back as it was.
+      - use: PICK_OWN_SYSTEM
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bMissionLinesForceOff, value: false}
+        say: The test turns the mission lines on again.
+      - use: GMN_CLEAN
+    cleanup:
+      - live_set: {object: '${ml_engine}', property: bSmoothFrameRate, value: '${ml_smooth}'}
+        say: The test makes sure the game's frame rate cap is as it was.
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bMissionLinesForceOff, value: false}
+        say: The test makes sure the mission lines are on again.
+      - use: ML_SPOT_BACK
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

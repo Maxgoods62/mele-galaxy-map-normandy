@@ -6,10 +6,11 @@
 # the map console.
 #
 # Use cases: OPEN-02 (two openings in a row), UNDOCK-06 (inputs that must not leave the dock: a long wait, the
-# controller's X, Esc with the option off, Enter, A, E and Y), SPOT-07 (a docked opening drops a kept spot), UNDOCK-07
-# (each refusal of the departure: one "not made" line at the zoom out, the game's own zoom to the star system, still
-# docked, nothing touched). Every refusal here was forced the same way in the undock test rounds of 2026-12-04/05 and
-# gave the lines quoted below.
+# controller's X, Esc with the option off, Enter, A, E and Y), SPOT-07 (a docked opening drops a kept spot, in memory
+# and in plot int 752), UNDOCK-07 (each refusal of the departure: one "not made" line at the zoom out, the game's own
+# zoom to the star system, still docked, nothing touched), RELAY-11 (the Widow relay refuses Enter and A during the
+# lockdown). Every refusal here was forced the same way in the undock test rounds of 2026-12-04/05 and gave the lines
+# quoted below.
 #
 # Safety: Esc or the controller's B in the Citadel's close-up plays the departure whenever the mod is ready for it
 # (Undock UD_Watching). So this file presses Esc there only after a step has proven that the mod will not leave: the
@@ -29,7 +30,7 @@ id: 29-citadel-refusals
 title: At the Citadel dock, what must not leave it
 say: What does not make the Normandy leave the Citadel dock. Opening the map twice, waiting, the controller's X, Enter, A, E and Y leave it docked. With the departure option off, Esc only zooms out, and the next opening forgets the spot it kept. And each time something stops the departure, Esc only zooms out, the ship stays docked, and nothing is changed.
 game: LE1
-include: [_gmn.yaml]
+include: [_gmn.yaml, _gmn_travel.yaml]
 restore: {int: [45], bool: [4388]}
 
 vars:
@@ -148,6 +149,7 @@ setup:
     say: The mod is not leaving any dock.
   - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
     say: The mod keeps no spot on the map yet.
+  - use: GMN_NO_SAVE
   - live_call: {object: player, function: SetPhysics, args: [PHYS_None]}
     say: Shepard is held still for the move.
   - teleport: {to: '${airlock_exit}'}
@@ -218,7 +220,7 @@ checks:
         say: The game still places the Normandy docked at the Citadel.
       - mark: close
         say: The test notes where the game's logs are now, just before the button.
-      - use: {macro: PAD, with: {button: X}}
+      - use: PAD_X
       - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 2, poll: 0.05}
         say: The map closes at once.
       - wait_until:
@@ -322,6 +324,8 @@ checks:
         say: The Normandy's airlock opens again, because the ship is still docked.
       - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
         say: The Normandy is still docked at the Citadel after the close.
+      - assert_plot: {int: {752: 3, 753: 10101}}
+        say: The story values hold that spot too, so a save made now would carry it.
       - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
         say: The test turns the option on again, as it is by default.
       - use: OPEN_MAP
@@ -346,6 +350,11 @@ checks:
         say: Nothing of the old spot is left.
       - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableString, args: [_root.guiLevel], expect: planet}
         say: The map's screen is in its planet view.
+      # SPOT-07: the docked opening's drop changes only the memory; the next StoreKeptSpot (the opening's autosave
+      # decision, or the close at the latest) clears the plot's spot. The map's Exit never leaves the dock.
+      - use: CLOSE_MAP
+      - assert_plot: {int: {752: 0}}
+        say: After the close the story values hold no spot either, so a save made now would open the map on the Citadel up close.
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP
@@ -528,6 +537,128 @@ checks:
         say: The first game link the departure would borrow is still the game's own.
       - assert_plot: {int: {45: 10101}}
         say: The game's record of the Normandy's last place is unchanged.
+      - plot: {bool: {4388: false}}
+        say: The test lifts the lockdown again, before the map closes.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: false}
+        say: The game reads the Normandy as free to leave again.
+      - use: CR_CLOSE_DOCKED
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - plot: {bool: {4388: false}}
+        say: The test makes sure the lockdown is lifted.
+
+  # Right after refused-lockdown, with the same lockdown: the undock is refused (UndockRefusal), so Esc in the close-up
+  # only zooms out to the Widow system. Nothing here picks a cluster, so a broken build cannot leave the dock either.
+  - id: relay-refused-lockdown
+    row: RELAY-11
+    title: While the Normandy is locked down, the Widow relay refuses to take it anywhere
+    say: The test puts the Normandy in lockdown, in memory only, as the story does after Virmire. You zoom out of the Citadel, which stays docked, and put the cursor on the mass relay. The controller's A shows no jump. Enter and the controller's A each play the map's error sound, and the map stays in the Widow system, docked. The lockdown is lifted before the map closes.
+    steps:
+      - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+        say: The Normandy is not locked down before the test.
+      - plot: {bool: {4388: true}}
+        say: The test turns on the story flag that locks the Normandy down, in memory only. Nothing is saved.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
+        say: The game now reads the Normandy as locked down.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: UndockRefusal}, expect: 'conditional 791 (Normandy_Locked_Down) is true', timeout: 5, poll: 0.1}
+        say: The mod sees the lockdown and will not leave the dock.
+      - use: {macro: CR_REFUSED_ZOOM, with: {cr_why: 'conditional 791 \(Normandy_Locked_Down\) is true'}}
+      - snapshot: {name: rl_movie, object: '${relay_movie}', props: [ActivateCount]}
+        say: The test notes how many times the relay movie has played.
+      - use: HOVER_RELAY
+      - live_get: {object: '${dir}', property: RelayText, expect: {ne: ''}}
+        save_as: rl_relay_text
+        say: The mod has its words for the relay's button.
+      # UpdateEnterButton gives the relay no label while TravelLockWhy() says no, and UpdatePadPrompt writes no prompt.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_None, EBS_Hidden, EBS_FadingOut]}}
+            - {get: {object: '${dir}', property: ShownLabel}, expect: {ne: '${rl_relay_text}'}}
+            - {get: {object: '${dir}', property: bPadPromptSet}, expect: false}
+          stable: 0.5
+          timeout: 3
+          poll: 0.1
+        say: With the cursor on the relay, the mod's Enter button stays hidden and does not offer Plot Mass Relay Jump, and the controller's A does not read Plot Mass Relay Jump either.
+      - live_call: {object: '${panel}', function: GetVariableString, args: [_root.gmnEnter.backBtn.buttonText.text.text], expect: {ne: '${rl_relay_text}'}}
+        say: The button's text on screen does not hold the relay's words.
+      # The control: the same hover without the lockdown offers the jump, by the button in mouse mode and by the
+      # controller's A prompt in either mode, so the hidden button above came from the lockdown.
+      - plot: {bool: {4388: false}}
+        say: For a moment the test lifts the lockdown, in memory only, with the cursor still on the relay.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bPadPromptSet}, expect: true}
+            - any:
+                - all:
+                    - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_Shown, EBS_Hover]}}
+                    - {get: {object: '${dir}', property: ShownLabel}, expect: '${rl_relay_text}'}
+                - {get: {object: '${panel}', property: bUsingGamepad}, expect: true}
+          timeout: 3
+          poll: 0.05
+        say: Without the lockdown the relay offers its jump at once, on the controller's A and, in mouse mode, on the Enter button.
+      - plot: {bool: {4388: true}}
+        say: The test turns the lockdown on again.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
+        say: The game reads the Normandy as locked down again.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_None, EBS_Hidden, EBS_FadingOut]}}
+            - {get: {object: '${dir}', property: bPadPromptSet}, expect: false}
+          stable: 0.5
+          timeout: 3
+          poll: 0.1
+        say: The offer goes away again with the lockdown, on the button and on the controller's A.
+      - mark: lockpress
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until:
+          log: {regex: 'Travel refused \(relay press, [^)]*\): conditional 791 \(Normandy_Locked_Down\) is true', since: 'mark:lockpress'}
+          expect: 1
+          timeout: 3
+          poll: 0.05
+        say: Enter on the relay is refused because of the lockdown.
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until:
+          log: {regex: 'Travel refused \(relay press, [^)]*\): conditional 791 \(Normandy_Locked_Down\) is true', since: 'mark:lockpress'}
+          expect: 2
+          timeout: 3
+          poll: 0.05
+        say: The controller's A is refused too.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+            - {get: {object: '${dir}', property: Gate}, expect: G_RelayHover}
+          stable: 2
+          timeout: 5
+          poll: 0.1
+        say: For two seconds the map stays over the Widow system with the cursor on the relay, and no relay trip starts.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:lockpress', errors: false, regex: 'Trip: RT_None -> RT_Rising', expect: 0}
+        say: The map never pulled out toward the galaxy.
+      - assert_log: {since: 'mark:lockpress', errors: false, regex: '${travel_signs}', expect: 0}
+        say: Nobody travelled.
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The game still places the Normandy docked at the Citadel.
+      - compare: {snapshot: cr_pause_count}
+        say: The map did not pause for a travel.
+      - compare: {snapshot: cr_leave_count}
+        say: The departure did not start.
+      - compare: {snapshot: rl_movie}
+        say: No relay movie played.
+      - use: {macro: RING_AT, with: {dx: -60, dy: 45}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bRelayHovered}, expect: false}
+            - {get: {object: '${dir}', property: Gate}, expect: G_SystemClose}
+          timeout: 6
+          poll: 0.1
+        say: The cursor moves off the relay, where Esc closes the map.
       - plot: {bool: {4388: false}}
         say: The test lifts the lockdown again, before the map closes.
       - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: false}

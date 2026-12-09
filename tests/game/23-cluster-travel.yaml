@@ -2,21 +2,31 @@
 # closed, a spot kept in Pax's system view at level 3). It runs in its own game start, "noveria-travel" (developer
 # save 99: 10-noveria-dock, then this file), and is the last file of that start: it travels, and never saves.
 # Use cases: EDGE-02 and RELAY-04 (the close) over Pax, SPOT-04 with PAD-02, DIVE-03 (the controller's A route; the
-# mouse route is DIVE-02 in 20-pax-system), DIVE-08 (the cursor on another cluster), then the one check that changes
-# the world: CLUSTER-01, ENTRY-01 by state only, SPOT-06 (a travel), RELAY-04 and EDGE-02 in Strenuus, the other
-# system of the Horse Head Nebula (not a relay system, and listed with no story call of its own). The story transmission
-# that plays on the way (sp125) is not Strenuus's: test save 99 has it pending and it starts on this travel (an earlier
-# test saw it start on a pick of Pax too).
+# mouse route is DIVE-02 in 20-pax-system), DIVE-08 (the cursor on another cluster), CLUSTER-06 (the lockdown refuses
+# the pick of Strenuus and answers the game's own travel box No), then the one check that changes the world:
+# CLUSTER-01, ENTRY-01 by state only, SPOT-06 (a travel; its part (a), the spot cleared from plot int 752, by the mod's
+# log line), SAVE-03 (the arrival autosave only after the landing), ML-05 (the call's new mission line), RELAY-04 and
+# EDGE-02 in Strenuus, the other system of the Horse Head Nebula (not a relay system, and listed with no story call of
+# its own); after it, ML-03 over Strenuus (the arrow back to Pax carries Noveria's missions; the arrow over Pax is in
+# 25-mission-lines, where Strenuus may have none). Test save 99's journal holds no quest, so that check first gives the
+# game one Noveria mission by its plot bool (2606, as 25-mission-lines' ML_QUEST does), put back by restore. The story
+# transmission that plays on the way (sp125) is not Strenuus's: test save 99 has it pending and it starts on this travel
+# (an earlier test saw it start on a pick of Pax too).
 # Test save 99's story transmission starts on this travel in every fresh game of that save: the travel check makes
 # sure it starts and answers it with the controller's A, as JUMP-02 in 21-relay does.
-# The only director field this file changes is TraceTime (one log line per tick, a test aid), always put back to 0 in
-# the cleanup. Left out: see README.md.
+# The director fields this file changes are TraceTime (one log line per tick, a test aid), always put back to 0 in
+# the cleanup, and bSinkProven (CLUSTER-06, for one opening, put back in its cleanup). CLUSTER-06 sets the lockdown's
+# story flag (bool 4388) in memory and lifts it again; restore puts it back at the end of the file too. Left out: see
+# README.md.
 suite: gmn
 id: 23-cluster-travel
 title: Travel inside the Normandy's cluster
 say: What the galaxy map does around Pax and on a travel to Strenuus, the other star system of the same cluster. The ring at the edge of Pax points to Strenuus, closing the map from the galaxy view keeps your spot, the dive back to the relay never shows the cluster view, and picking Strenuus takes the Normandy there with no question, no fly-by movie and no black screen, the ship already waiting at the edge of the new system.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
+# Bool 2606 (ML-03 over Strenuus) is set in that check, never in setup, as the runner reads the values to put back after
+# setup.
+restore: {bool: [4388, 2606]}
 
 vars:
   # Strenuus, the other shown system of the Horse Head Nebula (string id 135810, System02 of the cluster), read in
@@ -30,6 +40,10 @@ vars:
   ct_entry_landed: 'Edge: EG_Landing -> EG_Armed \(landed at the entry spot\)'
   # The last line of a dive back to the relay (SetTrip, as in 21-relay).
   ct_dive_landed: 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)'
+  # The mission lines (as in 25-mission-lines): the anchor of the arrow to Pax with one or two boxes (EdgeMaxLines 2),
+  # and a shown container (not a name banner) that serves Pax, each one element of the lines object's lists.
+  ct_pax_anchor: '\{(?=[^{}]*"World": 80100[,}])(?=[^{}]*"Count": [12][,}])[^{}]*\}'
+  ct_pax_lines_shown: '\{(?=[^{}]*"bName": false)(?=[^{}]*"State": "MC_Shown")(?=[^{}]*"World": 80100[,}])[^{}]*\}'
 
 macros:
   # Opens the map over Pax, puts the cursor on the relay and presses it with the controller's A: the map ends at the
@@ -90,6 +104,7 @@ setup:
     say: The dive back to the relay lets the game's own zoom run first, as it does by default.
   - live_get: {object: '${dir}', property: TraceTime, expect: {max: 0}}
     say: The per-frame log lines are off.
+  - use: GMN_NO_SAVE
 
 checks:
   - id: edge-ring-and-arrow-pax
@@ -200,7 +215,7 @@ checks:
         say: The mod wrote the same in its log.
       - mark: close
         say: The test notes where the game's logs are now, just before the button.
-      - use: {macro: PAD, with: {button: X}}
+      - use: PAD_X
       - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 5, poll: 0.05}
         say: X closes the map at the galaxy view.
       - mark: flush
@@ -278,9 +293,13 @@ checks:
             - 'Trip: RT_Landing -> RT_None \(landed\)'
         say: The button started the dive with the game's own zoom, the map went straight into Pax, and the ship landed by the relay on the aimed zoom.
       - use: CT_NO_CLUSTER_FRAME
-      # Seen 0.0005 to 0.0020 in the 2026-12-07 dives; the use case's bar is 0.02.
-      - assert_log: {since: 'mark:dive', errors: false, regex: 'Relay: landed, the camera 0\.0[01]\d* from the parked framing', expect: 1}
-        say: The camera ended within 0.02 map units of the framing it aimed at, so nothing jumped at the end.
+      # The bar is 0.05, as in 21-relay, for the three aimed landings of this file. The camera sits near
+      # (-5260, 16780, -39617), where a float has steps of 1/2048, 1/512 and 1/256: the aimed zoom's sum over about
+      # 30 ticks ends a few of them off. The landings of 2026-12-07 and 2026-12-08 logged 0.0000 to 0.0315 (the dives)
+      # and 0.0000 to 0.0196 (the entries); this check logged 0.0199 once, one step under its old bar of 0.02. A real
+      # miss is tens of units: the game's own aim ends 70 to 90 units away.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Relay: landed, the camera 0\.0[0-4]\d* from the parked framing', expect: 1}
+        say: The camera ended within 0.05 map units of the framing it aimed at, so nothing jumped at the end.
       - assert:
           elapsed:
             from: {log: 'Trip: RT_Galaxy -> RT_Diving \(back to the relay', since: 'mark:dive'}
@@ -349,8 +368,9 @@ checks:
       - assert_log: {since: 'mark:dive', errors: false, regex: 'Back to the relay \(movie\): ', expect: 1}
         say: The mod handled B once.
       - use: CT_NO_CLUSTER_FRAME
-      - assert_log: {since: 'mark:dive', errors: false, regex: 'Relay: landed, the camera 0\.0[01]\d* from the parked framing', expect: 1}
-        say: The camera ended within 0.02 map units of the framing it aimed at.
+      # The bar of 0.05: see the first dive's landing above.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Relay: landed, the camera 0\.0[0-4]\d* from the parked framing', expect: 1}
+        say: The camera ended within 0.05 map units of the framing it aimed at.
       - assert:
           elapsed:
             from: {log: 'Trip: RT_Galaxy -> RT_Diving \(back to the relay', since: 'mark:dive'}
@@ -370,15 +390,121 @@ checks:
       - use: CT_TRACE_OFF
       - use: CLOSE_MAP
 
+  # Before travel-in-cluster (the last check, which travels). It ends in Pax's system view with the spot kept there
+  # (PICK_OWN_SYSTEM), as travel-in-cluster expects. The backstop: with the listener forced off for this panel
+  # (CLUSTER-04's way), Select is the game's own and its box comes up; the director answers it No in the next tick.
+  - id: lockdown-refuses-system-pick
+    row: CLUSTER-06
+    title: While the Normandy is locked down, picking Strenuus in the cluster view travels nowhere
+    say: The test locks the Normandy down, in memory only. You fly out of Pax to the cluster view and pick Strenuus with Enter, then with a click. Each time the map plays its error sound and nothing moves. The test then turns off the mod's listener, so the game's own question box comes up. The mod answers it No at once, and nobody travels. Everything is put back, and you pick Pax again.
+    steps:
+      - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+        say: The test save is past the Citadel and the Normandy is not locked down.
+      - plot: {bool: {4388: true}}
+        say: The test turns on the story flag that locks the Normandy down, in memory only. Nothing is saved.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
+        say: The game now reads the Normandy as locked down.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up.
+      - mark: edge
+        say: The test notes where the game's logs are now, before the flight.
+      - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+      - wait_until:
+          log: {regex: 'Edge: EG_Armed -> EG_Leaving \(', since: 'mark:edge'}
+          expect: {min: 1}
+          timeout: 20
+          poll: 0.25
+        say: The ship crosses the ring and the map heads out of the system. Leaving a system is no travel, so the lockdown does not stop it.
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: The map shows the Normandy's own cluster.
+      - teleport: {object: '${ring}', near: '${ct_strenuus}'}
+        say: The test moves the map's cursor onto Strenuus.
+      - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${ct_strenuus}'}, stable: 0.3, timeout: 6, poll: 0.1}
+        say: The map highlights Strenuus.
+      - mark: lockpick
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until:
+          log: {regex: 'Travel refused \(system pick, [^)]*\): conditional 791 \(Normandy_Locked_Down\) is true', since: 'mark:lockpick'}
+          expect: 1
+          timeout: 3
+          poll: 0.05
+        say: Enter is refused because of the lockdown.
+      - live_call: {object: '${panel}', function: InvokeMethod, args: [selectHighlightedGalaxy]}
+        say: The test picks Strenuus again, as a mouse click does.
+      - wait_until:
+          log: {regex: 'Travel refused \(system pick, [^)]*\): conditional 791 \(Normandy_Locked_Down\) is true', since: 'mark:lockpick'}
+          expect: 2
+          timeout: 3
+          poll: 0.05
+        say: The click is refused too.
+      - live_set: {object: '${dir}', property: bSinkProven, value: false}
+        say: The test turns off the mod's listener for this opening, in memory only, so the game's own question box comes up.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Vanilla, timeout: 3, poll: 0.05}
+        say: The map's own rules are back for this opening.
+      - mark: backstop
+        say: The test notes where the game's logs are now, just before the pick.
+      - live_call: {object: '${panel}', function: InvokeMethod, args: [selectHighlightedGalaxy]}
+        say: The test picks Strenuus with the game's own Select.
+      - wait_until:
+          log: {regex: 'Travel refused \(travel box, backstop\): conditional 791 \(Normandy_Locked_Down\) is true', since: 'mark:backstop'}
+          expect: 1
+          timeout: 3
+          poll: 0.05
+        say: The mod answered the game's travel question No, because of the lockdown.
+      - wait_until: {get: {object: '${dir}>Handler', property: m_bWaitingForMsgBox}, expect: false, stable: 0.5, timeout: 3, poll: 0.05}
+        say: No question box is left waiting.
+      - live_set: {object: '${dir}', property: bSinkProven, value: true}
+        say: The test turns the mod's listener on again.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:lockpick', errors: false, regex: '${travel_signs}', expect: 0}
+        say: Nobody travelled, and the mod answered no travel question Yes.
+      # The backstop's state (ELockBox): searched until the box was listed, answered once, ended when the game stopped
+      # waiting. A box never found would end with "no message box found, left up" (gmn_failed, GMN_CLEAN).
+      - assert_log: {since: 'mark:backstop', errors: false, regex: 'Travel box: LB_(None|Searching) -> LB_Answered \(', expect: 1}
+        say: The mod answered the question box once.
+      - live_get: {object: '${dir}', property: LockBox, expect: LB_None}
+        say: The mod is no longer waiting on a question box.
+      - assert_log: {since: 'mark:lockpick', errors: false, regex: 'Edge: EG_Off -> EG_Entering', expect: 0}
+        say: No entry into Strenuus started.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - use: {macro: SETTLED, with: {level: 2}}
+      - plot: {bool: {4388: false}}
+        say: The test lifts the lockdown.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: false}
+        say: The game reads the Normandy as free to travel again.
+      - use: PICK_OWN_SYSTEM
+      - use: GMN_CLEAN
+    cleanup:
+      - live_set: {object: '${dir}', property: bSinkProven, value: true}
+        say: The test makes sure the mod's listener is on again.
+      - plot: {bool: {4388: false}}
+        say: The test makes sure the lockdown is lifted.
+      - use: CLOSE_MAP
+
   # Last: the only check that changes the world (the Normandy travels to Strenuus). It answers a crew message with the
   # controller's A, as JUMP-02 does, closes the map and opens it again in Strenuus, so no check after it depends on it.
+  # SPOT-06(a): the drop of the Pax spot clears plot int 752 at once (DropStaleSpot calls StoreKeptSpot), but the
+  # arrival autosave writes the new Strenuus spot before the test can read the plot, so the clear is read from the log.
   - id: travel-in-cluster
-    row: CLUSTER-01, ENTRY-01, SPOT-06, RELAY-04, EDGE-02
+    row: CLUSTER-01, ENTRY-01, SPOT-06, RELAY-04, EDGE-02, SAVE-03, ML-05
     title: Picking Strenuus in the cluster view travels there with no question, no fly-by and no black screen, and lands on the ship at the edge
-    say: You fly out of Pax to the cluster view and pick Strenuus. The game asks nothing, plays no fly-by movie and leaves no black screen. The map zooms straight onto the ship, already waiting just inside the ring at the edge of Strenuus on the side it came from, and the arrow to Pax carries a Mass Relay box. The spot remembered in Pax is forgotten, Strenuus shows no relay, and the next opening is in Strenuus. The test save has not heard this travel's story transmission yet, so it plays on the way, and the test answers it with the controller's A.
+    say: You fly out of Pax to the cluster view and pick Strenuus. The game asks nothing, plays no fly-by movie and leaves no black screen. The map zooms straight onto the ship, already waiting just inside the ring at the edge of Strenuus on the side it came from, and the arrow to Pax carries a Mass Relay box. The spot remembered in Pax is forgotten, Strenuus shows no relay, and the next opening is in Strenuus. The test save has not heard this travel's story transmission yet, so it plays on the way, and the test answers it with the controller's A. The mission that call gives shows on the map after it, and the mod's arrival autosave comes only once the ship has landed (in a test game it writes nothing).
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
+      # SAVE-03 counts the autosave lines from the pick on: the opening's decision comes first.
+      - use: AUTOSAVE_OPEN_DONE
+      # ML-05: the lit list is computed once the lines are wanted (the map open and settled).
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked out which missions wait where on the map.
+      - live_get: {object: '${lines}', property: 'Lit[*].Quest', expect: {regex: '^(?!.*\b10365\b)'}}
+        say: 'Before the travel, the map shows no line for the mission "UNC: Besieged Base": the test save has not had that call yet.'
       - mark: flush
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:open', errors: false, regex: 'Travel cutscene''s flyby row, output [13]: BioSeqAct_BioToggleCinematicMode_4 -> BioSeqAct_BlackScreen_2', expect: 2}
@@ -469,8 +595,55 @@ checks:
           poll: 0.25
         say: The map is over Strenuus, the ship has landed at its edge, and no crew message is left on screen.
       - use: {macro: SETTLED, with: {level: 3}}
+      # SAVE-03: AutoSaveSettle (0.5 s) of settled ticks after the landing, then the decision; it writes the new spot
+      # into the plot first.
+      - wait_until:
+          log: {regex: 'Autosave: AS_Arrival -> AS_None \(arrival at Active_World 80200: ', since: 'mark:pick'}
+          expect: 1
+          timeout: 8
+          poll: 0.1
+        say: Once the ship has landed and the map stands still, the mod decides about its arrival autosave.
+      - assert_plot: {int: {752: 3, 753: 80200}}
+        say: The story values now hold the ship's spot in the Strenuus system view, so a save made now would carry it.
+      # ML-05: the lines are worked out again once the map is wanted after the call's pause.
+      - wait_until:
+          log: {regex: 'Missions: \+ quest 10365 at 90601 ', since: 'mark:pick'}
+          expect: 1
+          timeout: 8
+          poll: 0.1
+        say: 'The map now has a line for "UNC: Besieged Base" in the Cacus system, the mission the call just gave.'
       - mark: flush
         say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:pick'
+          errors: false
+          order:
+            - '${ct_entry_landed}'
+            - 'Autosave: AS_None -> AS_Arrival \(Active_World 80100 -> 80200\)'
+            - 'Autosave: AS_Arrival -> AS_None \(arrival at Active_World 80200: not written: no career in play \(a developer save\) after '
+          only: 'Autosave: AS_\w+ -> AS_None \('
+        say: The arrival autosave was got ready only after the ship had landed at the edge of Strenuus, and decided once, after it. No autosave was decided on the way.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'Autosave: AS_\w+ -> AS_Arrival ', expect: 1}
+        say: The travel got one arrival autosave ready, not two.
+      - assert_log:
+          since: 'mark:pick'
+          errors: false
+          order:
+            - 'Missions: (released \(|MD_Fresh -> MD_Dirty )'
+            - 'Edge: EG_Entering -> EG_Building \(system view of Active_World 80200\)'
+            - 'Missions: \+ quest 10365 at 90601 '
+        say: The mod let go of its mission lines when the map paused for the travel, and the new mission's line came after the call, once the map was back.
+      - live_get: {object: '${lines}', property: 'Lit[*].Quest', expect: {contains: 10365}}
+        say: 'The mod counts "UNC: Besieged Base" among the missions on the map.'
+      # SPOT-06(a): StoreKeptSpot's clear after the drop (DropStaleSpot), then the arrival autosave's write.
+      - assert_log:
+          since: 'mark:pick'
+          errors: false
+          order:
+            - 'Spot: KS_Noted -> KS_None \(Active_World 80100 -> 80200: the Normandy travelled\)'
+            - 'Spot: none in the save \('
+            - 'Spot: in the save \(.*\): level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80200'
+        say: The travel cleared the Pax spot from the story values at once, and the arrival autosave wrote the new Strenuus spot there.
       # The entry's lines, from the 2026-11-25 runs Pax to Strenuus (189.0760 at 96 deg each time, with or without a
       # crew message between the pick and the new system).
       - assert_log:
@@ -487,9 +660,11 @@ checks:
             - 'Edge: EG_Landing -> EG_Armed \(landed at the entry spot\)'
           only: 'Edge: EG_\w+ -> EG_'
         say: The pick started the entry, the mod placed the ship just inside the ring on the side of Pax, aimed the zoom at it, built the ring with its arrow to Pax first, then landed. The ring went through no other state.
-      # Seen 0.0000 to 0.0081 in the 2026-11-25 entries; the use case's bar is 0.01.
-      - assert_log: {since: 'mark:pick', errors: false, regex: 'Edge: landed, the camera 0\.00\d* from the entry framing', expect: 1}
-        say: The camera ended within a hundredth of a map unit of the framing it aimed at, so nothing moved after the landing.
+      # Seen 0.0000 to 0.0081 in the 2026-11-25 entries, but 0.0000 to 0.0196 in the 51 entries of 2026-12-07 and
+      # 2026-12-08, and this landing logged 0.0196 once (run 20261208-214214) on entry code unchanged since 55bca1c:
+      # float steps, as for the dives. The bar is 0.05: see the first dive's landing above.
+      - assert_log: {since: 'mark:pick', errors: false, regex: 'Edge: landed, the camera 0\.0[0-4]\d* from the entry framing', expect: 1}
+        say: The camera ended within 0.05 map units of the framing it aimed at, so nothing moved after the landing.
       - assert:
           elapsed:
             from: {log: 'Travel prompt \(pick of 135810\) answered Yes', since: 'mark:pick'}
@@ -590,6 +765,60 @@ checks:
         say: The relay's model is not shown.
       - screenshot: strenuus-reopened
         say: A picture of the map opened again over Strenuus.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # ML-03's half with lines for sure: Noveria's missions wait in Pax, so the arrow back to Pax carries them. The relay
+  # notes the arrow's stack (its name tag, then its Mass Relay box), and the lines hang under its end (NotePlace's line).
+  # Reads only. The container that serves Pax is found by the lines object's own lookup (ClipOf), as its number depends
+  # on what the map showed before.
+  - id: lines-on-edge-arrow-to-pax
+    row: ML-03
+    title: Over Strenuus, the arrow back to Pax carries the missions that wait in Pax, under its Mass Relay box
+    say: You open the map over Strenuus. The arrow at the edge that points back to Pax shows Pax's name and its Mass Relay box and, under them, one or two blue boxes for the missions that wait at Noveria, in the game's own words.
+    steps:
+      # Test save 99 is a developer save whose journal holds no quest: the run of 2026-12-08 lit only the call's quest
+      # (Lit [90601]), so nothing waited in Pax. As in 25-mission-lines (ML_QUEST): bool 2606 is task 0 of quest 3784
+      # "Noveria: Quarantine" (place 080101), and the game's own SetBool puts it in the journal (probe of 2026-12-08:
+      # the arrow to Pax then carried one box, Anchors World 80100 Count 1).
+      - live_call: {object: '${world}', function: GetGlobalVariables}
+        save_as: ct_plot
+        say: The test finds the game's story values.
+      - live_call: {object: '${ct_plot.return}', function: SetBool, args: [2606, true]}
+        say: 'The test gives the game the Noveria mission "Quarantine" through its story value, as the story does, since the test save has no mission in its journal.'
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80200}
+        say: The map opens over Strenuus.
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of Strenuus is up, with its arrow.
+      - live_get: {object: '${dir}', property: EdgeWorlds, expect: {contains: 80100}}
+        say: The arrow points to Pax.
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked out which missions wait where.
+      - live_get: {object: '${lines}', property: 'Lit[*].World', expect: {regex: '\b801\d\d\b'}}
+        say: The Noveria mission the test gave waits in the Pax system, at Noveria.
+      - wait_until: {get: {object: '${lines}', property: 'Stacks[*].World'}, expect: {contains: 80100}, timeout: 3, poll: 0.1}
+        say: The arrow's own boxes are noted, so the mission boxes can follow them.
+      - wait_until: {get: {object: '${lines}', property: Anchors}, expect: {regex: '${ct_pax_anchor}'}, timeout: 3, poll: 0.1}
+        say: The arrow to Pax carries one or two mission boxes.
+      - wait_until: {get: {object: '${lines}', property: Clips}, expect: {regex: '${ct_pax_lines_shown}'}, timeout: 5, poll: 0.1}
+        say: Pax's mission boxes are shown.
+      - live_call: {object: '${lines}', function: ClipOf, args: [80100, false], expect: {min: 0}}
+        save_as: ct_pax_clip
+        say: The test finds which of the mod's box stacks serves Pax.
+      - live_call: {object: '${panel}', function: GetVariableString, args: ['_root.gmnMis${ct_pax_clip.return}.l0.PlanetTextSub.text'], expect: {regex: '\S'}}
+        save_as: ct_pax_first
+        say: Its first box on screen holds words.
+      - live_get: {object: '${lines}', property: 'Lit[*].Text', expect: {contains: '${ct_pax_first.return}'}}
+        say: Those words are the title of one of the missions the mod found, as the journal writes it.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Missions: 80100 hangs under the relay''s stack \(frame \d at \d+ %, origin -?\d+, -?\d+\): its first line at (-?\d+), ([1-9]\d*) from it in the movie \(sent: \1, \2;', expect: {min: 1}}
+        say: The boxes hang under the arrow's Mass Relay box, below it, where the mod sent them.
+      - screenshot: {name: mission-lines-arrow-to-pax, review: true}
+        say: A picture of the arrow to Pax with its Mass Relay box and the mission boxes under it, for a person to look at.
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP

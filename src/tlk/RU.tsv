@@ -37,3 +37,8 @@
 74220035	Применить
 74220036	Размер ретранслятора
 74220037	Размер ретранслятора на уровне системы.
+# Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
+# many more, digits only). Nobody has translated them yet: they hold the English text.
+74220070	Mission lines
+74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
+74220072	+{0} more

@@ -16,7 +16,10 @@ Class GalaxyMapNormandyRelay extends Object;
 //   notable planet alone while it is not, so the map's own banners carry some of these words for a while (SyncSwaps)
 //   and our banners draw the rest (PlaceClusterBanners).
 // - HideAll hides all of it and keeps what is loaded. ReleaseAll lets go of everything.
-// - Draw, from the director's HUD draw every frame, puts the banners where the camera shows their points.
+// - Draw, from the director's HUD draw every frame, puts the banners where the camera shows their points. At the end of
+//   each stack of banners it draws for a place (the relay system's at cluster view, each edge arrow's in system view),
+//   it notes on the director's mission lines (Lines, NoteStack) where the stack ends, so that the boxes hung under it
+//   follow it; a stack that shows nothing in a frame is noted as suppressed, so nothing hangs there either.
 // The model, the core glow and two flare sprites are in GalaxyMapNormandy_SFX.pcc, the package that loads with the ship;
 // they are loaded here by their paths when the relay first shows, and let go with the ship. No default property points
 // at an asset. Nothing here is saved.
@@ -144,6 +147,13 @@ var transient array<int> EdgeRefs;
 var transient array<string> EdgeTexts;
 var transient int EdgeRelay;
 var transient BioSFPanel SwapPanel;
+// The places the stacks Draw notes belong to, as Active_World writes them (cc ss 00): the relay system's at the
+// director's last ShowInCluster (0 for none), and the system each edge banner names, beside EdgeRefs (0 for none).
+var transient int HostWorld;
+var transient array<int> EdgeWorlds;
+// The director's mission lines (it sets this after it makes them, a plain GalaxyMapNormandyLinesBase while the lines are
+// off): where Draw notes each stack's end. None: nothing is noted.
+var transient GalaxyMapNormandyLinesBase Lines;
 
 // Tuning; all can be changed live on this object while the map is open.
 var array<RelayClip> Clips;
@@ -223,11 +233,12 @@ public function ShowInSystem(Vector Spot, bool bHovered)
     WantClip(TagClip, Frame, RelayText);
 }
 
-// Cluster view, every tick while the map is settled there: the relay system's live actor and the string id of its name
-// (the Name of its row in the galaxy map tables).
-public function ShowInCluster(Actor HostSystem, int HostNameRef)
+// Cluster view, every tick while the map is settled there: the relay system's live actor, the string id of its name
+// (the Name of its row in the galaxy map tables) and its Active_World (cc ss 00, which names its stack for the lines).
+public function ShowInCluster(Actor HostSystem, int HostNameRef, int World)
 {
     SetView(ERelayView.RV_Cluster);
+    HostWorld = World;
     if (HostSystem == None || HostSystem.bDeleteMe)
     {
         HostActor = None;
@@ -259,8 +270,9 @@ public function ShowInCluster(Actor HostSystem, int HostNameRef)
 
 // System view with the edge up, every settled tick (the director's UpdateEdge): a banner at each arrow's point, its tip on
 // the point as the map's planet banners are, naming the system the arrow points at (the game's own string, NameRefs);
-// under the relay system's one, the "Mass Relay" box. A system with no name gets no banner. Draw places them.
-public function ShowEdge(array<Vector> Spots, array<int> NameRefs, int RelayIndex)
+// under the relay system's one, the "Mass Relay" box. A system with no name gets no banner. Draw places them. Worlds:
+// each arrow's system as Active_World writes it (cc ss 00), the name of its stack for the lines.
+public function ShowEdge(array<Vector> Spots, array<int> NameRefs, array<int> Worlds, int RelayIndex)
 {
     local int I;
 
@@ -282,6 +294,7 @@ public function ShowEdge(array<Vector> Spots, array<int> NameRefs, int RelayInde
     }
     EdgeSpots = Spots;
     EdgeRefs = NameRefs;
+    EdgeWorlds = Worlds;
     EdgeRelay = RelayIndex;
     for (I = 0; I < EdgeClipCount; I++)
     {
@@ -313,6 +326,7 @@ public function HideEdge()
     EdgeSpots.Length = 0;
     EdgeRefs.Length = 0;
     EdgeTexts.Length = 0;
+    EdgeWorlds.Length = 0;
     EdgeRelay = -1;
     for (I = 0; I < EdgeClipCount; I++)
     {
@@ -344,6 +358,7 @@ public function ReleaseAll()
     EdgeSpots.Length = 0;
     EdgeRefs.Length = 0;
     EdgeTexts.Length = 0;
+    EdgeWorlds.Length = 0;
     EdgeRelay = -1;
     // The attach tries belong to a panel (BindPanel), not to a release: a pause releases, the panel stays.
     if (!IsLivePanel(AttachPanel))
@@ -352,6 +367,7 @@ public function ReleaseAll()
     }
     SetRelay(ERelayState.RS_Released);
     HostActor = None;
+    HostWorld = 0;
     bHostRead = FALSE;
     HostRef = 0;
     HostName = "";
@@ -409,6 +425,7 @@ public function SetView(ERelayView NewView)
         HideClip(HostClip);
         HideClip(PlanetClip);
         HostActor = None;
+        HostWorld = 0;
     }
     LogInternal("Relay look: view " $ ViewName(View) $ " -> " $ ViewName(NewView), 'GalaxyMapNormandy');
     View = NewView;
@@ -1350,6 +1367,8 @@ public function PlaceTag(Canvas C, BioSFPanel Panel)
 
 // System view with the edge up: each arrow's banner with its tip on the arrow's point, as PlaceTag places the relay's,
 // and the "Mass Relay" box under the relay system's one. Hidden in a frame where a zoom or pause started, as PlaceTag.
+// Each arrow's stack is noted for the lines, every frame, shown or not (so the list of stacks holds still while a banner
+// leaves the screen): it ends at the banner, or at the "Mass Relay" box under it.
 public function PlaceEdgeBanners(Canvas C, BioSFPanel Panel)
 {
     local BioCameraBehaviorGalaxy Cam;
@@ -1369,6 +1388,7 @@ public function PlaceEdgeBanners(Canvas C, BioSFPanel Panel)
         for (I = 0; I < EdgeClipCount; I++)
         {
             HideClip(EdgeClip + I);
+            NoteNoStack(EdgeWorldOf(I));
         }
         HideClip(EdgeSubClip);
         return;
@@ -1377,11 +1397,13 @@ public function PlaceEdgeBanners(Canvas C, BioSFPanel Panel)
     {
         if (I >= EdgeSpots.Length || Clips[EdgeClip + I].State == EClipState.CS_None || Clips[EdgeClip + I].Frame == 0)
         {
+            NoteNoStack(EdgeWorldOf(I));
             continue;
         }
         if (!ToStage(C, EdgeSpots[I], X, Y))
         {
             HideClip(EdgeClip + I);
+            NoteNoStack(EdgeWorldOf(I));
             continue;
         }
         X = float(int(FClamp(X, MinX - StageWidth, MaxX + StageWidth)));
@@ -1391,6 +1413,14 @@ public function PlaceEdgeBanners(Canvas C, BioSFPanel Panel)
         if (I == EdgeRelay)
         {
             bRelayShown = PlaceBox(Panel, EdgeSubClip, "", X, Y, EdgeFrame, ClipScale, ClipScale);
+        }
+        if (I == EdgeRelay && bRelayShown)
+        {
+            NoteStackEnd(EdgeWorldOf(I), X, Y, SubFrame, ClipScale, ClipScale, EdgeTexts[I], RelayText, "");
+        }
+        else
+        {
+            NoteStackEnd(EdgeWorldOf(I), X, Y, EdgeFrame, ClipScale, ClipScale, EdgeTexts[I], "", "");
         }
     }
     if (!bRelayShown)
@@ -1414,6 +1444,8 @@ public function PlaceEdgeBanners(Canvas C, BioSFPanel Panel)
 // A zoom or pause can start between the director's tick and this draw (a press into the selected system hides the map's
 // banners at once): in such a frame, and whenever the selected relay system has no banner of the map's (the map always
 // draws the selected one), nothing of ours shows (HideClusterBanners), or our own banner would stand alone for a frame.
+// The stack is noted for the lines (HostWorld) where it ends: the last of our boxes drawn, else the map's banner; or as
+// suppressed in a frame that shows nothing of ours.
 public function PlaceClusterBanners(Canvas C, BioSFPanel Panel)
 {
     local array<int> Natives;
@@ -1480,18 +1512,34 @@ public function PlaceClusterBanners(Canvas C, BioSFPanel Panel)
     Y = Panel.GetVariableFloat(Path $ "._y");
     XScale = Panel.GetVariableFloat(Path $ "._xscale");
     YScale = Panel.GetVariableFloat(Path $ "._yscale");
+    // Each PlaceBox that draws moves X, Y to its box; one that does not leaves them on what is above it.
     if (Planet != "" && Frame == 3)
     {
         HideClip(SubClip);
-        PlaceBox(Panel, PlanetClip, Planet, X, Y, Frame, XScale, YScale);
+        if (PlaceBox(Panel, PlanetClip, Planet, X, Y, Frame, XScale, YScale))
+        {
+            NoteStackEnd(HostWorld, X, Y, SubFrame, ClipScale, ClipScale, HostName, RelayText, Planet);
+        }
+        else
+        {
+            NoteStackEnd(HostWorld, X, Y, Frame, XScale, YScale, HostName, RelayText, Planet);
+        }
         return;
     }
-    if (!PlaceBox(Panel, SubClip, "", X, Y, Frame, XScale, YScale) || Planet == "")
+    if (!PlaceBox(Panel, SubClip, "", X, Y, Frame, XScale, YScale))
     {
         HideClip(PlanetClip);
+        NoteStackEnd(HostWorld, X, Y, Frame, XScale, YScale, HostName, Planet, "");
+        return;
+    }
+    if (Planet == "")
+    {
+        HideClip(PlanetClip);
+        NoteStackEnd(HostWorld, X, Y, SubFrame, ClipScale, ClipScale, HostName, RelayText, "");
         return;
     }
     PlaceBox(Panel, PlanetClip, Planet, X, Y, SubFrame, ClipScale, ClipScale);
+    NoteStackEnd(HostWorld, X, Y, SubFrame, ClipScale, ClipScale, HostName, RelayText, Planet);
 }
 
 // A cluster-view frame that shows nothing of ours: the map's words back in its banners, our boxes hidden. The view stays
@@ -1504,10 +1552,12 @@ public function HideClusterBanners(BioSFPanel Panel)
     HideClip(SubClip);
     HideClip(HostClip);
     HideClip(PlanetClip);
+    NoteNoStack(HostWorld);
 }
 
 // The map draws no banner for the relay system (not selected, no notable planet): our blue banner with its name, its
-// tip on the system's point, and the "Mass Relay" box under it as under a frame-4 banner of the map's.
+// tip on the system's point, and the "Mass Relay" box under it as under a frame-4 banner of the map's. The stack is
+// noted for the lines where it ends (that box, or the banner alone), or as suppressed when the banner cannot be drawn.
 public function PlaceHostBanner(Canvas C, BioSFPanel Panel)
 {
     local float X;
@@ -1517,6 +1567,7 @@ public function PlaceHostBanner(Canvas C, BioSFPanel Panel)
     {
         HideClip(SubClip);
         HideClip(HostClip);
+        NoteNoStack(HostWorld);
         return;
     }
     X = float(int(X));
@@ -1526,9 +1577,50 @@ public function PlaceHostBanner(Canvas C, BioSFPanel Panel)
     if (HostName == "")
     {
         HideClip(SubClip);
+        NoteStackEnd(HostWorld, X, Y, HostFrame, ClipScale, ClipScale, RelayText, "", "");
         return;
     }
-    PlaceBox(Panel, SubClip, "", X, Y, HostFrame, ClipScale, ClipScale);
+    if (PlaceBox(Panel, SubClip, "", X, Y, HostFrame, ClipScale, ClipScale))
+    {
+        NoteStackEnd(HostWorld, X, Y, SubFrame, ClipScale, ClipScale, HostName, RelayText, "");
+    }
+    else
+    {
+        NoteStackEnd(HostWorld, X, Y, HostFrame, ClipScale, ClipScale, HostName, "", "");
+    }
+}
+
+// For the lines: the stack of World ends in this frame at the box or banner whose origin is X, Y (stage units), on Frame
+// of PlanetName at XScale, YScale percent, and shows the words A, B and C (an empty one shows nothing). Nothing is noted
+// without lines or without a place (World 0).
+public function NoteStackEnd(int World, float X, float Y, int Frame, float XScale, float YScale, string A, string B,
+    string C)
+{
+    if (Lines == None || World <= 0)
+    {
+        return;
+    }
+    Lines.NoteStack(World, X, Y, Frame, XScale, YScale, Lines.AddShown(Lines.AddShown(A, B), C), FALSE);
+}
+
+// For the lines: the stack of World shows nothing in this frame, so nothing may hang under it.
+public function NoteNoStack(int World)
+{
+    if (Lines == None || World <= 0)
+    {
+        return;
+    }
+    Lines.NoteStack(World, 0.0, 0.0, 0, 0.0, 0.0, "", TRUE);
+}
+
+// The Active_World of edge banner I's system, 0 for none.
+public function int EdgeWorldOf(int I)
+{
+    if (I < 0 || I >= EdgeWorlds.Length)
+    {
+        return 0;
+    }
+    return EdgeWorlds[I];
 }
 
 // Box I (the "Mass Relay" box or the planet's) under a banner at X, Y (stage units), moved by that banner's frame and

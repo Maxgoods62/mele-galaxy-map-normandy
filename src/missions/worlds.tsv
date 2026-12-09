@@ -1,0 +1,101 @@
+# Made by tools/missions/goals.py from the LE1 game backup and the installed DLC_MOD_LE1CP 2.0, DLC_MOD_Vegas 2.2.1.
+# Do not edit: change places.tsv, then run goals.py.
+# Each world places.tsv names, with its system and cluster. visible and landing: the map's own tests, kind:function:parameter
+# (kind 1 = conditional F<function>, 0 = a bool; 974 = always, 975 = never); landing is UsablePlanet, planets only.
+# row: the GalaxyMap_<kind> row. name: the table's label (a comment).
+# world	kind	row	parent	visible	landing	source	name
+010000	cluster	1	000000	1:974:1	-	vanilla	Serpent Nebula
+010100	system	1	010000	1:974:1	-	vanilla	Widow
+010101	planet	1	010100	1:974:1	1:836:1	vanilla	Citadel
+030000	cluster	3	000000	0:4681:0	-	vanilla	Local Cluster
+030100	system	4	030000	1:974:1	-	vanilla	Sol
+030110	planet	13	030100	1:974:1	0:4681:0	vanilla	Luna
+070000	cluster	6	000000	1:974:1	-	vanilla	Exodus Cluster
+070200	system	2009	070000	1:974:1	-	DLC_UNC	Asgard
+080000	cluster	7	000000	1:974:1	-	vanilla	Horse Head Nebula
+080100	system	9	080000	1:974:1	-	vanilla	Pax
+080101	planet	23	080100	1:974:1	1:1009:1	vanilla	Noveria
+080200	system	10	080000	1:974:1	-	vanilla	Strenuus
+080201	planet	27	080200	1:974:1	0:4626:0	vanilla	Xawin
+080300	system	11	080000	0:5881:1	-	vanilla	Fortuna
+080301	planet	33	080300	0:5881:1	0:5881:1	vanilla	Amaranthine
+090000	cluster	8	000000	1:974:1	-	vanilla	Hades Gamma
+090200	system	13	090000	1:1669:1	-	vanilla	Plutus
+090201	planet	40	090200	1:974:1	1:974:1	vanilla	Nonuel
+090300	system	14	090000	0:5007:1	-	vanilla	Dis
+090301	planet	46	090300	1:974:1	0:5007:0	vanilla	Klensal
+090400	system	15	090000	1:974:1	-	vanilla	Farinata
+090401	planet	53	090400	0:4890:1	0:4890:0	vanilla	MSV Ontario
+090600	system	16	090000	1:1669:1	-	vanilla	Cacus
+090601	planet	60	090600	1:974:1	1:974:1	vanilla	Chohe
+090700	system	17	090000	1:974:1	-	vanilla	Antaeus
+090701	planet	66	090700	1:974:1	1:974:1	vanilla	Trebin
+100000	cluster	9	000000	1:1008:1	-	vanilla	Sentry Omega
+100100	system	18	100000	1:974:1	-	vanilla	Hoc
+100101	planet	72	100100	1:1008:1	1:699:1	vanilla	Virmire
+110000	cluster	10	000000	1:974:1	-	vanilla	Attican Beta
+110100	system	19	110000	1:974:1	-	vanilla	Theseus
+110101	planet	77	110100	1:974:1	1:981:1	vanilla	Feros
+110300	system	20	110000	1:974:1	-	vanilla	Hercules
+110301	planet	82	110300	1:974:1	1:974:1	vanilla	Eletania
+120000	cluster	11	000000	1:1007:1	-	vanilla	Pangaea Expanse
+120100	system	21	120000	1:1007:1	-	vanilla	Refuge
+120101	planet	86	120100	1:1007:1	1:1007:1	vanilla	Ilos
+130000	cluster	12	000000	1:974:1	-	vanilla	Voyager Cluster
+130100	system	22	130000	1:974:1	-	vanilla	Amazon
+130101	planet	89	130100	1:974:1	1:974:1	vanilla	Agebinium
+130200	system	23	130000	0:4846:1	-	vanilla	Yangtze
+130201	planet	94	130200	1:974:1	0:4846:1	vanilla	Binthu
+130300	system	24	130000	0:7201:1	-	vanilla	Columbia
+130301	planet	99	130300	0:7201:1	0:7201:1	vanilla	Nepheron
+140000	cluster	13	000000	1:974:1	-	vanilla	Artemis Tau
+140100	system	25	140000	1:974:1	-	vanilla	Macedon
+140101	planet	105	140100	1:974:1	1:974:1	vanilla	Sharjila
+140300	system	27	140000	1:974:1	-	vanilla	Sparta
+140301	planet	117	140300	1:974:1	0:4539:0	vanilla	Edolus
+140400	system	28	140000	1:974:1	-	vanilla	Knossos
+140401	planet	125	140400	1:974:1	1:1402:1	vanilla	Therum
+150000	cluster	14	000000	1:974:1	-	vanilla	Armstrong Nebula
+150100	system	29	150000	1:974:1	-	vanilla	Gagarin
+150101	planet	135	150100	1:974:1	1:974:1	vanilla	Rayingri
+150200	system	30	150000	1:974:1	-	vanilla	Tereshkova
+150201	planet	140	150200	1:974:1	1:974:1	vanilla	Antibaar
+150300	system	31	150000	0:4763:1	-	vanilla	Grissom
+150301	planet	148	150300	1:974:1	0:4763:1	vanilla	Solcrum
+150400	system	32	150000	1:974:1	-	vanilla	Vamshi
+150401	planet	155	150400	1:974:1	1:974:1	vanilla	Maji
+150500	system	33	150000	1:974:1	-	vanilla	Hong
+150501	planet	158	150500	1:974:1	1:974:1	vanilla	Casbin
+160000	cluster	15	000000	0:2507:1	-	vanilla	Maroon Sea
+160100	system	34	160000	1:974:1	-	vanilla	Vostok
+160101	planet	163	160100	1:974:1	0:2507:0	vanilla	Nodacrux
+160200	system	35	160000	1:974:1	-	vanilla	Caspian
+160201	planet	169	160200	1:974:1	0:2507:0	vanilla	MSV Cornucopia
+160300	system	36	160000	1:974:1	-	vanilla	Matano
+160301	planet	175	160300	1:974:1	0:2507:0	vanilla	Chasca
+170000	cluster	16	000000	1:974:1	-	vanilla	Argos Rho
+170100	system	37	170000	1:974:1	-	vanilla	Phoenix
+170101	planet	184	170100	1:974:1	1:974:1	vanilla	Tuntau
+170108	planet	6207	170100	1:974:1	1:974:1	Pinnacle DLC_MOD_Vegas-Pinnacle2DAs.m3da	Pinnacle Station
+170200	system	38	170000	1:974:1	-	vanilla	Hydra
+170201	planet	191	170200	1:974:1	1:974:1	vanilla	Metgos
+170300	system	39	170000	1:1237:1	-	vanilla	Gorgon
+170301	planet	196	170300	1:1717:1	1:1717:1	vanilla	Unidentified Space Facility
+180000	cluster	17	000000	1:974:1	-	vanilla	Hawking Eta
+180100	system	40	180000	1:974:1	-	vanilla	Century
+180101	planet	202	180100	1:974:1	0:4898:0	vanilla	Presrop
+190000	cluster	18	000000	1:974:1	-	vanilla	Kepler Verge
+190100	system	42	190000	1:974:1	-	vanilla	Newton
+190101	planet	209	190100	1:974:1	1:974:1	vanilla	Ontarom
+190200	system	43	190000	0:4637:1	-	vanilla	Herschel
+190201	planet	213	190200	0:4637:0	0:4637:0	vanilla	MSV Fedele
+200000	cluster	19	000000	0:2508:1	-	vanilla	Styx Theta
+200100	system	44	200000	1:974:1	-	vanilla	Acheron
+200101	planet	220	200100	1:974:1	0:2508:0	vanilla	Altahe
+200300	system	45	200000	1:974:1	-	vanilla	Erebus
+200301	planet	226	200300	1:974:1	0:2508:0	vanilla	Nepmos
+210000	cluster	20	000000	1:974:1	-	vanilla	Gemini Sigma
+210100	system	46	210000	1:974:1	-	vanilla	Ming
+210101	planet	231	210100	1:974:1	1:974:1	vanilla	MSV Worthington
+210200	system	47	210000	0:5007:1	-	vanilla	Han
+210201	planet	236	210200	1:974:1	0:5007:0	vanilla	Mavigon

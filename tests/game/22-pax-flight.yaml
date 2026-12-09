@@ -6,7 +6,8 @@
 # speed), SOUND-02 (a whoosh on every start, the first after a reopen too), SOUND-03 (volume 0 % and 140 %), BTN-01 (the
 # Enter button at system and cluster view, hidden elsewhere), FLY-05, SETTINGS-05 and PAD-03 (speed, turn and size set
 # live reach the ship and the cursor's speed), MOUSE-03 (the left button's binding back outside cluster and system
-# view, with FLY-05's ways out), OPEN-09 (a reopen while the flight sound fades keeps the files and plays a full sound).
+# view, with FLY-05's ways out), SAVE-04 (out of Pax to cluster view and back in makes no arrival autosave), OPEN-09 (a
+# reopen while the flight sound fades keeps the files and plays a full sound).
 #
 # Settings: nothing here touches the profile. Each opening reads the player's settings again (ReadSettings, which also
 # resets LoopFadeOut and the other values of the flight sound), so a check changes the director's values in memory only,
@@ -113,6 +114,7 @@ setup:
     say: The mod takes the mouse's left button over in cluster and system view, as it does by default.
   - live_get: {object: '${dir}', property: bVirtualStick, expect: true}
     say: The mouse moves the cursor like a stick, as it does by default, so the ship's nose eases toward where it flies.
+  - use: GMN_NO_SAVE
 
 checks:
   - id: ship-follows-cursor
@@ -641,6 +643,47 @@ checks:
       - use: GMN_CLEAN
     cleanup:
       - use: PF_PUT_BACK
+      - use: CLOSE_MAP
+
+  # An arrival autosave needs int 13 to name another star system once the map stands still (UpdateAutoSave). The edge
+  # out and the pick of Pax again leave int 13 at 80100, so neither is an arrival. Ends in Pax's system view.
+  - id: back-into-pax-no-arrival-save
+    row: SAVE-04
+    title: Flying out of Pax to cluster view and picking Pax again makes no arrival autosave
+    say: You fly the ship past the ring at the edge of the Pax system, up to cluster view, then pick Pax again. The ship never left the Pax system, so the mod makes no arrival autosave.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up and the ship is inside it.
+      - mark: edge
+        say: The test notes where the game's logs are now, before the flight.
+      - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+      - wait_until:
+          log: {regex: 'Edge: EG_Armed -> EG_Leaving \(the ship is ', since: 'mark:edge'}
+          expect: {min: 1}
+          timeout: 20
+          poll: 0.25
+        say: The ship crosses the ring and the mod starts the way out.
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: The map is in the Normandy's own cluster view.
+      - use: PICK_OWN_SYSTEM
+      - sleep: 2
+        say: The test waits two seconds, four times the half second after which an arrival autosave would be decided.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:edge', errors: false, regex: 'Autosave: AS_\w+ -> AS_Arrival ', expect: 0}
+        say: Going out of Pax and back in got no arrival autosave ready.
+      - assert_log: {since: 'mark:edge', errors: false, regex: 'Autosave: AS_\w+ -> AS_None \(arrival ', expect: 0}
+        say: No arrival autosave was decided either.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - live_get: {object: '${dir}', property: AutoSave, expect: AS_None}
+        say: The mod waits for no autosave while the map stays open.
+      - use: GMN_CLEAN
+    cleanup:
       - use: CLOSE_MAP
 
   # Runs last of the map checks: it ends, like every check here, with the map closed in Pax's system view.

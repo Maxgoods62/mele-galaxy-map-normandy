@@ -188,13 +188,94 @@ for k, v in zip(a[0::2], a[1::2]):
 print(json.dumps(out))' "$@"
 }
 
-# 1. Startup_MOD_GalaxyMapNormandy.pcc: the classes, loaded at startup through AutoLoad.ini.
+# nor10_tree <tree> <base.uc>[:<base.uc>...] <src.uc>...: classes that load with the Normandy, not at boot. The classes of
+# the sources (each file is named after its class) are compiled into a package of their own, under the Package export
+# <tree> (not forced), with forced copies of the startup classes they build on, <base.uc> (several joined by ":"), which
+# the game resolves to the startup package's classes, already in memory. That tree is copied into
+# GalaxyMapNormandy_NOR10.pcc (mele-mcp export_import), the level LE1CP's Sideloader loads with the Normandy, so the
+# director finds them as GalaxyMapNormandy_NOR10.<tree>.<class>. Then the level is checked (pkglist, pkgcheck): every
+# class of the tree is there and not forced; each base is a forced copy, and no other startup class is (the bases of
+# every tree so far count, NOR10_BASES): a tree that named the director or the relay would carry a copy of it; the
+# director's class is still only an import and its actor is still in the level; pkgcheck finds no error (the director's
+# class is an import of the startup package, which no game file holds). Work files in <build>/trees/<tree>. Prints the
+# tree's DataSize with its bases' copies, which loads with the Normandy only.
+NOR10_BASES=""
+nor10_tree() {
+    local tree="$1" work="$BUILD/trees/$1" nor10="$BUILD/GalaxyMapNormandy_NOR10.pcc" bases=() base_srcs=() srcs=() classes=()
+    local f c bad size
+    IFS=: read -r -a bases <<< "$2"
+    shift 2
+    for f in "${bases[@]}"; do
+        base_srcs+=("$(win "$f")")
+        NOR10_BASES="$NOR10_BASES $(basename "$f" .uc)"
+    done
+    for f in "$@"; do
+        srcs+=("$(win "$f")")
+        classes+=("$(basename "$f" .uc)")
+    done
+    (( ${#base_srcs[@]} > 0 && ${#srcs[@]} > 0 )) || die "nor10_tree $tree: no base or no source"
+    rm -rf "$work"
+    mkdir -p "$work"
+    lectool compileclass "$(win "$work/$tree.pcc")" "$tree" "${srcs[@]}" --pkg=GalaxyMapNormandy "${base_srcs[@]}" \
+        --unforce="$tree" --no-referencer
+    cp "$OUT" "$work/compile.txt"
+    for c in "${classes[@]}"; do
+        grep -qP "\tClass\t$tree\.$c\t" "$OUT" || die "the class $c did not compile into $tree (see $work/compile.txt)"
+    done
+    mcp export_import "$(json game LE1 sourcePackage "$(win "$work/$tree.pcc")" export "$tree" targetPackage "$(win "$nor10")")" \
+        > "$work/nor10-import.json" \
+        || { cat "$work/nor10-import.json" >&2; die "could not copy $tree into GalaxyMapNormandy_NOR10.pcc"; }
+    lectool pkglist "$(win "$nor10")"
+    cp "$OUT" "$work/nor10-pkglist.txt"
+    grep -qP "^[0-9]+\tPackage\t$tree\t-\t" "$OUT" || die "no $tree package (not forced) in GalaxyMapNormandy_NOR10.pcc"
+    for c in "${classes[@]}"; do
+        grep -qP "^[0-9]+\tClass\t$tree\.$c\t-\t" "$OUT" || die "no $tree.$c (not forced) in GalaxyMapNormandy_NOR10.pcc"
+    done
+    for f in "${bases[@]}"; do
+        c="$(basename "$f" .uc)"
+        grep -qP "^[0-9]+\tClass\tGalaxyMapNormandy\.$c\tF\t" "$OUT" \
+            || die "$c, a base of $tree, is not a forced copy in GalaxyMapNormandy_NOR10.pcc"
+    done
+    bad="$(awk -F'\t' -v ok=" $NOR10_BASES " '$1 > 0 && $2 == "Class" && $4 == "F" && index($3, "GalaxyMapNormandy.") == 1 \
+        && index(ok, " " substr($3, 19) " ") == 0 { printf "%s ", substr($3, 19) }' "$OUT")"
+    [[ -z "$bad" ]] || die "GalaxyMapNormandy_NOR10.pcc carries a copy of the startup class(es) $bad: a class of $tree names" \
+        "them; only a tree's bases may be copied (see $work/nor10-pkglist.txt)"
+    grep -qP '^[0-9]+\tGalaxyMapNormandyDirector\tTheWorld\.PersistentLevel\.GalaxyMapNormandyDirector_0\t' "$OUT" \
+        || die "the director actor is gone from GalaxyMapNormandy_NOR10.pcc"
+    grep -qP '^-[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyDirector$' "$OUT" \
+        || die "the director's class is no longer an import of GalaxyMapNormandy_NOR10.pcc"
+    size="$(awk -F'\t' -v t="$tree" -v b="$(printf ' %s' "${bases[@]##*/}" | sed 's/\.uc//g') " \
+        'function base(p,  n) { if (index(p, "GalaxyMapNormandy.") != 1) return 0; n = substr(p, 19); sub(/\..*/, "", n);
+            sub(/^Default__/, "", n); return index(b, " " n " ") > 0 }
+        $1 > 0 && ($3 == t || index($3, t ".") == 1 || base($3)) { s += $6 } END { print s + 0 }' "$OUT")"
+    MELE_LE_DIR="$LE_DIR" WSLENV="MELE_LE_DIR${WSLENV:+:$WSLENV}" "$MELE_LECTOOL_EXE" pkgcheck "$(win "$nor10")" \
+        --allow-import GalaxyMapNormandy.GalaxyMapNormandyDirector \
+        --allow-import GalaxyMapNormandy.Default__GalaxyMapNormandyDirector 2> /dev/null | tr -d '\r' > "$work/pkgcheck.txt" || true
+    cat "$work/pkgcheck.txt"
+    grep -qE '^pkgcheck .*, errors 0$' "$work/pkgcheck.txt" \
+        || die "pkgcheck of GalaxyMapNormandy_NOR10.pcc with $tree is not clean: see $work/pkgcheck.txt"
+    echo "$size" > "$work/datasize.txt"
+    echo "$tree: in GalaxyMapNormandy_NOR10.pcc, DataSize $size bytes with its bases' copies (loaded with the Normandy only)"
+}
+
+# 1. Startup_MOD_GalaxyMapNormandy.pcc: the classes, loaded at startup through AutoLoad.ini. GalaxyMapNormandyLinesBase is
+# what the director and the relay know of the mission lines (docs/how-it-works.md, "Mission lines"); the lines
+# themselves go into the level package (step 4b). Then the boot gate (workspace rule startup-memory): what the mod keeps
+# loaded from boot, the startup package's DataSize (pkglist column 6), must stay at most BOOT_MAX bytes.
 echo "== classes"
-lectool compileclass "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")" GalaxyMapNormandy \
-    "$(win "$HERE/src/GalaxyMapNormandySettings.uc")" "$(win "$HERE/src/GalaxyMapNormandyShipLight.uc")" \
-    "$(win "$HERE/src/GalaxyMapNormandyRelay.uc")" "$(win "$HERE/src/GalaxyMapNormandySink.uc")" \
-    "$(win "$HERE/src/GalaxyMapNormandyDirector.uc")"
+BOOT_MAX=300000
+STARTUP_SRCS=("$(win "$HERE/src/GalaxyMapNormandySettings.uc")" "$(win "$HERE/src/GalaxyMapNormandyShipLight.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyLinesBase.uc")" "$(win "$HERE/src/GalaxyMapNormandyRelay.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandySink.uc")" "$(win "$HERE/src/GalaxyMapNormandyDirector.uc")")
+lectool compileclass "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")" GalaxyMapNormandy "${STARTUP_SRCS[@]}"
 grep -E '^log:|\sClass\s' "$OUT" || true
+lectool pkglist "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")"
+cp "$OUT" "$BUILD/startup-pkglist.txt"
+BOOT="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
+echo "$BOOT" > "$BUILD/bootmem.txt"
+echo "boot: Startup_MOD_GalaxyMapNormandy.pcc DataSize $BOOT bytes, at most $BOOT_MAX (relay-placement 55bca1c: 252629)"
+(( BOOT <= BOOT_MAX )) || die "Startup_MOD_GalaxyMapNormandy.pcc keeps $BOOT bytes loaded from boot, over $BOOT_MAX:" \
+    "move a class into the level package (nor10_tree), see $BUILD/startup-pkglist.txt"
 
 # 2. ModSettings_Submenus_GalaxyMapNormandy.pcc: the settings pages in LE1CP's Mod Settings Menu, which loads them from
 # this file by path when the player opens them. Their base class is LE1CP's ModSettingsSubmenu: the file carries a copy,
@@ -250,6 +331,75 @@ mcp level_new "$(json game LE1 path "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")
     > "$BUILD/level_new.json" || { cat "$BUILD/level_new.json" >&2; die "level_new failed"; }
 lectool addactor "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")" GalaxyMapNormandy GalaxyMapNormandyDirector
 cat "$OUT"
+# The level as it is now, with no class tree: step 6 carries a texture in a copy of it.
+cp "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$BUILD/level_empty.pcc"
+
+# 4b. The mission lines (docs/how-it-works.md, "Mission lines"), loaded with the Normandy, never at boot: their place
+# table, GalaxyMapNormandyMissionTable, written from src/missions by tools/missions/make_table.py after its checks of the
+# data (and --mutations first: each check still catches what it is for), and GalaxyMapNormandyMissionLines, the tree
+# GalaxyMapNormandyMissions in GalaxyMapNormandy_NOR10.pcc (nor10_tree). The director finds the class by its path,
+# GalaxyMapNormandy_NOR10.GalaxyMapNormandyMissions.GalaxyMapNormandyMissionLines. Work files in <build>/missions.
+echo "== mission lines"
+MIS="$BUILD/missions"
+rm -rf "$MIS"
+mkdir -p "$MIS"
+python3 -I "$HERE/tools/missions/make_table.py" --mutations > "$MIS/mutations.txt" 2>&1 \
+    || { cat "$MIS/mutations.txt" >&2; die "make_table.py --mutations failed (above): a check of the mission data misses what it is for"; }
+tail -1 "$MIS/mutations.txt"
+python3 -I "$HERE/tools/missions/make_table.py" --out "$MIS/GalaxyMapNormandyMissionTable.uc" \
+    || die "the mission data in src/missions has problems (above)"
+MISSION_SRCS=("$MIS/GalaxyMapNormandyMissionTable.uc" "$HERE/src/missions/GalaxyMapNormandyMissionLines.uc")
+nor10_tree GalaxyMapNormandyMissions "$HERE/src/GalaxyMapNormandyLinesBase.uc" "${MISSION_SRCS[@]}"
+
+# 4c. The enum check: LEC's enum and struct names are global to one compile, so every startup class and every class of
+# the level's trees compile together into a throwaway package (<build>/missions/enumcheck.pcc, never shipped). Then the
+# value prefixes of this branch's new enums (NEW_ENUMS) must be theirs alone among the enums of src/ (an enum name twice,
+# or one value name in two enums, fails too). Report: <build>/missions/enumcheck.txt.
+echo "== enum check"
+NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip"
+ENUM_SRCS=("${STARTUP_SRCS[@]}")
+for f in "${MISSION_SRCS[@]}"; do ENUM_SRCS+=("$(win "$f")"); done
+rm -f "$MIS/enumcheck.pcc"
+lectool compileclass "$(win "$MIS/enumcheck.pcc")" GalaxyMapNormandy "${ENUM_SRCS[@]}" --no-referencer
+grep -qP '\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyMissionLines\t' "$OUT" \
+    || die "the enum check compile has no GalaxyMapNormandyMissionLines"
+python3 -I - "$MIS/enumcheck.txt" "$HERE/src" "$MIS/GalaxyMapNormandyMissionTable.uc" $NEW_ENUMS <<'PYEOF' \
+    || die "enum check failed: see $MIS/enumcheck.txt"
+import collections, pathlib, re, sys
+out, src, table, *new = sys.argv[1:]
+def enums(path):
+    text = re.sub(r'//[^\n]*', '', pathlib.Path(path).read_text(errors='replace'))
+    for m in re.finditer(r'\benum\s+(\w+)\s*\{([^}]*)\}', text):
+        yield m.group(1), [v.strip() for v in m.group(2).split(',') if v.strip()]
+def prefix(v):
+    return v.split('_')[0] + '_'
+files = sorted(pathlib.Path(src).rglob('*.uc')) + [pathlib.Path(table)]
+found = [(f.name, e, vals) for f in files for e, vals in enums(f)]
+lines = [f"{len(files)} .uc files, {len(found)} enums"]
+problems = []
+where = collections.defaultdict(list)
+for name, e, vals in found:
+    where[e].append(name)
+    lines.append(f"  {name} {e}: {', '.join(vals)}")
+problems += [f"enum {e} declared in {', '.join(n)}" for e, n in where.items() if len(n) > 1]
+owner = collections.defaultdict(set)
+for name, e, vals in found:
+    for v in vals:
+        owner[v].add(e)
+problems += [f"value {v} in {', '.join(sorted(es))}" for v, es in owner.items() if len(es) > 1]
+for e in new:
+    if e not in where:
+        lines.append(f"note: no enum {e} in src/ yet")
+        continue
+    mine = {prefix(v) for n, ee, vals in found if ee == e for v in vals}
+    for n, ee, vals in found:
+        if ee != e and any(prefix(v) in mine for v in vals):
+            problems.append(f"{ee} in {n} uses a prefix of {e} ({' '.join(sorted(mine))})")
+lines.append("problems: " + ("; ".join(problems) if problems else "none"))
+pathlib.Path(out).write_text("\n".join(lines) + "\n")
+print("\n".join([lines[0]] + [l for l in lines if l.startswith("note:")] + [lines[-1]]))
+sys.exit(1 if problems else 0)
+PYEOF
 
 # 5. The travel sound, from the player's LE3: extract the three WEMs, decode them, mix them (docs/ASSETS.md).
 echo "== sound"
@@ -426,7 +576,7 @@ pid_ring=$!
 ff -i "$A/gradient_le3.png" -vf "format=rgba,$UNDO" -pix_fmt rgba "$A/gradient.png" &
 pid_grad=$!
 wait "$pid_rays" "$pid_ring" "$pid_grad"
-cp "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$A/gradient.pcc"
+cp "$BUILD/level_empty.pcc" "$A/gradient.pcc"
 python3 -I - "$SFX" "$(win "$R")" "$(win "$A")" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool addtexture batch failed"
 import json, sys
 sfx, r_win, a_win, log = sys.argv[1:5]

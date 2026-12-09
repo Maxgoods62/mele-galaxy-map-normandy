@@ -1,8 +1,11 @@
 # The mass relay over the Pax system, from the state 22-pax-flight left, the same as 20-pax-system's (plot ints 13 and
-# 45 = 80100, the map closed, a spot kept in Pax's system view). Use cases: RELAY-01, RELAY-02, DIVE-01 (controller B
-# and Esc), PAD-01 (system and cluster view), then JUMP-02 last: it is the only check that travels, to the Attican
-# Traverse, and the last file of its run. It turns the relay movie setting off in memory only (no profile save) and
-# puts it back in its cleanup.
+# 45 = 80100, the map closed, a spot kept in Pax's system view). Use cases: RELAY-01, SPOT-09 (the controller's A on
+# the relay after a reopen), RELAY-02, DIVE-01 (controller B and Esc), PAD-01 (system and cluster view), JUMP-10 (a
+# lockdown that starts at the galaxy view stops the jump), then JUMP-02 last, with ML-04 (the arrival's new mission
+# line) and SAVE-05 (the jump's autosave comes only after the landing): it is the only check that travels, to the
+# Attican Traverse, and the last file of its run. It turns the relay movie setting off in memory only (no profile save)
+# and puts it back in its cleanup. JUMP-10 sets the lockdown's story flag (bool 4388) in memory and lifts it again;
+# restore puts it back at the end of the file too.
 # JUMP-07 (a cluster another mod adds) is left out: the run cannot count on such a mod being installed.
 suite: gmn
 id: 21-relay
@@ -10,6 +13,7 @@ title: The mass relay over Pax
 say: What the mass relay does on the galaxy map over the Pax system. The cursor on it lights it up, a press pulls the map out to the galaxy, Back dives straight back to it, the controller's B follows Mass Effect 2's rules, and a jump to another cluster with the relay movie off plays no movie.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
+restore: {bool: [4388]}
 
 setup:
   - assert: {status: map, expect: BIOA_ICE00}
@@ -24,6 +28,9 @@ setup:
     say: The mass relays are on, as they are by default.
   - live_get: {object: '${dir}', property: KeptLevel, expect: {in: [0, 3]}}
     say: The next opening shows the Pax system view, not the cluster view.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The test save is past the Citadel's story and the Normandy is not locked down.
+  - use: GMN_NO_SAVE
 
 checks:
   - id: cursor-on-relay
@@ -83,6 +90,76 @@ checks:
         say: The mod closed the map because of Esc, once.
       - use: GMN_CLEAN
     cleanup:
+      - use: CLOSE_MAP
+
+  # Starts from the spot cursor-on-relay kept (the ship on the relay, closed with Esc) and ends the same way, so
+  # enter-on-relay-pulls-out starts as before. The camera ticks after the director: the movie's setSelectorState blanks
+  # A after the mod's single write, and KeepPadA writes it again (at most PadARepairsMax times per hover).
+  - id: reopen-on-relay-pad-a
+    row: SPOT-09
+    title: When the map opens again on the relay, the controller's A reads Plot Mass Relay Jump at once
+    say: You closed the map with the ship on the mass relay. You open it again. The ship is back on the relay, and the controller's A button reads Plot Mass Relay Jump straight away, without moving off the relay and back. The test also turns the mod's repair off once, to show the old blank button, then on again.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bRelayHovered}, expect: true}
+            - {get: {object: '${dir}', property: Gate}, expect: G_RelayHover}
+          timeout: 6
+          poll: 0.1
+        say: The map opened with the ship back on the relay.
+      # The clip is PadClip(Panel, "A") $ ".Text", the one KeepPadA reads (the face button A unless the game swaps A
+      # and B). Its _visible is set whether a controller is plugged in or not, as ControlX's in 23-cluster-travel.
+      - wait_until: {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible]}, expect: true, stable: 1, timeout: 3, poll: 0.05}
+        say: The A button's label shows within three seconds of the opening, and stays shown for a second.
+      - live_get: {object: '${dir}', property: bPadPromptSet, expect: true}
+        say: The mod has written the relay's label on A.
+      - live_get: {object: '${dir}', property: RelayText}
+        save_as: pa_relay_text
+        say: The test reads the relay's label in the game's language.
+      # ReadBackPadA reads this field after each write (the plan's A7); the live-travel plan view reads the same path.
+      - live_call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text], expect: '${pa_relay_text}'}
+        say: The A button reads Plot Mass Relay Jump.
+      - live_get: {object: '${dir}', property: PadARepairs, expect: {max: 4}, warn: {min: 1}}
+        say: The mod put the label back at most four times of the five it allows. Once is what the old blank button needs; none means the game did not blank it this time.
+      # The control: with the repair off, the same reopen shows the old blank A; turning the repair back on brings the
+      # label back. Optional where it depends on the game blanking A this time.
+      - live_set: {object: '${dir}', property: PadARepairsMax, value: 0}
+        say: The test turns the mod's repair of the A label off, in memory only. The cleanup turns it on again.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: Esc closes the map on the relay.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_RelayHover, timeout: 6, poll: 0.1}
+        say: The map opened on the relay again.
+      - sleep: 1.5
+        say: The test waits a second and a half.
+      # inferred: the game blanks A after the mod's single write in every reopen seen before the fix (G28); a run where
+      # it does not only proves less, hence a warning.
+      - live_call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible], expect: false}
+        optional: true
+        say: With the repair off, the A button shows no word, as before the fix. If it does show, the game did not blank it this time and this run proves less.
+      - live_set: {object: '${dir}', property: PadARepairsMax, value: 5}
+        say: The test turns the repair on again.
+      - wait_until: {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible]}, expect: true, stable: 1, timeout: 3, poll: 0.05}
+        say: The label comes back within two seconds on its own, so the repair is what shows it.
+      - live_call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text], expect: '${pa_relay_text}'}
+        say: The A button reads Plot Mass Relay Jump again.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: Esc closes the map on the relay, for the next check.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: check, errors: false, regex: 'Pad A: ', expect: {max: 8}}
+        say: The mod's repair lines stay few (at most eight in this check).
+      - use: GMN_CLEAN
+    cleanup:
+      - live_set: {object: '${dir}', property: PadARepairsMax, value: 5}
+        say: The test makes sure the repair is on again.
       - use: CLOSE_MAP
 
   - id: enter-on-relay-pulls-out
@@ -324,12 +401,78 @@ checks:
     cleanup:
       - use: CLOSE_MAP
 
+  # FireJump is called directly: the real flow (a pick of another cluster at galaxy view with the lockdown on) lets the
+  # game zoom into that cluster, which fires its ClusterTransition event and can start the story transmission that
+  # JUMP-02 expects later in this run. The direct call reaches the same check: FireJump reads the cursor's cluster
+  # first (ClusterJumpWorld), so it refuses "relay to 110300"; a broken build stops at "no time left in the zoom" and
+  # still travels nowhere. The full flow is the manual live check "lockdown at galaxy view".
+  - id: lockdown-at-galaxy-stops-jump
+    row: JUMP-10
+    title: A lockdown that starts at the galaxy view stops the jump before anything is written
+    say: You press the mass relay over Pax and reach the galaxy view, with the cursor on the Attican Traverse. The test then locks the Normandy down, in memory only, as the story does after Virmire, and asks the mod for the jump. The mod refuses it with the map's error sound and changes nothing, so nobody travels. The lockdown is lifted, and the map closes with the spot by the Pax relay still remembered.
+    steps:
+      - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+        say: The test save is past the Citadel and the Normandy is not locked down.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 5, poll: 0.05}
+        say: The relay press pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - teleport: {object: '${ring}', near: '${jump_cluster}'}
+        say: The test moves the galaxy cursor onto the Attican Traverse.
+      - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${jump_cluster}'}, stable: 0.3, timeout: 6, poll: 0.1}
+        say: The map highlights the Attican Traverse.
+      - plot: {bool: {4388: true}}
+        say: The test turns on the story flag that locks the Normandy down, in memory only. Nothing is saved.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
+        say: The game now reads the Normandy as locked down.
+      - mark: lockjump
+        say: The test notes where the game's logs are now.
+      - live_call: {object: '${dir}', function: FireJump, args: [0.016]}
+        say: The test asks the mod for the jump to that cluster, as the first frame of the game's zoom would.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:lockjump', errors: false, regex: 'Travel refused \(relay to 110300, the game zooms into the cluster\): conditional 791 \(Normandy_Locked_Down\) is true', expect: 1}
+        say: The mod refused the jump because of the lockdown, once.
+      - assert_log: {since: 'mark:lockjump', errors: false, regex: '${travel_signs}', expect: 0}
+        say: The mod sent no jump.
+      - live_get: {object: '${dir}', property: Trip, expect: RT_Galaxy}
+        say: The relay trip still waits at the galaxy view.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The game still places the Normandy in the Pax system.
+      - plot: {bool: {4388: false}}
+        say: The test lifts the lockdown again.
+      - mark: dive
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until:
+          log: {regex: 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)', since: 'mark:dive'}
+          expect: {min: 1}
+          timeout: 15
+          poll: 0.1
+        say: Esc dives back, and the ship stops beside the Pax relay, as after any relay press.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - use: CLOSE_MAP
+      - live_get: {object: '${dir}', property: KeptLevel, expect: 3}
+        say: The mod remembers the spot by the Pax relay, so the next opening is there.
+      - live_get: {object: '${dir}', property: KeptWorld, expect: 80100}
+        say: That spot belongs to the Pax system.
+      - use: GMN_CLEAN
+    cleanup:
+      - plot: {bool: {4388: false}}
+        say: The test makes sure the lockdown is lifted.
+      - use: CLOSE_MAP
+
   # Last: the only check that travels. It needs no save and no profile write: the setting changes in memory and its
-  # cleanup puts it back.
+  # cleanup puts it back. ML-04 and SAVE-05 are steps of it: the jump is the run's only travel to another cluster.
   - id: jump-with-relay-movie-off
-    row: JUMP-02
-    title: With the relay movie off, a jump to another cluster plays no movie and lands beside the new relay
-    say: You turn the mass relay movie off, press the relay over Pax and pick the Attican Traverse. No movie plays, no black screen stays, the map lands beside the new relay, and no second departure from Noveria plays. The test save has not heard the Attican Traverse's story transmission yet, so it plays on arrival, the map waits for it, and the test answers it with the controller's A.
+    row: JUMP-02, ML-04, SAVE-05
+    title: With the relay movie off, a jump to another cluster plays no movie and lands beside the new relay; the new mission shows after the call, and the autosave waits for the landing
+    say: You turn the mass relay movie off, press the relay over Pax and pick the Attican Traverse. No movie plays, no black screen stays, the map lands beside the new relay, and no second departure from Noveria plays. The test save has not heard the Attican Traverse's story transmission yet, so it plays on arrival, the map waits for it, and the test answers it with the controller's A. The mission that call gives you shows on the map once it is over, and the mod's arrival autosave comes only after the ship has landed (in a test game it writes nothing).
     steps:
       - live_call: {object: '${world}', function: GetBioGamerProfile}
         save_as: profile
@@ -348,6 +491,13 @@ checks:
       - use: {macro: SETTLED, with: {level: 3}}
       - live_get: {object: '${dir}', property: bRelayMovie, expect: false}
         say: 'The mod reads the setting when the map opens: the relay movie is off.'
+      # SAVE-05 counts the autosave lines from the jump on: the opening's decision comes first.
+      - use: AUTOSAVE_OPEN_DONE
+      # ML-04: the lit list is computed once the lines are wanted (the map open and settled).
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: The mod has worked out which missions wait where on the map.
+      - live_get: {object: '${lines}', property: 'Lit[*].Quest', expect: {regex: '^(?!.*\b9269\b)'}}
+        say: 'Before the jump, the map shows no line for the mission "UNC: Lost Module": the test save has not had that call yet.'
       - mark: flush
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:open', errors: false, regex: 'Travel cutscene''s relay cinematic row, output [13]: BioSeqAct_BioToggleCinematicMode_1 -> BioSeqAct_BlackScreen_2', expect: 2}
@@ -422,8 +572,43 @@ checks:
           poll: 0.25
         say: The map is back over the new system, the ship has landed beside its relay, and no crew message is left on screen.
       - use: {macro: SETTLED, with: {level: 3}}
+      # SAVE-05: AutoSaveSettle (0.5 s) of settled ticks after the landing, then the decision.
+      - wait_until:
+          log: {regex: 'Autosave: AS_Arrival -> AS_None \(arrival at Active_World 110300: ', since: 'mark:jump'}
+          expect: 1
+          timeout: 8
+          poll: 0.1
+        say: Once the ship has landed and the map stands still, the mod decides about its arrival autosave.
+      # ML-04: the lines are worked out again once the map is wanted after the call's pause.
+      - wait_until:
+          log: {regex: 'Missions: \+ quest 9269 at 110301 ', since: 'mark:jump'}
+          expect: 1
+          timeout: 8
+          poll: 0.1
+        say: 'The map now has a line for "UNC: Lost Module" in the Hercules system, the mission the call just gave.'
       - mark: flush
         say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:jump'
+          errors: false
+          order:
+            - 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)'
+            - 'Autosave: AS_None -> AS_Arrival \(Active_World 80100 -> 110300\)'
+            - 'Autosave: AS_Arrival -> AS_None \(arrival at Active_World 110300: not written: no career in play \(a developer save\) after '
+          only: 'Autosave: AS_\w+ -> AS_None \('
+        say: The arrival autosave was got ready only after the ship had landed, and decided once, after it. No autosave was decided during the jump.
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Autosave: AS_\w+ -> AS_Arrival ', expect: 1}
+        say: The jump got one arrival autosave ready, not two.
+      - assert_log:
+          since: 'mark:jump'
+          errors: false
+          order:
+            - 'Missions: (released \(|MD_Fresh -> MD_Dirty )'
+            - 'Trip: RT_Away -> RT_Diving \(the travel is over\)'
+            - 'Missions: \+ quest 9269 at 110301 '
+        say: The mod let go of its mission lines when the map paused for the travel, and the new mission's line came after the call, once the travel was over.
+      - live_get: {object: '${lines}', property: 'Lit[*].Quest', expect: {contains: 9269}}
+        say: 'The mod counts "UNC: Lost Module" among the missions on the map.'
       - assert_log:
           since: 'mark:jump'
           errors: false

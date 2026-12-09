@@ -50,3 +50,11 @@
 # 74220029.
 74220036	Mass relay size
 74220037	Size of the mass relay in system view.
+# Mission lines: the settings row's name and its description (its value is 74220032 or 74220033), and the last box
+# of a stack of mission lines on the galaxy map when more missions wait there than the stack shows (74220072: {0} is
+# how many more, digits only, which the code puts in). The lines themselves are the game's own journal titles and
+# names, so they need no strings here. 74220073 to 74220079 are kept free for them. Languages nobody has translated
+# hold the English text.
+74220070	Mission lines
+74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
+74220072	+{0} more

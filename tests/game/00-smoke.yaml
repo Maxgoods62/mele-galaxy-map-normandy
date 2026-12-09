@@ -17,6 +17,7 @@ setup:
     say: The Normandy is not locked down, so it is free to leave the dock.
   - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
     say: The galaxy map is closed.
+  - use: GMN_NO_SAVE
 
 checks:
   - id: mod-loaded
@@ -76,7 +77,7 @@ checks:
         say: The mod is ready to leave the dock if the player zooms out.
       - mark: close
         say: The test notes where the game's logs are now, just before the button.
-      - use: {macro: PAD, with: {button: X}}
+      - use: PAD_X
       - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 2, poll: 0.05}
         say: The map closes at once (seen in about 0.03 seconds; the test allows 2).
       - wait_until:

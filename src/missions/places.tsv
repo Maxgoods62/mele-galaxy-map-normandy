@@ -1,0 +1,190 @@
+# Galaxy Map Normandy, mission lines: where each journal quest waits on the galaxy map. Edited by hand.
+#
+# One line per place, tab separated:
+#   quest   the journal quest id (BioQuestMap)
+#   tasks   the quest's open tasks that wait at this place, comma separated (0-30; never a Complete task)
+#   world   the place's code, six digits: a planet ccsspp, a system ccss00 or a cluster cc0000
+#   until   a plot bool that, once true, takes this place off (0 = none)
+#   note    why the quest waits there (evidence; not used by the build)
+# A line is lit while the quest is in the journal, its latest task is one of tasks, until is 0 or false, and the map's
+# own tests for the world pass (tools/missions/make_table.py takes them from worlds.tsv). After an edit, run
+# tools/missions/goals.py (it reads the game's quest maps and galaxy-map tables for the quests and worlds named here),
+# then the build. The table class the game reads is made from this file, goals.tsv, quests.tsv and worlds.tsv.
+#
+# Calls made here (2026-12-08):
+# - Person of Interest (10520) lights both Han and Dis until the quest is done; Galaxy Map Trackers' own bools
+#   (8061, 8062) are never read.
+# - Race Against Time (3597): t0, t1 and t5 have no place; t2, t3 and t7 wait at the Citadel, t4 at Ilos.
+# - Galaxy Map Trackers' "Anomaly" labels have no line here.
+# - No place: 9223 Tali and the Geth (aboard the Normandy), 9827 Prologue: On the Normandy (before the map), 13092
+#   UNC: Stunt Club (markers, place unknown), and the collections 12230, 12381, 12446, 12447, 12448 and 18600 (many
+#   worlds). Tasks with no place: 7501 t1-t3, 9005 t4-t5, 10253 t4-t5, 10333 t0, 10365 t1, 10606 t2, 10693 t2-t3.
+#
+# quest	tasks	world	until	note
+# 3324 Feros: Geth in the Tunnels (Assignments)
+3324	0,1,2	110101	0	title prefix Feros:; vanilla PlotPlanet row 77 labels Feros
+# 3564 Feros: Water Restoration (Assignments)
+3564	0,1,2,3	110101	0	title prefix Feros:; vanilla PlotPlanet row 77 labels Feros
+# 3597 Race Against Time (Missions)
+3597	2,3,7	010101	0	t2 Report to the Council, t3 Escape the Citadel, t7 Anderson in Flux
+3597	4	120101	0	t4 Go to Ilos (Mu relay)
+# 3638 Feros: Data Recovery (Assignments)
+3638	0,1	110101	0	title prefix Feros:; vanilla PlotPlanet row 77 labels Feros
+# 3784 Noveria: Quarantine (Missions)
+3784	0,1,2	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 3785 Noveria: Rift Station (Missions)
+3785	0,1,2,3,4,5	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 3786 Noveria: The Hot Labs (Missions)
+3786	0,1,2,3,4	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 3812 Feros: Varren Meat (Assignments)
+3812	0,1,2	110101	0	title prefix Feros:; vanilla PlotPlanet row 77 labels Feros
+# 4097 Noveria: Leave Port Hanshan (Missions)
+4097	0,1,2,4	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 4098 Noveria: Lorik Qui'in (Missions)
+4098	0,1,2,3,4,5,6,7	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 4099 Noveria: Smuggling (Assignments)
+4099	0,1,2	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 4152 Noveria: Peak 15 (Missions)
+4152	0,1,2,3	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 4163 Noveria: Reactor Repair (Missions)
+4163	0	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 4169 Noveria: Contamination (Missions)
+4169	0	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 4778 Noveria: Reconnect Landlines (Missions)
+4778	0	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 4951 Virmire: Wrex and the Genophage (Assignments)
+4951	0	100101	0	title prefix Virmire; PlotPlanet row 72
+# 4952 Virmire: Assisting Kirrahe's Team (Assignments)
+4952	0,1,2,3,4,5	100101	0	title prefix Virmire; PlotPlanet row 72
+# 7266 Citadel: Doctor Michel (Assignments)
+7266	0,1,2	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 7280 Citadel: Jahleed's Fears (Assignments)
+7280	0,1,2	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 7308 Citadel: Rita's Sister (Assignments)
+7308	0,1,2,3,4,5,6	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 7334 Citadel: Schells the Gambler (Assignments)
+7334	0,1,2,3,4	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 7501 Wrex: Family Armor (Assignments)
+7501	0	170101	0	t0 base in Argos Rho; armor found on Tuntau (t2 text); GMT 7056 Tuntau
+# 7676 Citadel: Asari Consort (Assignments)
+7676	0,1	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 9004 Investigate Samples (Assignments)
+9004	0,1	160301	0	t0 Matano system; GMT 7035-7037 Chasca
+# 9005 Citadel: Banes (Assignments)
+9005	0,1	140301	0	t0 Sparta System, t1 Land on Edolus; Edolus UsablePlanet = bool 4539 (t0 eval); GMT 7050/7051
+9005	2	010101	0	t2 Kahoku in the Citadel Tower
+# 9006 UNC: Cerberus (Assignments)
+9006	0,1,2	130201	0	t0 Yangtze/Binthu, t1/t2 "on this world"; Binthu UsablePlanet = bool 4846 = goal state; GMT 7052
+# 9007 UNC: Hades' Dogs (Assignments)
+9007	0	130301	0	t0 Nepheron, Columbia; Nepheron Visible = bool 7201 = goal state; GMT 7053
+# 9245 Missing Colony (Assignments)
+9245	0,1,2	090701	0	t0/t1 Antaeus System; GMT 7026/7027 Trebin
+# 9258 Missing Person (Assignments)
+9258	0	080200	0	t0 Strenuus System (MSV Majesty 80205 is Visible never until scanned); GMT 7028/7029
+9258	1	080201	0	t1 Go to Xawin; Xawin UsablePlanet = bool 4626 = goal state; GMT 7030
+9258	2,3	010101	0	t2/t3 Garoth in the Citadel Tower
+# 9269 UNC: Lost Module (Assignments)
+9269	0,1	110301	0	t0 Hercules System; Kismet BioSeqAct_HighlightGalaxyMapObject_1 110301; GMT 7001/7002
+# 9274 UNC: Rogue VI (Assignments)
+9274	0,1	030110	0	t0 Sol System; Luna UsablePlanet = bool 4681 = goal state; GMT 7013
+# 9278 UNC: Lost Freighter (Assignments)
+9278	0,1	210101	0	t0 Ming System; GMT 7003/7004 MSV Worthington
+# 9286 UNC: Listening Post Alpha (Assignments)
+9286	0,1,2	200301	0	t0 Erebus/Nepmos; Kismet highlight_4 200301; GMT 7045/7046
+# 9299 UNC: Listening Post Theta (Assignments)
+9299	0,1,2	200101	0	t0/t1 Acheron/Altahe; GMT 7047/7048
+# 9308 UNC: Depot Sigma-23 (Assignments)
+9308	0,1,2	170301	0	t0 Gorgon System; facility Visible F1717 reads 4916/7173; GMT 7049
+# 9349 Mercenaries (Assignments)
+9349	0,2	140101	0	t0/t2 Macedon System; GMT 7034 Sharjila
+9349	1,3	010101	0	t1/t3 Nassana, Embassy Lounge
+# 9403 Garrus: Find Dr. Saleon (Assignments)
+9403	0,1	190201	0	t0 Herschel System; MSV Fedele Visible/Usable = bool 4637 = goal state; GMT 7057
+# 9453 Unusual Readings (Assignments)
+9453	0,1,2	170201	0	t0/t1 Hydra System; Kismet highlight_6 170201; GMT 7005-7007 Metgos
+# 9763 Citadel: The Fan (Assignments)
+9763	0	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 9841 Citadel: Presidium Prophet (Assignments)
+9841	0,1,2,3,4,6,7	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 9866 Geth Activities (Assignments)
+9866	0	150000	0	t0 Armstrong Nebula cluster
+9866	1	150101	5863	t1 four outposts (Gagarin, Tereshkova, Hong, Vamshi); Kismet highlights 150100/150200/150400/150500; GMT 7021 Rayingri until 5863
+9866	1	150201	5862	GMT 7019 Antibaar until 5862
+9866	1	150401	5865	GMT 7015 Maji until 5865
+9866	1	150501	5864	GMT 7017 Casbin until 5864
+9866	2	150301	0	t2 Grissom System; Solcrum UsablePlanet = bool 4763 = goal state; GMT 7022
+# 9935 Citadel: Negotiator's Request (Assignments)
+9935	0,1	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 9980 Investigate Facility (Assignments)
+9980	0,1	160101	0	t0/t1 Vostok/Nodacrux; GMT 7043/7044
+# 10024 Citadel: Signal Tracking (Assignments)
+10024	0,1,2	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 10033 Citadel: Homecoming (Assignments)
+10033	0,1,2	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 10098 UNC: Derelict Freighter (Assignments)
+10098	0	160201	0	t0 Caspian System; GMT 7038/7039 MSV Cornucopia
+# 10108 Citadel: I Remember Me (Assignments)
+10108	0,1,2	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 10115 Citadel: Old Friends (Assignments)
+10115	0	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 10218 UNC: Hostage (Assignments)
+10218	0	090400	0	t0 before MSV Ontario is visible (Visible = bool 4890): Farinata system; Kismet highlight_3 90401
+10218	1	090401	0	t1 Board Freighter, Farinata; GMT 7008/7009
+# 10253 Strange Transmission (Assignments)
+10253	0,1,2,3	180101	0	t0/t1 Century System; Presrop UsablePlanet = bool 4898; GMT 7023-7025; t4/t5 Return to the Normandy: no place
+# 10333 Citadel: Old, Unhappy, Far-Off Things (Assignments)
+10333	1	010101	0	t0 Call Home is aboard the Normandy; t1 Speak to Zabaleta names Presidium/Wards
+# 10365 UNC: Besieged Base (Assignments)
+10365	0	090601	0	t0 Chohe, Cacus; GMT 7054; t1 Report to Hackett: no place
+# 10388 Citadel: Reporter's Request (Assignments)
+10388	0,1,3,4,5	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 10413 Citadel: Planting a Bug (Assignments)
+10413	0,1	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 10462 Noveria: Espionage (Assignments)
+10462	0,1,2,3	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 10520 Person of Interest (Assignments)
+10520	0	010101	0	t0 Helena last seen at the Emporium (Presidium)
+10520	1,2,3	090301	0	t1-t3 Han and Dis systems; Klensal and Mavigon UsablePlanet = bool 5007 = goal state; GMT 7010/7011 (uses its own bools 8061/8062 to hide the visited one)
+10520	1,2,3	210201	0	t1-t3 Han and Dis systems; Klensal and Mavigon UsablePlanet = bool 5007 = goal state; GMT 7010/7011 (uses its own bools 8061/8062 to hide the visited one)
+10520	4	080301	0	t4 Fortuna system; Amaranthine Visible = bool 5881; GMT 7012
+# 10606 Doctor at Risk (Assignments)
+10606	0,1	190101	0	t0/t1 Newton system; GMT 7031-7033 Ontarom; t2 Report to Hackett: no place
+# 10682 Investigate Shipments (Assignments)
+10682	0,1,2	130101	0	t0/t1 Amazon System; GMT 7040-7042 Agebinium
+# 10693 UNC: The Negotiation (Assignments)
+10693	0,1	090201	0	t0 Nonuel, Plutus; GMT 7055; t2/t3 Report to Hackett: no place
+# 10809 Citadel: Expose Saren (Missions)
+10809	0,1,2,3,4,5	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 10930 Find Liara T'Soni (Missions)
+10930	0	140000	0	t0 Go To Artemis Tau (cluster)
+10930	1	140401	0	t1 underground complex = Therum (Knossos)
+# 10992 Noveria: Geth Interest (Missions)
+10992	0,1,2,3,4,5,6	080101	0	title prefix Noveria:; vanilla PlotPlanet row 23 labels Noveria
+# 11033 Feros: Geth Attack (Missions)
+11033	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16	110101	0	title prefix Feros:; vanilla PlotPlanet row 77 labels Feros
+# 11103 Citadel: Shadow Broker (Missions)
+11103	0,1	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 11107 Citadel: Garrus (Missions)
+11107	0,1,3	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 11305 Virmire (Missions)
+11305	0,1,2,3,4,5,6,7,8,9,10,11,12	100101	0	title prefix Virmire; PlotPlanet row 72
+# 11330 Ilos: Find the Conduit (Missions)
+11330	0,1	120101	0	title Ilos:; PlotPlanet row 86 (F1007 = bool 4103)
+# 11546 Citadel: Scan the Keepers (Assignments)
+11546	0,1	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 12144 Feros: Power Cells (Assignments)
+12144	0,1,2	110101	0	title prefix Feros:; vanilla PlotPlanet row 77 labels Feros
+# 17054 Citadel: Xeltan's Complaint (Assignments)
+17054	0	010101	0	title prefix Citadel:; task texts name Wards/Presidium/Tower
+# 17686 X57: Bring Down the Sky (Assignments)
+17686	0,1,2,3	070200	0	BDtS: X57 in Asgard; its two X57 planet rows swap by F1768/F1769, so the system code; vanilla PlotPlanet 2033 labels 70203
+# 18049 X57: Avoid the Blasting Caps (Assignments)
+18049	0	070200	0	BDtS: on X57 only
+# 18054 X57: Three Missing Engineers (Assignments)
+18054	0,1,2,3,4	070200	0	BDtS: on X57 only
+# 18401 Pinnacle Station: Combat Missions (Assignments)
+18401	0,1,2,3,4	170108	0	Pinnacle Station mod (DLC_MOD_Vegas): planet row 6207, code 170108, the station you land on (always visible and landable). Not 170109 (row 6208, a label twin at the same spot): it shows only while bool 7560 is false (F2003), and 7560 is Convoy's first goal
+# 18617 Pinnacle Station: Vidinos (Assignments)
+18617	0	170108	0	Pinnacle Station mod (DLC_MOD_Vegas): planet row 6207, code 170108, the station you land on (always visible and landable). Not 170109 (row 6208, a label twin at the same spot): it shows only while bool 7560 is false (F2003), and 7560 is Convoy's first goal
+# 18823 Pinnacle Station: Convoy (Assignments)
+18823	0,1	170108	0	Pinnacle Station mod (DLC_MOD_Vegas): planet row 6207, code 170108, the station you land on (always visible and landable). Not 170109 (row 6208, a label twin at the same spot): it shows only while bool 7560 is false (F2003), and 7560 is Convoy's first goal

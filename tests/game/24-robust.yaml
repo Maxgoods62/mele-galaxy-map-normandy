@@ -5,7 +5,9 @@
 # Use cases: ROBUST-05 (the docked map opens eight times in a row), CLOSE-03 (the controller's X during a zoom, during
 # the way out at the edge, and right after a relay press), ROBUST-04 (Esc at the system, relay and cluster close gates,
 # five closes each with a reopen, then a mash of three Esc), UNDOCK-09 (Esc mashed into the departure, then the
-# controller's X until the map is closed), then ROBUST-02 and ROBUST-01 (the game still runs, no failure line).
+# controller's X until the map is closed), STATE-01 (the map's music and rooms, left on by a save made with the map
+# open, put back when the director reads the game's state), ROBUST-02 and ROBUST-01 (the game still runs, no failure
+# line), then SAVE-08 last (the travel box search passes the game's save notice by).
 #
 # Order: every check before the departure keeps the Normandy docked. Esc in Noveria's close-up plays the departure
 # whenever the mod is ready for it (Undock UD_Watching), so the docked checks first turn the director's bUndockOnZoomOut
@@ -24,15 +26,26 @@
 # (at most 12 presses of a kind) and followed by a wait for the map and the game to settle.
 #
 # Changes: only the director's bUndockOnZoomOut (in memory, no profile row), put back in each cleanup; the departure of
-# the last docked check is the one change to the game. No save, no profile write, no career load.
+# the last docked check is the one change to the game. STATE-01 sets plot int 74 and the map's streaming state by
+# hand and gets both put back (restore puts int 74 back at the end of the file too); SAVE-08 makes an empty message box
+# and takes it down. No save, no profile write, no career load.
 suite: gmn
 id: 24-robust
 title: Closing at odd moments and mashing keys, docked at Noveria, then a mashed departure
 say: Whatever the player presses and whenever, the galaxy map never crashes the game and never leaves anything behind. Docked at Noveria, the map opens every time. Closing it in the middle of a zoom, a way out at the edge or a relay press leaves nothing running. Esc pressed again and again at every place where it closes the map only closes it. And mashing Esc and the controller's X around the Normandy's departure still gives one departure and an undocked ship.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
+restore: {int: [74]}
 
 vars:
+  # The game's own script noise, seen in test sessions on 2026-12-08 (a save load, Noveria's elevator, the main menu)
+  # with nothing of the mod in the line: STATE-01's error check leaves these out. Each regex matches one log entry.
+  rb_vanilla_noise:
+    - 'Accessed None ''(m_aoPawns|Squad|oTexture)'''
+    - 'Error in ''(SFXGame\.BioSeqAct_AbilityEnable\.Activated|SFXGame\.BioPawnBehaviorSaveObject\.LoadObject|Engine\.GameViewportClient\.DrawTransitionScreen|SFXGame\.SFXDifficultyHandler\.GetFloat)'' on '
+    - 'SetBase BioSeqAct_SetBase_\d+ has no parent object to attach to'
+    - 'appLogf: Divide by zero'
+    - 'LoadCharacterDefinitionByIndexInternal - All spawned characters must be party members'
   # The game's console object: an InputKey call on it reaches Pause Anytime's key hook and nothing else (a key Pause
   # Anytime hands back goes nowhere on this path), so it resumes Pause Anytime's world pause safely.
   rb_console: Transient.GameEngine_0.SFXGameViewportClient_0.Console_0
@@ -44,6 +57,10 @@ vars:
   rb_k_active: GalaxyMap.BioSeqAct_ActivateGalaxyMap_0 In
   # The mod's line when Esc closed the map at a gate, and when Esc reached a map already closing (856b597).
   rb_on_way_out: 'Back \(BS_\w+\) at G_\w+: the map''s panel is already on its way out, nothing sent'
+  # The map's two streaming steps for its rooms (stream_GalaxyMap): on in the opening chain (#1134), off in the close
+  # (#1133, "Unload in the Galaxy Map"; the director's CloseStreamOpPath). Read with export_decompile on 2026-12-08.
+  rb_stream_on: '${gm}.BioSeqAct_SetStreamingState_3'
+  rb_stream_off: '${gm}.BioSeqAct_SetStreamingState_2'
 
 macros:
   # ROBUST-05: one docked opening and its close with the controller's X. Ends with the map closed, still docked.
@@ -68,7 +85,7 @@ macros:
       say: The map's camera is on Noveria.
     - mark: rb_close
       say: The test notes where the game's logs are now, just before the button.
-    - use: {macro: PAD, with: {button: X}}
+    - use: PAD_X
     - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
       say: The controller's X closes the map at once.
     - wait_until:
@@ -134,14 +151,14 @@ macros:
       say: The map shows the Pax system from the dock, as the game's own zoom out does.
 
   # Presses the controller's X twice a second until the map is closed: at most 12 presses. The second branch never
-  # holds (no map is named no-such-map): it only presses while the map is open.
+  # holds (no map is named no-such-map): it only presses while the map is open. The director makes each press at its
+  # next tick (PAD_X), and drops one asked while the map is paused.
   RB_PADX_UNTIL_CLOSED:
     - wait_until:
         any:
           - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
           - all:
-              - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_X]}, expect: {ne: no-such-value}}
-              - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_X_RELEASE]}, expect: {ne: no-such-value}}
+              - {call: {object: '${dir}', function: AskTestPress, args: [TP_PadX]}, expect: {ne: no-such-value}}
               - {status: map, expect: no-such-map}
         timeout: 6
         poll: 0.5
@@ -350,6 +367,7 @@ setup:
     say: No menu holds the game.
   - assert: {get: {object: '${world}', property: Pauser}, expect: {null: true}}
     say: Pause Anytime does not hold the game either.
+  - use: GMN_NO_SAVE
 
 checks:
   - id: docked-opens-every-time
@@ -668,7 +686,8 @@ checks:
         say: The test presses Esc six times in a row, as fast as it can send keys (about half a second apart). The first press starts the departure, the others land in it.
       # At most 12 polls: each presses X, and resumes Pause Anytime's pause first if one is left. The branches after
       # the first never hold (no map is named no-such-map). The first holds once the departure is back, the map closed
-      # and nothing pauses the game.
+      # and nothing pauses the game. Each X goes through the director (PAD_X), which drops it while the departure keeps
+      # the map paused and makes it once the map is back.
       - wait_until:
           any:
             - all:
@@ -683,8 +702,7 @@ checks:
                 - {call: {object: '${rb_console}', function: InputKey, args: [0, Escape, 1, 1.0, false]}, expect: {ne: no-such-value}}
                 - {status: map, expect: no-such-map}
             - all:
-                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_X]}, expect: {ne: no-such-value}}
-                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_X_RELEASE]}, expect: {ne: no-such-value}}
+                - {call: {object: '${dir}', function: AskTestPress, args: [TP_PadX]}, expect: {ne: no-such-value}}
                 - {status: map, expect: no-such-map}
           timeout: 36
           poll: 3
@@ -748,6 +766,88 @@ checks:
       - use: CLOSE_MAP
       - use: RB_UNPAUSE
 
+  # STATE-01: a save made with the map open (an open or arrival autosave) holds the map's music (int 74 = 8) and its
+  # level streaming state (stream_GalaxyMap on: the map's deck in, the other decks out). A new director after a load
+  # finds the map closed and repairs both once (TakeSavedState): int 74 to 0, and the map's own close step (#1133,
+  # BioSeqAct_SetStreamingState_2) run, never a copy of it. The test makes that state by hand with the map closed
+  # (int 74 = 8, and the opening chain's own step #1134, BioSeqAct_SetStreamingState_3), then has the director read the
+  # game's state again (bSaveRead false), as after a load. No save is made or loaded.
+  - id: map-state-repaired-on-read
+    row: STATE-01
+    title: With the map closed, the galaxy map's music and rooms left on by a save are put back as the map's close does
+    say: A save made while the map was open would come back with the map's music and the map's rooms on, though the map is closed. The test sets both by hand, then makes the mod read the game's state again, as after a load. The mod sets the music back to the ship's and runs the map's own close step, so the Normandy's other decks come back.
+    steps:
+      - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+        say: The galaxy map is closed.
+      - live_get: {object: '${rb_stream_on}', property: StateName, expect: stream_GalaxyMap}
+        say: The step of the map's opening that turns the map's rooms on is where the test expects it.
+      - live_get: {object: '${rb_stream_on}', property: NewValue, expect: true}
+        say: That step turns them on.
+      - live_get: {object: '${rb_stream_off}', property: StateName, expect: stream_GalaxyMap}
+        say: The step of the map's close that turns them off is where the mod expects it.
+      - live_get: {object: '${rb_stream_off}', property: NewValue, expect: false}
+        say: That step turns them off.
+      - assert_plot: {int: {74: 0}}
+        say: The ship's music state is the normal one, with the map closed.
+      - live_get: {object: '${world}', property: m_WorldStreamingStates, expect: {regex: '"Enabled": false, "Name": "stream_GalaxyMap"'}}
+        say: The map's rooms are off, as they are whenever the map is closed.
+      - wait_until: {count: {find: {class: LevelStreaming, where: {PackageName: BIOA_NOR10_04_LAY, bIsVisible: true}}}, expect: {min: 1}, timeout: 10, poll: 0.5}
+        say: The Normandy's lower deck is shown.
+      - plot: {int: {74: 8}}
+        say: The test sets the ship's music state to the galaxy map's, in memory only, as a save made with the map open holds it.
+      - live_call: {object: '${rb_stream_on}', function: Activated}
+        say: The test runs the map opening's step that turns the map's rooms on, with the map closed.
+      - wait_until: {get: {object: '${world}', property: m_WorldStreamingStates}, expect: {regex: '"Enabled": true, "Name": "stream_GalaxyMap"'}, timeout: 5, poll: 0.1}
+        say: The map's rooms are on now.
+      # inferred: the 2026-12-08 spike read the lower deck's levels hidden with the map open; this finder was never run.
+      - wait_until: {count: {find: {class: LevelStreaming, where: {PackageName: BIOA_NOR10_04_LAY, bIsVisible: true}}}, expect: 0, timeout: 10, poll: 0.5}
+        optional: true
+        say: The Normandy's lower deck has gone, as it does while the map is open.
+      - mark: read
+        say: The test notes where the game's logs are now, before the mod reads the game's state again.
+      - live_set: {object: '${dir}', property: bSaveRead, value: false}
+        say: The test makes the mod read the game's state again on its next frame, as it does once after a load.
+      - wait_until:
+          all:
+            - {log: {regex: 'Music: int 74 was 8 ', since: 'mark:read'}, expect: 1}
+            - {log: {regex: 'Streaming: stream_GalaxyMap was on with the map closed; the map''s own close step run', since: 'mark:read'}, expect: 1}
+          timeout: 3
+          poll: 0.1
+        say: The mod saw the galaxy map's music and rooms on with the map closed, and put both back.
+      - wait_until: {get: {object: '${dir}', property: bSaveRead}, expect: true, timeout: 5, poll: 0.1}
+        say: The mod has read the game's state.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:read', errors: false, regex: 'Save state: read after \d+ ticks', expect: 1}
+        say: The mod read the game's state once.
+      - assert_plot: {int: {74: 0}}
+        say: The ship's music state is the normal one again.
+      - wait_until: {get: {object: '${world}', property: m_WorldStreamingStates}, expect: {regex: '"Enabled": false, "Name": "stream_GalaxyMap"'}, timeout: 3, poll: 0.1}
+        say: The map's rooms are off again.
+      # The finder reads every LevelStreaming of the game (about 360): one count takes a few seconds.
+      - wait_until: {count: {find: {class: LevelStreaming, where: {PackageName: BIOA_NOR10_04_LAY, bIsVisible: true}}}, expect: {min: 1}, timeout: 15, poll: 0.5}
+        say: Within ten to fifteen seconds the Normandy's lower deck is back.
+      # The game's own known noise (rb_vanilla_noise, seen in sessions without the map's close step) is left out; any
+      # other error, warning or Accessed None, from the decks streaming back or the map's close step, fails.
+      - assert_log: {since: 'mark:read', errors: true, regex: '.', ignore: '${rb_vanilla_noise}', expect: 0}
+        say: The game reported no script error or warning while the mod put things back, other than the game's own known noise.
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: The game is still in the same level.
+      - use: GMN_CLEAN
+    cleanup:
+      # Runs the map's close step only while the map's rooms are still on: the "any" stops at the first condition that
+      # holds.
+      - wait_until:
+          any:
+            - {get: {object: '${world}', property: m_WorldStreamingStates}, expect: {regex: '"Enabled": false, "Name": "stream_GalaxyMap"'}}
+            - {call: {object: '${rb_stream_off}', function: Activated}}
+          timeout: 5
+          poll: 0.5
+        say: If the map's rooms are still on, the test runs the map's own close step.
+      - plot: {int: {74: 0}}
+        say: The test makes sure the ship's music state is the normal one.
+      - use: CLOSE_MAP
+
   - id: game-still-runs
     row: ROBUST-02, ROBUST-01
     title: After all of this the game still runs, the map still opens, and the mod wrote no failure line in this whole file
@@ -784,3 +884,46 @@ checks:
       - use: GMN_FILE_CLEAN
     cleanup:
       - use: CLOSE_MAP
+
+  # Last of its game start (SAVE-08): the game's save notice is a message box too (BioSaveGame.m_CurrentSaveMessageBox),
+  # and FindMessageBox, which finds the travel box, skips it. The game's own ShowSavingMessageBox cannot be called (the
+  # runner refuses any function with Save in its name), so the test makes an empty message box (the GUI manager's
+  # CreateMessageBox) and makes the game hold it as its notice, in memory only; the cleanup takes both back. The notice
+  # timer (m_fAutoSaveGUITimer) is recorded, not checked: an autosave of the game earlier in the run may have set it.
+  - id: save-notice-is-no-travel-box
+    row: SAVE-08
+    title: The mod's search for the travel box passes the game's save notice by
+    say: When the game shows its small saving box, the mod does not take it for the travel question. The test puts up one of the game's empty message boxes and makes the game treat it as its saving box. The mod then finds no travel question to answer. The box is taken down again.
+    steps:
+      - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+        say: The galaxy map is closed.
+      - live_get: {object: '${world}>CurrentGame', property: m_CurrentSaveMessageBox, expect: {null: true}}
+        say: No saving box is up.
+      - live_call: {object: '${dir}', function: FindMessageBox, expect: {null: true}}
+        say: The mod finds no message box on screen.
+      - live_get: {object: '${world}>CurrentGame', property: m_fAutoSaveGUITimer}
+        name: save_notice_timer_before
+        say: The test records the game's timer for its saving box (no check).
+      - live_call: {object: '${gui}', function: CreateMessageBox}
+        save_as: sn_box
+        say: The test puts up one of the game's message boxes, empty.
+      - wait_until: {call: {object: '${dir}', function: FindMessageBox}, expect: '${sn_box.return}', timeout: 3, poll: 0.1}
+        say: The mod finds that box, as it would find a travel question.
+      - live_set: {object: '${world}>CurrentGame', property: m_CurrentSaveMessageBox, value: '${sn_box.return}'}
+        say: The test makes the game hold that box as its saving box, in memory only.
+      - live_call: {object: '${dir}', function: FindMessageBox, expect: {null: true}}
+        say: The mod now passes the box by, because it is the game's saving box.
+      - live_get: {object: '${world}>CurrentGame', property: m_fAutoSaveGUITimer}
+        name: save_notice_timer_after
+        say: The test records the game's timer for its saving box again (no check).
+      - use: GMN_CLEAN
+    cleanup:
+      - live_set: {object: '${world}>CurrentGame', property: m_CurrentSaveMessageBox, value: null}
+        optional: true
+        say: The test makes the game hold no saving box again.
+      - live_call: {object: '${sn_box.return}', function: HideMessageBox, args: [true]}
+        optional: true
+        say: The test takes the empty box down.
+      - wait_until: {call: {object: '${dir}', function: FindMessageBox}, expect: {null: true}, timeout: 3, poll: 0.1}
+        optional: true
+        say: No message box is left on screen.

@@ -1,0 +1,81 @@
+# Made by tools/missions/goals.py from the LE1 game backup and the installed DLC_MOD_LE1CP 2.0, DLC_MOD_Vegas 2.2.1.
+# Do not edit: change places.tsv, then run goals.py.
+# The quests places.tsv names. mission: 1 = the journal's Missions tab, 0 = Assignments. tasks: how many the quest has.
+# complete: its Complete tasks, never a place's task. title: goal 0's INT title (a comment).
+# quest	mission	tasks	complete	source	title
+3324	0	4	3	vanilla	Feros: Geth in the Tunnels
+3564	0	5	4	vanilla	Feros: Water Restoration
+3597	1	8	6	vanilla	Race Against Time
+3638	0	3	2	vanilla	Feros: Data Recovery
+3784	1	4	3	vanilla	Noveria: Quarantine
+3785	1	7	6	vanilla	Noveria: Rift Station
+3786	1	6	5	vanilla	Noveria: The Hot Labs
+3812	0	4	3	vanilla	Feros: Varren Meat
+4097	1	5	3	vanilla+LE1CP	Noveria: Leave Port Hanshan
+4098	1	9	8	vanilla	Noveria: Lorik Qui'in
+4099	0	4	3	vanilla	Noveria: Smuggling
+4152	1	5	4	vanilla	Noveria: Peak 15
+4163	1	2	1	vanilla	Noveria: Reactor Repair
+4169	1	2	1	vanilla	Noveria: Contamination
+4778	1	2	1	vanilla	Noveria: Reconnect Landlines
+4951	0	2	1	vanilla	Virmire: Wrex and the Genophage
+4952	0	7	6	vanilla	Virmire: Assisting Kirrahe's Team
+7266	0	4	3	vanilla	Citadel: Doctor Michel
+7280	0	4	3	vanilla	Citadel: Jahleed's Fears
+7308	0	8	7	vanilla	Citadel: Rita's Sister
+7334	0	6	5	vanilla	Citadel: Schells the Gambler
+7501	0	5	4	vanilla	Wrex: Family Armor
+7676	0	3	2	vanilla	Citadel: Asari Consort
+9004	0	3	2	vanilla	Investigate Samples
+9005	0	6	3	vanilla	Citadel: Banes
+9006	0	4	3	vanilla	UNC: Cerberus
+9007	0	2	1	vanilla	UNC: Hades' Dogs
+9245	0	4	3	vanilla	Missing Colony
+9258	0	6	4,5	vanilla	Missing Person
+9269	0	3	2	vanilla	UNC: Lost Module
+9274	0	3	2	vanilla	UNC: Rogue VI
+9278	0	3	2	vanilla	UNC: Lost Freighter
+9286	0	4	3	vanilla+LE1CP	UNC: Listening Post Alpha
+9299	0	4	3	vanilla	UNC: Listening Post Theta
+9308	0	4	3	vanilla	UNC: Depot Sigma-23
+9349	0	6	4,5	vanilla	Mercenaries
+9403	0	3	2	vanilla	Garrus: Find Dr. Saleon
+9453	0	4	3	vanilla	Unusual Readings
+9763	0	2	1	vanilla	Citadel: The Fan
+9841	0	8	5	vanilla	Citadel: Presidium Prophet
+9866	0	4	3	vanilla	Geth Activities
+9935	0	3	2	vanilla	Citadel: Negotiator's Request
+9980	0	3	2	vanilla	Investigate Facility
+10024	0	4	3	vanilla	Citadel: Signal Tracking
+10033	0	4	3	vanilla	Citadel: Homecoming
+10098	0	2	1	vanilla	UNC: Derelict Freighter
+10108	0	4	3	vanilla	Citadel: I Remember Me
+10115	0	2	1	vanilla	Citadel: Old Friends
+10218	0	3	2	vanilla	UNC: Hostage
+10253	0	7	6	vanilla	Strange Transmission
+10333	0	3	2	vanilla	Citadel: Old, Unhappy, Far-Off Things
+10365	0	3	2	vanilla	UNC: Besieged Base
+10388	0	6	2	vanilla	Citadel: Reporter's Request
+10413	0	3	2	vanilla	Citadel: Planting a Bug
+10462	0	5	4	vanilla	Noveria: Espionage
+10520	0	6	5	vanilla	Person of Interest
+10606	0	4	3	vanilla	Doctor at Risk
+10682	0	4	3	vanilla	Investigate Shipments
+10693	0	5	4	vanilla	UNC: The Negotiation
+10809	1	7	6	vanilla	Citadel: Expose Saren
+10930	1	3	2	vanilla	Find Liara T'Soni
+10992	1	8	7	vanilla	Noveria: Geth Interest
+11033	1	18	17	vanilla	Feros: Geth Attack
+11103	1	3	2	vanilla	Citadel: Shadow Broker
+11107	1	4	2	vanilla	Citadel: Garrus
+11305	1	14	13	vanilla	Virmire
+11330	1	3	2	vanilla	Ilos: Find the Conduit
+11546	0	3	2	vanilla	Citadel: Scan the Keepers
+12144	0	4	3	vanilla	Feros: Power Cells
+17054	0	2	1	vanilla	Citadel: Xeltan's Complaint
+17686	0	5	4	DLC_UNC	X57: Bring Down the Sky
+18049	0	2	1	DLC_UNC	X57: Avoid the Blasting Caps
+18054	0	6	5	DLC_UNC	X57: Three Missing Engineers
+18401	0	6	5	Pinnacle	Pinnacle Station: Combat Missions
+18617	0	2	1	Pinnacle	Pinnacle Station: Vidinos
+18823	0	3	2	Pinnacle	Pinnacle Station: Convoy

@@ -21,7 +21,10 @@ Class GalaxyMapNormandyDirector extends Actor
 // are the two lifecycles; the movie's presses reach the director through GalaxyMapNormandySink.
 // The map opens where the ship was left, as in ME2 (EKeptSpot, SetKeptSpot): the director notes the ship's spot at
 // cluster and system view of the Normandy's place, the last one before a planet's own view included, and the next opening
-// with the same Active_World cuts there (UpdateKeptSpot).
+// with the same Active_World cuts there (UpdateKeptSpot). The spot also goes into the save, in plot ints 752-756
+// (StoreKeptSpot), and a load takes it back while int 13 has not changed (TakeSavedState, TakeStoredSpot).
+// The game's own autosave runs when the map opens, on arrival in another system and when the map closes, as in ME2
+// (EAutoSave, SetAutoSave).
 // Docked, the zoom out of the dock planet's view leaves the dock: the game's departure scene plays through the
 // map's own SystemTransition chain, and the map comes back in the dock's system view (EUndock, SetUndock).
 // The player can scale speed, turn rate, response and size per level, set the flight sound volume and turn the relay
@@ -171,6 +174,63 @@ enum EUndock
     UD_Watching,
     UD_Sent,
     UD_Away
+};
+
+// The mod's autosaves, as in ME2 (UpdateAutoSave, AutoSaveInactive, FireAutoSave): the game's own autosave call, the
+// one BioSeqAct_AutoSave makes, in the career's single autosave slot. None: nothing due. Open: the map opened; Arrival:
+// int 13 names another system than the one the map opened or last arrived in. Both wait until the open map has stood
+// settled for AutoSaveSettle seconds, so an arrival's save comes after the landing, after any relay movie and after the
+// system's own Kismet, and carries the spot the ship was noted at there. Close: the map closed; its save waits until the
+// game allows one, AutoSaveCloseDelay to AutoSaveCloseTimeout seconds after the close. A later state replaces a waiting
+// one, so one save covers both. SetAutoSave makes each change. Nothing here changes the game before the save itself, so
+// no state has anything to undo.
+enum EAutoSave
+{
+    AS_None,
+    AS_Open,
+    AS_Arrival,
+    AS_Close
+};
+
+// The mission lines' code (docs/how-it-works.md, "Mission lines"; LinesStartup): where the director's lines class came
+// from. None: not looked for yet (each director looks once, at its first tick). Level: GalaxyMapNormandyMissionLines,
+// which GalaxyMapNormandy_NOR10.pcc carries (package tree GalaxyMapNormandyMissions) and LE1CP's Sideloader loads with
+// the Normandy, as it loads this director. Missing: not found; the lines stay off, and a plain
+// GalaxyMapNormandyLinesBase still takes the relay's stack ends. SetMissionLink makes each change.
+enum EMissionLink
+{
+    ML_None,
+    ML_Level,
+    ML_Missing
+};
+
+// The game's travel box while the Normandy is locked down (UpdatePrompt's backstop, TravelLockWhy). None: the game waits
+// on no box, or the lock does not hold. Searching: it waits on one and FindMessageBox has found none yet; it is looked
+// for again on every tick, so a box the game lists a frame late is still answered No before the player can answer it.
+// Answered: answered No, once for this wait; the game may still wait for a tick. A box the game stops waiting on while
+// Searching was left up, and is logged as such. SetLockBox makes each change.
+enum ELockBox
+{
+    LB_None,
+    LB_Searching,
+    LB_Answered
+};
+
+// For tests only (tests/game's CLOSE_MAP and PAD_X ask through AskTestPress; the mod never does): a press that can close
+// the map, made by the director at the start of its next tick (TakeTestPress), in the actors' tick as the map's own Esc
+// close is (TakeBackClose), never inside the test's request. MeleBridge runs a request at the first ProcessEvent after
+// it comes, which can be the update of one of the map panel's handlers (BioSFHandler.Update, empty in script): the
+// game's galaxy handler reads its panel again right after that update with no check, so a close made there crashes the
+// game (MassEffect1.exe+0x1a6037, three times on 2026-12-08, each right after a test closed the map from a request).
+// None: nothing asked. Exit: the movie's Exit (_root.exitGalaxyMap, the map's Exit button). PadX: the controller's X,
+// sent to the game's menus as the pad's binding sends it. PadXRelease: that X closed the map; its release goes at the
+// next tick. SetTestPress makes each change.
+enum ETestPress
+{
+    TP_None,
+    TP_Exit,
+    TP_PadX,
+    TP_PadXRelease
 };
 
 // A dock UndockingScene knows (Docks): its Active_World (a planet code), the persistent map the Normandy is docked
@@ -352,11 +412,35 @@ var string PadCancelLabel;
 var transient BioSFPanel OpenPanel;
 var transient bool bVanillaOpening;
 var transient GalaxyMapNormandyRelay Relay;
+// The mission lines (docs/how-it-works.md, "Mission lines"; EMissionLink, SetMissionLink). LinesClass: the full lines
+// class, found by its path LinesClassPath at the director's first tick (LinesStartup) and held for the director's life
+// (a class nothing holds is collected). Lines: the lines object, made on the open map's ticks after the relay
+// (UpdateLinesClass): one of LinesClass while the player's option is on (bMissionLines, read with the other settings at
+// each opening), the test knob bMissionLinesForceOff is off and the opening is not vanilla; else a plain
+// GalaxyMapNormandyLinesBase, which draws nothing but still takes the relay's stack ends (Relay.Lines), for whatever
+// hangs under them. A change of class makes a new object, after the old one let go of its clips. The director gives it
+// the map's facts on each active tick (UpdateLines) and draws it after the relay (DrawMap). bMissionLinesForceOff:
+// tests only, in memory, never saved; it takes effect on the next active tick.
+var transient EMissionLink MissionLink;
+var transient Class<GalaxyMapNormandyLinesBase> LinesClass;
+var transient GalaxyMapNormandyLinesBase Lines;
+var transient bool bMissionLines;
+var transient bool bMissionLinesForceOff;
+var string LinesClassPath;
 var transient bool bRelayHovered;
 var transient bool bPressOnRelay;
 var transient bool bPointerEngaged;
 var transient bool bWasWaitingForBox;
+// The travel box's backstop while locked down (ELockBox, SetLockBox). LockBoxTicks: ticks of LB_Searching so far.
+var transient ELockBox LockBox;
+var transient int LockBoxTicks;
 var transient bool bPadPromptSet;
+// The relay's A prompt (UpdatePadPrompt, KeepPadA): PadARepairs counts the times KeepPadA wrote A again since
+// UpdatePadPrompt first wrote it (at most PadARepairsMax, so a write that does not take is not sent every tick);
+// bPadAStale is set when the read-back after a write (ReadBackPadA) found another word on A.
+var transient int PadARepairs;
+var transient bool bPadAStale;
+var int PadARepairsMax;
 var transient string RelayText;
 // The relay's bearing in this system view (RelaySpot), in degrees: the table's, or the one RelayClearBearing turned it
 // to. RelayKey* are the inputs it was worked out from: the system (Active_World / 100, so a planet's Active_World, kept
@@ -419,10 +503,11 @@ var transient int LoggedHostMiss;
 // value in most systems, less in Widow. EdgeWorld is the camera's Active_World / 100 the edge was built for, EdgeFailedWorld the one a
 // build failed for (no new try until the level changes).
 // EdgeSpots, EdgeNames and EdgeRelayArrow are the arrows' points, their systems' name ids and the arrow of the
-// cluster's relay system (-1: none), for the banners. EntryYaw is the ship's heading at the pick (Entering), and
-// EntryFromWorld the camera's Active_World / 100 then: the system the ship came from. EntryPlace is where the entry's
-// aimed zoom put the cursor and the ship (AimEntry), checked again when the zoom ends (LandEntry); zero outside
-// EG_Landing (SetEdge).
+// cluster's relay system (-1: none), for the banners; EdgeWorlds, index for index, their systems' Active_World (cc ss
+// 00), under which the relay notes each banner's stack for the mission lines. EntryYaw is the ship's heading at the
+// pick (Entering), and EntryFromWorld the camera's Active_World / 100 then: the system the ship came from. EntryPlace
+// is where the entry's aimed zoom put the cursor and the ship (AimEntry), checked again when the zoom ends
+// (LandEntry); zero outside EG_Landing (SetEdge).
 var transient EEdge Edge;
 var transient float EdgeTime;
 var transient float EdgeOrbit;
@@ -435,6 +520,7 @@ var transient DynamicSMActor_Spawnable EdgeCircle;
 var transient array<DynamicSMActor_Spawnable> EdgeArrows;
 var transient array<Vector> EdgeSpots;
 var transient array<int> EdgeNames;
+var transient array<int> EdgeWorlds;
 var transient int EdgeRelayArrow;
 var transient int EntryYaw;
 var transient int EntryFromWorld;
@@ -449,6 +535,29 @@ var transient Vector KeptOffset;
 var transient int KeptYaw;
 var transient int KeptWorld;
 var transient float KeptTime;
+// The autosave due (EAutoSave, SetAutoSave). AutoSaveTime: seconds it has waited (settled ticks of the open map for Open
+// and Arrival, seconds since the close for Close). AutoSaveTick: TickCount of the last UpdateAutoSave, so a tick that
+// left early (a trip, the edge, a departure, a pause) counts as unsettled. AutoSaveWorld: int 13 when the map opened or
+// the ship last arrived (a system change against it is an arrival). SettledWorld: int 13 on the last settled tick, a
+// system code or the opening's own place, which a close's save needs unchanged (a landing writes a planet code).
+// bAutoSaveDryRun: for tests, every check runs and the call is left out. bSaveRead: this director has read what the
+// save holds (TakeSavedState); a test sets it FALSE to have the whole pass run again. SaveReadTicks: ticks of that pass
+// so far; SaveReadWait: seconds of it in cinematic mode. ClosedPanel: the opening's panel whose close AutoSaveInactive
+// has handled (armed, or let go after a pause), so each close is handled once; MapEndTime: WorldInfo.RealTimeSeconds on
+// the first inactive tick of the close or pause.
+var transient EAutoSave AutoSave;
+var transient float AutoSaveTime;
+var transient int AutoSaveTick;
+var transient int AutoSaveWorld;
+var transient int SettledWorld;
+var transient bool bAutoSaveDryRun;
+var transient bool bSaveRead;
+var transient int SaveReadTicks;
+var transient float SaveReadWait;
+var transient BioSFPanel ClosedPanel;
+var transient float MapEndTime;
+// The press a test asked for (ETestPress, SetTestPress): tests only.
+var transient ETestPress TestPress;
 // The late planet panel (WatchLatePanel): the panel of an opening that LeavePlanetView took out of planet view, watched
 // for the game's own planet panel, which its opening queued and the movie runs after the cut. None: no watch
 // (SetLatePanelWatch is the only writer). LateWatchStart: WorldInfo.RealTimeSeconds at the cut.
@@ -572,6 +681,9 @@ var float ButtonAttachDelay;
 // The longest wait, in seconds, for the shrink back from the hover look to end.
 var float ButtonShrinkTime;
 var string ButtonHoverSound;
+// The sound of a travel refused while the Normandy is locked down (RefuseTravel): the one the game's map plays for a
+// Select it refuses, row GuiError of BIOG_2DA_UI_X.UISounds_GuiSounds. "" is silent.
+var string RefuseSound;
 // English words for when the mod's strings give nothing; ReadLabels logs it.
 var string OrbitLabel;
 var string SystemLabel;
@@ -730,13 +842,32 @@ var Name CircleTemplateTag;
 var bool bRememberSpot;
 var bool bSpotFromPlanetView;
 var float SpotTimeout;
+// Autosaves (EAutoSave): bAutoSave turns them all on (the game's own Autosave option and a game with no career also
+// stop them); bAutoSaveOnMap also saves when the map opens and on arrival in another system, with the map open (off:
+// the close's save only). AutoSaveNotice shows the game's saving box with each save (AutoSave's bShowSavingGui).
+// AutoSaveSettle: seconds the open map stands settled before its open or arrival save. AutoSaveCloseDelay and
+// AutoSaveCloseTimeout: the close's save goes no sooner than the first and is dropped after the second, in seconds after
+// the close, while the game refuses a save (the close's chain holds cinematic mode for about 0.8 s). AutoSaveCloseLag:
+// the opening's panel may leave the game's list up to this many seconds after the galaxy mode ended and still count as
+// the close (the two can come apart by a frame); a panel that leaves later left after a Kismet pause, which arms no save.
+// CloseStreamOpPath: the map's own close step that streams its deck out (Kismet #1133, "Unload in the Galaxy Map"),
+// which a load of a save made with the map open runs once (TakeSavedState).
+var bool bAutoSave;
+var bool bAutoSaveOnMap;
+var bool AutoSaveNotice;
+var float AutoSaveSettle;
+var float AutoSaveCloseDelay;
+var float AutoSaveCloseTimeout;
+var float AutoSaveCloseLag;
+var string CloseStreamOpPath;
 // Leaving a dock (UpdateUndock): with bUndockOnZoomOut, the player's zoom out of a dock planet's view plays the
 // dock's departure and leaves the Normandy undocked in that system. Docks: the docks UndockingScene knows.
 // DockedConditional: the game's Normandy_is_docked (what the airlock reads); LockdownConditional: its
-// Normandy_Locked_Down, no departure while it is true. UndockSentTimeout: the longest wait, in seconds of active
-// map, for the departure's pause, and for its Resume once the map is active again. UndockRetryInterval: seconds
-// between two runs of the checks while they refuse. UndockAwayLogTime: one log line when the departure has not
-// ended after this many seconds. UndockScenePath: the map's UndockingScene.
+// Normandy_Locked_Down: no departure, relay press, pick inside the cluster or jump while it is true (TravelLockWhy; 0
+// turns the check off). UndockSentTimeout: the longest wait, in seconds of active map, for the departure's pause, and
+// for its Resume once the map is active again. UndockRetryInterval: seconds between two runs of the checks while they
+// refuse. UndockAwayLogTime: one log line when the departure has not ended after this many seconds. UndockScenePath:
+// the map's UndockingScene.
 var bool bUndockOnZoomOut;
 var array<DockRow> Docks;
 var int DockedConditional;
@@ -768,8 +899,19 @@ public event function Tick(float DeltaTime)
 
     TickCount++;
     TickDelta = DeltaTime;
+    if (TestPress != ETestPress.TP_None && TakeTestPress())
+    {
+        return;
+    }
     Mode = FindGalaxyMode();
     TraceTick(Mode, DeltaTime);
+    // Once per director, map open or not: the mission lines' class, held from now on.
+    if (MissionLink == EMissionLink.ML_None)
+    {
+        LinesStartup("the director's first tick");
+    }
+    // Once per director, before the drop check: what the save holds (the music, the streaming, the kept spot).
+    TakeSavedState(Mode);
     DropStaleSpot();
     if (Mode == None || !Mode.bIsActive || Mode.GalaxyCam == None)
     {
@@ -777,6 +919,14 @@ public event function Tick(float DeltaTime)
         UndockInactive();
         EdgeInactive();
         KeptSpotInactive();
+        // The first inactive tick of a close or a Kismet pause (Cleanup below clears GalaxyCam): the spot into the save.
+        // Then, on every inactive tick, the close's autosave (AutoSaveInactive also takes a panel that leaves a little
+        // after the galaxy mode ended).
+        if (GalaxyCam != None)
+        {
+            StoreKeptSpot("the map closed or paused");
+        }
+        AutoSaveInactive(DeltaTime);
         // A Kismet pause keeps the panel, and the watch goes on after the Resume; a close ends it.
         if (LatePanelWatch != None && !PanelLive(LatePanelWatch))
         {
@@ -813,6 +963,9 @@ public event function Tick(float DeltaTime)
         Relay = new (self) Class'GalaxyMapNormandyRelay';
         Relay.Director = self;
     }
+    // The lines of this opening, held hidden until UpdateLines (after the trip and the edge, which can end the tick
+    // early) says whether they may show.
+    UpdateLinesClass();
     RegisterMapDraw(BioPlayerController(GetALocalPlayerController()));
     UpdateSink();
     HideStaleLabels();
@@ -853,9 +1006,11 @@ public event function Tick(float DeltaTime)
         LevelChanged();
         return;
     }
+    UpdateLines(DeltaTime);
     ClampKept();
     UpdateGate();
     UpdatePadPrompt();
+    UpdateAutoSave(DeltaTime);
     // 1 galaxy, 2 cluster, 3 system, 4 planet; the ship only flies at cluster and system level.
     if (Ring == None || GalaxyCam.m_nCurrentState < 2 || GalaxyCam.m_nCurrentState > 3)
     {
@@ -1467,6 +1622,7 @@ public function ReadSettings()
     SystemSizeScale = S.static.GetMultiplier(S.default.SystemSizeId);
     FlightVolumeScale = float(S.static.GetShownPercent(S.default.FlightVolumeId)) / 100.0;
     RelaySizeScale = float(S.static.GetShownPercent(S.default.RelaySizeId)) / 100.0;
+    bMissionLines = S.static.IsMissionLinesOn();
     SetupFlightSound(FlightSound);
     UpdateTravelLinks(FALSE);
     bSettingsRead = TRUE;
@@ -1874,7 +2030,8 @@ public function UpdateEnterButton(float DeltaTime)
             Label = ScanText;
         }
     }
-    else if (!bInstant && bRelayHovered)
+    // While the Normandy is locked down the relay is no way out (TravelLockWhy): no label, so no button.
+    else if (!bInstant && bRelayHovered && TravelLockWhy() == "")
     {
         Label = RelayText;
     }
@@ -2357,22 +2514,172 @@ public function UnregisterMapDraw()
     PointerHUD = None;
 }
 
-// The relay's banners first, then the pointer over them, only while UpdatePointer runs (cluster and system view, the
-// map's panel in focus).
+// The relay's banners first, each stack noted where it ends on the lines object, emptied first (ClearStacks); then the
+// mission lines, which hang under those stack ends; then the pointer over them, only while UpdatePointer runs (cluster
+// and system view, the map's panel in focus).
 public function DrawMap(BioHUD H)
 {
     if (H.Canvas == None)
     {
         return;
     }
+    if (Lines != None)
+    {
+        Lines.ClearStacks();
+    }
     if (Relay != None)
     {
         Relay.Draw(H.Canvas);
+    }
+    if (Lines != None)
+    {
+        Lines.DrawLines(H.Canvas);
     }
     if (bPointerEngaged)
     {
         DrawPointer(H);
     }
+}
+
+// The only writer of MissionLink; each change logs one "Missions: link" line.
+public function SetMissionLink(EMissionLink NewLink, string Why)
+{
+    local EMissionLink OldLink;
+
+    if (NewLink == MissionLink)
+    {
+        return;
+    }
+    OldLink = MissionLink;
+    MissionLink = NewLink;
+    LogInternal("Missions: link " $ GetEnum(Enum'EMissionLink', OldLink) $ " -> " $ GetEnum(Enum'EMissionLink', NewLink)
+        $ " (" $ Why $ ")", 'GalaxyMapNormandy');
+}
+
+// Once per director, at its first tick, map open or not: the full lines class by its path (the level route: the
+// Normandy's GalaxyMapNormandy_NOR10.pcc carries it, and it is in memory whenever this director is), held from then on.
+// Not found: ML_Missing, and every opening gets the plain lines object. The player's option is read here too, so
+// bMissionLines says the truth before the first opening (ReadSettings reads it again at each opening).
+public function LinesStartup(string Why)
+{
+    local Object Found;
+
+    bMissionLines = Class'GalaxyMapNormandySettings'.static.IsMissionLinesOn();
+    Found = FindObject(LinesClassPath, Class'Class');
+    LinesClass = Class<GalaxyMapNormandyLinesBase>(Found);
+    if (LinesClass == None)
+    {
+        SetMissionLink(EMissionLink.ML_Missing, (Found == None ? ("no class at " $ LinesClassPath)
+            : (PathName(Found) $ " is not a GalaxyMapNormandyLinesBase"))
+            $ ": no mission lines, the plain object stands in");
+        return;
+    }
+    SetMissionLink(EMissionLink.ML_Level, Why $ ": " $ PathName(LinesClass));
+}
+
+// Whether this opening draws the mission lines: the player's option on, the test knob off, the class found, and a map
+// that did not open vanilla (at galaxy level: no relay, no gate in that opening).
+public function bool LinesOn()
+{
+    return bMissionLines && !bMissionLinesForceOff && LinesClass != None && !bVanillaOpening;
+}
+
+// Why LinesOn says no, for the log.
+public function string LinesOffWhy()
+{
+    if (!bMissionLines)
+    {
+        return "the player's option is off";
+    }
+    if (bMissionLinesForceOff)
+    {
+        return "bMissionLinesForceOff is set";
+    }
+    if (LinesClass == None)
+    {
+        return "no lines class (link " $ GetEnum(Enum'EMissionLink', MissionLink) $ ")";
+    }
+    return "a vanilla opening";
+}
+
+// Each active tick, right after the relay is made: the lines object of the class this opening wants (LinesOn: the full
+// lines, else the plain base), made anew when the one held is of the other class, after the old one let go of its
+// clips; the relay notes its stacks on it. Then the lines are held hidden for this tick: the trip, the departure or the
+// edge can end the tick early, and only UpdateLines, after them, may let the lines show.
+public function UpdateLinesClass()
+{
+    local Class<GalaxyMapNormandyLinesBase> Wanted;
+    local bool bOn;
+
+    bOn = LinesOn();
+    Wanted = Class'GalaxyMapNormandyLinesBase';
+    if (bOn)
+    {
+        Wanted = LinesClass;
+    }
+    if (Lines == None || Lines.Class != Wanted)
+    {
+        if (Lines != None)
+        {
+            Lines.ReleaseLines("the lines object is replaced");
+        }
+        Lines = new (self) Wanted;
+        Lines.Init(self);
+        LogInternal("Missions: " $ PathName(Lines)
+            $ (bOn ? " draws the mission lines" : (" draws none: " $ LinesOffWhy())), 'GalaxyMapNormandy');
+    }
+    Relay.Lines = Lines;
+    Lines.bWanted = FALSE;
+    Lines.bMapSettled = FALSE;
+}
+
+// Each active tick that gets past the trip and the edge: the map's facts for the lines object, then its tick. The lines
+// may show on the open, active map with no trip under way, and at the galaxy view while a relay trip waits there
+// (RT_Galaxy); not in the relay trip's other steps, a departure from a dock (sent or playing) or the edge's way out,
+// entry or landing. They still hide by themselves while the camera zooms or the map is paused. The map is calm, for a
+// new look at the missions, with no zoom, no pause and no message box of the map's. RelayHostWorld: the viewed
+// cluster's relay system while relays are on in this opening (the relay decides what shows under it), else -1.
+public function UpdateLines(float DeltaTime)
+{
+    local int HostWorld;
+
+    if (Lines == None)
+    {
+        return;
+    }
+    Lines.MapCam = GalaxyCam;
+    Lines.MapPanel = Handler.oPanel;
+    Lines.ViewedCluster = ViewedCluster();
+    Lines.RelayHostWorld = -1;
+    if (RelayWanted())
+    {
+        HostWorld = HostWorldOf(Lines.ViewedCluster);
+        if (HostWorld > 0)
+        {
+            Lines.RelayHostWorld = HostWorld;
+        }
+    }
+    Lines.bWanted = (Trip == ERelayTrip.RT_None || Trip == ERelayTrip.RT_Galaxy) && Undock != EUndock.UD_Sent
+        && Undock != EUndock.UD_Away && Edge != EEdge.EG_Leaving && Edge != EEdge.EG_Entering
+        && Edge != EEdge.EG_Landing;
+    Lines.bMapSettled = !GalaxyCam.m_bPaused && GalaxyCam.m_fZoomTime == 0.0 && !Handler.m_bWaitingForMsgBox;
+    Lines.TickLines(DeltaTime);
+}
+
+// The map paused or closed (Cleanup, on every inactive tick), the SFX package let go, or the director goes: the lines
+// object has no map, may not show, and takes its clips off the map while the panel still runs (a second call does
+// nothing there). The object itself stays, with what it last found lit, for the next opening.
+public function DropLines(string Why)
+{
+    if (Lines == None)
+    {
+        return;
+    }
+    Lines.bWanted = FALSE;
+    Lines.bMapSettled = FALSE;
+    Lines.MapCam = None;
+    Lines.MapPanel = None;
+    Lines.ReleaseLines(Why);
 }
 
 // Pressing the left button selects what is highlighted (the native handler calls selectHighlightedGalaxy), which would
@@ -4163,6 +4470,7 @@ public function UpdateRelay()
     local bool bInSystem;
     local bool bHover;
     local bool bLanding;
+    local int HostWorld;
 
     if (Relay == None)
     {
@@ -4192,7 +4500,8 @@ public function UpdateRelay()
             if (Host != None)
             {
                 SetRelayHovered(FALSE);
-                Relay.ShowInCluster(Host, SystemNameRef(HostWorldOf(ViewedCluster())));
+                HostWorld = HostWorldOf(ViewedCluster());
+                Relay.ShowInCluster(Host, SystemNameRef(HostWorld), HostWorld);
                 bShown = TRUE;
             }
         }
@@ -4714,7 +5023,7 @@ public function bool UpdateEdge(float DeltaTime)
         else
         {
             GalaxyCam.m_fMaxOrbitDistance = EdgeRaised;
-            Relay.ShowEdge(EdgeSpots, EdgeNames, EdgeRelayArrow);
+            Relay.ShowEdge(EdgeSpots, EdgeNames, EdgeWorlds, EdgeRelayArrow);
             if (Edge == EEdge.EG_Waiting)
             {
                 if (!ShipPastCircle())
@@ -4886,6 +5195,7 @@ public function DropEdge()
     EdgeArrows.Length = 0;
     EdgeSpots.Length = 0;
     EdgeNames.Length = 0;
+    EdgeWorlds.Length = 0;
     EdgeRelayArrow = -1;
     if (Relay != None)
     {
@@ -5394,6 +5704,7 @@ public function string MakeArrows(Vector Centre)
         EdgeArrows.AddItem(Arrow);
         EdgeSpots.AddItem(Spot);
         EdgeNames.AddItem(NameRef);
+        EdgeWorlds.AddItem(ClusterNumber * 10000 + Number * 100);
         if (Number == HostNumber)
         {
             EdgeRelayArrow = EdgeArrows.Length - 1;
@@ -5826,6 +6137,9 @@ public function string KeptText()
 
 // Any change of int 13, open or closed (a travel to another system, a jump, a plot change), drops the spot. A pick of a
 // planet leaves int 13 as it was (tested 2026-11-25: 80200 before a pick of Yunthorl, after it and after the close).
+// The save's copy goes at once (StoreKeptSpot), but not while int 13 reads 0 (a load clears the plot table first) or
+// while the copy names the new int 13: that one is not this spot's (a director from before a load, whose table now
+// holds the loaded save's spot); the next write point brings it in line.
 public function DropStaleSpot()
 {
     local BioGlobalVariableTable Globals;
@@ -5844,6 +6158,10 @@ public function DropStaleSpot()
     if (World != KeptWorld)
     {
         SetKeptSpot(EKeptSpot.KS_None, "Active_World " $ KeptWorld $ " -> " $ World $ ": the Normandy travelled");
+        if (World != 0 && Globals.GetInt(753) != World)
+        {
+            StoreKeptSpot("int 13 changed");
+        }
     }
 }
 
@@ -5944,6 +6262,407 @@ public function KeptSpotInactive()
     {
         LogInternal("Spot: kept " $ KeptText(), 'GalaxyMapNormandy');
     }
+}
+
+// The kept spot into the save, the only writer of plot ints 752-756 (the mod's own block, beside live travel's contract
+// 768-779): 752 the level (0 none, 2 cluster view, 3 system view; any other value reads as none), 753 int 13 when the
+// spot was noted, 754 and 755 the offset from the level's centre object in tenths of map units, signed, 756 the nose yaw
+// in map yaw units with YawOffset out (live travel's units: contract 776, 777 and 772). The game saves only with the map
+// closed, but for the mod's own autosaves (FireAutoSave calls this first), so the first inactive tick of a close or a
+// Kismet pause is enough, and a drop (DropStaleSpot) clears it at once. Never per frame (each plot write runs the plot's
+// listeners) and never from Destroyed (whether that runs during a load, before or after the save's plot table is in, is
+// not known). Nothing while int 13 reads 0: a load clears the plot table first. Writes only what changed, 752 last on a
+// set and first on a clear, and logs one "Spot:" line.
+public function StoreKeptSpot(string Why)
+{
+    local BioGlobalVariableTable G;
+    local int Level;
+    local int X;
+    local int Y;
+    local int Yaw;
+
+    G = BioWorldInfo(WorldInfo).GetGlobalVariables();
+    if (G == None || G.GetInt(13) == 0)
+    {
+        return;
+    }
+    if (KeptSpot != EKeptSpot.KS_None && (KeptLevel == 2 || KeptLevel == 3))
+    {
+        Level = KeptLevel;
+        X = Round(KeptOffset.X * 10.0);
+        Y = Round(KeptOffset.Y * 10.0);
+        Yaw = (KeptYaw - YawOffset) & 65535;
+    }
+    if (G.GetInt(752) == Level && (Level == 0 || (G.GetInt(753) == KeptWorld && G.GetInt(754) == X
+        && G.GetInt(755) == Y && G.GetInt(756) == Yaw)))
+    {
+        return;
+    }
+    if (Level == 0)
+    {
+        G.SetInt(752, 0);
+        G.SetInt(753, 0);
+        G.SetInt(754, 0);
+        G.SetInt(755, 0);
+        G.SetInt(756, 0);
+        LogInternal("Spot: none in the save (" $ Why $ ")", 'GalaxyMapNormandy');
+        return;
+    }
+    G.SetInt(753, KeptWorld);
+    G.SetInt(754, X);
+    G.SetInt(755, Y);
+    G.SetInt(756, Yaw);
+    G.SetInt(752, Level);
+    LogInternal("Spot: in the save (" $ Why $ "): " $ KeptText(), 'GalaxyMapNormandy');
+}
+
+// The spot from the save (TakeSavedState), taken only while int 13 is what it was when the spot was noted: a travel
+// since (a landing, a dock, a jump, a story move) leaves the map where the game puts it, and the block is cleared. From
+// here on it is this session's kept spot: DropStaleSpot guards it, the next opening arms it (ArmKeptSpot keeps every
+// rule of an opening) and the first settled tick puts it back (UpdateKeptSpot). A spot already in memory (a test made
+// the director read again) wins, and the next write point brings the block in line. Saves from v1.5 and before hold 0.
+public function TakeStoredSpot(BioGlobalVariableTable G)
+{
+    local int Level;
+    local int World;
+
+    Level = G.GetInt(752);
+    if (Level == 0 || KeptSpot != EKeptSpot.KS_None)
+    {
+        return;
+    }
+    World = G.GetInt(13);
+    if ((Level != 2 && Level != 3) || G.GetInt(753) != World || !bRememberSpot)
+    {
+        LogInternal("Spot: the save's spot (level " $ Level $ ", Active_World " $ G.GetInt(753) $ ") is not kept: int 13 is "
+            $ World $ (bRememberSpot ? "" : ", bRememberSpot is off"), 'GalaxyMapNormandy');
+        StoreKeptSpot("the save's spot is not kept");
+        return;
+    }
+    KeptLevel = Level;
+    KeptOffset.X = float(G.GetInt(754)) / 10.0;
+    KeptOffset.Y = float(G.GetInt(755)) / 10.0;
+    KeptOffset.Z = 0.0;
+    KeptYaw = (G.GetInt(756) & 65535) + YawOffset;
+    KeptWorld = World;
+    SetKeptSpot(EKeptSpot.KS_Noted, "from the save: " $ KeptText());
+}
+
+// What the save holds, read once per director (bSaveRead): a new director comes with a load, a game start, a return
+// from a landing or a dock, or a stream-in of its level. A load clears the plot table first, so the pass waits for
+// int 13, for the pawn, and up to 10 s for the end of cinematic mode. With the map closed (no active galaxy mode and no
+// map panel, paused or not: a departure keeps its panel), what a save made with the map open (the open and arrival
+// autosaves) holds is put back as the map's close does:
+// - Music: int 74 (CurrentMusicState) at 8 is the galaxy map's music. The close sets 0 ("Restore default music",
+//   SeqAct_SetInt #5698), and the deck's BioMusicVolume reads int 74 on a 1 s timer, so the ship's music comes back.
+// - Streaming: stream_GalaxyMap on keeps the map's deck in and the comm room's deck out. The map's own close step
+//   (CloseStreamOpPath) runs, never a copy: it also retouches the level's streaming trigger and runs LE1CP's Sideloader.
+//   A missing or changed step is logged and left alone. Its loads can show LE1's Loading box for a moment.
+// Then the kept spot (TakeStoredSpot). A save from an older build put itself right at the first open and close of the map.
+public function TakeSavedState(SFXGameModeGalaxy Mode)
+{
+    local BioWorldInfo WI;
+    local BioGlobalVariableTable G;
+    local BioPlayerController PC;
+    local BioSeqAct_SetStreamingState Op;
+    local string Skip;
+    local int I;
+    local bool bMapStream;
+
+    if (bSaveRead)
+    {
+        return;
+    }
+    SaveReadTicks++;
+    WI = BioWorldInfo(WorldInfo);
+    G = WI.GetGlobalVariables();
+    PC = BioPlayerController(GetALocalPlayerController());
+    if (G == None || G.GetInt(13) == 0 || PC == None || PC.Pawn == None)
+    {
+        return;
+    }
+    if (PC.bCinematicMode && SaveReadWait < 10.0)
+    {
+        SaveReadWait += TickDelta;
+        return;
+    }
+    LogInternal("Save state: read after " $ SaveReadTicks $ " ticks, Active_World " $ G.GetInt(13), 'GalaxyMapNormandy');
+    if ((Mode != None && Mode.bIsActive) || FindGalaxyHandler(PC) != None)
+    {
+        Skip = "the galaxy map is open or paused";
+    }
+    else if (PC.bCinematicMode)
+    {
+        Skip = "cinematic mode still on after " $ SaveReadWait $ " s";
+    }
+    if (Skip != "")
+    {
+        LogInternal("Save state: music and streaming left as they are, " $ Skip, 'GalaxyMapNormandy');
+    }
+    else
+    {
+        if (G.GetInt(74) == 8)
+        {
+            G.SetInt(74, 0);
+            LogInternal("Music: int 74 was 8 (the galaxy map's music) with the map closed; set to 0 as the map's close does",
+                'GalaxyMapNormandy');
+        }
+        for (I = 0; I < WI.m_WorldStreamingStates.Length; I++)
+        {
+            if (WI.m_WorldStreamingStates[I].Name == 'stream_GalaxyMap' && WI.m_WorldStreamingStates[I].Enabled)
+            {
+                bMapStream = TRUE;
+            }
+        }
+        if (bMapStream)
+        {
+            Op = BioSeqAct_SetStreamingState(FindObject(CloseStreamOpPath, Class'BioSeqAct_SetStreamingState'));
+            if (Op == None || Op.StateName != 'stream_GalaxyMap' || Op.NewValue)
+            {
+                LogInternal("Streaming: stream_GalaxyMap is on with the map closed; left on: " $ CloseStreamOpPath
+                    $ (Op == None ? " not found" : " sets " $ Op.StateName $ " to " $ Op.NewValue), 'GalaxyMapNormandy');
+            }
+            else
+            {
+                Op.Activated();
+                LogInternal("Streaming: stream_GalaxyMap was on with the map closed; the map's own close step run",
+                    'GalaxyMapNormandy');
+            }
+        }
+    }
+    TakeStoredSpot(G);
+    SaveReadTicks = 0;
+    SaveReadWait = 0.0;
+    bSaveRead = TRUE;
+}
+
+// The only writer of AutoSave. Each change logs one line that starts with "Autosave:" and restarts AutoSaveTime. With
+// bAutoSave off only None is taken.
+public function SetAutoSave(EAutoSave NewSave, string Why)
+{
+    local EAutoSave OldSave;
+
+    if (NewSave == AutoSave || (!bAutoSave && NewSave != EAutoSave.AS_None))
+    {
+        return;
+    }
+    OldSave = AutoSave;
+    AutoSave = NewSave;
+    AutoSaveTime = 0.0;
+    LogInternal("Autosave: " $ GetEnum(Enum'EAutoSave', OldSave) $ " -> " $ GetEnum(Enum'EAutoSave', NewSave) $ " (" $ Why
+        $ ")", 'GalaxyMapNormandy');
+}
+
+// A settled map for a save: no pause (a Kismet pause, the opening's own until the movie's Initialize), no zoom, no
+// message box (a travel prompt, the Land box), no relay trip, no departure running, the edge not being built, left,
+// entered or landed, no kept spot being put back.
+public function bool MapSettled()
+{
+    return !GalaxyCam.m_bPaused && GalaxyCam.m_fZoomTime == 0.0 && !Handler.m_bWaitingForMsgBox
+        && Trip == ERelayTrip.RT_None && Undock != EUndock.UD_Sent && Undock != EUndock.UD_Away
+        && Edge != EEdge.EG_Building && Edge != EEdge.EG_Leaving && Edge != EEdge.EG_Entering
+        && Edge != EEdge.EG_Landing && KeptSpot != EKeptSpot.KS_Waiting && KeptSpot != EKeptSpot.KS_Placed;
+}
+
+// Why the game would not take a save now, or "". The AutoSave call checks none of this itself: it wrote during the relay
+// movie and 0.35 s after a close while IsAbleToSave said no, and a call while the last save's notice still shows is
+// dropped with no sign (its timer, m_fAutoSaveGUITimer).
+// A conversation is the interface's (MassEffectGuiManager.IsInConversation), never the controller's m_bInConversation:
+// EndConversationMode clears that flag only while the interface still shows the conversation, so it can stay TRUE once
+// a conversation is over, and no script of the game reads it. The 2026-12-08 runs: after the sp125 call during a travel
+// in the cluster view it stayed TRUE for minutes, with no conversation shown, IsAbleToSave TRUE, and every later
+// autosave of the session held back.
+public function string SaveBlocked()
+{
+    local BioWorldInfo WI;
+    local BioPlayerController PC;
+    local MassEffectGuiManager Gui;
+    local string Reason;
+
+    WI = BioWorldInfo(WorldInfo);
+    PC = BioPlayerController(GetALocalPlayerController());
+    if (WI.CurrentGame == None || PC == None || PC.Pawn == None || WI.GetGlobalVariables() == None
+        || WI.GetGlobalVariables().GetInt(13) == 0)
+    {
+        return "no game, player, pawn or Active_World";
+    }
+    Gui = MassEffectGuiManager(PC.GetScaleFormManager());
+    if (Gui == None)
+    {
+        return "no interface manager";
+    }
+    if (PC.bCinematicMode || Gui.IsInConversation())
+    {
+        return "cinematic mode or a conversation";
+    }
+    if (WI.CurrentGame.m_bSavingGame || WI.CurrentGame.m_fAutoSaveGUITimer != 0.0)
+    {
+        return "the game is saving, or its last save notice still shows";
+    }
+    if (!WI.IsAbleToSave(Reason))
+    {
+        return "the game allows no save now" $ (Reason != "" ? " (" $ Reason $ ")" : "");
+    }
+    return "";
+}
+
+// Each active tick that the departure, the trip, the sink and the edge let through (Tick, after UpdatePadPrompt), at any
+// level. Only settled ticks count (MapSettled; the first tick after one that left Tick early is not one):
+// - SettledWorld takes int 13 when it is a system code or the opening's own place. A landing writes a planet code, so a
+//   close after a landing finds int 13 changed (AutoSaveInactive).
+// - An arrival is int 13 in another system than AutoSaveWorld: a pick at cluster view, a relay jump, a vanilla travel.
+//   Compared on settled ticks only, a jump's arrival comes after its landing, never during the relay movie (a save made
+//   then holds the destination too early and loads with no music). The system just left and entered again keeps int
+//   13, and so does a departure from a dock (the same system), so neither saves, as in ME2.
+// - The open or arrival save goes once the map has stood settled for AutoSaveSettle seconds and the game allows one
+//   (SaveBlocked). NoteKeptSpot has then noted the ship there, so the save carries that spot. While the game refuses,
+//   the save waits; a close replaces it.
+public function UpdateAutoSave(float DeltaTime)
+{
+    local int World;
+    local bool bSettled;
+
+    bSettled = AutoSaveTick == TickCount - 1 && MapSettled();
+    AutoSaveTick = TickCount;
+    if (!bSettled)
+    {
+        AutoSaveTime = 0.0;
+        return;
+    }
+    World = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+    if (World % 100 == 0 || World == AutoSaveWorld)
+    {
+        SettledWorld = World;
+    }
+    if (World / 100 != AutoSaveWorld / 100)
+    {
+        if (bAutoSaveOnMap)
+        {
+            SetAutoSave(EAutoSave.AS_Arrival, "Active_World " $ AutoSaveWorld $ " -> " $ World);
+        }
+        AutoSaveWorld = World;
+    }
+    if (AutoSave != EAutoSave.AS_Open && AutoSave != EAutoSave.AS_Arrival)
+    {
+        return;
+    }
+    AutoSaveTime += DeltaTime;
+    if (AutoSaveTime >= AutoSaveSettle && SaveBlocked() == "")
+    {
+        FireAutoSave();
+    }
+}
+
+// Each inactive tick (Tick's inactive branch, after StoreKeptSpot, before Cleanup clears GalaxyCam). The close makes the
+// close's save due: the opening's panel gone from the game's list, once per opening (ClosedPanel). The galaxy mode can
+// end a frame before the panel leaves (TakeBackClose: either one means the map closed), so the arm is not tied to the
+// first inactive tick (the only one with GalaxyCam still set): a panel that leaves within AutoSaveCloseLag seconds of it
+// is the close. A Kismet pause keeps the panel, so a landing, a dock, a departure or a call arms nothing, and a panel
+// that leaves later left after such a pause: an open or arrival save still due is then dropped, and no close save
+// comes. The close's save goes once the game allows one, no sooner than AutoSaveCloseDelay (the close's chain holds
+// cinematic mode: IsAbleToSave said no at 0.1 and 0.35 s, yes from about 0.8 s), and only while int 13 names no planet
+// the map was not settled at: a landing writes the planet's code and the game autosaves at the planet itself. The close
+// owns the deadline (AutoSaveCloseTimeout).
+public function AutoSaveInactive(float DeltaTime)
+{
+    local int World;
+    local string Why;
+
+    if (GalaxyCam != None)
+    {
+        MapEndTime = WorldInfo.RealTimeSeconds;
+    }
+    if (OpenPanel != None && OpenPanel != ClosedPanel && !PanelLive(OpenPanel))
+    {
+        ClosedPanel = OpenPanel;
+        if (WorldInfo.RealTimeSeconds - MapEndTime <= AutoSaveCloseLag)
+        {
+            SetAutoSave(EAutoSave.AS_Close, "the map closed at Active_World " $ SettledWorld);
+            return;
+        }
+    }
+    if (AutoSave == EAutoSave.AS_None)
+    {
+        return;
+    }
+    if (AutoSave != EAutoSave.AS_Close)
+    {
+        if (!PanelLive(OpenPanel))
+        {
+            SetAutoSave(EAutoSave.AS_None, "the map closed during a pause: no save");
+        }
+        return;
+    }
+    AutoSaveTime += DeltaTime;
+    World = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+    if (World != SettledWorld && World % 100 != 0)
+    {
+        SetAutoSave(EAutoSave.AS_None, "the map closed: no save, Active_World " $ SettledWorld $ " -> " $ World
+            $ " (a landing)");
+        return;
+    }
+    if (AutoSaveTime < AutoSaveCloseDelay)
+    {
+        return;
+    }
+    Why = SaveBlocked();
+    if (Why == "")
+    {
+        FireAutoSave();
+    }
+    else if (AutoSaveTime > AutoSaveCloseTimeout)
+    {
+        SetAutoSave(EAutoSave.AS_None, "the map closed: no save in " $ AutoSaveCloseTimeout $ " s, " $ Why);
+    }
+}
+
+// The save itself, once SaveBlocked() said "" (UpdateAutoSave, AutoSaveInactive). The kept spot goes into the plot first
+// (StoreKeptSpot), so the save carries it. Then, in this order: a game with no career (loaded from a developer slot)
+// gets no save, as the game would write a career-less _AutoSave file and its profile save can crash in such a session
+// (GalaxyMapNormandySettings.CanSaveProfile); the game's own Autosave option off (eOption 25, OPTION_TYPE_AUTO_SAVE)
+// gets none, as the game's own autosaves; a dry run (tests) gets none. Else AutoSave(TRUE, AutoSaveNotice), the call
+// BioSeqAct_AutoSave makes, with the game's saving box as AutoSaveNotice says: the write comes on the next frame.
+public function FireAutoSave()
+{
+    local BioWorldInfo WI;
+    local int Option;
+    local string What;
+    local string Result;
+
+    WI = BioWorldInfo(WorldInfo);
+    What = AutoSave == EAutoSave.AS_Open ? "the map opened"
+        : (AutoSave == EAutoSave.AS_Arrival ? ("arrival at Active_World " $ AutoSaveWorld) : "the map closed");
+    StoreKeptSpot("autosave, " $ What);
+    Option = 1;
+    if (WI.CurrentGame == None || WI.CurrentGame.m_sCharacterID == ""
+        || !Class'GalaxyMapNormandySettings'.static.CanSaveProfile(WI))
+    {
+        Result = "not written: no career in play (a developer save)";
+    }
+    else
+    {
+        if (WI.GetBioGamerProfile() != None)
+        {
+            WI.GetBioGamerProfile().GetOption(25, Option);
+        }
+        if (Option == 0)
+        {
+            Result = "not written: the game's Autosave option is off";
+        }
+        else if (bAutoSaveDryRun)
+        {
+            Result = "not written: dry run (test)";
+        }
+        else if (WI.CurrentGame.AutoSave(TRUE, AutoSaveNotice))
+        {
+            Result = "written";
+        }
+        else
+        {
+            Result = "not written: the game's AutoSave call said no";
+        }
+    }
+    SetAutoSave(EAutoSave.AS_None, What $ ": " $ Result $ " after " $ AutoSaveTime $ " s");
 }
 
 // A new opening (NoteOpening, new panel). The game always opens the map at Active_World: planet view when it names a
@@ -6360,6 +7079,7 @@ public function NoteOpening()
     SetLatePanelWatch(None, "a new opening, with no late planet panel in the last one");
     bVanillaOpening = GalaxyCam.m_nCurrentState == 1;
     bWasWaitingForBox = FALSE;
+    EndLockBox("a new opening");
     bPadPromptSet = FALSE;
     LogInternal("Map opened at level " $ GalaxyCam.m_nCurrentState $ ", Active_World "
         $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) $ (bVanillaOpening ? ": vanilla map in this opening" : ""),
@@ -6377,6 +7097,19 @@ public function NoteOpening()
         SetUndock(EUndock.UD_None, "the map opened again");
     }
     RepairUndockLinks();
+    // The open save, due once the map has settled (UpdateAutoSave); it replaces a close's save still due. With
+    // bAutoSaveOnMap off, that close's save goes: the map is open again. This opening's close is still to come.
+    ClosedPanel = None;
+    AutoSaveWorld = BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13);
+    SettledWorld = AutoSaveWorld;
+    if (bAutoSaveOnMap)
+    {
+        SetAutoSave(EAutoSave.AS_Open, "the map opened at Active_World " $ AutoSaveWorld);
+    }
+    else
+    {
+        SetAutoSave(EAutoSave.AS_None, "the map opened at Active_World " $ AutoSaveWorld $ ", bAutoSaveOnMap is off");
+    }
 }
 
 // Which gate the map needs now (EGate): cluster view of the Normandy's cluster with a relay, settled: Esc closes the map
@@ -6810,27 +7543,95 @@ public function string SinkMessage(byte Command)
     return Chr(1) $ Chr(Class'GalaxyMapNormandySink'.default.nHandlerID) $ Chr(Command);
 }
 
-// The pad's A prompt reads "Plot Mass Relay Jump" while the cursor is on the relay (the movie's controller clip, as the
-// movie's own updateControllerButton does, without its survey flag). Off again when the cursor leaves with nothing
-// selected; with something selected the movie has set A itself.
+// The pad's A prompt reads "Plot Mass Relay Jump" while the cursor is on the relay and the Normandy may travel
+// (TravelLockWhy), through the movie's controller clip, as the movie's own updateControllerButton does, without its
+// survey flag. The first write waits for the movie's InitializeGalaxyMapGui, which writes the bar itself (as SetPadB
+// waits); KeepPadA then puts A back while the cursor stays. Off again when the cursor leaves with nothing selected; with
+// something selected the movie has set A itself.
 public function UpdatePadPrompt()
 {
     local bool bWanted;
 
-    bWanted = Gate == EGate.G_RelayHover;
+    bWanted = Gate == EGate.G_RelayHover && TravelLockWhy() == "";
     if (bWanted == bPadPromptSet)
     {
+        if (bWanted)
+        {
+            KeepPadA(Handler.oPanel);
+        }
         return;
     }
     if (bWanted)
     {
+        if (!Handler.oPanel.GetVariableBool("_root.bInitializeGalaxy"))
+        {
+            return;
+        }
+        PadARepairs = 0;
+        bPadAStale = FALSE;
         SetPadButton(Handler.oPanel, TRUE);
+        ReadBackPadA(Handler.oPanel);
     }
     else if (GalaxyCam.m_pSelectedObject == None)
     {
         SetPadButton(Handler.oPanel, FALSE);
     }
     bPadPromptSet = bWanted;
+}
+
+// The game hides A again after UpdatePadPrompt's write when the map's selection state changes in the same frame: the
+// camera ticks after the director, and the movie's setSelectorState (from the camera's updateSystemSelectors) ends with
+// setButtonActive('A', <a name is selected>), FALSE on the relay. A reopen whose kept spot is on the relay does that
+// (2 of 2 tries on 2026-11-25: A showed no word until the cursor left the relay and came back). So while the prompt is
+// wanted, A is written again when its label clip is hidden, or when the read-back after the last write found another
+// word (bPadAStale), up to PadARepairsMax times from the first write, as KeepPadB does for X. While another panel or a
+// box has the focus (the game's save notice, a message box) the bar is the game's to fade: nothing is written and
+// nothing counted, and the check goes on once the map has the focus again.
+public function KeepPadA(BioSFPanel Panel)
+{
+    local BioPlayerController PC;
+    local string Text;
+    local bool bHidden;
+
+    if (PadARepairs >= PadARepairsMax)
+    {
+        return;
+    }
+    PC = BioPlayerController(GetALocalPlayerController());
+    if (PC == None || !GalaxyPanelHasFocus(PC))
+    {
+        return;
+    }
+    Text = PadClip(Panel, "A") $ ".Text";
+    bHidden = Panel.IsAvailable(Text) && !Panel.GetVariableBool(Text $ "._visible");
+    if (!bHidden && !bPadAStale)
+    {
+        return;
+    }
+    PadARepairs++;
+    if (bHidden)
+    {
+        LogInternal("Pad A: the game hid A on the relay, shown again (" $ PadARepairs $ " of at most " $ PadARepairsMax
+            $ ")", 'GalaxyMapNormandy');
+    }
+    else
+    {
+        LogInternal("Pad A: A read '" $ Panel.GetVariableString(Text $ ".TextInput.text") $ "', written again ("
+            $ PadARepairs $ " of at most " $ PadARepairsMax $ ")", 'GalaxyMapNormandy');
+    }
+    bPadAStale = FALSE;
+    SetPadButton(Panel, TRUE);
+    ReadBackPadA(Panel);
+}
+
+// One read of A's label right after a write of it (the movie's getButtonText reads Text.TextInput.text): another word
+// than RelayText marks it stale, and KeepPadA writes it again on the next tick.
+public function ReadBackPadA(BioSFPanel Panel)
+{
+    local string Text;
+
+    Text = PadClip(Panel, "A") $ ".Text";
+    bPadAStale = Panel.IsAvailable(Text) && Panel.GetVariableString(Text $ ".TextInput.text") != RelayText;
 }
 
 public function SetPadButton(BioSFPanel Panel, bool bShow)
@@ -6962,6 +7763,98 @@ public function bool BackClosed()
     return TRUE;
 }
 
+// Tests only (ETestPress): what a test calls to close the map, TP_Exit or TP_PadX. It only notes the press, for the
+// director's next tick (TakeTestPress); a press already waiting stays.
+public function AskTestPress(ETestPress Press)
+{
+    if (TestPress == ETestPress.TP_None)
+    {
+        SetTestPress(Press, "asked by a test");
+    }
+}
+
+// The only writer of TestPress (ETestPress); each change logs one "Test press:" line.
+public function SetTestPress(ETestPress NewPress, string Why)
+{
+    local ETestPress OldPress;
+
+    if (NewPress == TestPress)
+    {
+        return;
+    }
+    OldPress = TestPress;
+    TestPress = NewPress;
+    LogInternal("Test press: " $ GetEnum(Enum'ETestPress', OldPress) $ " -> " $ GetEnum(Enum'ETestPress', NewPress) $ " ("
+        $ Why $ ")", 'GalaxyMapNormandy');
+}
+
+// First in each tick while a test's press waits (tests only), so the press comes between two whole ticks: the press a
+// test asked for, made on the open map only (a closed or paused map drops it, and the test asks again), or the X
+// release a press that closed the map left for this tick (nothing goes to the map in the tick of its close). TRUE when
+// the press closed the map, or found its panel already on its way out: the tick stops there, as after Esc
+// (TakeBackClose, BackClosed), since nothing in it may touch the panel. Comments stay out of the function bodies here:
+// LEC keeps them in the compiled function, and this class loads at boot.
+public function bool TakeTestPress()
+{
+    local BioSFPanel Panel;
+    local SFXGameModeGalaxy Mode;
+
+    if (TestPress == ETestPress.TP_PadXRelease)
+    {
+        SendTestPad(FALSE);
+        SetTestPress(ETestPress.TP_None, "X released");
+        return FALSE;
+    }
+    Mode = FindGalaxyMode();
+    if (Mode == None || !Mode.bIsActive || Mode.GalaxyCam == None || Handler == None)
+    {
+        SetTestPress(ETestPress.TP_None, "not made: the map is closed or paused");
+        return FALSE;
+    }
+    Panel = Handler.oPanel;
+    if (!PanelLive(Panel))
+    {
+        SetTestPress(ETestPress.TP_None, "not made: the map's panel is on its way out");
+        return BackClosed();
+    }
+    if (TestPress == ETestPress.TP_Exit)
+    {
+        SetTestPress(ETestPress.TP_None, SendMovieCommand(Panel, CloseMessage()) ? "Exit sent"
+            : "the movie did not take the Exit");
+    }
+    else
+    {
+        SendTestPad(TRUE);
+        if (PanelLive(Panel))
+        {
+            SendTestPad(FALSE);
+            SetTestPress(ETestPress.TP_None, "X pressed and released");
+        }
+        else
+        {
+            SetTestPress(ETestPress.TP_PadXRelease, "X pressed, the map closed");
+        }
+    }
+    if (PanelLive(Panel) && Mode.bIsActive)
+    {
+        return FALSE;
+    }
+    return BackClosed();
+}
+
+// The controller's X (bPress) or its release, sent to the game's menus as the pad's binding sends it.
+public function SendTestPad(bool bPress)
+{
+    local BioPlayerController PC;
+
+    PC = BioPlayerController(GetALocalPlayerController());
+    if (PC != None && PC.GetScaleFormManager() != None)
+    {
+        PC.GetScaleFormManager().HandleInputEvent(bPress ? BioGuiEvents.BIOGUI_EVENT_BUTTON_X
+            : BioGuiEvents.BIOGUI_EVENT_BUTTON_X_RELEASE);
+    }
+}
+
 // The command the sink noted (GalaxyMapNormandySink), acted on here, in the director's tick. TRUE when it moved the map
 // to another level. Back in a close gate (SinkBackClose) never reaches SinkLatched (SinkCommand notes it apart): it is
 // taken just before, by TakeBackClose.
@@ -7032,8 +7925,11 @@ public function bool PressAllowed(string What, ERelayTrip WantedTrip, int Wanted
 }
 
 // The relay pressed (cursor on it): up to galaxy view, the cursor on the Normandy's cluster (UpdateRise, RiseChain).
+// Refused with the game's refusal sound while the Normandy is locked down (TravelLockWhy).
 public function bool RelayPress(string Source)
 {
+    local string Why;
+
     if (!PressAllowed("Relay press (" $ Source $ ")", ERelayTrip.RT_None, 3, OwnClusterActor(), FALSE))
     {
         return FALSE;
@@ -7049,6 +7945,14 @@ public function bool RelayPress(string Source)
     {
         LogInternal("Relay press (" $ Source $ ") refused: " $ GalaxyCam.m_pSelectedObject.Name $ " is selected",
             'GalaxyMapNormandy');
+        return FALSE;
+    }
+    // Before anything moves, as the game's map refuses a Select. FALSE as for the other refusals, so Press does not go
+    // on to the movie's Select.
+    Why = TravelLockWhy();
+    if (Why != "")
+    {
+        RefuseTravel("relay press, " $ Source, Why);
         return FALSE;
     }
     TripPanel = Handler.oPanel;
@@ -7102,12 +8006,14 @@ public function bool GalaxyBack(string Source)
 }
 
 // A pick of another system of the Normandy's cluster: the map's own Select, sent through the movie (its handler asks
-// with a box, SelectPrompt), and the box answered Yes in the same tick, before it is drawn (AcceptPrompt). The pick of
+// with a box, SelectPrompt), and the box answered Yes in the same tick, before it is drawn (AnswerPrompt). The pick of
 // the Normandy's own system needs no forward: Select stays vanilla for it (UpdateGate). Only SendMovieCommand, never the
-// sink, so it is checked against where the map is (AtOwnCluster), not against the gate.
+// sink, so it is checked against where the map is (AtOwnCluster), not against the gate. Refused with the game's refusal
+// sound, before the Select, while the Normandy is locked down (TravelLockWhy).
 public function ClusterPick(string Source)
 {
     local Actor Target;
+    local string Why;
 
     Target = OtherSystemSelected();
     if (!PressAllowed("System pick (" $ Source $ ")", ERelayTrip.RT_None, 2, Target, TRUE))
@@ -7120,6 +8026,12 @@ public function ClusterPick(string Source)
             'GalaxyMapNormandy');
         return;
     }
+    Why = TravelLockWhy();
+    if (Why != "")
+    {
+        RefuseTravel("system pick, " $ Source, Why);
+        return;
+    }
     if (!SendMovieCommand(Handler.oPanel, VanillaSelect()))
     {
         LogInternal("System pick (" $ Source $ "): the movie did not take the command", 'GalaxyMapNormandy');
@@ -7127,7 +8039,7 @@ public function ClusterPick(string Source)
     }
     if (Handler.m_bWaitingForMsgBox)
     {
-        if (AcceptPrompt("pick of " $ Target))
+        if (AnswerPrompt("pick of " $ Target, TRUE))
         {
             BeginEntry("pick of " $ Target);
         }
@@ -7139,27 +8051,96 @@ public function ClusterPick(string Source)
     }
 }
 
-// The backstop for the travel prompt inside the Normandy's cluster (the movie's own mouse path, a Select the gate did not
-// reach): on the frame the box comes up at cluster level, with no trip, it is answered Yes.
+// The backstop for the game's travel box at cluster level, with no trip running. While the Normandy is locked down
+// (TravelLockWhy) it is answered No in any cluster, relay or not, so no pick of the movie's own mouse path, and no pick
+// in a cluster the game zoomed into after a refused jump, carries the ship away; a vanilla opening (galaxy level) stays
+// the game's. That answer is tried on every tick the game waits on a box until one is found (ELockBox): a box missed on
+// the frame it came up would stay on screen for the player's Yes. Else, on the frame a box comes up in the Normandy's
+// cluster with a relay (a Select the gate did not reach), it is answered Yes, as ClusterPick answers it.
 public function UpdatePrompt()
 {
     local bool bWaiting;
+    local string Why;
 
     bWaiting = Handler.m_bWaitingForMsgBox;
-    if (bWaiting && !bWasWaitingForBox && RelayWanted() && Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 2
-        && ViewedCluster() == BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000 && HostActorAt() != None)
+    if (bWaiting && Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 2)
     {
-        if (AcceptPrompt("backstop"))
+        Why = TravelLockWhy();
+    }
+    if (Why != "" && !bVanillaOpening)
+    {
+        RefuseLockedBox(Why);
+    }
+    else
+    {
+        EndLockBox("no travel box waits now under the lockdown");
+        if (Why == "" && bWaiting && !bWasWaitingForBox && Trip == ERelayTrip.RT_None && GalaxyCam.m_nCurrentState == 2
+            && RelayWanted() && ViewedCluster() == BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000
+            && HostActorAt() != None)
         {
-            bWaiting = FALSE;
-            BeginEntry("travel prompt answered");
+            if (AnswerPrompt("backstop", TRUE))
+            {
+                bWaiting = FALSE;
+                BeginEntry("travel prompt answered");
+            }
         }
     }
     bWasWaitingForBox = bWaiting;
 }
 
-// Hides the travel prompt's box and answers it Yes (TravelConfirm), as the old build did. TRUE when a box was found.
-public function bool AcceptPrompt(string Why)
+// A tick on which the game waits on a travel box while the Normandy is locked down: the box is answered No as soon as
+// one is found, once per wait. The game's box is modal: until it stops waiting (UpdatePrompt then ends LB_Answered),
+// a tick that still finds the answered box listed leaves it alone, so it is never answered twice.
+public function RefuseLockedBox(string Why)
+{
+    if (LockBox == ELockBox.LB_Answered)
+    {
+        return;
+    }
+    if (FindMessageBox() == None)
+    {
+        LockBoxTicks++;
+        SetLockBox(ELockBox.LB_Searching, "the game waits on a travel box and none is listed yet; looked for again on"
+            $ " every tick");
+        return;
+    }
+    if (AnswerPrompt("backstop", FALSE))
+    {
+        SetLockBox(ELockBox.LB_Answered, LockBoxTicks > 0 ? ("found after " $ LockBoxTicks $ " ticks, answered No")
+            : "answered No");
+        LockBoxTicks = 0;
+        RefuseTravel("travel box, backstop", Why);
+    }
+}
+
+// The backstop has nothing to answer any more (UpdatePrompt, NoteOpening, Cleanup). A box still searched for was left
+// up: the line says so ("no message box found, left up", a failure line of the tests).
+public function EndLockBox(string Why)
+{
+    if (LockBox == ELockBox.LB_Searching)
+    {
+        Why = "no message box found, left up for " $ LockBoxTicks $ " ticks while the Normandy was locked down; " $ Why;
+    }
+    SetLockBox(ELockBox.LB_None, Why);
+    LockBoxTicks = 0;
+}
+
+// The only writer of LockBox. Each change logs one line that starts with "Travel box:".
+public function SetLockBox(ELockBox NewBox, string Why)
+{
+    if (NewBox == LockBox)
+    {
+        return;
+    }
+    LogInternal("Travel box: " $ GetEnum(Enum'ELockBox', LockBox) $ " -> " $ GetEnum(Enum'ELockBox', NewBox) $ " (" $ Why
+        $ ")", 'GalaxyMapNormandy');
+    LockBox = NewBox;
+}
+
+// Hides the travel box and answers it (TravelConfirm): Yes, as the old build did, or No, as the box's own No does (a
+// travel TravelLockWhy refused; the caller logs that). TRUE when a box was found. A No logs no "Travel prompt" line: the
+// tests read that line as a travel (travel_signs in tests/game/_gmn_travel.yaml).
+public function bool AnswerPrompt(string Why, bool bYes)
 {
     local BioSFHandler_MessageBox Box;
 
@@ -7170,17 +8151,28 @@ public function bool AcceptPrompt(string Why)
         return FALSE;
     }
     Box.HideMessageBox(TRUE);
-    Handler.TravelConfirm(TRUE, 0);
-    LogInternal("Travel prompt (" $ Why $ ") answered Yes", 'GalaxyMapNormandy');
+    Handler.TravelConfirm(bYes, 0);
+    if (bYes)
+    {
+        LogInternal("Travel prompt (" $ Why $ ") answered Yes", 'GalaxyMapNormandy');
+    }
     return TRUE;
 }
 
+// The first message box among the game's panels, the travel box when one is up. The game's save notice is a message box
+// too (BioSaveGame.m_CurrentSaveMessageBox), and it can come first in the list: AnswerPrompt then hid the notice and
+// answered a box it never touched. The travel box stayed on screen over a map that still moved, and the notice's timer,
+// which only the notice's own end clears, stopped every later autosave of the session, the game's own included, even
+// after a load (2026-12-08, 1 run in 4). So the notice is skipped. So is a panel on its way out (bToBeRemoved): a box
+// already answered and hidden, which a second answer would write to after its movie went.
 public function BioSFHandler_MessageBox FindMessageBox()
 {
     local BioPlayerController PC;
     local BioSFManager Manager;
     local BioSFPanel Item;
     local BioSFHandler ItemHandler;
+    local BioSFHandler_MessageBox Notice;
+    local BioSFHandler_MessageBox Box;
 
     PC = BioPlayerController(GetALocalPlayerController());
     Manager = PC != None ? PC.GetScaleFormManager() : None;
@@ -7188,25 +8180,59 @@ public function BioSFHandler_MessageBox FindMessageBox()
     {
         return None;
     }
+    if (BioWorldInfo(WorldInfo).CurrentGame != None)
+    {
+        Notice = BioWorldInfo(WorldInfo).CurrentGame.m_CurrentSaveMessageBox;
+    }
     foreach Manager.m_lstPanels(Item)
     {
-        if (Item == None)
+        if (Item == None || Item.bToBeRemoved)
         {
             continue;
         }
-        if (BioSFHandler_MessageBox(Item.m_DefaultHandler) != None)
+        Box = BioSFHandler_MessageBox(Item.m_DefaultHandler);
+        if (Box != None && Box != Notice)
         {
-            return BioSFHandler_MessageBox(Item.m_DefaultHandler);
+            return Box;
         }
         foreach Item.ScriptHandlers(ItemHandler)
         {
-            if (BioSFHandler_MessageBox(ItemHandler) != None)
+            Box = BioSFHandler_MessageBox(ItemHandler);
+            if (Box != None && Box != Notice)
             {
-                return BioSFHandler_MessageBox(ItemHandler);
+                return Box;
             }
         }
     }
     return None;
+}
+
+// Why no travel may start now, "" when it may: conditional LockdownConditional (791, the game's Normandy_Locked_Down,
+// !b3214 || (b3214 && b4388 && !b4392): before the Citadel's story is done, and from the grounding after Virmire to the
+// escape from the Citadel) is true; 0 turns the check off. The game keeps its lockdown off the map (STA30's airlock and
+// the mechanic's line; its map has no such gate), so a map reached anyway must not carry the ship away: the undock
+// (UndockWhy), the relay press (RelayPress), the pick inside the cluster (ClusterPick), the travel box's backstop
+// (UpdatePrompt) and the jump (FireJump) ask it, and the relay's A prompt (UpdatePadPrompt) and Enter button
+// (UpdateEnterButton) hide while it holds. The game's own routes stay the game's: a vanilla opening, Back to galaxy level
+// when the sink failed its self-test. Stateless: asked again at each use.
+public function string TravelLockWhy()
+{
+    if (LockdownConditional > 0 && BioWorldInfo(WorldInfo).CheckConditional(LockdownConditional, 0))
+    {
+        return "conditional " $ LockdownConditional $ " (Normandy_Locked_Down) is true";
+    }
+    return "";
+}
+
+// A travel TravelLockWhy refused: one log line per refusal, and the sound the game's map plays for a Select it refuses
+// (RefuseSound). Nothing else changes: the map stays where it is.
+public function RefuseTravel(string What, string Why)
+{
+    LogInternal("Travel refused (" $ What $ "): " $ Why, 'GalaxyMapNormandy');
+    if (RefuseSound != "" && Handler != None)
+    {
+        Handler.PlayGuiSoundString(RefuseSound);
+    }
 }
 
 // The travel is over and the map is back, at galaxy level with the first half of the zoom still to run. The player has
@@ -7351,11 +8377,21 @@ public function FireJump(float DeltaTime)
     local string Missing;
     local int Target;
     local int HostName;
+    local string Why;
 
     Cluster = GalaxyCam.m_pSelectedObject;
     Target = ClusterJumpWorld(Cluster);
     if (Target == 0)
     {
+        return;
+    }
+    // A lockdown that began after the relay press (RelayPress refuses one already there), before anything is written: no
+    // jump. UpdateTrip then ends the trip, and the game's own zoom into that cluster goes on, as for a cluster with no
+    // jump; a dive back to the relay is not tried. A travel box there is answered No (UpdatePrompt).
+    Why = TravelLockWhy();
+    if (Why != "")
+    {
+        RefuseTravel("relay to " $ Target $ ", the game zooms into the cluster", Why);
         return;
     }
     Globals = BioWorldInfo(WorldInfo).GetGlobalVariables();
@@ -7716,11 +8752,11 @@ public function bool FireUndock(string How, float DeltaTime)
 // event is searched once and kept in UndockTravel while the map is active (UndockInactive drops it), so a refusal never
 // walks the game's sequences again. A disabled event still answers CheckActivate TRUE and runs nothing, hence the
 // bEnabled test. The docked and the dock's own conditionals are read from the game, not from GMN's table: the first is
-// what the airlock reads. The lockdown wins: the game leaves a dock only by a travel pick, which the lockdown blocks.
-// Last, the dock's chain must be the game's where the departure goes through it. R1's and R2's outputs 2 must be the
-// game's (RepairUndockLinks put back any leftover of ours at the opening, so anything else is another mod), and
-// UndockingScene's compare must send outputs 1 and 3 (the systems differ) to the departure, each as one link to input
-// 0: a mod that sends them elsewhere removed the departure on purpose. R3 is optional, not checked.
+// what the airlock reads. The lockdown wins (TravelLockWhy): the game leaves a dock only by a travel pick, which the
+// lockdown blocks. Last, the dock's chain must be the game's where the departure goes through it. R1's and R2's outputs
+// 2 must be the game's (RepairUndockLinks put back any leftover of ours at the opening, so anything else is another
+// mod), and UndockingScene's compare must send outputs 1 and 3 (the systems differ) to the departure, each as one link
+// to input 0: a mod that sends them elsewhere removed the departure on purpose. R3 is optional, not checked.
 public function string UndockWhy(optional out bool bFixed)
 {
     local BioWorldInfo BWI;
@@ -7731,6 +8767,7 @@ public function string UndockWhy(optional out bool bFixed)
     local int Row;
     local int Mark;
     local int Output;
+    local string Why;
 
     bFixed = FALSE;
     BWI = BioWorldInfo(WorldInfo);
@@ -7764,9 +8801,10 @@ public function string UndockWhy(optional out bool bFixed)
     {
         return "conditional " $ DockedConditional $ " (Normandy_is_docked) is false";
     }
-    if (BWI.CheckConditional(LockdownConditional, 0))
+    Why = TravelLockWhy();
+    if (Why != "")
     {
-        return "conditional " $ LockdownConditional $ " (Normandy_Locked_Down) is true";
+        return Why;
     }
     if (!BWI.CheckConditional(Docks[Row].LeaveConditional, 0))
     {
@@ -8780,7 +9818,9 @@ public function Cleanup()
     {
         Relay.ReleaseAll();
     }
+    DropLines("the map paused or closed");
     bWasWaitingForBox = FALSE;
+    EndLockBox("the map paused or closed");
     HostTick = 0;
     HostActor = None;
     ClusterEvent = None;
@@ -8862,6 +9902,7 @@ public function SetSFXState(ESFXState NewState)
         {
             Relay.ReleaseAll();
         }
+        DropLines("the SFX package is let go");
         ReleaseSound(WhooshSound);
         ReleaseSound(OldWhooshSound);
         ReleaseSound(LoopSound);
@@ -8894,7 +9935,16 @@ public event function Destroyed()
     SetEdge(EEdge.EG_Off, "the director is destroyed");
     SetKeptSpot(EKeptSpot.KS_None, "the director is destroyed");
     SetLatePanelWatch(None, "the director is destroyed");
+    // The lines' clips off the map while the panel still runs; then nothing holds the lines' object or class.
+    DropLines("the director is destroyed");
     Cleanup();
+    if (Relay != None)
+    {
+        Relay.Lines = None;
+    }
+    Lines = None;
+    LinesClass = None;
+    SetMissionLink(EMissionLink.ML_None, "the director is destroyed");
     if (LinksPanel != None)
     {
         UpdateTravelLinks(TRUE);
@@ -8905,6 +9955,9 @@ public event function Destroyed()
     }
     Sink = None;
     SinkPanel = None;
+    // A save still due goes with the director; the kept spot's copy in the save stays as it is (StoreKeptSpot).
+    SetAutoSave(EAutoSave.AS_None, "the director is destroyed");
+    SetTestPress(ETestPress.TP_None, "the director is destroyed");
     Super.Destroyed();
 }
 
@@ -8914,6 +9967,8 @@ defaultproperties
     BackVanillaLabel = "$136914"
     PadCancelLabel = "$168246"
     PadXRepairsMax = 5
+    LinesClassPath = "GalaxyMapNormandy_NOR10.GalaxyMapNormandyMissions.GalaxyMapNormandyMissionLines"
+    PadARepairsMax = 5
     ShipScale = 0.06
     SystemShipScale = 0.0375
     ChaseSpeed = 10.0
@@ -8998,6 +10053,7 @@ defaultproperties
     ButtonAttachDelay = 1.0
     ButtonShrinkTime = 1.0
     ButtonHoverSound = "PCMouseHover"
+    RefuseSound = "GuiError"
     OrbitLabel = "Enter Orbit"
     SystemLabel = "Enter System"
     ScanLabel = "Scan"
@@ -9068,6 +10124,14 @@ defaultproperties
     bRememberSpot = TRUE
     bSpotFromPlanetView = TRUE
     SpotTimeout = 2.0
+    bAutoSave = TRUE
+    bAutoSaveOnMap = TRUE
+    AutoSaveNotice = TRUE
+    AutoSaveSettle = 0.5
+    AutoSaveCloseDelay = 0.5
+    AutoSaveCloseTimeout = 6.0
+    AutoSaveCloseLag = 0.5
+    CloseStreamOpPath = "BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.BioSeqAct_SetStreamingState_2"
     bUndockOnZoomOut = TRUE
     Docks = ({World = 10101, MapName = "BIOA_STA00", DepartureLevel = "BIOA_STA30_02_CIN", LeaveConditional = 1187}, {World = 80101, MapName = "BIOA_ICE00", DepartureLevel = "BIOA_ICE20_01leave_DSG", LeaveConditional = 1189}, {World = 110101, MapName = "BIOA_WAR00", DepartureLevel = "BIOA_WAR20_01_CIN", LeaveConditional = 1188})
     DockedConditional = 1042
