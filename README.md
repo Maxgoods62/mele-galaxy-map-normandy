@@ -4,7 +4,9 @@ Galaxy Map Normandy is a mod for Mass Effect 1 in the Legendary Edition (LE1). O
 takes the place of the orange cursor ring, as in Mass Effect 2 and 3. It shows at cluster and system level. The ship
 follows the cursor and turns toward where it flies. Its engines glow and trail blue light as in Mass Effect 2, and its
 sound is made from the Mass Effect 3 travel sound. The mouse works as in Mass Effect 2, with its Enter Orbit button.
-The controller keeps the normal game's controls. The mass relays work as in Mass Effect 2 and 3.
+The controller keeps the normal game's controls. The mass relays work as in Mass Effect 2 and 3. Small blue boxes under
+the names on the map list the missions waiting there, in the journal's own words, and the game autosaves when the map
+opens, when the ship reaches another system and when the map closes ([docs/using.md](docs/using.md#mission-lines)).
 
 Download the 7z file from the
 [Nexus Mods page](https://www.nexusmods.com/masseffectlegendaryedition/mods/3538). You can also build the mod from this
@@ -66,18 +68,20 @@ zooming out of the planet's view leaves the dock, with the game's departure scen
 
 ## Settings
 
-Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate,
-response and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system
-view have separate settings, except for the volume. The Mass relay movie row turns the movie off: the jump still
-happens, with no movie. The Mass relay size row makes the relay smaller or bigger, from 50% to 200%. Your choices
-hold for every save and apply the next time the map opens. Details: [docs/using.md](docs/using.md#settings).
+Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate, response
+and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system view have
+separate settings, except for the volume. The Mass relay movie row turns the movie off: the jump still happens, with no
+movie. The Mass relay size row makes the relay smaller or bigger, from 50% to 200%. The Mission lines row turns the
+mission boxes off. Your choices hold for every save and apply the next time the map opens. Details:
+[docs/using.md](docs/using.md#settings).
 
 ## Compatibility
 
 - The mod adds the DLC folder `DLC_MOD_GalaxyMapNormandy`, with mount priority 7422.
 - It leaves alone the galaxy map files that the Community Patch changes, such as `BIOA_NOR10_03_GM_LAY`.
 - With Galaxy Map Trackers (LE1), v1.5 could show a wrong mission name over the Normandy's system after a jump. v1.5.1
-  hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. That mod was not run with the mass relays.
+  hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. That mod was not run with the mass relays or
+  the mission lines.
 - The DLC folder name and the mount priority are not registered with ME3Tweaks yet.
 
 ## Known issues

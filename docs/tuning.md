@@ -14,7 +14,8 @@ with the height of your screen.
 
 The Galaxy Map Normandy page of the Mod Settings Menu has four settings for each map level, and Flight sound volume for
 both. Each one multiplies a director value. The page's Mass relay movie row is not a director value: it changes the
-map's travel scene ([Mass relays](#mass-relays)).
+map's travel scene ([Mass relays](#mass-relays)). Neither is its Mission lines row: it picks the object the director
+makes for the mission lines at each opening ([Mission lines](#mission-lines)).
 
 | Setting | At cluster level | In system view |
 |---|---|---|
@@ -459,6 +460,8 @@ the jump, and the map then dives into that cluster's relay system, with the ship
 | `bRelayInDive` | `TRUE` | on or off | Draws the relay during that zoom, and during the zoom into the relay system when it is picked at cluster level, as Mass Effect 2 does. Off, it shows once the zoom ends |
 | `GalaxyMapPath` | the `GalaxyMap` sequence | object path | Where the director reads the `ClusterTransition` event's Kismet |
 | `RelayLabel` | `"Plot Mass Relay Jump"` | text | The Enter button and the A prompt on the relay if string 74220035 is empty |
+| `PadARepairsMax` | `5` | count | With the cursor on the relay, how many times the director shows Plot Mass Relay Jump on A again after the game blanks it, from its first write |
+| `RefuseSound` | `"GuiError"` | sound | Plays when the director refuses a travel while the Normandy is locked down (`LockdownConditional`, [Leaving a dock](#leaving-a-dock)): the sound the game's map plays for a Select it refuses. `""` is silent |
 | `TravelScenePath` | the `TravelScene` sequence | object path | Where the director changes the movie and flyby links |
 | `TraceTime` | `0.0` | seconds | For tests: logs one line per frame for this long at 60 frames a second, with the camera and its place, the trip, the gate, the edge, the kept spot, the undock, the ship (`shown` or `hidden`, and where), the star (`centre`), the zoom's start, step and rotation (`zl`, `zd`, `zr`), the camera's eased place (`last`), the view's rotation (`povrot`), the `ClusterTransition` event's `bEnabled` and `TriggerCount` (`cte`), the landing's spot (`land`), the entry's spot during its zoom (`eplace`), the map cursor's draw scale (`rscale`), the trip the dive came from (`dtrip`) and the camera's planar pitch (`pitch`) |
 
@@ -663,12 +666,12 @@ line that contains `made no clip`.
 ## Where the map opens
 
 The map opens where the ship was left at cluster or system level, or at the planet whose view was open, as in Mass
-Effect 2.
-[how-it-works.md](how-it-works.md#where-the-map-opens) says how.
+Effect 2. The spot also goes into the save, in plot ints 752 to 756, and a load takes it back while the ship has not
+travelled. [how-it-works.md](how-it-works.md#where-the-map-opens) says how.
 
 | Value | Default | Unit | What it does |
 |---|---|---|---|
-| `bRememberSpot` | `TRUE` | on or off | Opens the map again where the ship was left. Off, the map opens where the game puts it, and the spot kept so far is dropped |
+| `bRememberSpot` | `TRUE` | on or off | Opens the map again where the ship was left. Off, the map opens where the game puts it, the spot kept so far is dropped, and a load does not take the save's spot |
 | `bSpotFromPlanetView` | `TRUE` | on or off | After a landing, or docked with `bUndockOnZoomOut` off, the game opens the map in planet view. On, the map leaves it for the spot. Off, a planet-view opening drops the spot. Docked with `bUndockOnZoomOut` on, the map keeps the planet view either way |
 | `SpotTimeout` | `2.0` | seconds | Longest wait, in seconds of open map, for the map's first settled tick. Past it the map stays where the game opened it |
 
@@ -682,7 +685,7 @@ scene, and the Normandy is no longer docked. [how-it-works.md](how-it-works.md#l
 | `bUndockOnZoomOut` | `TRUE` | on or off | Turns the undock on. Off, Zoom Out at a dock goes up to system view with the ship docked, as in the normal game, and a docked opening goes to the kept spot again (`bSpotFromPlanetView`) |
 | `Docks` | 3 rows | list | The docks the departure scene knows, one row each: `World`, the dock planet's `Active_World` (10101, 80101, 110101); `MapName`, the persistent map docked there (`BIOA_STA00`, `BIOA_ICE00`, `BIOA_WAR00`); `DepartureLevel`, the level that holds its departure (`BIOA_STA30_02_CIN`, `BIOA_ICE20_01leave_DSG`, `BIOA_WAR20_01_CIN`); `LeaveConditional`, the conditional `UndockingScene` checks for it (1187, 1189, 1188) |
 | `DockedConditional` | `1042` | conditional | The game's `Normandy_is_docked`, which the airlock reads. No undock while it is false |
-| `LockdownConditional` | `791` | conditional | The game's `Normandy_Locked_Down`. No undock while it is true |
+| `LockdownConditional` | `791` | conditional | The game's `Normandy_Locked_Down`. No undock, relay press, pick inside the cluster or jump while it is true ([how-it-works.md](how-it-works.md#locked-down)); 0 turns the check off |
 | `UndockSentTimeout` | `2.0` | seconds | Longest wait, in seconds of active map, for the map's pause once the departure is sent, and for its Resume when the map is active during the departure. Past it the undock ends, and the plot goes back if the departure has not started |
 | `UndockRetryInterval` | `0.1` | seconds | Time between two runs of the checks while they refuse, in a docked planet view |
 | `UndockAwayLogTime` | `60.0` | seconds | One log line when the departure has not ended this long after it was sent. Nothing is undone |
@@ -693,6 +696,68 @@ planet view applies on the next tick; a departure already sent runs to its end. 
 open map cannot change (the map, its levels, its Kismet) runs again only at the next opening, so close the map and open
 it again after a change to `Docks` or `UndockScenePath`. Each change of the undock logs a line that starts with
 `Undock:`.
+
+## Autosaves
+
+The game's own autosave when the map opens, on arrival in another system and when the map closes.
+[how-it-works.md](how-it-works.md#autosaves) says how.
+
+| Value | Default | Unit | What it does |
+|---|---|---|---|
+| `bAutoSave` | `TRUE` | on or off | Turns all of the mod's autosaves on. The game's own Autosave option off, or a game with no career, also stops them |
+| `bAutoSaveOnMap` | `TRUE` | on or off | Also saves when the map opens and on arrival in another system, with the map open. Off, only the close saves |
+| `AutoSaveNotice` | `TRUE` | on or off | Shows the game's saving box with each save |
+| `AutoSaveSettle` | `0.5` | seconds | How long the open map stands settled before the open or arrival save |
+| `AutoSaveCloseDelay` | `0.5` | seconds | The close's save comes no sooner than this after the close |
+| `AutoSaveCloseTimeout` | `6.0` | seconds | The close's save is dropped when the game still refuses a save this long after the close |
+| `AutoSaveCloseLag` | `0.5` | seconds | How long after the galaxy mode ends the map's panel may leave and still count as the close. A panel that leaves later left after a Kismet pause, which makes no save |
+| `CloseStreamOpPath` | the map's `BioSeqAct_SetStreamingState_2` | object path | The map's own close step that streams its deck out, which the director runs once after a load of a save made with the map open |
+
+The director reads these each time it uses them. Each change of the autosave state logs a line that starts with
+`Autosave:`, and its last line says whether the save was written and, if not, why. `bAutoSaveDryRun`, false, is for
+tests: with it on, every check runs and nothing is written.
+
+## Mission lines
+
+The blue boxes under the names on the map that list the missions waiting there.
+[how-it-works.md](how-it-works.md#mission-lines) says how. The director has one value for them:
+
+| Value | Default | Unit | What it does |
+|---|---|---|---|
+| `LinesClassPath` | `GalaxyMapNormandy_NOR10.GalaxyMapNormandyMissions.GalaxyMapNormandyMissionLines` | object path | The lines' class, which the director looks for once, at its first tick |
+
+`bMissionLinesForceOff`, false, is for tests: on, the map draws no lines from its next tick, whatever the player's
+setting, and the profile is not changed.
+
+The rest belong to the lines object, of the class `GalaxyMapNormandyMissionLines` in
+[`src/missions/GalaxyMapNormandyMissionLines.uc`](../src/missions/GalaxyMapNormandyMissionLines.uc), with its defaults
+at the end of that file. The director makes it the first time the map opens, and a new one each time the lines turn on
+or off, so its name can change: `live_get` on the director with `property` set to `Lines` gives its path. With the
+lines off the object is a plain `GalaxyMapNormandyLinesBase` and has none of these values. A change applies at once
+while the map is open, and lasts until the object is replaced or the Normandy's level loads again.
+
+| Value | Default | Unit | What it does |
+|---|---|---|---|
+| `MaxLines` | `3` | count | The most boxes under a place, the last one "+N more" when more missions wait |
+| `SelectedMaxLines` | `6` | count | The same for the place under the cursor |
+| `EdgeMaxLines` | `2` | count | The same on an arrow at the system's edge |
+| `bOwnBanners` | `TRUE` | on or off | Draws the name of a place with missions whose name the map does not show, in a blue banner of the mod's own |
+| `LineFrame` | `3` | banner frame | The frame of the map's `PlanetName` symbol for a box: the blue sub box alone |
+| `NameFrame` | `4` | banner frame | The frame for the mod's own name banner: blue, as the map's banner of a place not selected |
+| `LinePitch` | `35.0` | clip units | The distance from one box to the next |
+| `LineMaxWidth` | `476.0` | clip units | Words wider than this are squeezed sideways; 476 is the widest box's room |
+| `LineShrinkMin` | `0.75` | share | The least the squeeze keeps of the words' width |
+| `RecheckSeconds` | `2.0` | seconds | How often the missions are checked again while the map is calm |
+| `NativeScanInterval` | `0.2` | seconds | How often the map's own banners are read, besides each change of the cursor's object |
+| `AttachBudget` | `8` | count | The most clips made or filled in one frame |
+| `ClipAttachTries` | `3` | count | Failed tries per clip and map panel before it is left out |
+| `ClipAttachDelay` | `1.0` | seconds | Wait between two tries |
+| `MoveEpsilon` | `0.5` | stage units | A place's boxes move only when they are more than this off |
+| `MoreFallback` | `"+{0} more"` | text | The last box's words if string 74220072 is empty |
+
+`ClipScale`, `SubOffsets`, `StageWidth`, `StageHeight`, `OffStage` and `BannerFrames` are the relay's numbers for the
+map's movie, and `ScanLevel` and `RelayHostWorld` are where the object starts; leave them as they are. Each change of
+what waits where logs a line that starts with `Missions:`.
 
 ## Values to read
 
@@ -718,6 +783,12 @@ its level loads again.
 | `Edge` | Where the system's edge is, from `EG_Off` to `EG_Landing` |
 | `KeptSpot` | Where the kept spot is: `KS_None`, `KS_Noted`, `KS_Waiting` or `KS_Placed` |
 | `KeptLevel`, `KeptWorld` | The kept spot's level (2 cluster, 3 system) and the `Active_World` it was noted with |
+| `AutoSave` | The autosave due: `AS_None`, `AS_Open`, `AS_Arrival` or `AS_Close` |
+| `bSaveRead` | `true` once this director has read what the save holds (the music, the streaming and the spot) |
+| `MissionLink` | Whether the lines' class was found: `ML_None` (not looked for yet), `ML_Level` or `ML_Missing` |
+| `Lines` | The mission lines' object of this opening |
+| `LockBox` | The travel box while the Normandy is locked down: `LB_None`, `LB_Searching` or `LB_Answered` |
+| `PadARepairs` | How many times A was shown again on the relay in this hover |
 | `LatePanelWatch` | After a cut out of planet view, the map's panel, watched for the game's planet panel that comes late; `None` when nothing is watched |
 | `Undock` | Where leaving a dock is: `UD_None`, `UD_Watching`, `UD_Sent` or `UD_Away` |
 | `PadAPanel` | After a departure, the map's panel whose controller A prompt is hidden while the map zooms out of the dock planet's view; `None` when A is the game's |

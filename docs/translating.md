@@ -22,7 +22,7 @@ lists them. Your files replace this mod's files whole, so an id they lack should
 them again from the new version's files. Files made from v1.1 or earlier lack 74220023 and 74220024 (Flight sound
 volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
 74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5 or
-earlier also 74220034 to 74220037 (the mass relay).
+earlier also 74220034 to 74220037 (the mass relay) and 74220070 to 74220072 (the mission lines).
 
 ## The files
 
@@ -46,9 +46,9 @@ A game reads the file of the code it runs
 the same ids in each language.
 
 Each setting has a name, shown on its row and as the title of the pane on the right and of its step page, and a
-description, shown in that pane. Mass relay movie has no step page: its row shows 74220032 (On) or 74220033 (Off).
-These hold the game's own words for On and Off, string ids 184267 and 184268 in your language's game files. The
-description, 74220031, names the Off word too: keep the two the same.
+description, shown in that pane. Mass relay movie and Mission lines have no step page: their rows show 74220032 (On)
+or 74220033 (Off). These hold the game's own words for On and Off, string ids 184267 and 184268 in your language's game
+files. The descriptions, 74220031 and 74220071, name the Off word too: keep them the same.
 
 | Id | Where it shows | English |
 |---|---|---|
@@ -90,10 +90,17 @@ description, 74220031, names the Off word too: keep the two the same.
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |
 | 74220037 | its description | Size of the mass relay in system view. |
+| 74220070 | a setting's name | Mission lines |
+| 74220071 | its description | Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines. |
+| 74220072 | the last box of a place's mission lines on the galaxy map, when more missions wait there than the boxes show | +{0} more |
 
 In 74220028 and 74220029, `{0}` is the number. Write a percent as the game does in your language: English writes 100%,
 French 100 % with a no-break space (U+00A0) before the %. Never use U+202F, the narrow no-break space: the game's fonts
 lack it.
+
+In 74220072, `{0}` is how many more missions wait there, which the code writes in digits only, such as 2. Put it where
+your language wants it. The box is as wide as the widest of the map's blue boxes; longer words are squeezed sideways,
+to no less than three quarters of their width.
 
 As the subtitle of a step page, the mod's name has a line about 459 pixels wide: keep it about as long as "Galaxy Map
 Normandy".
@@ -109,8 +116,12 @@ squad selection box) and X reads 136915 (Exit). Where B does nothing (cluster le
 circle), the bar shows no B. If the mod's handler fails its self-test, B reads 136915 (Exit) in system view. Elsewhere B
 is the game's own, 136914 (Zoom Out).
 
-Ids 74220038 to 74229999 are kept for this mod's later strings, and 74220020 is retired: leave them out of your
-files.
+The mission lines are the game's own words too: each box is the journal's title for a mission's current step, and a
+name banner the mod draws is the game's name for that cluster or system, both read from the game's talk tables in the
+language it runs. Only the Mission lines row and the "+{0} more" box are this mod's strings.
+
+Ids 74220038 to 74220069 and 74220073 to 74229999 are kept for this mod's later strings, and 74220020 is retired:
+leave them out of your files.
 
 ## When a string is missing
 
@@ -121,6 +132,9 @@ If 74220028 or 74220029 has no `{0}`, the pages use the English pattern, and the
 `Percent pattern`. If 74220034 is empty, the relay's banners show `Mass Relay`, and the log has the line
 `Relay look: string 74220034 gave '': English stands in (Mass Relay)`. If 74220035 is empty, the button on the relay
 shows `Plot Mass Relay Jump`, and the log has the line `Enter button: string 74220035 gave nothing: English stands in`.
+If 74220072 is empty, the last mission box reads the English `+{0} more` with the number in it, and the log has the line
+`Missions: string 74220072 gave '': English stands in (+{0} more)`. If it has no `{0}`, the box shows your words with
+no number.
 
 If 74220025, 74220026 or 74220027 is empty or missing from the file the game reads, the button shows the English word,
 and the log has a line with `Enter button: strings`. The Enter button narrows down the cause:
@@ -173,8 +187,13 @@ On 2026-11-28, in LE1, with a male Shepard and M3 starting the game:
   showed the Mass relay movie row's Russian name and Off value from the copy.
 - An English game with the same test mod showed this mod's English words.
 
-Still untested: the Mass relay movie row in languages other than English, French and Russian, its description and On
-value in Russian, the Mass relay size row and the relay's words in languages other than English and French, the
-arrows' banners in languages other than English, the controller's B and X labels and its A prompt on the relay in
-languages other than English and French, the Scan word with a translation, the cases under
-[When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as untested.
+On 2026-12-08 and 2026-12-09, in English games, the mission lines showed the game's own journal titles, such as
+Noveria: Peak 15, and a name banner of the mod's own showed the game's name for Strenuus.
+
+Still untested: the Mission lines row in any language, the "+{0} more" box on the screen (an English game drew one, by
+its log, with no picture), the mission lines in languages other than English, the Mass relay movie row in languages
+other than English, French and Russian, its description and On value in Russian, the Mass relay size row and the relay's
+words in languages other than English and French, the arrows' banners in languages other than English, the controller's
+B and X labels and its A prompt on the relay in languages other than English and French, the Scan word with a
+translation, the cases under [When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as
+untested.

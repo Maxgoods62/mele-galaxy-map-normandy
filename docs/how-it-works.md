@@ -11,9 +11,9 @@ The build makes these packages (`.pcc` files, which hold the game's objects):
 
 | Package | Holds | Loaded |
 |---|---|---|
-| `Startup_MOD_GalaxyMapNormandy` | the director, the relay's look, the sink handler, the ship light, the settings helper | at startup |
-| `DLC_MOD_GalaxyMapNormandy_GlobalTlk*` | the mod's name, the settings strings, the number patterns, the button's words and the relay's words, one per language code, with two talk tables each (`GlobalTlk_tlk` and `GlobalTlk_tlk_M`) | at startup |
-| `GalaxyMapNormandy_NOR10` | an empty level with one director actor | with the Normandy's levels |
+| `Startup_MOD_GalaxyMapNormandy` | the director, the relay's look, the sink handler, the ship light, the settings helper, the base class of the mission lines | at startup |
+| `DLC_MOD_GalaxyMapNormandy_GlobalTlk*` | the mod's name, the settings strings, the number patterns, the button's words, the relay's words and the "+{0} more" box, one per language code, with two talk tables each (`GlobalTlk_tlk` and `GlobalTlk_tlk_M`) | at startup |
+| `GalaxyMapNormandy_NOR10` | an empty level with one director actor, and the package `GalaxyMapNormandyMissions`: the mission lines' class and their table ([Mission lines](#mission-lines)) | with the Normandy's levels |
 | `GalaxyMapNormandy_SFX` | the SR-1 mesh, the engine trail, the sound cues, the relay's model, core, glow and flare sprites, the arrow of the system's edge | by the director, while the galaxy map is open: it lets go when the map closes, once the flight sounds have faded, and the game frees the package at its next garbage collection |
 | `ModSettings_Submenus_GalaxyMapNormandy` | the settings pages | when the player opens them |
 
@@ -26,11 +26,30 @@ with every level whose name starts with `BIOA_NOR10`.
 The director is an actor, an object in a level that runs every frame. It leaves the game's galaxy map handler in
 place, because a subclass of that handler broke zooming out of the planet view.
 
+What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-09: the startup package 279,064 bytes and
+the English talk table 4,698, against a limit of 300,000 for the startup package that `build.sh` checks. The relay
+work had brought the startup package to 252,629 bytes; the rest of this release adds:
+
+| Part | Bytes |
+|---|---|
+| Autosaves and the spot in the save ([Autosaves](#autosaves)) | 9,064 |
+| Mission lines: the base class 3,562, the director's hooks 3,164, the relay's 2,166, the setting 428 | 9,320 |
+| The lockdown and the relay's A prompt ([Locked down](#locked-down)) | 4,318 |
+| Director code these share (the tick, cleanup, the class and its defaults) | 1,989 |
+| The tests' presses (`AskTestPress`, [tests/game](../tests/game/README.md)) | 1,740 |
+| Other | 4 |
+
+The mission lines' own class and table, 89,306 bytes, are in `GalaxyMapNormandy_NOR10` and load only with the
+Normandy's levels.
+
 ## Each frame while the map is open
 
 The director ticks after the input is read and before the galaxy camera moves the cursor, the orange ring
-(`TG_PostAsyncWork`). While the map is closed, it only cleans up, and drops the spot where the map would open again
-when the Normandy travels ([Where the map opens](#where-the-map-opens)).
+(`TG_PostAsyncWork`). While the map is closed, it only cleans up, drops the spot where the map would open again when
+the Normandy travels ([Where the map opens](#where-the-map-opens)), writes the spot into the plot table, makes the
+close's autosave ([Autosaves](#autosaves)), and, once per director (a load makes a new one), repairs what a save made
+with the map open left on ([After a load](#after-a-load)).
 
 The map has four levels: galaxy, cluster, system and planet. At cluster and system level, the director spawns the
 ship and hides the ring's mesh. It scales the camera's cursor speed (`m_fMovementScalar`) by its own flight speed and
@@ -355,12 +374,13 @@ leaves a dock when the player zooms out of the dock planet's view ([Leaving a do
 the undock scene only when that did not happen.
 
 The director starts that same travel at the pick of another cluster, in `RT_Galaxy` only, on the first frame of the
-game's zoom into it (`FireJump`). It sets plot int 13 to the cluster's relay system and plot int 105
-(`Current_Galaxy_Viewing`) to the same cluster and system. As the game does for a system pick, it then turns
-`WorldInfo.bPlayersOnly` off and activates the `SystemTransition` event. The map pauses on the next frame, still at
-galaxy level, so the cluster does not show before the undock scene or the movie. The pause keeps the zoom where it
-was, and the dive starts from there when the travel ends. With the movie off, undocked and with no arrival event, the
-travel pauses and resumes the map within one frame, and the director sees only that plot int 45 has changed.
+game's zoom into it (`FireJump`). While the Normandy is locked down, `FireJump` refuses before it writes anything, and
+the game's zoom into the cluster goes on ([Locked down](#locked-down)). Otherwise it sets plot int 13 to the cluster's
+relay system and plot int 105 (`Current_Galaxy_Viewing`) to the same cluster and system. As the game does for a system
+pick, it then turns `WorldInfo.bPlayersOnly` off and activates the `SystemTransition` event. The map pauses on the next
+frame, still at galaxy level, so the cluster does not show before the undock scene or the movie. The pause keeps the
+zoom where it was, and the dive starts from there when the travel ends. With the movie off, undocked and with no arrival
+event, the travel pauses and resumes the map within one frame, and the director sees only that plot int 45 has changed.
 
 The game blurs its zoom with a Matinee of 1.09 s that the pick starts (the `ZoomTransition` event of
 `BIOA_NOR10_03_GM_LAY`): the blur is strongest in the middle, where the cluster replaces the galaxy. Kismet goes on
@@ -406,9 +426,20 @@ puts the game's strings back on a panel that is still live (`DropGate`).
 | `G_GalaxyReturn` | galaxy level, reached through the relay | to the sink (11): back to the relay | to the sink (11) while the Normandy's cluster is selected |
 
 `leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. In
-`G_RelayHover` the director also turns on the controller's A prompt with string 74220035 (`setButtonActive`,
-`setButtonText`). It was seen on 2026-11-25, in English and French, with the controller's bar switched on by script.
-`SetGate` also sets the controller's B prompt ([The controller's B](#the-controllers-b)).
+`G_RelayHover`, unless the Normandy is locked down, the director also turns on the controller's A prompt with string
+74220035 (`UpdatePadPrompt`, through `setButtonActive` and `setButtonText`). It was seen on 2026-11-25, in English and
+French, with the controller's bar switched on by script. `SetGate` also sets the controller's B prompt ([The
+controller's B](#the-controllers-b)).
+
+The camera ticks after the director, and the movie's `setSelectorState` ends with `setButtonActive('A', <a name is
+selected>)`, which is false on the relay. After a reopen with the cursor on the relay, that blanked A right after the
+director's single write, and A stayed blank until the cursor left the relay. So the director now waits for
+`_root.bInitializeGalaxy` before its first write, reads A back after each write (`ReadBackPadA`), and on later ticks
+shows A again whenever the game hid it or another word was read back (`KeepPadA`), at most `PadARepairsMax` (5) times
+from the first write. While another panel or a box has the focus (a message box, the game's saving box), it writes and
+counts nothing. Each repair logs a line that starts with `Pad A:`. Tested on 2026-12-08 and 2026-12-09 in English, in
+the in-game tests and in a career game at Pax and Widow: A read Plot Mass Relay Jump from the first read after the
+opening.
 
 The sink is `GalaxyMapNormandySink`, a `BioSFHandler` with handler id 90. The director adds it once to each new map
 panel, at the end of its handler list, because the camera reads the first handler. The game hands a command to the
@@ -497,18 +528,26 @@ with the same cleanup as an X close; B and Esc at galaxy level went back to the 
 level; the bar after a close and a reopen, and after a jump; and `bSinkProven` forced off at `G_SystemClose`, where B
 read Exit and closed the map. Esc and Enter sent back to back on the relay closed the map with no pull-out, but that
 both came in one frame is not proven. After a reopen on the relay, A had no label in 2 of 2 tries, until the cursor left
-the relay and came back. That comes from `UpdatePadPrompt`, which this work did not change. With the bar switched on by
-script while the map was in mouse mode, the Enter button was drawn over A's label; with a real controller the button
-should hide (not tested). The same day the rule was checked by hand with a real Xbox controller. Not run: the close
-sounds, the mouse in the close gates and the swapped layout.
+the relay and came back; `KeepPadA` fixes that ([Back and Select: the gate](#back-and-select-the-gate)). With the bar
+switched on by script while the map was in mouse mode, the Enter button was drawn over A's label; with a real controller
+the button should hide (not tested). The same day the rule was checked by hand with a real Xbox controller. Not run: the
+close sounds, the mouse in the close gates and the swapped layout.
 
 #### Inside a cluster
 
 A pick of another system of the Normandy's cluster goes through `ClusterPick`. The director sends the game's own
 Select through the movie, and the handler puts up the travel prompt. In the same tick, before the box is drawn, the
-director hides the box (`HideMessageBox`) and answers Yes (`TravelConfirm(TRUE, 0)`). Frame captures on 2026-11-12
-showed no frame of the box. This does not need the sink. `UpdatePrompt` is a backstop for the movie's own mouse path:
-a box that comes up at cluster level of the Normandy's cluster, with no trip, gets the same answer.
+director hides the box (`HideMessageBox`) and answers Yes (`AnswerPrompt`, which calls `TravelConfirm(TRUE, 0)`).
+Frame captures on 2026-11-12 showed no frame of the box. This does not need the sink. `UpdatePrompt` is a backstop for
+the movie's own mouse path: a box that comes up at cluster level of the Normandy's cluster, with no trip, gets the same
+answer. While the Normandy is locked down, both answer No instead ([Locked down](#locked-down)).
+
+`FindMessageBox` finds the box among the handlers of the game's message box panel. It passes over the game's saving
+box (`CurrentGame.m_CurrentSaveMessageBox`) and any panel on its way out (`bToBeRemoved`). In a study on 2026-12-08,
+before this check, a save written 12 ms after a pick left the travel box on the screen (1 run in 4), and every autosave
+after that did nothing for the rest of the session, a load included. The likely cause: the director found the saving
+box first and answered it. With the check, ten rounds of picks made right as a save was written all travelled, and no
+box stayed up; `SAVE-08` in the in-game tests checks that the saving box is passed over.
 
 `TravelScene` holds two rows that the director rewires each time the map becomes active (`UpdateTravelLinks`),
 outputs 1 and 3 of each:
@@ -526,6 +565,35 @@ else is another mod's change of the scene, left alone and logged once. Each op i
 be in the scene: `UndockingScene` has a `SeqCond_CompareInt_0` too. When the map closes, both rows get their vanilla
 targets back. A pause leaves them, because the scene runs during the travel's pause. Loading the level restores them
 too.
+
+#### Locked down
+
+Conditional 791 (`Normandy_Locked_Down`, `!b3214 || (b3214 && b4388 && !b4392)`) is true before the first Citadel story
+is over and from the grounding after Virmire to the escape from the Citadel. The game keeps its lockdown off the map
+itself (the airlock and the mechanic), and its map has no such check. The mod's travel does not go through the game's
+checks, so a map reached anyway would carry the ship away. `TravelLockWhy` asks the conditional each time it is needed
+(`LockdownConditional`; 0 turns the check off) and keeps no state. While it holds:
+
+- `RelayPress` refuses the press on the relay, and `ClusterPick` the pick of another system, before anything is sent;
+- `FireJump` refuses the jump when the lockdown began after the relay press, at galaxy level: the trip ends, and the
+  game's own zoom into the picked cluster goes on, as for a cluster with no jump;
+- `UpdatePrompt` answers No to a travel box at cluster level, in any cluster, with no trip running (a box of the movie's
+  own mouse path, or one in a cluster the game zoomed into after a refused jump). The game can list its box a frame
+  late, so the director looks for it on every tick the game waits on one until it finds it (`ELockBox`: `LB_None`,
+  `LB_Searching`, `LB_Answered`; `SetLockBox` is the only writer and logs `Travel box:`). A wait that ends with no box
+  found logs `no message box found, left up`, which the in-game tests count as a failure;
+- the Enter button and the A prompt on the relay stay hidden;
+- `UndockWhy` refuses the departure ([Leaving a dock](#leaving-a-dock)).
+
+Each refusal logs `Travel refused (<what>): conditional 791 (Normandy_Locked_Down) is true` and plays `RefuseSound`
+(`GuiError`, the sound the game's map plays for a Select it refuses) through the handler. The map stays where it is. A
+vanilla opening (galaxy level) and the game's own Back stay the game's.
+
+Tested on 2026-12-08 and 2026-12-09 in English, with bool 4388 set in memory: the relay in Widow at the Citadel's dock,
+picks of Strenuus by Enter and by a scripted click with the game's travel box answered No, and a lockdown started at
+galaxy level, in the in-game tests; and in a career game, where a pick of a cluster only zoomed in and the system pick's
+box was answered No before any frame drew it. The `GuiError` cue started each time; the game was muted, so nobody heard
+it. Not run: a real post-Virmire save, a real mouse click and a real controller.
 
 #### The relay's look
 
@@ -871,12 +939,42 @@ that starts with `Spot:`.
 
 The spot is dropped in these cases:
 
-- int 13 changes: a move to another system of the cluster, a jump, or a plot change;
+- int 13 changes: a move to another system of the cluster, a jump, a landing, or a plot change;
 - the map opens with another int 13, or at galaxy level (`bVanillaOpening`);
 - the director is destroyed.
 
-The director lives in the Normandy's level, so a save load, or leaving the ship, forgets the spot. Keeping it in the
-save would need plot values of the mod's own, and it has none.
+#### The spot in the save
+
+The director lives in the Normandy's level, so a load, a landing or a dock makes a new one, which knows nothing. So the
+spot also goes into the plot table, which every save holds, in five plot ints of the mod's own, 752 to 756:
+
+| Int | Holds |
+|---|---|
+| 752 | the level: 0 none, 2 cluster view, 3 system view; any other value reads as none |
+| 753 | int 13 when the spot was noted |
+| 754, 755 | the ship's offset from the level's centre object, in tenths of a map unit, signed |
+| 756 | the ship's yaw without the map's `YawOffset`, `(KeptYaw - YawOffset) & 65535` |
+
+`StoreKeptSpot` is their only writer. It runs on the first closed tick after the map closes or pauses (the game saves
+only with the map closed), when `DropStaleSpot` sees int 13 change, and before each of the mod's autosaves
+([Autosaves](#autosaves)). It writes only what changed, 752 last on a set and first on a clear, never while int 13 reads
+0 (a load clears the plot table first), never on every frame (each plot write runs the plot's listeners) and never from
+`Destroyed`, and logs `Spot: in the save (...)` or `Spot: none in the save (...)`.
+
+A new director reads the save once (`TakeSavedState`, below): it waits for int 13, for the pawn, and up to 10 s for the
+end of cinematic mode. Then `TakeStoredSpot` takes the spot as `KS_Noted` when 752 is 2 or 3, 753 equals int 13 and
+`bRememberSpot` is on, with the line `Spot: KS_None -> KS_Noted (from the save: ...)`. Otherwise the ship has travelled
+since, the line says `the save's spot ... is not kept: int 13 is <n>`, and the block is cleared. From there the spot is
+the session's kept spot, and the next opening puts it back as above. A save from v1.5 or before holds 0 in 752.
+
+A second landing on the planet int 13 already names keeps the spot from the first, so the map opens beside that planet
+in system view. That gap is accepted.
+
+On 2026-12-08, 752 to 759 were free in the game's data, in the installed mods and in the known lists of mod plot ids.
+The mod uses 752 to 756, keeps 757 to 759 free, and keeps 760 to 779 for later work. Tested on 2026-12-08 and 2026-12-09
+in the in-game tests, by making the director read the save's values again (`bSaveRead` false) in system view and in
+cluster view, and with 753 set to another system; and in a career game, where the close and arrival autosaves wrote 752
+to 756. Not run: a real load of such a save.
 
 The restore fails open. In any of these cases the state goes back to `KS_Noted` with a log line that contains `fail
 open`:
@@ -952,8 +1050,8 @@ The checks (`UndockWhy`), in this order:
 - int 13 is a dock of `Docks`;
 - no relay trip, no system edge, no kept spot being put back, no message box, and a player pawn;
 - conditional 1042 (`Normandy_is_docked`, which the airlock reads) is true;
-- conditional 791 (`Normandy_Locked_Down`) is false. The game leaves a dock only by a travel pick, which its lockdown
-  blocks, so a Zoom Out does not get past it either;
+- conditional 791 (`Normandy_Locked_Down`) is false (`TravelLockWhy`, [Locked down](#locked-down)). The game leaves a
+  dock only by a travel pick, which its lockdown blocks, so a Zoom Out does not get past it either;
 - the dock's own conditional (1187, 1189 or 1188) is true, or `UndockingScene` would play no scene;
 - the persistent map is the dock's, and the departure level is in its streaming levels;
 - the `SystemTransition` event is found, leads only to `SeqAct_Gate_5`, and is enabled, and that gate is open;
@@ -1157,6 +1255,217 @@ covered a close while the map is paused for the departure.
 Not run: a real controller; a real mouse click on Zoom Out; Alt+Tab and the Steam overlay during the departure; and A
 pressed while it is hidden.
 
+### Autosaves
+
+[using.md](using.md#autosaves) says what the player sees. Mass Effect 2 and 3 autosave when their map opens, on entry
+into another system, on a relay jump and when the map closes. LE1's map Kismet has no save op, and the game never saved
+on a map travel. The director makes the game's own autosave, the call `BioSeqAct_AutoSave` makes:
+`CurrentGame.AutoSave(TRUE, AutoSaveNotice)`, into the career's single autosave slot. In a study on 2026-12-08 that call
+wrote in under 0.1 s, and it checked nothing: it wrote during the relay movie, and 0.35 s after a close, both times
+while the game's own `IsAbleToSave` said no. So the director makes the checks itself.
+
+The autosave is one state, `EAutoSave`. `SetAutoSave` is its only writer, and each change logs a line that starts with
+`Autosave:`. A later state replaces a waiting one, so one save covers both. Nothing changes the game before the save
+itself, so no state has anything to undo.
+
+| State | Armed | Fires |
+|---|---|---|
+| `AS_None` | | |
+| `AS_Open` | at the end of `NoteOpening`, with `bAutoSave` and `bAutoSaveOnMap` on | after `AutoSaveSettle` (0.5 s) of settled ticks |
+| `AS_Arrival` | on a settled tick where int 13 / 100 differs from `AutoSaveWorld`, the system the map opened or last arrived in | the same |
+| `AS_Close` | on the first closed tick, when the opening's panel left the game's list within `AutoSaveCloseLag` (0.5 s) of the galaxy mode's end | `AutoSaveCloseDelay` (0.5 s) after the close, once `SaveBlocked` gives no reason; dropped after `AutoSaveCloseTimeout` (6 s) |
+
+A settled tick (`MapSettled`) has no pause, no zoom, no message box, no relay trip, no departure sent or under way, no
+edge being built, left, entered or landed on, and no kept spot waiting or being placed. An unsettled tick starts the
+wait again. So an arrival's save comes after the landing, after the relay movie, and after the system's own Kismet,
+such as a call, which pauses the map. It never comes during the movie: the jump writes int 13 before the movie, and in
+the study a save made then loaded with no music. A move out past the edge and back into the same system keeps int 13,
+and a departure from a dock keeps the system, so neither is an arrival.
+
+A Kismet pause keeps the map's panel, so a departure, a landing's travel or a call arms no close save. A panel that
+leaves later than `AutoSaveCloseLag` after the mode's end left after such a pause, and logs `the map closed during a
+pause: no save`. A landing writes a planet code into int 13: when int 13 names a planet other than the last settled
+place, the close save is dropped with `(a landing)`, since the game saves on the planet.
+
+`SaveBlocked` gives the reason a save must wait, or nothing: no game, player, pawn or `Active_World`; no interface
+manager; cinematic mode or a conversation (`MassEffectGuiManager.IsInConversation`); the game saving, or its last saving
+box still up (`m_bSavingGame`, `m_fAutoSaveGUITimer`); or the game's `IsAbleToSave` saying no. Then `FireAutoSave`:
+
+1. writes the spot into the plot table (`StoreKeptSpot`, [The spot in the save](#the-spot-in-the-save));
+2. writes nothing when the game in play has no career in the profile, as after a load from a developer slot: `not
+   written: no career in play (a developer save)`. The game's own save reads the career list then, and that crashed
+   the game once ([Settings](#settings));
+3. writes nothing when the game's Autosave option (option 25, `OPTION_TYPE_AUTO_SAVE`) is off;
+4. writes nothing when `bAutoSaveDryRun` is on, which only the tests set;
+5. else calls `AutoSave`, and logs `written` or `the game's AutoSave call said no`.
+
+It logs one line, such as `Autosave: AS_Open -> AS_None (the map opened: written after 0.5011 s)`.
+
+With `AutoSaveNotice` on, the game shows its saving box with each save, for about 0.3 to 0.4 s by its timer. The travel
+box's search passes it over ([Inside a cluster](#inside-a-cluster)), and `KeepPadA` writes nothing while it has the
+focus.
+
+#### After a load
+
+A save made with the map open, the open and arrival saves, holds what the map had on. A new director reads the game's
+state once (`TakeSavedState`): it waits for int 13, the pawn, and up to 10 s for the end of cinematic mode, and logs
+`Save state: read after <n> ticks, Active_World <w>`. With the map closed (no galaxy mode and no map panel, paused or
+not), it puts back what the map's close does:
+
+- Music: int 74 (`CurrentMusicState`) at 8 is the galaxy map's music. The close sets 0 (`SeqAct_SetInt` #5698,
+  "Restore default music"), and the deck's `BioMusicVolume` reads int 74 on a 1 s timer, so the ship's music comes
+  back. The line is `Music: int 74 was 8 (the galaxy map's music) with the map closed; set to 0 as the map's close
+  does`.
+- Streaming: `stream_GalaxyMap` on keeps the map's deck in and other rooms out. The director runs the map's own close
+  step, `CloseStreamOpPath`: Kismet #1133 in `BIOA_NOR10_03_DSG`, sequence `GalaxyMap`, `BioSeqAct_SetStreamingState_2`
+  ("Unload in the Galaxy Map"). It never makes a copy: that step also touches the level's streaming trigger again and
+  runs LE1CP's Sideloader. A missing or changed step is logged and left alone. Its loads can show LE1's Loading box for
+  a moment.
+
+With the map open, or still in cinematic mode after 10 s, it repairs nothing and says why. Then it takes the spot from
+the save ([The spot in the save](#the-spot-in-the-save)). Without the repair, a save made with the map open loaded with
+the galaxy map's music in the CIC and the lower deck unloaded, until the map was opened and closed once (study of
+2026-12-08). A save from an older build is put right the same way.
+
+#### What was tested
+
+In LE1 on 2026-12-08 and 2026-12-09, in a career game in English: the open save, written 0.50 s after the map settled;
+arrival saves from Pax to Strenuus and back, 0.50 s after the landing, with ints 752 to 756 set; jumps with the relay
+movie on and off, with nothing written during the movie and the save after the landing; no save for a pick of the ship's
+own system or for a departure from a dock; close saves 0.50 s after Esc in Widow's system view and after the
+controller's X in Noveria's planet view, with cinematic mode off; and, with option 25 set to 0 in memory, no save at
+all. In ten rounds of picks made right as a save was written, every pick travelled, no box stayed up, and 31 saves were
+written. The in-game tests check each save decision and when it comes, in the log, while the career guard and the dry
+run stop the write; the repair after a load was run by setting int 74 to 8 and running the map's opening step by hand,
+then making the director read the state again (`bSaveRead` false). A manual repair in the study brought `mus_normandy_1`
+back about 2.4 s after the step, and the ride down in the elevator and the comm room were as usual. Not run: a load of
+any of the mod's saves, a close from Better Normandy Cockpit's seat, a landing, and keys pressed while the saving box
+shows.
+
+### Mission lines
+
+[using.md](using.md#mission-lines) says what the player sees. LE1 keeps no list of what waits where that script can
+read: the journal's quest maps are native. So the build makes one.
+
+#### The data
+
+[`src/missions/places.tsv`](../src/missions/places.tsv) is made by hand: one line per place where a journal quest
+waits, with the quest's open tasks that wait there, the place (a planet `ccsspp`, a system `ccss00` or a cluster
+`cc0000`), a plot bool that takes the place off once true, and the evidence. It has 91 places for 76 quests.
+`tools/missions/goals.py` reads the quest maps and the galaxy map's tables from the game's backup, LE1CP 2.0 and
+Pinnacle Station (DLC_MOD_Vegas 2.2.1), through the toolkit's lectool and mele-mcp, and writes `quests.tsv`, `goals.tsv`
+(333 goals) and `worlds.tsv` beside it; those are committed, and the build never reads the game's quest maps. At build
+time `tools/missions/make_table.py` checks the four files and writes `build/missions/GalaxyMapNormandyMissionTable.uc`,
+an abstract class whose defaults hold two arrays:
+
+- `Places`, in display order (main missions first, then quest id, then place): the quest, a bit mask of its tasks, the
+  place, the until bool, up to two gates, the quest's goals, and whether the quest is in the journal's Missions tab.
+  A gate is one of the map's own conditional tests for the place: its `UsablePlanet` (landing) test, or the `Visible`
+  test of its planet, system or cluster row. 52 places have one, such as the Citadel (F836), Noveria (F1009), Virmire
+  (F1008 and F699), Feros (F981), Ilos (F1007), Therum (F1402) and Depot Sigma (F1717 and F1237);
+- `Goals`: each goal's conditional or bool, and its title's string id.
+
+The build stops, naming the file and line, on a quest missing from `goals.tsv`, a task past 30 or a Complete task, an
+unknown place, a goal after the first with no test, a goal with both tests, or an empty English title. `--mutations`
+breaks a copy of the data in each of those ways and checks that each is caught; all 14 were.
+
+#### Where the code lives
+
+The lines' class, `GalaxyMapNormandyMissionLines`, is compiled with the table into the package
+`GalaxyMapNormandyMissions` inside `GalaxyMapNormandy_NOR10.pcc`, so the Sideloader loads it with the Normandy and
+nothing of it loads at boot (89,306 bytes of DataSize, 38,400 of it the table). It extends `GalaxyMapNormandyLinesBase`,
+a small class in the startup package. The level package carries a copy of that base class, which the game resolves to
+the one in memory, and the lines' class names neither the director's nor the relay's class, which would pull copies of
+them in; `build.sh` checks both.
+
+At its first tick each director looks for the class by its path, `LinesClassPath`, and keeps it (`EMissionLink`:
+`ML_None`, `ML_Level` found, `ML_Missing` not found; `SetMissionLink` logs `Missions: link`). On each tick of the open
+map, right after the relay's helper, it checks the lines object's class (`UpdateLinesClass`): that class while the
+player's setting is on, the tests' knob `bMissionLinesForceOff` is off and the opening is not vanilla, else a plain
+`GalaxyMapNormandyLinesBase`, which draws nothing. An object of the other class lets go of its clips and is replaced.
+Either way the relay notes on that object, every frame, where each stack of its banners ends (`NoteStack`), so what
+hangs under a stack can follow it (`StackEnd`). Each new object logs `Missions: <object> draws the mission lines` or
+`draws none: <why>`. Each HUD draw runs `ClearStacks`, then the relay's `Draw`, then `DrawLines`.
+
+#### What waits where
+
+`Recompute` takes one snapshot of the plot table and the journal (`SFXSaveGame.SavePlotData`, read only, as Quest
+Tracker reads it). A place is lit when its quest is in the journal, the quest's latest task is one of the place's
+tasks, its until bool is not set, and its gates pass (`CheckConditional`). A quest that is not installed, such as
+Pinnacle Station's without it, has no journal entry, so its tests are not run. The line's words are the title of the
+quest's latest goal whose test is true, else of its first goal, as Quest Tracker picks it, read from the talk tables:
+the game's own words in every language. A title that reads empty gives no line and is logged once.
+
+The data is one state, `EMissionData` (`MD_None`, `MD_Dirty`, `MD_Fresh`; `SetData` logs `Missions:`). It is worked out
+on the first tick the lines are wanted after an opening, a Kismet pause (an arrival's call) or a new map panel, and
+again every `RecheckSeconds` (2 s) while the map is calm. Only a change is logged: `Missions: + quest <q> at <place>
+(<words>)`, `- quest`, or `* quest ... now reads`.
+
+#### Where they hang
+
+At galaxy view the places are the clusters the map shows (actors tagged `ClusterNN` in the camera's
+`m_pScaleformObjects`), at cluster view the shown systems of that cluster (`SystemNN`), and in system view the relay's
+edge banners, each for the system its arrow points to. A planet's line shows under its system, and under its cluster at
+galaxy view; a cluster's own line shows only at galaxy view. Each place's lines hang under the first of these drawn in
+that frame:
+
+1. a stack of the relay's for the place: the relay system's Mass Relay and planet boxes at cluster view (that place
+   never falls through), or an edge arrow's banner in system view;
+2. the map's own banner of the place, `_root.PlanetName<k>`, found as the relay finds its system's banner;
+3. with `bOwnBanners` on, a name banner of the mod's own, named from the map's cluster or system table.
+
+No line repeats words already shown above it: the relay's boxes, the sub line of the map's banner, where Galaxy Map
+Trackers writes its words, or the place's name. A place shows at most `MaxLines` (3), the place under the cursor
+`SelectedMaxLines` (6) and an arrow `EdgeMaxLines` (2). Past that, the last box reads string 74220072 with the count put
+in by `Repl` (digits only); an empty string gives the English `MoreFallback` and a log line.
+
+#### The clips
+
+A line is a copy of the movie's own `PlanetName` symbol on frame 3 (`LineFrame`), with only its blue sub box shown, as
+the relay's Mass Relay box; a name banner uses frame 4 (`NameFrame`). Each place's boxes sit in one empty clip of their
+own (a container), so a frame moves one clip per place. The mod keeps Scaleform depths 1042000 to 1042199: containers
+`gmnMis0` to `gmnMis63` at 1042000 to 1042063 (`_root.createEmptyMovieClip`), boxes `l0` to `l7` inside each,
+`LinePitch` (35) apart (`attachMovie("PlanetName", ...)`), and name banners `gmnMisName0` to `gmnMisName15` at 1042100
+to 1042115. A study on 2026-12-08 proved the container route on the map's panel. Clips are made when first needed, at
+most `AttachBudget` (8) a frame, with `ClipAttachTries` (3) tries `ClipAttachDelay` (1 s) apart. Words wider than
+`LineMaxWidth` (476) are squeezed sideways in their field, to no less than `LineShrinkMin` (75%), and the field keeps
+its left edge. Each container and box is one state, `EMissionClip` (`MC_None`, `MC_Hidden`, `MC_Shown`), with `SetClip`
+and `SetBox` its only writers.
+
+The lines hide in any frame where the camera zooms, the map is paused or a trip runs. The panel is checked once a
+frame (`FramePanel`): a call on a closed movie's panel crashes the game (0x1aead0). A close, a Kismet pause, a change of
+class or the director's end takes every clip out of a panel that still runs and marks the data dirty
+(`ReleaseLines`); a new panel at the next opening starts with no clips.
+
+#### What was tested
+
+In LE1 on 2026-12-08 and 2026-12-09, in English. The in-game tests give the game the Noveria quest "Quarantine" (bool
+2606) and check the lines at galaxy view, at cluster view under the relay's stack, and on the edge arrows in Pax and in
+Strenuus; that a close takes every clip out and the next opening brings them back; that the arrival call's mission gets
+its line after a jump and after a move inside the cluster; that the lines off leave a plain base object and no clip; and
+the cost per frame, `ML-08`: 5.723 ms a frame with the lines on and 5.724 ms off, at about 175 frames a second, so no
+measurable cost (earlier runs: -0.005 and +0.000 ms). A test title wider than the widest box was squeezed to 83.6% and
+started where the other boxes did. A career game showed Pax's Mass Relay, Noveria, Noveria: Peak 15 and Noveria:
+Matriarch Benezia, Strenuus with Missing Person under a name banner of the mod's own, and a cluster with four missions
+at galaxy view; 73 closes of the cluster view with lines crashed nothing. Not run: other languages (the look of long
+Russian or Japanese titles), a picture of the edge arrows' lines (the test shots missed the arrows; the log and the
+movie's clips were checked), the settings row, and Galaxy Map Trackers.
+
+### Plot values
+
+What the mod reads and writes in the plot table, which every save holds:
+
+| Value | Read | Written |
+|---|---|---|
+| int 13 `Active_World` | where the ship is, everywhere | the jump and the departure ([The jump](#the-jump), [Leaving a dock](#leaving-a-dock)) |
+| int 45 `Previous_Active_World` | the end of a travel | never (the game's travel writes it) |
+| int 74 `CurrentMusicState` | after a load | after a load, 8 to 0 ([After a load](#after-a-load)) |
+| int 105 `Current_Galaxy_Viewing` | the departure's checks | the jump and the departure |
+| ints 752 to 756 | after a load | the kept spot ([The spot in the save](#the-spot-in-the-save)) |
+| conditional 791 `Normandy_Locked_Down` | before each travel | |
+| conditionals 1042, 1187, 1188, 1189 | the departure's checks | |
+| quest progress, the mission table's bools and conditionals | the mission lines | |
+
 ### Mouse and controller
 
 The controller keeps the game's own control, apart from what the gate changes ([Back and Select: the
@@ -1208,7 +1517,8 @@ ship size, and slots 104 to 107 hold the same four for system view, each as a pe
 109 holds the flight sound volume plus 1, so that 0% can be stored. In those nine slots, 0 or a missing slot means
 100%. Slot 108 is 1 when the mass relay movie is off, and 0 or missing when it is on. Slot 110 holds the mass relay's
 size in percent. Only 50 to 200 in steps of 25 counts there; anything else, 0 and a missing slot included, reads as
-100%, so a value another mod left in the slot cannot size the relay. LE1CP keeps its FOV in slot 0.
+100%, so a value another mod left in the slot cannot size the relay. Slot 111 is 1 when the mission lines are off, and
+0 or missing when they are on. LE1CP keeps its FOV in slot 0.
 The game has one profile, so a choice holds for every career and save.
 
 The game writes the profile file only now and then, so the menu writes it after each change, as the Options screen
@@ -1223,9 +1533,11 @@ base class is LE1CP's `ModSettingsSubmenu`. The menu package carries a copy of i
 patch's own class ([ASSETS.md](ASSETS.md#the-community-patch-settings-page-class)).
 
 The strings are in [`src/tlk/`](../src/tlk), one file for each of the eight languages. Each line is a string id, a
-tab and the text, in UTF-8, and lines that start with `#` are comments. The ids are 74220000 to 74220037, and they
-start with 7422, the mod's mount. 74220020 is no longer used. Every file must have exactly the ids of `INT.tsv`, or the
-build stops.
+tab and the text, in UTF-8, and lines that start with `#` are comments. The ids are 74220000 to 74220037 and 74220070
+to 74220072, and they start with 7422, the mod's mount. 74220020 is no longer used, 74220038 to 74220069 are kept for
+later strings, and 74220073 to 74220079 for the mission lines. Every file must have exactly the ids of `INT.tsv`, or the
+build stops. The mission lines' own words are the game's journal titles and place names, read from its talk tables, so
+they need no ids here.
 
 The page classes use a string as `$<id>`, and the `.m3cd` row uses 74220000 for its name and 74220022 for its
 description. When a field has literal text, the menu shows it instead of the string id, so a word that should follow
@@ -1259,6 +1571,11 @@ plays a loop wave once, so the director restarts each loop with a crossfade. [tu
 | `src/GalaxyMapNormandyDirector.uc` | the director, with its values in `defaultproperties` | [tuning.md](tuning.md) |
 | `src/GalaxyMapNormandyRelay.uc` | the relay's look: model, flare, glow and banners, and the banners of the system's edge | [tuning.md](tuning.md#the-relays-look) |
 | `src/GalaxyMapNormandySink.uc` | the handler that takes the movie's presses for the director | |
+| `src/GalaxyMapNormandyLinesBase.uc` | the startup part of the mission lines: where the relay's stacks end | [Mission lines](#mission-lines) |
+| `src/missions/GalaxyMapNormandyMissionLines.uc` | the mission lines, compiled into `GalaxyMapNormandy_NOR10` | [tuning.md](tuning.md#mission-lines) |
+| `src/missions/places.tsv` | where each journal quest waits, made by hand | [Mission lines](#the-data) |
+| `src/missions/quests.tsv`, `goals.tsv`, `worlds.tsv` | the quests, goals and places that `places.tsv` names, made by `tools/missions/goals.py` from the game | [Mission lines](#the-data) |
+| `tools/missions/goals.py`, `make_table.py` | read the game's journal data; check the data and write the mission table at build time | [Mission lines](#the-data) |
 | `src/GalaxyMapNormandyShipLight.uc` | the ship's sky light | |
 | `src/GalaxyMapNormandySettings.uc` | the settings in the gamer profile | |
 | `src/ModSettingsSubmenu_*.uc` | the settings page, and the steps of one setting | |
@@ -1285,4 +1602,5 @@ releases work and how to check a download.
 
 No package or sound file is in git, and neither are `build/` and `dist/`. The packages are build output, and
 `GalaxyMapNormandy_SFX` holds content taken from the games. The menu package holds LE1CP's class. `build.sh` makes
-them from the player's own game files, which [ASSETS.md](ASSETS.md) lists. `build.env` holds one machine's paths.
+them from the player's own game files, which [ASSETS.md](ASSETS.md) lists. The mission table class is build output
+too (`build/missions/`). `build.env` holds one machine's paths.

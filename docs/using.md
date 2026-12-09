@@ -16,9 +16,15 @@ levels, and the way you travel from one cluster to another:
   ([Mass relays](#mass-relays)).
 - A system has an edge, as in Mass Effect 2: a green circle that you fly past to leave the system
   ([The system's edge](#the-systems-edge)).
-- The map opens where you left the ship, as in Mass Effect 2 ([Where the map opens](#where-the-map-opens)).
+- The map opens where you left the ship, as in Mass Effect 2, and your saves keep that spot
+  ([Where the map opens](#where-the-map-opens)).
 - At a dock, Zoom Out in the planet's view leaves the dock, with the game's scene of the Normandy leaving
   ([Leave a dock](#leave-a-dock)).
+- Small blue boxes under the names on the map list the missions that wait there, in the journal's own words
+  ([Mission lines](#mission-lines)).
+- The game autosaves when the map opens, when the ship reaches another system, and when the map closes, as in Mass
+  Effect 2 ([Autosaves](#autosaves)).
+- While the Normandy is locked down, the map takes the ship nowhere ([Locked down](#locked-down)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
 ship flies. The name labels stay. At galaxy level and in planet view, there is no ship: the marker shows at galaxy
@@ -47,10 +53,10 @@ The controller's X still closes the map with the ship docked. With keyboard and 
 button or key that closes the map, as in the normal game, so leaving that view with Zoom Out also leaves the dock. You
 cannot look around the galaxy from a dock without leaving it.
 
-While the game has the Normandy locked down, Zoom Out at a dock works as in the normal game, and the ship stays
-docked. It does the same when the mod cannot start the scene, for example because another mod changed the map's travel
-scenes ([Zoom Out did not leave the dock](#zoom-out-did-not-leave-the-dock)). In the view of any other planet, Zoom
-Out works as in the normal game.
+While the game has the Normandy locked down, Zoom Out at a dock works as in the normal game, and the ship stays docked
+([Locked down](#locked-down)). It does the same when the mod cannot start the scene, for example because another mod
+changed the map's travel scenes ([Zoom Out did not leave the dock](#zoom-out-did-not-leave-the-dock)). In the view of
+any other planet, Zoom Out works as in the normal game.
 
 ### Leave a cluster
 
@@ -117,6 +123,19 @@ and Exit are the game's own words, in your language. Esc and the mouse work as b
 A move to another system of your cluster has no travel prompt and no flyby movie, as in Mass Effect 2 and 3. At a dock
 the ship leaves before that, when you zoom out of the planet's view ([Leave a dock](#leave-a-dock)). Only when Zoom
 Out did not leave the dock does the move play the scene of the Normandy leaving.
+
+### Locked down
+
+The game counts the Normandy as locked down at two times in the story: before the first Citadel story is over, and
+from the grounding after Virmire to the escape from the Citadel. The game should keep you away from the map then (not
+checked with a real save). If the map is open anyway, the mod takes the ship nowhere while the lockdown lasts:
+
+- On the relay, the Enter Orbit button does not read Plot Mass Relay Jump, and the controller's A shows no jump. A
+  click, Enter or A on the relay plays the map's error sound, and nothing moves.
+- At cluster level, a pick of another system plays the same sound. If the game's travel question comes up anyway, the
+  mod answers No before it shows.
+- If the lockdown starts while the map is at galaxy level, a pick of a cluster only zooms in, as in the normal game.
+- Zoom Out at a dock leaves the ship docked ([Leave a dock](#leave-a-dock)). Esc, B and X work as usual.
 
 ### The banners
 
@@ -260,6 +279,17 @@ scene, did nothing, and the map came back undocked.
 
 Not run: a real controller, a real mouse click on Zoom Out, and Alt+Tab or the Steam overlay during the scene.
 
+The lockdown was tested in LE1 on 2026-12-08 and 2026-12-09, in English, with its story flag set by script: in a test
+game at the Citadel's dock (the relay in Widow), in the Pax cluster (picks of Strenuus with Enter and with a click sent
+by script, and the game's own travel question, answered No), and with the lockdown started at galaxy level; and in a
+career game, where a pick of a cluster only zoomed in and the travel question never showed. Each time the ship stayed
+where it was. The error sound started each time, but the game was muted, so nobody heard it. Not run: a save from
+after Virmire, a real mouse click and a real controller.
+
+The A prompt after the map opens again on the relay was tested in LE1 on the same days, in English: in the in-game
+tests and in a career game at Pax and Widow, A read Plot Mass Relay Jump from the first frame the test read it. The
+controller's buttons were sent by script. Not run: French and a real controller.
+
 ## Where the map opens
 
 Close the map in system view or cluster view, and it opens there again, with the ship on the same spot and facing the
@@ -273,11 +303,91 @@ If you close the map in the view of a planet you picked (X on the controller), i
 at that planet.
 
 After a travel the map opens where the game puts it. A travel is a move to another system, a jump, or a landing.
-Loading a save or leaving the Normandy also forgets the spot.
+
+Your saves keep the spot. The mod writes it into the game's story values each time the map closes, so a save made after
+that holds it, the mod's own autosaves included ([Autosaves](#autosaves)). Load such a save, and the map opens on that
+spot, as long as the ship has not travelled since the spot was taken. A save from v1.5 or before holds no spot. This was
+tested by making the mod read the story values again, as it does after a load; loading a real save was not run.
 
 Going back to the spot plays the map's zoom sound once for each level it moves: none when you left the ship in system
 view, one to cluster view, and one more when the map opened in a planet's view after a landing. This has not been
 tested in game yet ([What was tested](#what-was-tested)).
+
+## Mission lines
+
+Small blue boxes under the names on the map list the missions that wait there. They are the boxes of the relay's Mass
+Relay line. The words are the game's own: each box reads the journal's title for the mission's current step, so the
+boxes follow your language with no translation.
+
+- At galaxy level, the boxes hang under the name of each cluster where a mission waits.
+- At cluster level, they hang under the name of each system where a mission waits. Under the relay system they come
+  after Mass Relay and the planet's line, such as Pax, Mass Relay, Noveria, then Noveria: Peak 15.
+- In system view, the banner of each green arrow at the edge carries the first mission that waits in that system, and
+  how many more.
+
+A place shows at most three boxes, and the place under the cursor up to six; an arrow shows at most two. When more
+missions wait, the last box reads +2 more, +3 more, and so on. Missions from the journal's Missions tab come first, then
+assignments. A title too long for the widest box is squeezed sideways to fit. Where the map draws no name for a place
+that has missions, the mod draws the place's name in a blue box of its own, with the missions under it.
+
+A mission shows only where the game's map would let you go: on a planet you can land on, in a system the map shows.
+The boxes follow the game. A mission that a call on arrival gives you is there when the map comes back, and a finished
+one is gone within about two seconds. The boxes hide while the map zooms.
+
+The mod knows where 76 of the journal's quests wait: the game's own, Bring Down the Sky's, the LE1 Community Patch's
+and Pinnacle Station's. A quest that waits on the Normandy or in many places at once, such as a collection, has no box,
+and neither have other mods' quests. Galaxy Map Trackers writes words under the map's names; no box repeats those
+words, but the two mods were not run together.
+
+The Mission lines setting turns the boxes off ([Settings](#settings)).
+
+The mission lines were tested in LE1 on 2026-12-08 and 2026-12-09, in English: in the in-game tests, with a Noveria
+mission given by script, at galaxy and cluster level and on the arrows at the edge; and in a career game, where Pax
+showed Noveria: Peak 15 and Noveria: Matriarch Benezia under its Mass Relay and Noveria lines, and Strenuus showed
+Missing Person. After a jump and after a move to another system, the mission that the arrival's call gave got its line
+(checked through the mod's log). Turned off, no box showed. With the boxes on, a frame took no measurable extra time
+(5.723 ms on, 5.724 ms off, at about 175 frames a second). The boxes on the arrows were checked through the mod's log
+and the map's movie: the test pictures did not catch those arrows. A +2 more box was drawn in the career game, at the
+Citadel's cluster, but no picture of it was taken. Not run: other languages, so long Russian or Japanese titles, the
+Mission lines row itself (the tests turned the boxes off in memory), and Galaxy Map Trackers.
+
+## Autosaves
+
+The mod makes the game's own autosave at three moments, as Mass Effect 2 does:
+
+- When the map opens, about half a second after it stands still.
+- When the ship reaches another system with the map open, about half a second after it has landed there and the map
+  stands still, after any call or relay movie. Flying out past the green circle and picking the same system again is
+  no arrival, and neither is leaving a dock, as the ship stays in the same system.
+- When the map closes, about half a second after the close, once Shepard can move again.
+
+The game's small saving box shows for about a third of a second with each one. The game keeps one autosave for each
+career, so each of these replaces the last autosave, the game's own included.
+
+No save is made:
+
+- when the game's own Autosave option is off;
+- during the relay movie: the jump's save comes once the ship is parked in the new cluster. A save made during the
+  movie would hold the new system too early, and in a test it loaded with no music;
+- when the map closes for a landing: the game saves on the planet;
+- in a game loaded from a developer save, which belongs to no career;
+- while a conversation or a cutscene runs, or while the game refuses a save. The close's save waits up to six seconds
+  for that, then gives up.
+
+A save made with the map open loads with Shepard at the map's console and the map closed, as every LE1 save does. Such
+a save also holds the map's music and leaves some of the ship's rooms unloaded. Right after the load, the mod puts the
+ship's music back and runs the map's own close step, which brings those rooms back. The map then opens on the ship's
+spot ([Where the map opens](#where-the-map-opens)).
+
+The autosaves were tested in LE1 on 2026-12-08 and 2026-12-09, in a career game in English: the save on open; on
+arrival, from Pax to Strenuus and back, and after jumps with the relay movie on and off (nothing written during the
+movie, the save after the landing); none on a pick of the ship's own system or on leaving a dock; on close, with Esc in
+Widow's system view and with the controller's X in Noveria's planet view; and none with the Autosave option off. In ten
+rounds of picks made right as a save was written, every pick travelled and no box stayed on the screen. The repair
+after a load was tested by setting the map's music and rooms by hand and making the mod read them again. Not run:
+loading any of the mod's autosaves, a close from Better Normandy Cockpit's seat, a landing, and keys pressed while the
+saving box shows. In these runs the saving box was seen through the game's timer, not on the screen; an earlier test
+saw it on the screen at the console.
 
 ## Controls
 
@@ -363,7 +473,9 @@ Only the English and French words were seen in the game.
 
 The controller keeps the normal game's controls, apart from the mass relays and B: A on the relay pulls out to galaxy
 level, and B works as in the [Back](#back) table. Where B does nothing, the bar at the bottom of the screen shows no B.
-At galaxy level after the relay, B reads Cancel and X reads Exit. On the relay, the A prompt reads Plot Mass Relay Jump.
+At galaxy level after the relay, B reads Cancel and X reads Exit. On the relay, the A prompt reads Plot Mass Relay Jump,
+also when the map opens again with the cursor on the relay, unless the Normandy is locked down
+([Locked down](#locked-down)).
 
 The stick moves the map cursor, and the ship follows it. The Flight
 speed setting changes how fast the stick moves the cursor. At 100%, the map cursor moves at a little over half its
@@ -397,15 +509,16 @@ Community Patch, and the mod's row is on its first page.
 
 ### The settings page
 
-The page has Flight sound volume first, then Mass relay movie, Mass relay size, four settings for cluster level, the
-same four for system view, and Restore defaults. The rows carry the level in their names, such as Cluster: flight
-speed and System: flight speed. Each setting shows its value on the right, such as 100% or On.
+The page has Flight sound volume first, then Mass relay movie, Mass relay size, Mission lines, four settings for cluster
+level, the same four for system view, and Restore defaults. The rows carry the level in their names, such as Cluster:
+flight speed and System: flight speed. Each setting shows its value on the right, such as 100% or On.
 
 | Setting | What it changes |
 |---|---|
 | Flight sound volume | how loud the whoosh, the engine and the drive are, at both levels |
 | Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster at galaxy level |
 | Mass relay size | the size of the mass relay in system view |
+| Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |
 | Flight speed | how fast the ship and the map cursor move |
 | Turn rate | how fast the ship's nose turns toward where it flies |
 | Ship response | how closely the ship follows the map cursor |
@@ -426,18 +539,20 @@ Flight sound volume has its own list, from 0% to 140% in steps of 10%. 0% turns 
 
 Mass relay size has its own list too, from 50% to 200% in steps of 25%.
 
-Mass relay movie has no list: pick the row to switch it between On and Off. Off, the jump still happens, without the
-movie. The scene of the Normandy leaving a dock still plays when you zoom out at the dock.
+Mass relay movie and Mission lines have no list: pick the row to switch it between On and Off. With Mass relay movie
+Off, the jump still happens, without the movie. The scene of the Normandy leaving a dock still plays when you zoom out
+at the dock. With Mission lines Off, no mission box shows, and the mod does not work out where missions wait.
 
 Restore defaults, the last row of the page, sets the ten percent settings back to 100% and turns the mass relay movie
-back on.
+and the mission lines back on.
 
 ### Languages of the pages
 
 The pages follow the game's text language: English, French, German, Italian, Spanish, Polish, Russian or Japanese. The
 mod's name, on its row in Mod Settings and at the top of its pages, follows the language too, but no language has a
 translation of it yet, so it reads Galaxy Map Normandy. The percents follow the language as the game writes them:
-French shows 100 %, the other languages 100%. No native speaker has reviewed the translations.
+French shows 100 %, the other languages 100%. No native speaker has reviewed the translations. The Mission lines row
+and the +2 more box read in English in every language for now.
 
 A translation mod can replace every word of the pages, the Enter button and the relay's banner. The string ids and the
 files are in [translating.md](translating.md).
@@ -445,10 +560,10 @@ files are in [translating.md](translating.md).
 ### Where your choices are kept
 
 The mod keeps your choices in the game's gamer profile. This is the file `Save\ME1\PROFILE\GamerProfile.pcsav` in
-`Documents\BioWare\Mass Effect Legendary Edition`. So your choices are the same for every career and every save. The
-mod writes the file as soon as you pick a step, the Mass relay movie row or Restore defaults. It does not write it
-when the game in play has no career in the profile, as with a game loaded from a developer save: the choice then holds
-until the game closes.
+`Documents\BioWare\Mass Effect Legendary Edition`. So your choices are the same for every career and every save. The mod
+writes the file as soon as you pick a step, the Mass relay movie row, the Mission lines row or Restore defaults. It does
+not write it when the game in play has no career in the profile, as with a game loaded from a developer save: the choice
+then holds until the game closes.
 
 Your choices apply the next time you open the galaxy map.
 
@@ -463,12 +578,11 @@ Your choices apply the next time you open the galaxy map.
   Trackers (LE1) worked before v1.5. With the jump, v1.5 could show one of its mission names over the Normandy's
   system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
   Trackers 1.3. Galaxy Map Trackers was not run with the mass relays. Other galaxy map mods have not been tested.
-- The map forgets where you left the ship when you load a save or leave the Normandy.
 - At a dock, keyboard and mouse cannot close the map in the planet's view without leaving the dock: Zoom Out is the
   only way out of that view. The controller's X closes the map with the ship still docked.
-- When the map opens again with the cursor on the relay, the controller's A prompt can show no word. Move the cursor
-  off the relay and back to bring Plot Mass Relay Jump back. Seen in both tries, in tests that drove the controller by
-  script.
+- If you remove the mod, an autosave it made with the map open still holds the map's music and leaves some of the
+  ship's rooms unloaded. After you load it, the galaxy map's music plays on the ship. Open the map at the console and
+  close it once to put both right. Seen in a test with a build that did not yet repair this.
 
 ## If something is wrong
 
@@ -520,9 +634,21 @@ could not. This case was not tested.
 
 ### The map opens where the game puts it
 
-The map opens where the game puts it after any travel, after a save load, and after you left the Normandy. Otherwise,
-with a logger ASI, the game log has a line that contains `Spot:` and `fail open` that says why the spot was not put
-back. A test saw that line when the mod's wait for the map was set to 0 seconds.
+The map opens where the game puts it after any travel, and after you load a save made before the ship last travelled,
+or made with v1.5 or before. Otherwise, with a logger ASI, the game log has a line that contains `Spot:` and `fail open`
+that says why the spot was not put back. A test saw that line when the mod's wait for the map was set to 0 seconds.
+After a load, a line that starts with `Spot: the save's spot` says why the spot in the save was not taken.
+
+### No mission boxes
+
+Check that the Mission lines row reads On, and that the journal has a mission whose place the map lets you reach
+([Mission lines](#mission-lines)). With a logger ASI, the game log has lines that start with `Missions:`. One that
+contains `draws none` says why the boxes are off.
+
+### No autosave from the map
+
+The game's own Autosave option must be on, and the game must belong to a career. With a logger ASI, the game log has a
+line that starts with `Autosave:` for each save the mod decided on, and says whether it was written, and if not, why.
 
 ### Zoom Out did not leave the dock
 
