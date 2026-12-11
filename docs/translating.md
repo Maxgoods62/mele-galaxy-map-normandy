@@ -84,8 +84,8 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220029 | the 100% step, the default | {0}% (default) |
 | 74220030 | a setting's name | Mass relay movie |
 | 74220031 | its description | Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it. |
-| 74220032 | the value of Mass relay movie when it plays | On |
-| 74220033 | the value of Mass relay movie when it does not | Off |
+| 74220032 | the value of Mass relay movie when it plays, and of Mission lines when the lines show | On |
+| 74220033 | the value of Mass relay movie when it does not, and of Mission lines when the lines do not show | Off |
 | 74220034 | the mass relay's name: the banner beside the relay in system view; in the cluster's other systems, the box under the relay system's name on the banner of the arrow that points to it; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |

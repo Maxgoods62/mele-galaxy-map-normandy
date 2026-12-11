@@ -20,8 +20,8 @@ levels, and the way you travel from one cluster to another:
   ([Where the map opens](#where-the-map-opens)).
 - At a dock, Zoom Out in the planet's view leaves the dock, with the game's scene of the Normandy leaving
   ([Leave a dock](#leave-a-dock)).
-- Small blue boxes under the names on the map list the missions that wait there, in the journal's own words
-  ([Mission lines](#mission-lines)).
+- Small blue boxes under the names on the map list the missions that wait there, in the journal's own words. They are
+  off until you turn them on in the settings ([Mission lines](#mission-lines)).
 - The game autosaves when the map opens, when the ship reaches another system, and when the map closes, as in Mass
   Effect 2 ([Autosaves](#autosaves)).
 - While the Normandy is locked down, the map takes the ship nowhere ([Locked down](#locked-down)).
@@ -331,6 +331,9 @@ Small blue boxes under the names on the map list the missions that wait there. T
 Relay line. The words are the game's own: each box reads the journal's title for the mission's current step, so the
 boxes follow your language with no translation.
 
+The boxes are off by default. To turn them on, open the mod's settings page ([Settings](#settings)) and pick the
+Mission lines row, right under Mass relay movie, so that it reads On. The boxes show the next time you open the map.
+
 - At galaxy level, the boxes hang under the name of each cluster where a mission waits.
 - At cluster level, they hang under the name of each system where a mission waits. Under the relay system they come
   after Mass Relay and the planet's line, such as Pax, Mass Relay, Noveria, then Noveria: Peak 15.
@@ -350,8 +353,6 @@ The mod knows where 76 of the journal's quests wait: the game's own, Bring Down 
 and Pinnacle Station's. A quest that waits on the Normandy or in many places at once, such as a collection, has no box,
 and neither have other mods' quests. Galaxy Map Trackers writes words under the map's names; no box repeats those
 words, but the two mods were not run together.
-
-The Mission lines setting turns the boxes off ([Settings](#settings)).
 
 The mission lines were tested in LE1 on 2026-12-08 and 2026-12-09, in English: in the in-game tests, with a Noveria
 mission given by script, at galaxy and cluster level and on the arrows at the edge; and in a career game, where Pax
@@ -534,7 +535,7 @@ Community Patch, and the mod's row is on its first page.
 
 ### The settings page
 
-The page has Flight sound volume first, then Mass relay movie, Mass relay size, Mission lines, four settings for cluster
+The page has Flight sound volume first, then Mass relay movie, Mission lines, Mass relay size, four settings for cluster
 level, the same four for system view, and Restore defaults. The rows carry the level in their names, such as Cluster:
 flight speed and System: flight speed. Each setting shows its value on the right, such as 100% or On.
 
@@ -542,8 +543,8 @@ flight speed and System: flight speed. Each setting shows its value on the right
 |---|---|
 | Flight sound volume | how loud the whoosh, the engine and the drive are, at both levels |
 | Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster at galaxy level |
-| Mass relay size | the size of the mass relay in system view |
 | Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |
+| Mass relay size | the size of the mass relay in system view |
 | Flight speed | how fast the ship and the map cursor move |
 | Turn rate | how fast the ship's nose turns toward where it flies |
 | Ship response | how closely the ship follows the map cursor |
@@ -564,12 +565,13 @@ Flight sound volume has its own list, from 0% to 140% in steps of 10%. 0% turns 
 
 Mass relay size has its own list too, from 50% to 200% in steps of 25%.
 
-Mass relay movie and Mission lines have no list: pick the row to switch it between On and Off. With Mass relay movie
-Off, the jump still happens, without the movie. The scene of the Normandy leaving a dock still plays when you zoom out
-at the dock. With Mission lines Off, no mission box shows, and the mod does not work out where missions wait.
+Mass relay movie and Mission lines have no list: pick the row to switch it between On and Off. Mass relay movie is On
+by default, and Mission lines is Off. With Mass relay movie Off, the jump still happens, without the movie. The scene
+of the Normandy leaving a dock still plays when you zoom out at the dock. With Mission lines Off, no mission box shows,
+and the mod does not work out where missions wait.
 
-Restore defaults, the last row of the page, sets the ten percent settings back to 100% and turns the mass relay movie
-and the mission lines back on.
+Restore defaults, the last row of the page, sets the ten percent settings back to 100%, turns the mass relay movie back
+on and turns the mission lines off.
 
 ### Languages of the pages
 
@@ -669,9 +671,9 @@ After a load, a line that starts with `Spot: the save's spot` says why the spot 
 
 ### No mission boxes
 
-Check that the Mission lines row reads On, and that the journal has a mission whose place the map lets you reach
-([Mission lines](#mission-lines)). With a logger ASI, the game log has lines that start with `Missions:`. One that
-contains `draws none` says why the boxes are off.
+The boxes are off until you turn them on. Check that the Mission lines row reads On, and that the journal has a
+mission whose place the map lets you reach ([Mission lines](#mission-lines)). With a logger ASI, the game log has lines
+that start with `Missions:`. One that contains `draws none` says why the boxes are off.
 
 ### No autosave from the map
 

@@ -32,8 +32,10 @@ list of installed DLC mods.
 
 Settings: pause the game, open Mod Settings and pick Galaxy Map Normandy. You
 can set the ship's flight speed, turn rate, response and size, and the volume
-of its flight sound, and turn the mass relay movie off. Your choices hold for
-every save and apply the next time the map opens.
+of its flight sound, and turn the mass relay movie off. The Mission lines row
+turns on the mission lines: small blue boxes under the names on the map that
+list the missions waiting there. They are off by default. Your choices hold
+for every save and apply the next time the map opens.
 
 Source code and documentation:
 https://github.com/Maxgoods62/mele-galaxy-map-normandy

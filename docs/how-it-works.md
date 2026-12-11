@@ -1435,7 +1435,9 @@ At its first tick each director looks for the class by its path, `LinesClassPath
 `ML_None`, `ML_Level` found, `ML_Missing` not found; `SetMissionLink` logs `Missions: link`). On each tick of the open
 map, right after the relay's helper, it checks the lines object's class (`UpdateLinesClass`): that class while the
 player's setting is on, the tests' knob `bMissionLinesForceOff` is off and the opening is not vanilla, else a plain
-`GalaxyMapNormandyLinesBase`, which draws nothing. An object of the other class lets go of its clips and is replaced.
+`GalaxyMapNormandyLinesBase`, which draws nothing. The player's setting, `bMissionLines`, is off until the player
+turns on the Mission lines row ([Settings](#settings)); the director reads it at its first tick and again at each
+opening. An object of the other class lets go of its clips and is replaced.
 Either way the relay notes on that object, every frame, where each stack of its banners ends (`NoteStack`), so what
 hangs under a stack can follow it (`StackEnd`). Each new object logs `Missions: <object> draws the mission lines` or
 `draws none: <why>`. Each HUD draw runs `ClearStacks`, then the relay's `Draw`, then `DrawLines`.
@@ -1586,8 +1588,10 @@ ship size, and slots 104 to 107 hold the same four for system view, each as a pe
 109 holds the flight sound volume plus 1, so that 0% can be stored. In those nine slots, 0 or a missing slot means
 100%. Slot 108 is 1 when the mass relay movie is off, and 0 or missing when it is on. Slot 110 holds the mass relay's
 size in percent. Only 50 to 200 in steps of 25 counts there; anything else, 0 and a missing slot included, reads as
-100%, so a value another mod left in the slot cannot size the relay. Slot 111 is 1 when the mission lines are off, and
-0 or missing when they are on. LE1CP keeps its FOV in slot 0.
+100%, so a value another mod left in the slot cannot size the relay. Slot 111 turns the mission lines on only when it
+holds exactly 1; 0, a missing slot and any other value mean off, the default. Restore defaults writes 0 in every slot,
+so each setting goes back to its default: the percents to 100%, the mass relay movie on and the mission lines off.
+LE1CP keeps its FOV in slot 0.
 The game has one profile, so a choice holds for every career and save.
 
 The game writes the profile file only now and then, so the menu writes it after each change, as the Options screen

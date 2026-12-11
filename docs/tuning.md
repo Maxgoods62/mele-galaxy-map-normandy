@@ -726,6 +726,9 @@ The blue boxes under the names on the map that list the missions waiting there.
 |---|---|---|---|
 | `LinesClassPath` | `GalaxyMapNormandy_NOR10.GalaxyMapNormandyMissions.GalaxyMapNormandyMissionLines` | object path | The lines' class, which the director looks for once, at its first tick |
 
+The player's Mission lines setting is off by default, so the map draws no lines until the player turns that row on.
+The director reads the setting at its first tick and again each time the map opens (`bMissionLines`).
+
 `bMissionLinesForceOff`, false, is for tests: on, the map draws no lines from its next tick, whatever the player's
 setting, and the profile is not changed.
 
@@ -733,8 +736,9 @@ The rest belong to the lines object, of the class `GalaxyMapNormandyMissionLines
 [`src/missions/GalaxyMapNormandyMissionLines.uc`](../src/missions/GalaxyMapNormandyMissionLines.uc), with its defaults
 at the end of that file. The director makes it the first time the map opens, and a new one each time the lines turn on
 or off, so its name can change: `live_get` on the director with `property` set to `Lines` gives its path. With the
-lines off the object is a plain `GalaxyMapNormandyLinesBase` and has none of these values. A change applies at once
-while the map is open, and lasts until the object is replaced or the Normandy's level loads again.
+lines off, the default, the object is a plain `GalaxyMapNormandyLinesBase` and has none of these values: turn the
+Mission lines row on before you try them. A change applies at once while the map is open, and lasts until the object
+is replaced or the Normandy's level loads again.
 
 | Value | Default | Unit | What it does |
 |---|---|---|---|
@@ -799,6 +803,7 @@ its level loads again.
 | `bSinkProven` | `true` once the sink's self-test has passed for the map's panel |
 | `bRelayHovered` | `true` while the cursor is on the relay |
 | `bRelayMovie` | `true` when the Mass relay movie setting is on, read when the map opens |
+| `bMissionLines` | `true` when the Mission lines setting is on, read at the director's first tick and when the map opens; the setting is off by default |
 
 A setting multiplier is the stored percent divided by 100, so 1.0 is 100%. `PeakSpeed` and `PeakMouseRate` keep
 their highest value. Set one to 0 with `live_set` to measure again.
