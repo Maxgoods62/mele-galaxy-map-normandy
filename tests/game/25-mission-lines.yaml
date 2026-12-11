@@ -2,23 +2,28 @@
 # spot kept in Pax's system view). It runs in the noveria start between 22-pax-flight and 21-relay, and leaves the same
 # state for 21-relay: the map closed, a spot kept at level 3 in Pax (a close at the galaxy view keeps the relay spot;
 # the checks that fly out to the cluster view pick Pax again before they close; a check that fails before that makes the
-# mod forget the cluster-view spot in its cleanup, ML_SPOT_BACK), the director's settings as the profile has them.
+# mod forget the cluster-view spot in its cleanup, ML_SPOT_BACK), the player's settings as the profile had them.
 # Nobody travels in this file. Test save 99's journal holds no quest, so each check first gives the game one Noveria
 # mission by its plot bool (ML_QUEST, bool 2606, put back by restore at the end of the file).
 # Use cases: ML-01 (the lines at the galaxy view, and a long title squeezed), ML-02 (the cluster view, under the relay
 # host's boxes), ML-03 (an edge arrow carries the next system's missions, or none when none wait there; the arrow with
 # lines is ML-03's other half, in 23-cluster-travel after the travel to Strenuus), ML-07 (every clip let go at a close,
 # back at the next opening), ML-06 (the lines off: a plain lines object, no clip), ML-08 (the lines' cost per frame while
-# the ship flies at cluster view). ML-04 and ML-05, the lines after an arrival call, are steps of the travels in 21-relay
-# (JUMP-02) and 23-cluster-travel.
+# the ship flies at cluster view), ML-09 (the lines are off by default: off with the setting at 0 and at a stray value,
+# on with 1). ML-04 and ML-05, the lines after an arrival call, are steps of the travels in 21-relay (JUMP-02) and
+# 23-cluster-travel. The settings page's Mission lines row is in 27-settings-page.
 #
 # The galaxy view is reached as elsewhere: the relay over Pax, then the controller's A (RT_Galaxy). The lines show
 # there while the relay trip waits at the galaxy view; they hide during the zooms.
 #
-# Settings: nothing here touches the profile. ML-06 and ML-08 turn the lines off through the director's in-memory knob
-# bMissionLinesForceOff (the player's option, profile IntStat 111, stays as it is: ML-06 reads it before and after),
-# put back in each cleanup. ML-08 turns the game's frame rate cap off in memory (GameEngine_0.bSmoothFrameRate), put back
-# at its end and in its cleanup to the value the setup read.
+# Settings: the mission lines are off by default (since 2026-12-11; only 1 in profile IntStat 111 turns them on). The
+# setup's last step, LINES_ON (_gmn.yaml), notes the player's setting and sets 1, in memory only, so every check here
+# finds the lines on. ML-09, the last check before ROBUST-01, sets 0, then a stray 101, then 1, and ends by putting the
+# noted value back (LINES_BACK); the teardown puts it back again, in case the setup or a check stopped early. Nothing
+# here calls the mod's profile save. ML-06 and ML-08 turn the lines off through the director's in-memory knob
+# bMissionLinesForceOff (the setting stays 1: ML-06 reads it after), put back in each cleanup. ML-08 turns the game's
+# frame rate cap off in memory (GameEngine_0.bSmoothFrameRate), put back at its end and in its cleanup to the value the
+# setup read.
 #
 # Names this file reads (src/GalaxyMapNormandyDirector.uc, src/GalaxyMapNormandyLinesBase.uc and
 # src/missions/GalaxyMapNormandyMissionLines.uc): on the director Lines, MissionLink (ML_), bMissionLines,
@@ -36,7 +41,7 @@
 suite: gmn
 id: 25-mission-lines
 title: The mission lines on the galaxy map
-say: Under the names on the galaxy map, small blue boxes list the missions that wait there, in the game's own words. They show at the galaxy view and in the cluster view, the arrows at the edge of a star system carry the next system's missions, every box goes away when the map closes and comes back when it opens, the boxes can be turned off, and they cost the game little time.
+say: Under the names on the galaxy map, small blue boxes list the missions that wait there, in the game's own words. They are off until the player turns them on, so the test turns them on for this file, in memory only. They show at the galaxy view and in the cluster view, the arrows at the edge of a star system carry the next system's missions, every box goes away when the map closes and comes back when it opens, the boxes can be turned off, they cost the game little time, and only the setting turned on brings them.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
 # Bool 2606 (ML_QUEST): set in the checks, never in setup, as the runner reads the values to put back after setup.
@@ -128,6 +133,20 @@ macros:
         poll: 0.5
       say: If a check that failed left the remembered spot in the cluster view, the test makes the mod forget it, so the next opening shows the Pax system again.
 
+  # ML-09, after ML_TO_GALAXY with the setting at a value that is not 1: the director read it at the opening and draws
+  # no line. The galaxy view is where ML-01 sees boxes with the lines on (the quest ML_QUEST gives waits at Noveria), so
+  # no box there means the setting, not an empty journal. Boxes come up within a second or two of the map standing
+  # still (ML-01's waits), hence the wait before the read.
+  ML_OFF_AT_GALAXY:
+    - live_get: {object: '${dir}', property: bMissionLines, expect: false}
+      say: The mod read the mission lines setting when the map opened, and the lines are off.
+    - wait_until: {get: {object: '${dir}', property: Lines}, expect: {regex: '${ml_off}'}, timeout: 3, poll: 0.1}
+      say: The mod uses the plain lines object, which draws nothing.
+    - sleep: 2
+      say: The test gives the map two seconds, longer than the mission boxes take to come up when the lines are on.
+    - live_call: {object: '${panel}', function: GetVariableString, args: [_root.gmnMis0._name], expect: ''}
+      say: No mission box exists on the map, though the Noveria mission waits in the Horse Head Nebula.
+
   # About nine seconds of flight at cluster view: the cursor goes from Strenuus to Pax and back, three times, and the ship
   # follows it, so the camera and every box on the map move in each frame. Nothing is picked.
   ML_FLY_LOOP:
@@ -167,22 +186,16 @@ setup:
     say: The galaxy map is closed.
   - live_get: {object: '${dir}', property: KeptLevel, expect: {in: [0, 3]}}
     say: The next opening shows the Pax system view.
-  - live_get: {object: '${dir}', property: bMissionLines, expect: true}
-    say: The mission lines are on, as they are by default.
   - live_get: {object: '${dir}', property: bMissionLinesForceOff, expect: false}
     say: The test's own switch for the lines is off.
   - live_get: {object: '${dir}', property: MissionLink, expect: ML_Level}
     say: The mod found the lines' code in the Normandy's level.
-  - live_call: {object: '${world}', function: GetBioGamerProfile}
-    save_as: ml_profile
-    say: The test finds the game's settings profile, where the mod keeps its options.
-  - live_get: {object: '${ml_profile.return}', property: 'IntStats[111]'}
-    save_as: ml_lines_setting
-    say: The test notes the mission lines setting as it is now.
   - live_get: {object: '${ml_engine}', property: bSmoothFrameRate}
     save_as: ml_smooth
     say: The test notes whether the game caps its frame rate, to put it back after the cost check.
   - use: GMN_NO_SAVE
+  # Last, so a setup that stops before it has changed nothing (the teardown puts the noted value back).
+  - use: LINES_ON
 
 checks:
   - id: lines-at-galaxy-view
@@ -192,6 +205,8 @@ checks:
     steps:
       - use: ML_QUEST
       - use: ML_TO_GALAXY
+      - live_get: {object: '${dir}', property: bMissionLines, expect: true}
+        say: The mod read the mission lines setting when the map opened, and the lines are on, as the test set them for this file.
       - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
         say: The mod has worked out which missions wait where.
       - mark: flush
@@ -390,11 +405,11 @@ checks:
       - use: CLOSE_MAP
       - use: ML_SPOT_BACK
 
-  # The knob is the test's own, in memory only: the player's option (IntStat 111) is read before and after.
+  # The knob is the test's own, in memory only: the setting (IntStat 111, 1 since the setup's LINES_ON) is read after.
   - id: lines-off-no-clips
     row: ML-06
     title: With the lines off, the mod makes no mission box and runs none of their code
-    say: The test turns the mission lines off, in memory only. You open the map. No mission box shows, the relay's own boxes are as before, and the mod runs only the small part that notes where the relay's boxes end. With the lines on again, the next opening has them back. The player's setting is never touched.
+    say: The test turns the mission lines off with a switch of its own, in memory only. You open the map. No mission box shows, the relay's own boxes are as before, and the mod runs only the small part that notes where the relay's boxes end. With the lines on again, the next opening has them back. The switch never touches the setting in the profile.
     steps:
       - use: ML_QUEST
       - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
@@ -406,7 +421,7 @@ checks:
       - wait_until: {get: {object: '${dir}', property: Lines}, expect: {regex: '${ml_off}'}, timeout: 3, poll: 0.1}
         say: The mod uses the plain lines object, which draws nothing.
       - live_get: {object: '${dir}', property: bMissionLines, expect: true}
-        say: The player's option is still on; only the test's switch is off.
+        say: The setting still says on (the test turned it on for this file); only the test's own switch is off.
       - wait_until: {get: {object: '${lines}', property: 'Stacks[*].World'}, expect: {contains: 80200}, timeout: 5, poll: 0.1}
         say: The plain object still notes where the relay's boxes end (the arrow to Strenuus here).
       - live_call: {object: '${panel}', function: GetVariableString, args: [_root.gmnMis0._name], expect: ''}
@@ -422,8 +437,8 @@ checks:
         say: The mod uses the full lines object again.
       - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
         say: It has worked out which missions wait where.
-      - live_get: {object: '${ml_profile.return}', property: 'IntStats[111]', expect: '${ml_lines_setting}'}
-        say: The player's mission lines setting is as it was.
+      - live_get: {object: '${lines_profile.return}', property: 'IntStats[111]', expect: 1}
+        say: The mission lines setting still holds 1, as the test set it for this file. The test's switch did not touch it.
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP
@@ -551,6 +566,58 @@ checks:
         say: The test makes sure the mission lines are on again.
       - use: ML_SPOT_BACK
 
+  # The lines are off by default (user, 2026-12-11): only 1 in IntStat 111 turns them on. 0 is a new profile's value and
+  # the one Restore defaults writes; 101 stands for a value another mod left in the same slot. This PC's profile held 101
+  # from the unreleased Sound Settings mod, which still uses slots 110 to 115 and keeps its Ambience volume in 111 as
+  # percent + 1: 101 is Ambience at 100 %, but Ambience at 0 % stores 1, which turns the lines on, and turning the lines
+  # on sets that Ambience to 0 %. That clash (and slot 110, its Master volume and our relay size) is a known separate
+  # issue: Sound Settings has to move off 110 to 115 before either mod ships. Each value is set in memory only, and the
+  # director reads it at the next opening. Last: the player's own setting goes back (LINES_BACK), as LINES_ON noted it in
+  # the setup; the teardown does it again if this check stops early.
+  - id: lines-off-by-default
+    row: ML-09
+    title: The mission lines are off by default, and a stray value in their setting leaves them off; only the setting turned on brings them
+    say: The mission lines are off until the player turns them on. The test sets their setting to 0, as on a new profile, and opens the galaxy view, where the Noveria mission would show a box. No box shows. Then it puts a stray value in the same place, as another mod could, and still no box shows. With the setting turned on, the boxes come back. Last, the player's own setting is put back.
+    steps:
+      - use: ML_QUEST
+      - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+        say: The galaxy map is closed.
+      - live_set: {object: '${lines_profile.return}', property: 'IntStats[111]', value: 0}
+        say: The test sets the mission lines setting to 0, the value of a new profile and of Restore defaults, in memory only.
+      - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: false}
+        say: The mod's settings code reads the lines as off.
+      - use: ML_TO_GALAXY
+      - use: ML_OFF_AT_GALAXY
+      - screenshot: {name: mission-lines-off-by-default, review: true}
+        say: A picture of the galaxy view with the mission lines at their default, off, for a person to look at.
+      - use: CLOSE_MAP
+      - live_set: {object: '${lines_profile.return}', property: 'IntStats[111]', value: 101}
+        say: The test puts a stray value in the setting's place, 101, as another mod could leave there, in memory only.
+      - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: false}
+        say: The mod's settings code still reads the lines as off.
+      - use: ML_TO_GALAXY
+      - use: ML_OFF_AT_GALAXY
+      - use: CLOSE_MAP
+      - live_set: {object: '${lines_profile.return}', property: 'IntStats[111]', value: 1}
+        say: The test turns the mission lines on, as the settings page does, in memory only.
+      - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: true}
+        say: The mod's settings code reads the lines as on.
+      - use: ML_TO_GALAXY
+      - live_get: {object: '${dir}', property: bMissionLines, expect: true}
+        say: The mod read the setting when the map opened, and the lines are on.
+      - wait_until: {get: {object: '${dir}', property: Lines}, expect: {regex: '${ml_on}'}, timeout: 3, poll: 0.1}
+        say: The mod uses the full lines object.
+      - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
+        say: It has worked out which missions wait where.
+      - wait_until: {get: {object: '${lines}', property: 'Clips[*].State'}, expect: {contains: MC_Shown}, timeout: 5, poll: 0.1}
+        say: The mission boxes are shown.
+      - use: CLOSE_MAP
+      - use: LINES_BACK
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: ML_SPOT_BACK
+
   # Reads only.
   - id: no-script-errors
     row: ROBUST-01
@@ -558,3 +625,8 @@ checks:
     say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
     steps:
       - use: GMN_FILE_CLEAN
+
+# The player's mission lines setting, as the setup's LINES_ON noted it, in case the setup or a check stopped before the
+# end of ML-09 (lines-off-by-default).
+teardown:
+  - use: LINES_BACK

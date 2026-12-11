@@ -14,6 +14,9 @@
 # (an earlier test saw it start on a pick of Pax too).
 # Test save 99's story transmission starts on this travel in every fresh game of that save: the travel check makes
 # sure it starts and answers it with the controller's A, as JUMP-02 in 21-relay does.
+# The mission lines are off by default: the two checks that need them (travel-in-cluster for ML-05, and
+# lines-on-edge-arrow-to-pax) each turn them on in memory only (LINES_ON in _gmn.yaml) and put the player's setting
+# back at their end and in their cleanup (LINES_BACK).
 # The director fields this file changes are TraceTime (one log line per tick, a test aid), always put back to 0 in
 # the cleanup, and bSinkProven (CLUSTER-06, for one opening, put back in its cleanup). CLUSTER-06 sets the lockdown's
 # story flag (bool 4388) in memory and lifts it again; restore puts it back at the end of the file too. Left out: see
@@ -494,10 +497,14 @@ checks:
   - id: travel-in-cluster
     row: CLUSTER-01, ENTRY-01, SPOT-06, RELAY-04, EDGE-02, SAVE-03, ML-05
     title: Picking Strenuus in the cluster view travels there with no question, no fly-by and no black screen, and lands on the ship at the edge
-    say: You fly out of Pax to the cluster view and pick Strenuus. The game asks nothing, plays no fly-by movie and leaves no black screen. The map zooms straight onto the ship, already waiting just inside the ring at the edge of Strenuus on the side it came from, and the arrow to Pax carries a Mass Relay box. The spot remembered in Pax is forgotten, Strenuus shows no relay, and the next opening is in Strenuus. The test save has not heard this travel's story transmission yet, so it plays on the way, and the test answers it with the controller's A. The mission that call gives shows on the map after it, and the mod's arrival autosave comes only once the ship has landed (in a test game it writes nothing).
+    say: You fly out of Pax to the cluster view and pick Strenuus. The game asks nothing, plays no fly-by movie and leaves no black screen. The map zooms straight onto the ship, already waiting just inside the ring at the edge of Strenuus on the side it came from, and the arrow to Pax carries a Mass Relay box. The spot remembered in Pax is forgotten, Strenuus shows no relay, and the next opening is in Strenuus. The test save has not heard this travel's story transmission yet, so it plays on the way, and the test answers it with the controller's A. With the mission lines turned on for this check, the mission that call gives shows on the map after it, and the mod's arrival autosave comes only once the ship has landed (in a test game it writes nothing).
     steps:
+      # ML-05 needs the mission lines, which are off by default.
+      - use: LINES_ON
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
+      - live_get: {object: '${dir}', property: bMissionLines, expect: true}
+        say: The mod read the mission lines setting when the map opened, and the lines are on, as the test set them.
       # SAVE-03 counts the autosave lines from the pick on: the opening's decision comes first.
       - use: AUTOSAVE_OPEN_DONE
       # ML-05: the lit list is computed once the lines are wanted (the map open and settled).
@@ -765,19 +772,24 @@ checks:
         say: The relay's model is not shown.
       - screenshot: strenuus-reopened
         say: A picture of the map opened again over Strenuus.
+      - use: LINES_BACK
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP
+      - use: LINES_BACK
 
   # ML-03's half with lines for sure: Noveria's missions wait in Pax, so the arrow back to Pax carries them. The relay
-  # notes the arrow's stack (its name tag, then its Mass Relay box), and the lines hang under its end (NotePlace's line).
-  # Reads only. The container that serves Pax is found by the lines object's own lookup (ClipOf), as its number depends
+  # notes the arrow's stack (its name tag, then its Mass Relay box), and the lines hang under its end (NotePlace's
+  # line). It changes only bool 2606 (restore puts it back) and the mission lines setting, in memory (LINES_ON,
+  # LINES_BACK). The container that serves Pax is found by the lines object's own lookup (ClipOf), as its number depends
   # on what the map showed before.
   - id: lines-on-edge-arrow-to-pax
     row: ML-03
     title: Over Strenuus, the arrow back to Pax carries the missions that wait in Pax, under its Mass Relay box
-    say: You open the map over Strenuus. The arrow at the edge that points back to Pax shows Pax's name and its Mass Relay box and, under them, one or two blue boxes for the missions that wait at Noveria, in the game's own words.
+    say: With the mission lines turned on, you open the map over Strenuus. The arrow at the edge that points back to Pax shows Pax's name and its Mass Relay box and, under them, one or two blue boxes for the missions that wait at Noveria, in the game's own words.
     steps:
+      # The mission lines are off by default.
+      - use: LINES_ON
       # Test save 99 is a developer save whose journal holds no quest: the run of 2026-12-08 lit only the call's quest
       # (Lit [90601]), so nothing waited in Pax. As in 25-mission-lines (ML_QUEST): bool 2606 is task 0 of quest 3784
       # "Noveria: Quarantine" (place 080101), and the game's own SetBool puts it in the journal (probe of 2026-12-08:
@@ -819,9 +831,11 @@ checks:
         say: The boxes hang under the arrow's Mass Relay box, below it, where the mod sent them.
       - screenshot: {name: mission-lines-arrow-to-pax, review: true}
         say: A picture of the arrow to Pax with its Mass Relay box and the mission boxes under it, for a person to look at.
+      - use: LINES_BACK
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP
+      - use: LINES_BACK
 
   # Reads only.
   - id: no-script-errors

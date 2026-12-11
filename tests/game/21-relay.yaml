@@ -4,8 +4,10 @@
 # lockdown that starts at the galaxy view stops the jump), then JUMP-02 last, with ML-04 (the arrival's new mission
 # line) and SAVE-05 (the jump's autosave comes only after the landing): it is the only check that travels, to the
 # Attican Traverse, and the last file of its run. It turns the relay movie setting off in memory only (no profile save)
-# and puts it back in its cleanup. JUMP-10 sets the lockdown's story flag (bool 4388) in memory and lifts it again;
-# restore puts it back at the end of the file too.
+# and puts it back in its cleanup. It also turns the mission lines on for ML-04, in memory only, since they are off by
+# default (LINES_ON in _gmn.yaml), and puts that setting back at its end and in its cleanup (LINES_BACK): it does not
+# count on 25-mission-lines, which puts the player's setting back before this file. JUMP-10 sets the lockdown's story
+# flag (bool 4388) in memory and lifts it again; restore puts it back at the end of the file too.
 # JUMP-07 (a cluster another mod adds) is left out: the run cannot count on such a mod being installed.
 suite: gmn
 id: 21-relay
@@ -467,12 +469,12 @@ checks:
         say: The test makes sure the lockdown is lifted.
       - use: CLOSE_MAP
 
-  # Last: the only check that travels. It needs no save and no profile write: the setting changes in memory and its
-  # cleanup puts it back. ML-04 and SAVE-05 are steps of it: the jump is the run's only travel to another cluster.
+  # Last: the only check that travels. It needs no save and no profile write: the two settings change in memory and its
+  # cleanup puts them back. ML-04 and SAVE-05 are steps of it: the jump is the run's only travel to another cluster.
   - id: jump-with-relay-movie-off
     row: JUMP-02, ML-04, SAVE-05
     title: With the relay movie off, a jump to another cluster plays no movie and lands beside the new relay; the new mission shows after the call, and the autosave waits for the landing
-    say: You turn the mass relay movie off, press the relay over Pax and pick the Attican Traverse. No movie plays, no black screen stays, the map lands beside the new relay, and no second departure from Noveria plays. The test save has not heard the Attican Traverse's story transmission yet, so it plays on arrival, the map waits for it, and the test answers it with the controller's A. The mission that call gives you shows on the map once it is over, and the mod's arrival autosave comes only after the ship has landed (in a test game it writes nothing).
+    say: You turn the mass relay movie off and the mission lines on, press the relay over Pax and pick the Attican Traverse. No movie plays, no black screen stays, the map lands beside the new relay, and no second departure from Noveria plays. The test save has not heard the Attican Traverse's story transmission yet, so it plays on arrival, the map waits for it, and the test answers it with the controller's A. The mission that call gives you shows on the map once it is over, and the mod's arrival autosave comes only after the ship has landed (in a test game it writes nothing).
     steps:
       - live_call: {object: '${world}', function: GetBioGamerProfile}
         save_as: profile
@@ -482,6 +484,8 @@ checks:
         say: The test notes the mass relay movie setting as it is now.
       - live_set: {object: '${profile.return}', property: 'IntStats[108]', value: 1}
         say: The test turns the mass relay movie off in memory only. Nothing is written to disk, and the cleanup puts the old value back.
+      # ML-04 needs the mission lines, which are off by default.
+      - use: LINES_ON
       # proven in game 2026-12-07 (was inferred): the movies' play counts were read in one series of earlier test runs only.
       - snapshot: {name: relay_movies_before, object: '${relay_movie}', props: [ActivateCount]}
         say: The test notes how many times the mass relay movie has played.
@@ -491,6 +495,8 @@ checks:
       - use: {macro: SETTLED, with: {level: 3}}
       - live_get: {object: '${dir}', property: bRelayMovie, expect: false}
         say: 'The mod reads the setting when the map opens: the relay movie is off.'
+      - live_get: {object: '${dir}', property: bMissionLines, expect: true}
+        say: The mod read the mission lines setting at the same time, and the lines are on, as the test set them.
       # SAVE-05 counts the autosave lines from the jump on: the opening's decision comes first.
       - use: AUTOSAVE_OPEN_DONE
       # ML-04: the lit list is computed once the lines are wanted (the map open and settled).
@@ -650,11 +656,13 @@ checks:
         say: After the close, the travel scene plays the relay movie again on its first route, as in the game without the mod.
       - live_get: {object: '${movie_row}', property: 'OutputLinks[3].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
         say: The same on the relay movie's second route.
+      - use: LINES_BACK
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP
       - live_set: {object: '${profile.return}', property: 'IntStats[108]', value: '${movie_setting}'}
         say: The test puts the mass relay movie setting back as it was.
+      - use: LINES_BACK
 
   # Reads only.
   - id: no-script-errors

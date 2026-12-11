@@ -1,0 +1,426 @@
+# The Galaxy Map Normandy page of LE1 Community Patch's Mod Settings Menu, in its own game start, "settings" (developer
+# save 99, this file alone), so a menu left open, or a crash in the settings code, harms no other file. Nobody opens the
+# galaxy map here. Use cases: SETTINGS-01 (the root row, and the page's rows in order: Flight sound volume, Mass relay
+# movie, Mission lines, Mass relay size, the four cluster rows, the four system rows, Restore defaults), ML-09 on the
+# page (the Mission lines row reads Off with the setting at 0 or at a stray value; its button turns the lines on and
+# off), SETTINGS-07 for the mission lines (Restore defaults writes 0 in every slot, so the lines are off again), and
+# part of SETTINGS-02 (each press, in a game from a developer save, logs that the profile was not saved).
+#
+# How the menu is driven, with no pause wheel and no focus (recipe of 2026-10-31, and LE1CP 2.0's ModSettingsMenu.pcc,
+# #219 ModHandler_ModSettingsMenu and #14 ModMenuBase, read 2026-12-11): DynamicLoadObject loads the handler class, then
+# its static LaunchMenu("PauseScreen") adds the menu's panel, tagged MSM, on LE1CP's root page (no class is named
+# PauseScreen, so the root stays ModSettingsSubmenu_Root). LaunchMenu neither pauses the game nor hides the HUD. The
+# panel's ScriptHandlers[0] is the handler. It lists the rows it shows in currentDisplayItems (a page's menuItems, then
+# 2DA rows, sorted by sortPriority; every row of ours has 0, so they keep their order) and the open pages in
+# submenuStack. ItemSelectedEx [i] selects row i (the right pane shows its description); ActionButtonPressedEx [i]
+# presses it: a row with a page opens that page, any other row goes to the page's OnActionButtonPressed and then
+# RefreshMenu, which rebuilds the rows (OnRefreshMenu). Esc (BackButtonPressedEx) goes back one page, and on the root
+# page closes the menu (RemovePanel). The close is a real Esc key, never a request: a panel removed from a request
+# crashed the game with the galaxy map (CLOSE_MAP in _gmn.yaml).
+#
+# Settings: each press runs the mod's own settings code (SetMissionLines, ResetAll). It changes the profile's IntStats
+# in memory, then asks to save the profile; in a game from a developer save the mod's check (CanSaveProfile) refuses and
+# logs "Profile not saved". If that check ever broke, the save could crash the game (as on 2026-11-09), which is one
+# reason this file has its own game start; e2e.py puts the save folder back after the run either way. The setup notes
+# the mod's twelve slots, 100 to 111, one by one through the mod's own GetPercent, and sets slot 111 to 0, the default,
+# through its SetPercent, which also makes the list reach slot 111 on a profile where it is shorter. One by one, as
+# live_get returns at most 64 items of a list and the profile's list is longer (164 entries on this PC). The check
+# settings-put-back puts each slot back through SetPercent and reads it back, and the teardown does it again in case a
+# check stopped early (SP_PUT_BACK). Restore defaults writes 0 in slots 100 to 111 (ResetAll).
+#
+# Numbered 27, not 26: live-travel's branch has its own 26-live-interplay.yaml.
+#
+# Every step here was written from LE1CP's code and the mod's, before any run: the steps whose answer is less certain
+# are optional, with an "# inferred:" comment.
+suite: gmn
+id: 27-settings-page
+title: The Galaxy Map Normandy page in Mod Settings
+say: The mod's page in LE1 Community Patch's Mod Settings menu. Mission lines is the third row, right under Mass relay movie, and reads Off by default. Its button turns the lines on and off, a stray value in its place reads Off, and Restore defaults turns them off again. Your settings are put back as they were at the end.
+game: LE1
+include: [_gmn.yaml]
+
+vars:
+  # The pause wheel's handler (LE1CP, Startup_MOD_ModSettingsMenu.pcc, always loaded): its default object loads the
+  # menu's class, which nothing holds until the menu opens.
+  sp_wheel: ModHandler_LE1CPMainWheel.Default__LE1CP_MainWheel
+  # The menu handler's default object, whose static LaunchMenu opens the menu.
+  sp_launcher: ModSettingsMenu.Default__ModHandler_ModSettingsMenu
+  # The page the root row opens (ConfigDelta-GalaxyMapNormandy.m3cd), and an instance of it as the open page.
+  sp_page_class: ModSettings_Submenus_GalaxyMapNormandy.GalaxyMapNormandyMenu.ModSettingsSubmenu_GalaxyMapNormandy
+  sp_page_rx: 'ModSettingsSubmenu_GalaxyMapNormandy_\d+$'
+  # The page's rows by their name's string id (srLeftText), in order (OnRefreshMenu): Flight sound volume, Mass relay
+  # movie, Mission lines, Mass relay size, Cluster flight speed, turn rate, ship response, ship size, the same four for
+  # System, Restore defaults.
+  sp_rows: [74220023, 74220030, 74220070, 74220036, 74220001, 74220003, 74220005, 74220007, 74220009, 74220011, 74220013, 74220015, 74220017]
+  # The line SaveProfile writes when CanSaveProfile refuses (src/GalaxyMapNormandySettings.uc).
+  sp_not_saved: 'Profile not saved: the game in play has no career in the profile \(a developer save\); the setting holds until the game closes'
+
+macros:
+  # The open page is the mod's. Every check after the first starts with it.
+  SP_ON_PAGE:
+    - live_call: {object: '${sp_handler}', function: GetCurrentSubmenu, expect: {regex: '${sp_page_rx}'}}
+      say: The Galaxy Map Normandy page is open in Mod Settings.
+
+  # Presses the Mission lines row (row 2, MissionRow), as the player does with the action button.
+  SP_PRESS_MISSION:
+    - live_call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [2]}
+      say: The test presses the Mission lines row's button, as the player does.
+
+  # One of the mod's slots back as the setup noted it, in memory, through the mod's own SetPercent (it changes the list
+  # only; nothing here calls the profile save), then read back through GetPercent. with: slot, was (the value the setup
+  # noted), what (the setting's name in plain words).
+  SP_SLOT_BACK:
+    - live_call: {object: '${settings}', function: SetPercent, args: ['${slot}', '${was}'], expect: true}
+      say: The test puts your ${what} setting back as it was before this file, in memory.
+    - live_call: {object: '${settings}', function: GetPercent, args: ['${slot}'], expect: '${was}'}
+      say: The test reads your ${what} setting back, and it is as it was.
+
+  # The mod's twelve slots back as the setup noted them, one by one: live_get returns at most 64 items of a list, and the
+  # profile's list is longer, so the list is never read or written whole.
+  SP_PUT_BACK:
+    - use: {macro: SP_SLOT_BACK, with: {slot: 100, was: '${sp_s100.return}', what: cluster flight speed}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 101, was: '${sp_s101.return}', what: cluster turn rate}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 102, was: '${sp_s102.return}', what: cluster ship response}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 103, was: '${sp_s103.return}', what: cluster ship size}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 104, was: '${sp_s104.return}', what: system flight speed}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 105, was: '${sp_s105.return}', what: system turn rate}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 106, was: '${sp_s106.return}', what: system ship response}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 107, was: '${sp_s107.return}', what: system ship size}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 108, was: '${sp_s108.return}', what: mass relay movie}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 109, was: '${sp_s109.return}', what: flight sound volume}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 110, was: '${sp_s110.return}', what: mass relay size}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 111, was: '${sp_s111.return}', what: mission lines}}
+
+  # After Restore defaults: one of the mod's slots holds 0, its default. Read straight from the list (the setup's
+  # SetPercent made it reach slot 111). with: slot, what.
+  SP_SLOT_ZERO:
+    - live_get: {object: '${sp_profile.return}', property: 'IntStats[${slot}]', expect: 0}
+      say: The ${what} setting holds 0, its default.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is at Port Hanshan on Noveria, where test save 99 starts.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - use: GMN_NO_SAVE
+  # inferred: GetPanelByTag (BioSFManager, native) returns None when no panel has that tag.
+  - live_call: {object: '${gui}', function: GetPanelByTag, args: [MSM], expect: {null: true}}
+    optional: true
+    say: Mod Settings is closed.
+  # Not seen from a test yet (called on the class's default object). Not optional: every press below needs it, through
+  # SetPercent.
+  - live_call: {object: '${settings}', function: EnsureProfileLoaded, expect: true}
+    say: The game's settings profile has been read from disk, as the mod makes sure before it changes a setting.
+  - live_call: {object: '${world}', function: GetBioGamerProfile}
+    save_as: sp_profile
+    say: The test finds the game's settings profile, where the mod keeps its options.
+  # The mod's twelve slots one by one, through its own GetPercent (0 for a slot past the end of a shorter list): the
+  # profile's list is longer than the 64 items live_get returns.
+  - live_call: {object: '${settings}', function: GetPercent, args: [100]}
+    save_as: sp_s100
+    say: The test notes your cluster flight speed setting, to put it back at the end.
+  - live_call: {object: '${settings}', function: GetPercent, args: [101]}
+    save_as: sp_s101
+    say: The test notes your cluster turn rate setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [102]}
+    save_as: sp_s102
+    say: The test notes your cluster ship response setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [103]}
+    save_as: sp_s103
+    say: The test notes your cluster ship size setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [104]}
+    save_as: sp_s104
+    say: The test notes your system flight speed setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [105]}
+    save_as: sp_s105
+    say: The test notes your system turn rate setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [106]}
+    save_as: sp_s106
+    say: The test notes your system ship response setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [107]}
+    save_as: sp_s107
+    say: The test notes your system ship size setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [108]}
+    save_as: sp_s108
+    say: The test notes your mass relay movie setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [109]}
+    save_as: sp_s109
+    say: The test notes your flight sound volume setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [110]}
+    save_as: sp_s110
+    say: The test notes your mass relay size setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [111]}
+    save_as: sp_s111
+    say: The test notes your mission lines setting.
+  # SetPercent, not a live_set: it also makes the list reach slot 111 where it is shorter, so the direct reads of slots
+  # 100 to 111 below never run past its end.
+  - live_call: {object: '${settings}', function: SetPercent, args: [111, 0], expect: true}
+    say: The test sets the mission lines setting to 0, its default, in memory only.
+
+checks:
+  - id: page-rows
+    row: SETTINGS-01, ML-09
+    title: Mod Settings has a Galaxy Map Normandy row, and its page lists Mission lines right under Mass relay movie, reading Off by default
+    say: You open Mod Settings and pick Galaxy Map Normandy. The page lists Flight sound volume, Mass relay movie, Mission lines, Mass relay size, the four cluster rows, the four system rows, and Restore defaults last. With the setting at its default, Mission lines reads Off.
+    steps:
+      # A call that comes too soon after a level load returns None (Accessed None 'oNewPanel', 2026-10-31): the poll
+      # tries again. That None comes from CreatePanel making no panel, so a try that failed added no menu. Each try first
+      # looks for the menu, so a launch whose answer was lost is not made twice. The class is loaded again right before
+      # each launch, since nothing holds it until the menu opens.
+      - wait_until:
+          any:
+            - {call: {object: '${gui}', function: GetPanelByTag, args: [MSM]}, expect: {null: false}}
+            - all:
+                - {call: {object: '${sp_wheel}', function: DynamicLoadObject, args: ['ModSettingsMenu.ModHandler_ModSettingsMenu', 'Core.Class', false]}, expect: {null: false}}
+                - {call: {object: '${sp_launcher}', function: LaunchMenu, args: [PauseScreen]}, expect: {null: false}}
+          timeout: 20
+          poll: 2
+        say: The test opens Mod Settings the way the pause wheel's Mod Settings button does, without the wheel. If the game answers too soon after loading, the test tries again.
+      # GetPanelByTag finds the panel LaunchMenu tagged MSM (HandlerLibraryTemplate.Tag).
+      - wait_until: {call: {object: '${gui}', function: GetPanelByTag, args: [MSM]}, expect: {null: false}, timeout: 5, poll: 0.25}
+        save_as: sp_panel
+        say: Mod Settings is on screen.
+      - live_get: {object: '${sp_panel}', property: 'ScriptHandlers[0]', expect: {regex: 'ModHandler_ModSettingsMenu_\d+$'}}
+        save_as: sp_handler
+        say: The test finds the menu's own code.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {contains: 74220000}, timeout: 15, poll: 0.5}
+        say: Mod Settings shows its first page, which has a Galaxy Map Normandy row (the mod's name, from its own strings).
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[*].SubMenuClassName', expect: {contains: '${sp_page_class}'}}
+        say: That row opens the mod's page.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srDescriptionText', expect: {contains: 74220022}}
+        say: The row's description is the mod's own.
+      - screenshot: {name: mod-settings-root}
+        say: A picture of Mod Settings' first page with the Galaxy Map Normandy row.
+      # The root row's place depends on the mods installed (LE1CP's rows, each mod's .m3cd row and 2DA rows), and the
+      # runner cannot search a list: each branch tests one place, by the position of 74220000 in the list of centre
+      # texts (the list is read whole, so no read runs past its end), and at its place selects and presses that row,
+      # which ends the wait. The first branch holds on a later poll if a press went through but its answer was lost.
+      # Places 0 to 29; LE1CP 2.0's root page has fewer than ten rows, far under the 64 items a read returns.
+      - wait_until:
+          any:
+            - {call: {object: '${sp_handler}', function: GetCurrentSubmenu}, expect: {regex: '${sp_page_rx}'}}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){0}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [0]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [0]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){1}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [1]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [1]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){2}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [2]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [2]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){3}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [3]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [3]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){4}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [4]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [4]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){5}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [5]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [5]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){6}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [6]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [6]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){7}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [7]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [7]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){8}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [8]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [8]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){9}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [9]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [9]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){10}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [10]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [10]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){11}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [11]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [11]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){12}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [12]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [12]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){13}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [13]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [13]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){14}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [14]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [14]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){15}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [15]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [15]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){16}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [16]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [16]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){17}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [17]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [17]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){18}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [18]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [18]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){19}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [19]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [19]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){20}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [20]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [20]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){21}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [21]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [21]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){22}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [22]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [22]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){23}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [23]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [23]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){24}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [24]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [24]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){25}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [25]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [25]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){26}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [26]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [26]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){27}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [27]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [27]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){28}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [28]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [28]}, expect: {ne: no-such-value}}]}
+            - {all: [{get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srCenterText'}, expect: {regex: '^\[(-?\d+, ){29}74220000[,\]]'}}, {call: {object: '${sp_handler}', function: ItemSelectedEx, args: [29]}, expect: {ne: no-such-value}}, {call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [29]}, expect: {ne: no-such-value}}]}
+          timeout: 60
+          poll: 1
+        say: The test selects the Galaxy Map Normandy row and presses its button, as the player does.
+      - wait_until: {call: {object: '${sp_handler}', function: GetCurrentSubmenu}, expect: {regex: '${sp_page_rx}'}, timeout: 10, poll: 0.25}
+        save_as: sp_page
+        say: The Galaxy Map Normandy page opens.
+      - live_get: {object: '${sp_handler}', property: submenuStack, expect: {len: 2}}
+        say: It opened from Mod Settings' first page, so Esc leads back there.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}, expect: '${sp_rows}', timeout: 5, poll: 0.25}
+        say: 'The page lists its rows in this order: Flight sound volume, Mass relay movie, Mission lines, Mass relay size, the four cluster rows, the four system rows, and Restore defaults last.'
+      - live_get: {object: '${sp_page}', property: RelayRow, expect: 1}
+        say: The page's code knows the Mass relay movie row as the second row.
+      - live_get: {object: '${sp_page}', property: MissionRow, expect: 2}
+        say: It knows the Mission lines row as the third, so that row's button changes the mission lines.
+      - live_get: {object: '${sp_page}', property: RestoreRow, expect: 12}
+        say: It knows Restore defaults as the last row.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText', expect: 74220033}
+        say: With the setting at 0, its default, the Mission lines row reads Off.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[1].srRightText', expect: {in: [74220032, 74220033]}}
+        say: The Mass relay movie row above it reads On or Off, as your setting says.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srDescriptionText', expect: 74220071}
+        say: The Mission lines row's description is the mod's own.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].sLeftText', expect: ''}
+        say: The row's name comes from the mod's strings only, so a translation can replace it.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].sRightText', expect: ''}
+        say: The same for its value, On or Off.
+      - live_call: {object: '${sp_handler}', function: ItemSelectedEx, args: [2]}
+        say: The test selects the Mission lines row, as the cursor on it does, so the right side shows its description.
+      - screenshot: {name: settings-page, review: true}
+        say: 'A picture of the page for a person to look at: Mission lines is the third row, right under Mass relay movie, and reads Off.'
+      - use: GMN_CLEAN
+
+  - id: mission-lines-row
+    row: ML-09, SETTINGS-02
+    title: The Mission lines row turns the lines on and off, and a stray value in its setting reads Off
+    say: On the Galaxy Map Normandy page you press the Mission lines row. The lines turn on and the row reads On; a second press turns them off and it reads Off. If another mod left a stray value in the same place in your profile, the row still reads Off, and one press turns the lines on. In a game from a test save, each change holds until the game closes, and the mod says it did not save your profile.
+    steps:
+      - use: SP_ON_PAGE
+      - live_get: {object: '${sp_profile.return}', property: 'IntStats[111]', expect: 0}
+        say: The setting is 0, its default, as the setup left it.
+      - mark: press_on
+        say: The test notes where the game's logs are now, before the press.
+      - use: SP_PRESS_MISSION
+      - wait_until: {get: {object: '${sp_profile.return}', property: 'IntStats[111]'}, expect: 1, timeout: 3, poll: 0.25}
+        say: The mod stores 1, the value that turns the lines on.
+      - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: true}
+        say: The mod's settings code reads the lines as on, as the map will at its next opening.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220032, timeout: 3, poll: 0.25}
+        say: The row now reads On.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText', expect: '${sp_rows}'}
+        say: The rows kept their order when the page was rebuilt after the press.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      # inferred: CanSaveProfile refuses only when the profile names a last save and no career matches the game in play.
+      # A profile that has played a career names one, and a developer save's game has no career. A profile that names
+      # none lets the save run, which writes the profile file (e2e.py puts the save folder back).
+      - assert_log: {since: 'mark:press_on', errors: false, regex: '${sp_not_saved}', expect: 1}
+        optional: true
+        say: The mod did not write your profile, since the game comes from a test save; the change holds until the game closes.
+      - screenshot: {name: mission-lines-on, review: true}
+        say: 'A picture of the page for a person to look at: Mission lines now reads On.'
+      - mark: press_off
+        say: The test notes where the game's logs are now, before the second press.
+      - use: SP_PRESS_MISSION
+      - wait_until: {get: {object: '${sp_profile.return}', property: 'IntStats[111]'}, expect: 0, timeout: 3, poll: 0.25}
+        say: The mod stores 0, the default.
+      - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: false}
+        say: The mod's settings code reads the lines as off.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220033, timeout: 3, poll: 0.25}
+        say: The row reads Off again.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      # inferred: see above.
+      - assert_log: {since: 'mark:press_off', errors: false, regex: '${sp_not_saved}', expect: 1}
+        optional: true
+        say: Again the mod did not write your profile.
+      # The stray value goes in while the row reads On, so the row has to change to show it reads Off.
+      - use: SP_PRESS_MISSION
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220032, timeout: 3, poll: 0.25}
+        say: A third press turns the lines on again, and the row reads On.
+      - live_set: {object: '${sp_profile.return}', property: 'IntStats[111]', value: 101}
+        say: The test puts a stray value in the setting's place, 101, as another mod could leave there, in memory only.
+      # RefreshMenu from a request, as the menu runs it after every press.
+      - live_call: {object: '${sp_handler}', function: RefreshMenu}
+        say: The test makes the page read the settings again, as it does after every press.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220033, timeout: 3, poll: 0.25}
+        say: With the stray value, the Mission lines row reads Off.
+      - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: false}
+        say: The mod's settings code reads the lines as off too.
+      - use: SP_PRESS_MISSION
+      - wait_until: {get: {object: '${sp_profile.return}', property: 'IntStats[111]'}, expect: 1, timeout: 3, poll: 0.25}
+        say: One press from the stray value turns the lines on, and the mod stores 1.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220032, timeout: 3, poll: 0.25}
+        say: The row reads On.
+      - use: SP_PRESS_MISSION
+      - wait_until: {get: {object: '${sp_profile.return}', property: 'IntStats[111]'}, expect: 0, timeout: 3, poll: 0.25}
+        say: A second press turns them off, and the mod stores 0.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220033, timeout: 3, poll: 0.25}
+        say: The row reads Off.
+      - use: GMN_CLEAN
+
+  - id: restore-defaults
+    row: SETTINGS-07, ML-09
+    title: Restore defaults turns the mission lines off with the rest of the mod's settings
+    say: With the mission lines on and the relay movie off, you press Restore defaults. Every setting of the mod goes back to its default, so the mission lines are off again and the relay movie is on.
+    steps:
+      - use: SP_ON_PAGE
+      # Set in memory, not by presses, so this check does not depend on how mission-lines-row ended.
+      - live_set: {object: '${sp_profile.return}', property: 'IntStats[111]', value: 1}
+        say: The test turns the mission lines on, in memory only.
+      - live_set: {object: '${sp_profile.return}', property: 'IntStats[108]', value: 1}
+        say: The test turns the mass relay movie off, in memory only.
+      - live_call: {object: '${sp_handler}', function: RefreshMenu}
+        say: The test makes the page read the settings again, as it does after every press.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220032, timeout: 3, poll: 0.25}
+        say: The Mission lines row reads On before Restore defaults.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[1].srRightText', expect: 74220033}
+        say: The Mass relay movie row reads Off.
+      - live_call: {object: '${sp_handler}', function: ItemSelectedEx, args: [12]}
+        say: The test selects Restore defaults, the last row.
+      - mark: restore
+        say: The test notes where the game's logs are now, before the press.
+      - live_call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [12]}
+        say: The test presses Restore defaults, as the player does.
+      # Slots 108 and 111 held 1 before the press, so 0 there is Restore defaults' doing; the other ten are read too.
+      - wait_until: {get: {object: '${sp_profile.return}', property: 'IntStats[111]'}, expect: 0, timeout: 3, poll: 0.25}
+        say: Restore defaults puts 0, the default, in the mission lines setting.
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 108, what: mass relay movie}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 100, what: cluster flight speed}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 101, what: cluster turn rate}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 102, what: cluster ship response}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 103, what: cluster ship size}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 104, what: system flight speed}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 105, what: system turn rate}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 106, what: system ship response}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 107, what: system ship size}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 109, what: flight sound volume}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 110, what: mass relay size}}
+      - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: false}
+        say: The mod's settings code reads the mission lines as off.
+      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220033, timeout: 3, poll: 0.25}
+        say: The Mission lines row reads Off.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[1].srRightText', expect: 74220032}
+        say: The Mass relay movie row reads On, its default.
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText', expect: '${sp_rows}'}
+        say: The rows kept their order.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      # inferred: see mission-lines-row. ResetAll asks for one save after its twelve changes.
+      - assert_log: {since: 'mark:restore', errors: false, regex: '${sp_not_saved}', expect: 1}
+        optional: true
+        say: The mod did not write your profile.
+      - screenshot: {name: settings-restored}
+        say: A picture of the page after Restore defaults.
+      - use: GMN_CLEAN
+
+  # Real Esc keys, never a request (see the file's first comment). The first Esc is pressed only on the mod's page and
+  # the second only on the first page, so no Esc reaches the game itself, where it would open the pause menu.
+  - id: menu-closes
+    row: SETTINGS-01
+    title: Esc goes back to Mod Settings' first page, and Esc there closes the menu
+    say: You press Esc on the Galaxy Map Normandy page, and Mod Settings goes back to its first page. Esc again closes it.
+    steps:
+      - use: SP_ON_PAGE
+      - use: {macro: PRESS, with: {key: esc}}
+      # Not seen yet: a key posted to the window reaches the menu's movie without the focus, as it reaches the game's
+      # prompts (2026-11-19), and the movie answers Esc with BackButtonPressedEx. Not optional: if the first Esc did not
+      # go back, the check stops before the second.
+      - wait_until: {get: {object: '${sp_handler}', property: submenuStack}, expect: {len: 1}, timeout: 5, poll: 0.25}
+        say: Esc goes back to Mod Settings' first page.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {call: {object: '${gui}', function: GetPanelByTag, args: [MSM]}, expect: {null: true}, timeout: 5, poll: 0.25}
+        say: Esc on the first page closes Mod Settings.
+      - use: GMN_CLEAN
+
+  - id: settings-put-back
+    title: The mod's settings in the profile are put back as they were before this file
+    say: The test puts each of the mod's twelve settings back exactly as it was before this file, in memory, and reads it back. The game from a test save never wrote them to disk.
+    steps:
+      - use: SP_PUT_BACK
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN
+
+# The mod's twelve slots as the setup noted them, in case a check stopped before settings-put-back. The menu is left as
+# it is: this is the last file of its game start, and the run closes the game next.
+teardown:
+  - use: SP_PUT_BACK

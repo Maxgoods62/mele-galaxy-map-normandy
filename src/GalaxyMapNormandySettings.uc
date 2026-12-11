@@ -7,10 +7,11 @@ Class GalaxyMapNormandySettings extends Object
 // LE1CP would take next. Each value of slots 100 to 107 is a percent of the director's default; 0 or no slot means 100.
 // Slot 109, the flight sound volume, holds its percent plus 1 so that 0 % can be stored (the Sound Settings mod stores
 // its volumes the same way): read and write it through GetShownPercent and SetShownPercent. Slot 108 turns the mass
-// relay cinematic off when it holds 1; 0 or no slot means on (IsRelayMovieOn, SetRelayMovie). Slot 111 does the same
-// for the mission lines under the names on the map (IsMissionLinesOn, SetMissionLines). Slot 110 holds the mass
-// relay's size in percent; only 50 to 200 in steps of 25 counts, anything else reads as 100 (GetShownPercent), so a
-// value another mod left in that slot cannot size the relay.
+// relay cinematic off when it holds 1; 0 or no slot means on (IsRelayMovieOn, SetRelayMovie). Slot 111 turns the
+// mission lines under the names on the map on only when it holds exactly 1; 0, no slot or any other value means off,
+// the default (IsMissionLinesOn, SetMissionLines). Slot 110 holds the mass relay's size in percent; only 50 to 200 in
+// steps of 25 counts, anything else reads as 100 (GetShownPercent), so a value another mod left in that slot cannot
+// size the relay.
 // Compiled into the startup package for the director, and copied into the menu package for its pages.
 
 var int ClusterSpeedId;
@@ -136,22 +137,22 @@ public static function SetRelayMovie(bool bOn)
 }
 
 // Whether the galaxy map lists the missions waiting under the names of clusters and systems, and on the edge arrows.
-// Only 1 turns them off, so a stray value another mod left in the slot reads as on, the default.
+// The lines are off by default: only exactly 1 turns them on, and any other value reads as off.
 public static function bool IsMissionLinesOn()
 {
-    return GetPercent(default.MissionLinesId) != 1;
+    return GetPercent(default.MissionLinesId) == 1;
 }
 
-// Changes the profile in memory and writes it to disk, as SetRelayMovie does. The director reads it at the next map
-// opening (ReadSettings).
+// Stores 1 for on and 0 for off. Changes the profile in memory and writes it to disk, as SetRelayMovie does. The
+// director reads it at the next map opening (ReadSettings).
 public static function SetMissionLines(bool bOn)
 {
     local int Stored;
 
-    Stored = 1;
+    Stored = 0;
     if (bOn)
     {
-        Stored = 0;
+        Stored = 1;
     }
     if (SetPercent(default.MissionLinesId, Stored))
     {
@@ -258,6 +259,8 @@ public static function bool CanSaveProfile(BioWorldInfo WI)
     return FALSE;
 }
 
+// Restore defaults: 0 in every slot, so each percent reads as 100, the relay cinematic plays and the mission lines are
+// off.
 public static function ResetAll()
 {
     if (SetPercent(default.ClusterSpeedId, 0) && SetPercent(default.ClusterTurnId, 0)

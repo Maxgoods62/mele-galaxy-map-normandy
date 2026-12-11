@@ -31,6 +31,9 @@ vars:
   # The mission lines' object (GalaxyMapNormandyMissionLines when the lines are on, the plain GalaxyMapNormandyLinesBase
   # when they are off or the on-demand class is missing). The director makes it when the map's relay helper is made.
   lines: '${dir}>Lines'
+  # The default object of the mod's settings class, in the startup package: its static functions (IsMissionLinesOn,
+  # EnsureProfileLoaded, GetPercent, SetPercent) answer the way the director and the settings page ask.
+  settings: GalaxyMapNormandy.Default__GalaxyMapNormandySettings
   # The game's galaxy map Kismet, its console's use event and the console itself.
   gm: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap
   map_use_event: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.BioSeqEvt_ArtPlaceableUsed_0
@@ -67,6 +70,41 @@ macros:
   GMN_NO_SAVE:
     - live_set: {object: '${dir}', property: bAutoSaveDryRun, value: true}
       say: The test makes sure the mod's autosaves are never written in this run, in memory only. The tests never save.
+
+  # The mission lines are off by default (since 2026-12-11): only 1 in the gamer profile's IntStats slot 111 turns them
+  # on (GalaxyMapNormandySettings.IsMissionLinesOn); 0, no slot or any other value is off. A check that needs the lines
+  # runs LINES_ON before the map opening that should show them: it notes the player's setting in ${lines_setting} and
+  # sets 1, in memory only. Both go through the mod's own static functions, GetPercent (0 for a slot past the end of the
+  # list) and SetPercent (lengthens a list that does not reach slot 111 yet, as on a profile that never stored it, and
+  # never calls the profile save; e2e.py puts the save folder back anyway), so a profile whose list is shorter works too.
+  # After LINES_ON the list reaches slot 111, so a check may read or set IntStats[111] directly through
+  # ${lines_profile} (25-mission-lines does). The director reads the setting at each opening (ReadSettings). LINES_BACK
+  # puts the noted value back and reads it back: at the end of the check's steps, where a failure fails the check, and
+  # again in its cleanup (or the file's teardown), so a check that stopped early puts it back too.
+  LINES_ON:
+    # inferred: EnsureProfileLoaded, called on the class's default object, has not run from a test yet. It is the
+    # mod's own guard before a settings change (a profile not read from disk yet has an empty IntStats list): it reads
+    # the profile the way LE1CP does and does nothing when it was read already. SetPercent below calls it too and stores
+    # nothing when it says no; this step only shows its answer on its own line.
+    - live_call: {object: '${settings}', function: EnsureProfileLoaded, expect: true}
+      optional: true
+      say: The test makes sure the game's settings profile has been read from disk, as the mod does before it changes a setting.
+    - live_call: {object: '${world}', function: GetBioGamerProfile}
+      save_as: lines_profile
+      say: The test finds the game's settings profile, where the mod keeps its options.
+    - live_call: {object: '${settings}', function: GetPercent, args: [111]}
+      save_as: lines_setting
+      say: The test notes the mission lines setting as it is now. The lines are off unless it holds 1.
+    - live_call: {object: '${settings}', function: SetPercent, args: [111, 1], expect: true}
+      say: The test turns the mission lines on, in memory only, since they are off by default. Nothing is written to disk, and the test puts the old value back at the end.
+    - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: true}
+      say: The mod's settings code reads the mission lines as on.
+
+  LINES_BACK:
+    - live_call: {object: '${settings}', function: SetPercent, args: [111, '${lines_setting.return}'], expect: true}
+      say: The test puts the mission lines setting back as it was, in memory.
+    - live_call: {object: '${settings}', function: GetPercent, args: [111], expect: '${lines_setting.return}'}
+      say: The test reads the mission lines setting back, and it is as it was.
 
   # After OPEN_MAP and SETTLED: the opening's autosave decision is logged about half a second after the map stood still.
   # In a test game it reads "not written: no career in play (a developer save)". Checks that count autosave lines later

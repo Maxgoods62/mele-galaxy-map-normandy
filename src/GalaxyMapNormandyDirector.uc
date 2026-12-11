@@ -27,8 +27,9 @@ Class GalaxyMapNormandyDirector extends Actor
 // (EAutoSave, SetAutoSave).
 // Docked, the zoom out of the dock planet's view leaves the dock: the game's departure scene plays through the
 // map's own SystemTransition chain, and the map comes back in the dock's system view (EUndock, SetUndock).
-// The player can scale speed, turn rate, response and size per level, set the flight sound volume and turn the relay
-// cinematic off, in LE1CP's Mod Settings Menu (ReadSettings, UpdateTravelLinks).
+// The player can scale speed, turn rate, response and size per level, set the flight sound volume, turn the relay
+// cinematic off and turn the mission lines on (they are off by default), in LE1CP's Mod Settings Menu (ReadSettings,
+// UpdateTravelLinks).
 // The flight sound is the variant that FlightSound names, or the original sound if that variant does not load. build.sh
 // builds only these two (SetupFlightSound, LoadFlightSound).
 

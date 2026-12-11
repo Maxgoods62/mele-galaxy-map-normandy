@@ -11,3 +11,6 @@ runs:
   - {name: noveria-travel, slot: 99, map: BIOA_ICE00, suites: [10-noveria-dock.yaml, 23-cluster-travel.yaml]}
   - {name: robust, slot: 99, map: BIOA_ICE00, suites: [24-robust.yaml]}
   - {name: citadel, slot: 98, map: BIOA_STA00, suites: [29-citadel-refusals.yaml, 30-citadel-dock.yaml]}
+  # Mod Settings' Galaxy Map Normandy page alone, so a menu left open, or a crash in the settings code, harms no other
+  # file.
+  - {name: settings, slot: 99, map: BIOA_ICE00, suites: [27-settings-page.yaml]}

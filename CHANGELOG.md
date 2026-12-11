@@ -122,13 +122,14 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   at the edge, for the system it points to. At most three boxes a place, six under the cursor and two on an arrow; past
   that the last box reads +2 more, +3 more and so on. A place whose name the map does not show gets a name banner of
   the mod's own. The mod knows where 76 quests wait: the game's, Bring Down the Sky's, the LE1 Community Patch's and
-  Pinnacle Station's. A new setting, Mission lines, turns them off; it is kept in slot 111 of the gamer profile's
-  `IntStats` list, and Restore defaults turns it back on. The lines' code and table, 89 KB, load with the Normandy's
-  levels, not at game start. Tested in LE1 on 2026-12-08 and 2026-12-09 in English, in the in-game tests and in a
-  career game, with no measurable cost per frame (5.723 ms a frame on, 5.724 ms off). On 2026-12-09 pictures showed the
-  boxes at every level, on an edge arrow and as +2 more, the Mission lines row turned them off and on again, and
-  Russian and Japanese games drew the journal's titles in their own letters. Not run: the other languages, a +N more
-  box on an arrow, and Galaxy Map Trackers.
+  Pinnacle Station's. The lines are off by default: a new setting, Mission lines, right under Mass relay movie on the
+  mod's page in Mod Settings, turns them on. It is kept in slot 111 of the gamer profile's `IntStats` list, where only
+  exactly 1 turns the lines on and any other value reads as off. Restore defaults turns them off again. The lines'
+  code and table, 89 KB, load with the Normandy's levels, not at game start. Tested in LE1 on 2026-12-08 and 2026-12-09
+  in English, in the in-game tests and in a career game, with no measurable cost per frame (5.723 ms a frame on,
+  5.724 ms off). On 2026-12-09 pictures showed the boxes at every level, on an edge arrow and as +2 more, the Mission
+  lines row turned them off and on again, and Russian and Japanese games drew the journal's titles in their own letters.
+  Not run: the other languages, a +N more box on an arrow, and Galaxy Map Trackers.
 - Autosaves, as in Mass Effect 2: the game's own autosave about half a second after the map opens and stands still,
   after the ship reaches another system with the map open (after the landing and any call, never during the relay movie,
   whose save loaded with no music in a test), and about half a second after the map closes. None with the game's

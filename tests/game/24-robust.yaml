@@ -28,7 +28,10 @@
 # Changes: only the director's bUndockOnZoomOut (in memory, no profile row), put back in each cleanup; the departure of
 # the last docked check is the one change to the game. STATE-01 sets plot int 74 and the map's streaming state by
 # hand and gets both put back (restore puts int 74 back at the end of the file too); SAVE-08 makes an empty message box
-# and takes it down. No save, no profile write, no career load.
+# and takes it down. The mission lines are off by default (since 2026-12-11): the setup's last step turns them on in
+# memory (LINES_ON in _gmn.yaml), so the closes, zooms and mashes run with the full lines object, whose boxes must all
+# go at each close, as in every run before that day; the teardown puts the player's setting back (LINES_BACK). No
+# save, no profile write, no career load.
 suite: gmn
 id: 24-robust
 title: Closing at odd moments and mashing keys, docked at Noveria, then a mashed departure
@@ -368,6 +371,8 @@ setup:
   - assert: {get: {object: '${world}', property: Pauser}, expect: {null: true}}
     say: Pause Anytime does not hold the game either.
   - use: GMN_NO_SAVE
+  # Last, so a setup that stops before it has changed nothing (the teardown puts the noted value back).
+  - use: LINES_ON
 
 checks:
   - id: docked-opens-every-time
@@ -927,3 +932,7 @@ checks:
       - wait_until: {call: {object: '${dir}', function: FindMessageBox}, expect: {null: true}, timeout: 3, poll: 0.1}
         optional: true
         say: No message box is left on screen.
+
+# The player's mission lines setting, as the setup's LINES_ON noted it.
+teardown:
+  - use: LINES_BACK

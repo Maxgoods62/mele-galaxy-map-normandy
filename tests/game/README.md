@@ -38,8 +38,16 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-The whole folder (84 checks, four game starts) took 30 minutes on 2026-12-09, install and restore included, with a
-build made before (`--dist`); all 84 passed.
+The whole folder holds 91 checks in five game starts. Its last full run, on 2026-12-11, took 35 minutes, install and
+restore included, with a build made before (`--dist`); all 91 passed, the new checks of that day included (the mission
+lines off by default: ML-09 in `25-mission-lines.yaml`, the lines turned on by the checks that need them, and
+`27-settings-page.yaml` in its own start). On 2026-12-09 the 84 checks of four starts had taken 30 minutes.
+
+Since 2026-12-11 the mission lines are off by default, and the tests turn them on only where they need them: the
+setup of `25-mission-lines.yaml` and of `24-robust.yaml`, the jump check of `21-relay.yaml` and the two line checks of
+`23-cluster-travel.yaml`. Every other file that opens the map (`00`, `10`, `20`, `22`, `29`, `30` and the rest of `21`
+and `23`) runs with the lines off, unless your profile holds exactly 1 in their setting. Before that day, with the
+lines on by default, every file ran with them on.
 
 Run this folder through `e2e.py` only. `e2e.yaml` is not a test file: it tells `e2e.py` which files run in which game
 start. The toolkit's `scenario.py`, given the whole folder, would run every file in one game. To run single files by
@@ -53,7 +61,7 @@ finish).
 
 ## The game starts
 
-`e2e.yaml` lists them, four today. Within one start the files run in order, in the same game, and each goes on from
+`e2e.yaml` lists them, five today. Within one start the files run in order, in the same game, and each goes on from
 where the one before it left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
@@ -65,6 +73,9 @@ where the one before it left the game.
 - **citadel** (slot 98): `29-citadel-refusals.yaml`, then `30-citadel-dock.yaml`. A Citadel save is loaded only when
   the game starts: loading it again in a running game crashed about 4 times in 10. `29` never leaves the dock, so `30`
   still has the departure to test. The Citadel files are numbered 29 and 30 so that they sort after the Noveria files.
+- **settings** (slot 99): `27-settings-page.yaml` alone, so a Mod Settings menu left open, or a crash in the mod's
+  settings code, harms no other file. It never opens the galaxy map. It is numbered 27 because the live-travel branch
+  has its own `26-live-interplay.yaml`.
 
 ## What each file checks
 
@@ -97,8 +108,10 @@ where the one before it left the game.
   stops the jump before anything is written (JUMP-10). Last, a jump to the Attican Traverse with the relay movie turned
   off in memory only: no movie plays, the map lands beside the new relay, and no second departure from Noveria plays
   (JUMP-02); the arrival autosave is decided only after the landing (SAVE-05), and the mission the arrival's call gives
-  gets its line (ML-04). The test save has not heard the Attican Traverse's story transmission yet: the test checks that
-  it still plays on arrival, and answers it with the controller's A, only while the game shows a conversation.
+  gets its line (ML-04). The mission lines are off by default, so that check turns them on for itself, in memory only,
+  and puts the setting back at its end. The test save has not heard the Attican Traverse's story transmission yet: the
+  test checks that it still plays on arrival, and answers it with the controller's A, only while the game shows a
+  conversation.
 - **`22-pax-flight.yaml`**, flying over the Pax system. The ship follows the cursor and turns toward where it flies
   (FLY-02). The speed, turn and size settings, changed in memory on the mod only, reach the map's numbers, and every
   way out puts the game's own cursor speed back (FLY-05, SETTINGS-05, PAD-03). The engine sounds follow the speed and
@@ -118,20 +131,37 @@ where the one before it left the game.
   is answered No (CLUSTER-06). The arrival autosave is decided only after the landing (SAVE-03), and the mission the
   arrival's call gives gets its line (ML-05). The test save's story transmission still plays on the way, and the test
   answers it with the controller's A. It ends in Strenuus, where the edge arrow back to Pax carries Noveria's missions
-  (ML-03).
-- **`25-mission-lines.yaml`**, the blue mission boxes, in the noveria start before `21`. They show at the galaxy view
-  and the cluster view (ML-01, ML-02), an edge arrow carries the next system's missions (ML-03), every box goes at a
-  close and comes back at the next opening (ML-07), the lines can be turned off (ML-06), and their cost per frame is
-  recorded (ML-08). The test save's journal holds no quest, so each check first gives the game the Noveria mission
-  "Quarantine" through its story value (bool 2606), put back at the end of the file. `23-cluster-travel.yaml` does the
-  same before its arrow back to Pax.
+  (ML-03). The two checks with mission lines turn them on for themselves, in memory only, as they are off by default.
+- **`25-mission-lines.yaml`**, the blue mission boxes, in the noveria start before `21`. The lines are off by default
+  (since 2026-12-11), so the setup turns them on in memory only, after noting your setting. They show at the galaxy
+  view and the cluster view (ML-01, ML-02), an edge arrow carries the next system's missions (ML-03), every box goes at
+  a close and comes back at the next opening (ML-07), the test's own switch turns them off (ML-06), and their cost per
+  frame is recorded (ML-08). Last, with the setting at 0 (a new profile's value) and at a stray value another mod could
+  leave in its place (101, which this PC's profile held), the galaxy view shows no box; with 1 the boxes come back
+  (ML-09). Then your setting is put back, and the file's teardown puts it back again in case a check stopped early. The
+  test save's journal holds no quest, so each check first gives the game the Noveria mission "Quarantine" through its
+  story value (bool 2606), put back at the end of the file. `23-cluster-travel.yaml` does the same before its arrow
+  back to Pax.
 - **`24-robust.yaml`**, robustness, in its own game start. The docked map opens 8 times in a row (ROBUST-05). Esc
   pressed several times at each close step, and a close during a zoom, during the rise at the edge and right after a
   pick, crash nothing and leave nothing behind (ROBUST-04, CLOSE-03). Esc and X mashed around the Noveria departure
   still give one departure and an undocked ship (UNDOCK-09). With the map closed, the map's music and rooms, set on
   by hand as a save made with the map open leaves them, are put back when the director reads the game's state again
   (STATE-01). The game still answers (ROBUST-02). Last, the travel box search passes the game's saving box by
-  (SAVE-08). A key press takes about half a second to send, so the mashing is slower than a person's.
+  (SAVE-08). A key press takes about half a second to send, so the mashing is slower than a person's. The setup
+  turns the mission lines on, in memory only, so the closes and zooms run with the full lines object, whose boxes
+  must all go at each close; the teardown puts your setting back.
+- **`27-settings-page.yaml`**, the mod's page in Mod Settings, in its own game start. Mod Settings opens without the
+  pause wheel, its first page has the Galaxy Map Normandy row, and the row opens the page. The page lists Flight sound
+  volume, Mass relay movie, Mission lines, Mass relay size, the four cluster rows, the four system rows and Restore
+  defaults, in that order, and Mission lines reads Off with its setting at 0 (SETTINGS-01). Its button turns the lines
+  on (stored 1, the row reads On) and off (stored 0, Off); with a stray 101 in its place the row reads Off, and one
+  press turns the lines on (ML-09). Restore defaults puts 0 in all twelve of the mod's settings, so the lines are off
+  and the relay movie is on (SETTINGS-07). Each press logs that the profile was not saved, as the game comes from a
+  test save (part of SETTINGS-02). Esc goes back to the first page and Esc again closes the menu. The setup notes the
+  mod's twelve settings one by one, and at the end each is put back as it was and read back, in memory; the teardown
+  does it again in case a check stopped early. Pictures of the page with Mission lines Off and On are for a person to
+  look at.
 - **`29-citadel-refusals.yaml`**, docked at the Citadel, before the departure. Two openings in a row (OPEN-02), a
   wait, X, Enter, A, E and Y, and Esc with the departure option off: none leaves the dock (UNDOCK-06), and the next
   opening drops the kept spot (SPOT-07). Then six cases where the mod must refuse the departure (the travel event off,
@@ -145,7 +175,8 @@ where the one before it left the game.
 - **`_gmn.yaml`** holds what the files share: the mod's object names, the one list of log lines that mean the mod
   failed (`gmn_failed`), and the steps to open the map, wait until it stands still, close it, press a key or a
   controller button, and check that the mod logged nothing that failed, in a check (`GMN_CLEAN`) or in a whole file
-  (`GMN_FILE_CLEAN`). Files that start with `_` are never run on their own.
+  (`GMN_FILE_CLEAN`). It also turns the mission lines on for a check that needs them (`LINES_ON`) and puts your
+  setting back (`LINES_BACK`). Files that start with `_` are never run on their own.
 - **`_gmn_travel.yaml`**, included after `_gmn.yaml` by the travel files: the map's cursor, ship and relay, the cluster
   actors, and the steps to move the cursor, put it on the relay, pick Pax in cluster view (that pick fails at once if
   it starts a travel), and check that a close gave the map back to the game as it was.
@@ -155,11 +186,12 @@ the mod logged no failure and caused no script error.
 
 ## Left out for now
 
-- **SETTINGS-02** (a settings change in a game started from a developer save neither crashes nor writes the profile):
-  the only way to test it is to make the mod's settings code call the game's profile save, and only the mod's own
-  check stops that save. If that check ever broke, the test itself would write the profile, and in a developer-save
-  game the save has crashed the game before. The tests never save, so this one waits for a run that boots a career and
-  puts the profile file back after it.
+- **SETTINGS-02 in full** (a settings change in a game started from a developer save neither crashes nor writes the
+  profile). `27-settings-page.yaml` presses the page's rows, which makes the mod's settings code ask for the game's
+  profile save, and checks the mod's line that says it did not save. Only the mod's own check stops that save: if it
+  ever broke, the save could crash the game (it did before the check, on 2026-11-09), which is one reason that file has
+  its own game start, and e2e.py puts the save folder back after the run. What is left out: a check that the profile
+  file on disk stayed the same (the runner reads no file), which waits for a run that boots a career.
 - **The relay jump after leaving the Citadel** (the rest of UNDOCK-01): it needs the relay and cluster-pick steps that
   `21-relay.yaml` brings. The first jump in `21-relay.yaml`, after the Noveria departure, checks the same thing: no
   second departure plays.
@@ -194,8 +226,9 @@ folder and the profile put back afterwards:
 - A close from Better Normandy Cockpit's seat, and its save loaded with Shepard in the cockpit.
 - Enter, the controller's A and the mouse while the game's saving box shows. SAVE-08 checks only that the travel box
   search passes the saving box by.
-- The Mission lines row in Mod Settings, turned off and on (ML-06 switches the lines off in memory only), and pictures
-  of the lines at every level, on an edge arrow and as +2 more.
+- The Mission lines row in Mod Settings, turned off and on (since 2026-12-11 `27-settings-page.yaml` does it too, in a
+  game from a test save, and checks the row's place and values but not the map after it), and pictures of the lines
+  at every level, on an edge arrow and as +2 more.
 - The lines in Russian and Japanese games, and a test text in two of the mod's Russian strings.
 - A after a reopen on the relay in a French game (SPOT-09 runs in English).
 
@@ -234,6 +267,19 @@ Added on 2026-12-08:
 - `24-robust`: the lower deck unloaded while the map's rooms are on.
 - `25-mission-lines`: the four reads of the game's frame times for ML-08.
 
+Added on 2026-12-11, with the mission lines off by default; each held in that day's run, and stays optional until a
+second run agrees:
+
+- `_gmn.yaml`: the mod's own profile guard (`EnsureProfileLoaded`), called by `LINES_ON` before it notes the setting.
+- `27-settings-page`: Mod Settings found closed before the file opens it; the mod's "Profile not saved" line after
+  each press (it shows only when the profile names a last save, as one that has played a career does).
+
+The rest of `27-settings-page.yaml` and ML-09 in `25-mission-lines.yaml` are hard checks; all passed in their first
+run, on 2026-12-11. So did `LINES_ON` and `LINES_BACK`, which call the mod's static `GetPercent`, `SetPercent` and
+`IsMissionLinesOn` on its settings class's default object, as the noting and putting back of `27-settings-page.yaml`
+do. If such a call ever fails, every check that turns the lines on fails with it (`21`'s jump, `23`'s two line
+checks, and the whole of `24` and `25` through their setup).
+
 ## The mission lines' cost
 
 ML-08 (`lines-cost` in `25-mission-lines.yaml`) only records numbers, as the runner cannot do sums: frame counts and
@@ -262,4 +308,16 @@ so a cap (vsync or a frame limiter) may hide a small cost. Turn that cap off and
   (`MassEffect1.exe+0x1a6037`, three times on 2026-12-08). Esc through `PRESS` is a real key and safe.
 - End a check with `use: GMN_CLEAN`, and a file with a ROBUST-01 check that uses `GMN_FILE_CLEAN`. A new failure line
   of the mod goes into `gmn_failed` in `_gmn.yaml`, never into a copy of the pattern. A normal fallback stays out of it.
-- Never save, load a save, start or close the game, or change a setting that the game writes to the profile.
+- Never save, load a save, start or close the game, or change a setting that the game writes to the profile. A setting
+  changed in memory with `live_set`, or with the mod's own `SetPercent` (which never saves), is fine when the check
+  puts it back at its end and in its cleanup (or the file's teardown). The one exception is `27-settings-page.yaml`, in
+  its own game start: it presses the settings page's rows, so the mod's settings code runs and asks for a profile save,
+  which the mod refuses in a game from a test save.
+- Never read or set the profile's whole `IntStats` list. A read returns at most 64 items of a list, then a line that
+  says how many more, and a set keeps a list's length; the list is longer (164 entries on this PC). Read or set one
+  slot, `IntStats[111]`, on a list that reaches it, or call the mod's `GetPercent` and `SetPercent` on `${settings}`,
+  which also work on a shorter list.
+- The mission lines are off by default. A check that needs them starts with `use: LINES_ON` and ends with
+  `use: LINES_BACK`, with `LINES_BACK` in its cleanup too, or, for a whole file, `LINES_ON` last in the setup and
+  `LINES_BACK` in the teardown, as `24-robust.yaml` does. `25-mission-lines.yaml` also ends its last check that needs
+  them with `LINES_BACK`, so a put-back that fails fails a check.
