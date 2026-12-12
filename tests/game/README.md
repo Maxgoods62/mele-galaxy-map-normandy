@@ -49,12 +49,16 @@ three of their checks fail (a control run showed it for the focus start; for pau
 waits). On 2026-12-11 the 91 checks of five starts had taken 35 minutes, and on 2026-12-09 the 84
 checks of four starts 30 minutes.
 
-With live travel, this branch adds the live start (`26-live-interplay.yaml`). Its last full run, on 2026-12-11, before
-the files of 2026-12-18 came in, took 44 minutes, install and restore included, with a build made before (`--dist`):
-108 checks in six game starts, all passed, the new checks of that day included (the mission lines off by default: ML-09
-in `25-mission-lines.yaml`, the lines turned on by the checks that need them, and `27-settings-page.yaml` in its own
-start). On 2026-12-09 the 101 checks of five starts had taken 45 minutes; without live travel, relay-placement's checks
-took 30 minutes the same day.
+With live travel, this branch adds two game starts, **live** (`26-live-interplay.yaml`) and **routes**
+(`28-live-routes.yaml`). To check the new routes on their own, add `--runs routes`. That starts at Noveria, undocks
+and runs the five checks in `28-live-routes.yaml`.
+
+On 2026-12-12, before the files of 2026-12-18 came in, the branch's 116 checks in seven game starts all passed across the full run and a rerun of **routes** on the same game
+files. In the first run a pending transmission took the camera 0.1 seconds after the map opened.
+Polling for the camera every 0.25 seconds missed that opening, so the call and the following preview
+timed out. The test now checks the opening and arrival in the log and waits for the conversation.
+All eight checks in **routes** then passed, including the call, the restored orbit and the return
+preview. The game files were unchanged for the rerun.
 
 Since 2026-12-11 the mission lines are off by default, and the tests turn them on only where they need them: the
 setup of `25-mission-lines.yaml`, `24-robust.yaml` and `26-live-interplay.yaml`, the jump check of `21-relay.yaml` and
@@ -74,8 +78,9 @@ finish).
 
 ## The game starts
 
-`e2e.yaml` lists them, nine today, with 47, 11, 11, 16, 6, 10, 4, 8 and 7 checks in the order below. Within one start
-the files run in order, in the same game, and each goes on from where the one before it left the game.
+`e2e.yaml` lists them, eleven on this branch. The nine without live travel have 47, 11, 11, 16, 6, 10, 4, 8 and 7
+checks, in the order below with **live** and **routes** left out. Within one start the files run in order, in the
+same game, and each goes on from where the one before it left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
   `25-mission-lines.yaml`, `21-relay.yaml`. `22` and `25` run before `21` because `21` ends with a jump out of the Pax
@@ -85,6 +90,8 @@ the files run in order, in the same game, and each goes on from where the one be
 - **robust** (slot 99): `24-robust.yaml` alone, so a crash from its button mashing harms no other file.
 - **live** (slot 99): `10-noveria-dock.yaml`, then `26-live-interplay.yaml`, the planned trips. Its trips move the
   ship and park it at Pax's planets, so it gets its own game start, as `23` does.
+- **routes** (slot 99) starts where **live** starts. It runs `10-noveria-dock.yaml` followed by
+  `28-live-routes.yaml`. The Normandy leaves the Horse Head Nebula on this trip.
 - **citadel** (slot 98): `29-citadel-refusals.yaml`, then `30-citadel-dock.yaml`. A Citadel save is loaded only when
   the game starts: loading it again in a running game crashed about 4 times in 10. `29` never leaves the dock, so `30`
   still has the departure to test. The Citadel files are numbered 29 and 30 so that they sort after the Noveria files.
@@ -213,7 +220,7 @@ the window rather than minimizing it; that the game sees the same focus loss the
   without it (ROBUST-12, CLOSE-05, DIVE-07).
 - **`27-settings-page.yaml`**, the mod's page in Mod Settings, in its own game start. Mod Settings opens without the
   pause wheel, its first page has the Galaxy Map Normandy row, and the row opens the page. The page lists Flight sound
-  volume, Mass relay movie, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows and
+  volume, Relay sequence, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows and
   Restore defaults, in that order, and Mission lines reads Off with its setting at 0 (SETTINGS-01). Its button turns
   the lines on (stored 1, the row reads On) and off (stored 0, Off); with a stray 101 in its place the row reads Off,
   and one press turns the lines on (ML-09). Restore defaults puts 0 in all twelve of the mod's settings, so the lines
@@ -225,6 +232,12 @@ the window rather than minimizing it; that the game sees the same focus loss the
   Off and On are for a person to look at.
 - **`28-focus-departure.yaml`**, docked at Noveria: two Alt+Tabs made by the focus helper during the departure scene,
   after a check that the game holds itself on foot when the focus goes; one departure, undocked over Pax (UNDOCK-16).
+- **`28-live-routes.yaml`** checks that planning a flight to Xawin and cancelling leaves the ship in Pax,
+  that Enter on the local relay marks it and that one course reaches Trebin via Utopia. The test watches the first
+  jump on the map and closes the map before the second. It checks the ship's location, the parked orbit, both movie
+  counters and the single arrival when the map reopens. If the developer save has a pending call, it answers only
+  while a conversation is active. A preview of the return trip to the Pax star checks that the planner
+  tries a wider turn when its first path is too tight. The last check reads the log for script errors.
 - **`29-citadel-refusals.yaml`**, docked at the Citadel, before the departure. Two openings in a row (OPEN-02), a
   wait, X, Enter, A, E and Y, and Esc with the departure option off: none leaves the dock (UNDOCK-06), and the next
   opening drops the kept spot (SPOT-07). Then six cases where the mod must refuse the departure (the travel event off,
@@ -267,7 +280,7 @@ that day's full run, and all passed. The times are from that run, with every tri
 - **LIVE-LOCK-01**: with the Normandy locked down (bool 4388 set in memory, so conditional 791 is true), plan mode does
   not open, the log says why, and the P key stays the game's. Passed, 12 s.
 - **LIVE-LOCK-02**: a lockdown that starts with a course ready hides Set Course. Set Course pressed anyway logs one
-  refusal per press, starts no trip and leaves the contract as it was; plan mode keeps its mark until Back. Passed,
+  refusal per press, starts no trip and leaves the contract as it was; plan mode keeps its mark until planning ends. Passed,
   15 s. The error sound plays in the code, but no test hears it.
 - **LIVE-SAVE-03**: a trip with the map open makes no autosave on the way, and one arrival autosave decision, logged
   after the trip view gives the map back. The contract then reads parked (769 = 3), and the close after it is decided
@@ -329,9 +342,38 @@ trips outside the Pax system, and anything heard. The hand checks below cover pa
   the noveria start jumps only after its departure.
 - **The edge arrow in two pictures to look at** (`25`'s lines on the arrow to Strenuus, `23`'s arrow back to Pax): the
   pictures frame no arrow, in the runs of 2026-12-08 and 2026-12-09 alike. The checks themselves read the arrows' text
-  from the game, and passed.
+  from the game and passed. On 2026-12-12 a separate visual check moved the ring towards
+  each arrow. Both labels were visible, including the Mass Relay line under Pax. That
+  developer save had no pending Noveria mission. The automated test checked the mission
+  text in the other save.
 
 ## Checked by hand
+
+### Live flights on 2026-12-12
+
+The two mods ran together on the expanded map. These flights used the test slots and left the careers alone.
+
+- Cancelled from galaxy view with P and returned to Sol. Started the flight from Sol to Trebin from
+  galaxy view after looking at the travel time over the planet. Followed all three jumps on the open
+  map, including the turns through Arcturus and Utopia. The ship stayed on screen through both turns
+  and appeared by the far relay as each zoom ended.
+- Reached Terra Nova from Sol and set a new course while the map stayed open. Checked the position
+  and direction marks at 50, 100 and 200 percent ship size.
+
+- Selected the relay and a star as destinations. Parked at Charon. Selected Arcturus using the normal
+  relay command with **Relay sequence** on. Also tested a quick direct jump with it off.
+- Opened and closed the map during the tunnel. Reopened the map after arriving, including a flight to
+  Earth through Arcturus. A restart of the flight code in memory during a jump resumed the same leg.
+- With all charts open for this test, set a single course from Hoc to Palaven. The game log recorded the eight
+  hops, in order, through Hercules, Antaeus, Utopia, Pranas, Widow, Aralakh and Aru to Trebia. The previous
+  completed system stayed at Hoc. On reopening the map, Trebia ran the arrival once and the ship was beside
+  Palaven. Neither the relay movie nor the flyby ran.
+- The route from Yangtze to Vellamo in Amur chose the second entry heading, with a final approach
+  of 53.1 seconds and a tightest turn of 20.4 map units. The same check at the Pax star from outside
+  the cluster found 55.3 seconds and 18.1 map units. Both pass the minimum turn radius of 15.
+- These checks did not write or reload a mid-flight career save.
+
+### Earlier checks
 
 Some cases need what these files never do: a career game, a real save written and loaded, a setting written to the
 profile, pictures, or the game window in front. They were checked by hand in a career game on 2026-12-09, with the save

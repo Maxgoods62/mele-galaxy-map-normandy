@@ -20,7 +20,7 @@
 74220018	Возвращает все настройки на этой странице к значениям по умолчанию.
 74220019	Вступят в силу при открытии карты.
 74220021	Текущее
-74220022	Скорость полета, скорость поворота, отклик и размер корабля на галактической карте, на уровне скопления и на уровне системы, громкость звука полета, ролик и размер ретранслятора. Настройки общие для всех сохранений.
+74220022	Настройте управление и вид «Нормандии» на карте, темп полёта, громкость, отображение заданий, размер ретрансляторов и показ прыжка. Настройки общие для всех сохранений.
 74220023	Громкость звука полета
 74220024	Регулирует громкость звука корабля на галактической карте на обоих уровнях: свист при старте, двигатель и тяга. При 0% звук выключен.
 74220025	Вход в систему
@@ -29,8 +29,8 @@
 # Number patterns: {0} is the number, which the code puts in. 74220028 is a percent, 74220029 the default step.
 74220028	{0}%
 74220029	{0}% (по умолчанию)
-74220030	Ролик ретранслятора
-74220031	Показывает ролик ретранслятора при выборе другого скопления на галактической карте. При «Выкл.» корабль перемещается туда без ролика.
+74220030	Прыжок через ретранслятор
+74220031	При прямом прыжке мод Better Normandy Cockpit показывает полёт в реальном времени. Без мода включается исходный ролик. Отключите для быстрого прыжка. По заданному курсу полёт всегда идёт в реальном времени.
 74220032	Вкл.
 74220033	Выкл.
 74220034	Ретранслятор
@@ -41,25 +41,28 @@
 # label (74220038 to open, 74220039 to close), Set Course (the Enter button's slot and the pad's A on the mark),
 # the course buttons of later stages (74220041 to 74220044), the travel time and time left lines (74220045, 74220046:
 # {0} is the time, written with 74220047 for minutes and seconds, {0} the minutes and {1} two digits of seconds, or with
-# 74220048 under a minute, {0} the seconds), "No route" when no course can be found, and the arrival notice of a later
+# 74220048 under a minute, {0} the seconds), 74220050 with {0} relay jumps, 74220051 for no route, 74220052 while
+# plotting the course, and the arrival notice of a later
 # stage (74220053, {0} a planet or system name). Languages nobody has translated hold the English text.
-74220038	Plan Course
-74220039	Close Planning
-74220040	Set Course
+74220038	Проложить курс
+74220039	Закрыть план
+74220040	Задать курс
 74220041	Stop Here
 74220042	Resume Course
 74220043	Arrive Now
 74220044	Set Course and Go to the Cockpit
-74220045	Travel time {0}
-74220046	Time left {0}
+74220045	Время полёта {0}
+74220046	Осталось {0}
 74220047	{0}:{1}
-74220048	{0} s
-74220051	No route
+74220048	{0} с
+74220050	Прыжки через ретранслятор {0}
+74220051	Нет маршрута
+74220052	Расчёт курса
 74220053	Arrived: {0}
 # The Trip pace row of the settings page: its name and its description. Its value and steps are 74220028 and
 # 74220029.
-74220056	Trip pace
-74220057	How fast the Normandy flies a course you set in plan mode on the galaxy map. Higher is quicker. A course already set keeps its pace.
+74220056	Скорость полёта
+74220057	Меняет скорость в звёздных системах для будущих маршрутов. Длительность сверхсветовых перелётов и прыжков через ретрансляторы не меняется.
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
 # many more, digits only). Nobody has translated them yet: they hold the English text.
 74220070	Mission lines

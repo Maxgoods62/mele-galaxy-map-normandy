@@ -1,14 +1,14 @@
 Class GalaxyMapNormandyTripView extends Object;
 
-// Live travel, Stage 1 (ai-docs/60-live-travel; final design 7.2, 7.5; lead decisions D10-D12): a trip on the open
+// A trip on the open
 // galaxy map. Compiled with the live classes into GalaxyMapNormandy_NOR10.pcc; made by GalaxyMapNormandyLive (Init), its
 // only caller. The watch itself is the live object's and the director's: the live object gives the ship's pose and a
 // still framing point, eased from one leg's centre to the next (GalaxyMapNormandyLive.CurrentFrame, FrameSeconds), and the
 // director puts the ship there and the hidden cursor on the framing point, which the camera follows (LiveWatchTick; on a
 // new opening the camera starts on that point). What this class owns: ETripView (SetTripView is its only writer), which
-// puts the map in the trip gate (G_Trip: B and Esc close the map, Select and Y do nothing in Stage 1), and the time left
+// puts the map in the trip gate (G_Trip: B and Esc close the map, Select and Y are ignored), and the time left
 // box a mid-trip opening shows for LeftSeconds (drawn by GalaxyMapNormandyPlanView, which owns the banner clips).
-// TV_Moving is the camera's own move to the trip's system (Stage 2 on); Stage 1 never enters it. TV_Waiting: the map is
+// TV_Moving holds the controls across zooms, transit and arrival. TV_Waiting means the map is
 // at the trip's system view and the trip is not under way yet (WillOwnMap: a saved trip whose route is still being
 // planned). The map is the trip's from then on: the same gate, the ship hidden and the cursor held until there is a pose
 // to show, so Back never takes the map up to cluster view while the trip gets under way. It comes last so the other
@@ -88,6 +88,17 @@ public function TickView(float DeltaTime)
     {
         return;
     }
+    if (Live.LiveTrip == ELiveTrip.LT_Departing && Live.PlanState() == 0 && Live.GoingToRelay())
+    {
+        SetTripView(ETripView.TV_Waiting, "the ship is lining up for a jump");
+        return;
+    }
+    if ((Live.InTransit() || Live.Arrival.Holding() || (Live.bParkAway && Live.MapLevel < 3))
+        && Live.PlanState() == 0)
+    {
+        SetTripView(ETripView.TV_Moving, "following the flight across the map");
+        return;
+    }
     if (!Live.OwnsMap())
     {
         if (Live.WillOwnMap())
@@ -123,6 +134,11 @@ public function TickView(float DeltaTime)
 // Each active tick of the open map (PlanTick): the time left box while it is due.
 public function UiTick(float DeltaTime)
 {
+    if (View != ETripView.TV_Off && Live.Flying() && GalaxyMapNormandyCourse(Live.Trip) != None)
+    {
+        Live.PlanView.WantTimeLeft(TRUE, Live.RemainingSeconds(), 1.0);
+        return;
+    }
     if (View == ETripView.TV_Off || View == ETripView.TV_Waiting || LeftTime <= 0.0)
     {
         Live.PlanView.WantTimeLeft(FALSE, 0.0, 0.0);
@@ -145,22 +161,14 @@ public function MapOpened()
         $ " s once the trip owns the map", 'GalaxyMapNormandy');
 }
 
-// The trip gate's commands (G_Trip, design 7.2): Stage 1 has nothing for them. TRUE: taken.
+// The trip gate's commands (G_Trip, design 7.2): a busy trip consumes them. TRUE: taken.
 public function bool TakeCommand(int Command)
 {
     if (View == ETripView.TV_Off)
     {
         return FALSE;
     }
-    if (Command == 14)
-    {
-        LogInternal("Live: Y or P during a trip on the map: plan mode during a trip is Stage 5, nothing done",
-            'GalaxyMapNormandy');
-    }
-    else
-    {
-        LogInternal("Live: sink command " $ Command $ " during a trip on the map: nothing in Stage 1", 'GalaxyMapNormandy');
-    }
+    LogInternal("Live: ignored command " $ Command $ " during a trip", 'GalaxyMapNormandy');
     return TRUE;
 }
 

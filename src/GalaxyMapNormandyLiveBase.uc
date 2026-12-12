@@ -2,7 +2,7 @@ Class GalaxyMapNormandyLiveBase extends Object
     abstract;
 
 // Live travel (ai-docs/60-live-travel, final design 7.1): what the startup director knows of the live code. The live
-// classes (GalaxyMapNormandyLive, GalaxyMapNormandyRoute, later the plan and trip views) are compiled into
+// classes (the route, chart, camera, arrival and views) are compiled into
 // GalaxyMapNormandy_NOR10.pcc, the level LE1CP's Sideloader loads with the Normandy, so nothing of them is loaded at boot.
 // The director finds GalaxyMapNormandyLive there by its path at its first tick, makes one with new and calls it only
 // through this class: neither side compiles against the other's code (the live package carries a copy of this class,
@@ -40,6 +40,26 @@ var transient bool bRelaySpot;
 var transient Vector RelaySpotOffset;
 var transient int RelaySpotWorld;
 var transient float RelayHover;
+// The director's placement data, including the player's chosen relay size. Used with the map closed too.
+var transient array<int> HostNumbers;
+var transient array<int> Bearings;
+var transient array<float> Shares;
+var transient float DefaultShare;
+var transient int TurnLimit;
+var transient float RelayClearance;
+var transient bool bChartRelays;
+var transient bool bCockpitJumps;
+var transient bool PlanElsewhere;
+var transient Vector PlanOriginPoint;
+var transient int PlanOriginYaw;
+var transient bool bArrivalBusy;
+var transient float MapField;
+// Only populated on a frame where the director drew the ship on a link.
+var transient Vector TransitAt;
+var transient float TransitScale;
+var transient bool bPreviewRelay;
+var transient Vector PreviewOffset;
+var transient bool bPreviewStar;
 // Plan mode's facts (design 4, 7.2), set once a tick with the others, before TickLive (what the director's map code
 // changes later in the tick shows from the next one). MapPanel: the map's panel
 // while the galaxy mode is active and the panel is live (None under a Kismet pause and with the map closed); MapHandler
@@ -172,14 +192,14 @@ public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bMoved,
 {
 }
 
-// Drawn every frame while the map draws (BioHUD), over the movie: plan mode's preview (later stages).
+// While the map draws, show the route, jump count and time in the same camera as the markers.
 public function DrawMap(Canvas C)
 {
 }
 
 // ---- plan mode and the trip view (design 4, 7.2, 7.5, 7.6) -----------------------------------------------------------
 
-// EPlan: 0 off, 1 browsing, 2 marked, 3 committing. Anything but 0 holds the director's automations (AutomationBlocked)
+// EPlan: 0 off, 1 browsing, 2 marked, 3 committing, 4 returning. Anything but 0 holds the director's automations (AutomationBlocked)
 // and puts the map in the plan gate (G_Plan).
 public function int PlanState()
 {
@@ -217,6 +237,12 @@ public function string PlanDebug(int Command, int World)
     return "no live code";
 }
 
+// A cluster picked at galaxy view through the ordinary relay command.
+public function bool RelayFlight(int Target)
+{
+    return FALSE;
+}
+
 // The director is being destroyed: the checkpoint, and every reference let go.
 public function DirectorGone()
 {
@@ -227,7 +253,7 @@ public function DirectorGone()
 // PlanLegCount, PlanLegKind, PlanLegSeconds, PlanLegLength, PlanText, LivePose, CommitWorld) are its own functions:
 // live_call reaches them on the live object.
 
-// A plan from the ship's spot to DestCode (a world code of the ship's system). Answers what it did.
+// A plan from the ship's spot to DestCode (a planet or system code on the map). Answers what it did.
 public function string RequestPlan(int DestCode)
 {
     return "no live code";
@@ -275,7 +301,7 @@ public function SetPacePercent(int Percent)
 }
 
 // Why the Normandy counts as docked now (design 6.5; the game's own test, conditional 1042, reads int 13), "" when it
-// does not: a departure from a dock needs the undock chain (Stage 2), so plan mode does not open (PlanBlock).
+// does not: the usual Zoom Out at a dock runs the departure before planning is available.
 public function string DockedWhy()
 {
     return "";

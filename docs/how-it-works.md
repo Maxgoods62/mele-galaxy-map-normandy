@@ -28,17 +28,17 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-09: the startup package 279,445 bytes, and
-the largest talk table package, the Japanese one with its two tables, 7,744 bytes, 287,189 together. `build.sh` checks
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-12. The startup package takes 259,447 bytes and
+the largest talk table package, Japanese, takes 8,190 bytes. The two together take 267,637 bytes. `build.sh` checks
 two limits of 300,000 bytes: the startup package alone, right after it is compiled, and the startup package plus the
 largest talk table package, after the talk tables are built (step "boot memory"). It warns above 290,000 and writes
 the three numbers to `bootmem.txt` in the build folder. The startup package holds:
 
 | Part | Bytes |
 |---|---|
-| The director, with its defaults | 259,409 |
+| The director, with its defaults | 238,307 |
 | The settings helper | 6,161 |
-| Live travel's base class | 6,061 |
+| Live travel's base class | 7,165 |
 | The mission lines' base class | 3,562 |
 | The mass relay's base class | 1,865 |
 | The sink handler | 1,309 |
@@ -46,19 +46,123 @@ the three numbers to `bootmem.txt` in the build folder. The startup package hold
 | The package and its referencer | 80 |
 
 In these classes a comment inside a function body counts in DataSize, about one byte a character, while a comment
-above a function costs nothing (measured 2026-12-09: 500 characters inside one function, +506 bytes).
+above a function costs nothing. The build blanks indented comment lines in the compiled copy of the
+director. This saved 23,086 bytes while keeping the original source and compiler line numbers.
 
 The classes that do the work load with the Normandy's levels, in `GalaxyMapNormandy_NOR10`: the mission lines' class
 and table (89,306 bytes with the copies of their bases), the mass relay's class (52,917 bytes with its bases' copies)
-and live travel's classes (253,014 bytes). At its first tick the director finds each by its path in that package and
+and live travel's classes and turns (426,171 bytes). At its first tick the director finds each by its path in that package and
 holds the class for the rest of its life. A class it cannot find leaves that part out (a `-> ML_Missing`,
 `-> RL_Missing` or `-> LK_Missing` line): no mission lines, the game's own relay travel, or no live travel. The relay
 class moved there from the startup package on 2026-12-09, which took it out of the boot set.
 
+## Live travel
+
+The map and the cockpit run independently. Only the map writes travel data. The director talks to the
+classes loaded with the Normandy through `GalaxyMapNormandyLiveBase`. The current camera view can differ
+from the ship's location while a player plans a course.
+
+### Browsing and choosing a destination
+
+`GalaxyMapNormandyNavigation` remembers the ship's offset and heading on entry to planning. Back goes
+up one level. A downward step checks the target against both the map actors and the live data tables.
+The system, planet and cluster events keep their original enabled flags around a single native camera
+tick. The camera gets the target as its own active world for the step into a system. The script puts
+the ship's active world and the previous pause flag back immediately. The selected display objects and
+viewed world follow the camera, so the remote system has its own title, planet names and positions.
+Returning from the preview rebuilds the ship's own view. Closing the map also ends the preview.
+
+`GalaxyMapNormandyPlanView` keeps the mark while the player looks elsewhere. It waits until the travel
+time has been visible for half a second before it accepts a second press. A relay and a star have no
+planet actor to mark. The map uses the same point and hover radius that draw the relay, or the cursor
+within 11 map units of the star. A selected object takes priority over both. A trip to a relay stops
+short of the hub and turns the ship to bring the relay into the port windows.
+
+### Paths and timing
+
+`GalaxyMapNormandyChart` reads the installed cluster, system and relay tables. It uses label numbers in
+world codes and actual table row numbers for foreign keys. A breadth-first search reads each link in
+both directions, with a stable tie break by cluster number. An unavailable host cannot be an intermediate
+stop. If there is no path through the open charts, a second search can use the two original Citadel
+connections to Exodus and Horse Head. This covers expansions in which the replacements for both Citadel
+links require charts that the player has not acquired. A failed search leaves the course unconfirmed.
+
+`GalaxyMapNormandyRoute` still plans a single system and the final orbital approach. For longer trips
+`GalaxyMapNormandyCourse` builds an itinerary, then samples each leg through the same pose interface.
+Orbit starts test the nearby star and companions. The in-system transfers test alternative curved paths
+against the bodies of the current system. At an intermediate relay the ship flies a wide turn through
+the system. Precomputed turns are used only if both the system code and the layout signature match,
+including the planet positions, scales, types and the relay placement. The 30 matching shapes cover
+the base and expanded maps. Other layouts use a local search for a clear loop.
+
+The far end of a tunnel gives the planner a choice of heading. The first approach starts 22 degrees
+off the line to the destination. If that path needs a turn tighter than 15 map units or takes more
+than 70 seconds at normal pace, the planner tries 44 degrees on the other side. Only a remaining
+tight turn or a failed search can start one last attempt at 44 degrees on the first side. The
+planner prefers a wide turn, then fewer missed motion targets, then less travel time. It spends
+one planning budget per frame. The exit and the beginning of the approach share the chosen heading.
+
+| Kind | Flight |
+|---|---|
+| 1 | Departure for a planet, the system edge or the local relay |
+| 2 | Cruise in a star system |
+| 3 | Nine seconds to the next system in this cluster |
+| 4 | Relay jump with 3.25 seconds of launch, eight at full warp and 2.25 of arrival |
+| 5 | Intermediate crossing, about 30 to 40 seconds at normal pace |
+| 6 | Approach to an orbit or the parking point near a relay |
+| 7 | From the receiving relay to the edge of its system |
+| 8 | From the entry circle to a relay in the same system |
+
+The open map follows the local flight in system view. For long courses the camera lets the ship move
+up to 21 map units away from the framing point before the game's cursor limit applies. A fitted
+turn's axis is measured from the positive X axis. At cluster and galaxy level the map projects the ship
+and its remaining path between the two map objects. Two short amber arcs and a point mark the ship
+and its direction. These use the actual projected ship position and the cluster ship size setting.
+On exit, the ship switches back to the local view when the camera enters the destination system.
+The live markers still use coordinates relative to the local star. The change of coordinate system happens beneath full tunnel cover. The map cannot
+commit a hop while it is paused, still opening or at the wrong level. It holds just short of halfway.
+
+### Arrival and saves
+
+The map updates the active system, plot int 13, once at the middle of a transit. A course within one
+system leaves it alone. The previous location, int 45, stays at the last completed trip until the
+destination. `GalaxyMapNormandyArrival` runs the game's system event once upon arrival, or when the
+map next opens if it was closed. It checks the four movie links before redirecting them to the normal
+clear-screen action. It puts the saved links back after the resume, a refused event, a close, a
+timeout or destruction. A pending cluster call is checked with the destination cluster as the viewed
+world. The normal arrival can pause a flight for a transmission. On resume the parked place takes
+precedence over the initial cursor position chosen by the game.
+
+Plot ints 768 to 779 retain the existing format. Int 768 is written last. Int 769 is 0 for no travel,
+1 in flight, 2 stopping and 3 parked. Ints 770 and 771 name the start and goal. In flight, ints 772
+to 777 are the leg number, kind, from and to systems, fraction in ten-thousandths and duration in
+tenths of a second. When parked, 772 is yaw, 773 is zero, 774 is the system, 775 the kind of stop
+(1 orbit, 2 relay, 3 free spot), and 776 and 777 the XY offset in tenths. Int 778 is version 1.
+In 779 the low bits record a planet destination (1), a fallback path (2), a pending arrival (8),
+waiting for the cockpit (16), a jump ahead (32), and an in-flight relay destination (64).
+The next three bytes hold pace, leg count and an estimate of seconds after the current leg, capped at
+127. The estimate is for the local resume fallback. A longer route must match its leg number, kind,
+host systems and leg count to resume. The checkpoint distinguishes the two sides of the midpoint
+even if rounding would otherwise give them the same fraction.
+
+### Cockpit data
+
+With a compatible Better Normandy Cockpit, the hidden `GalaxyMapNormandyRelayPoint` actor holds the
+current relay offset in its location. Its velocity contains the system code, a presence flag and an
+update time. A measured open-map position takes priority over the computed one. The marker has no
+mesh or collision. The two existing flight markers carry the ship pose and its subject. The pose
+marker holds the serial. The subject marker holds the same writer and the time of the frame, the
+fraction where the relay begins charging and the heading one second ahead. The receiver reads these
+values in the later tick group. Only the plot fields go into a save.
+
+With the matching cockpit interface loaded, an ordinary relay pick can use the same path to the
+receiving relay. Turning **Relay sequence** off still allows a quick direct jump. The following
+sections describe the original map controls and the direct travel code used outside a live trip.
+
 ## Each frame while the map is open
 
 The director ticks after the input is read and before the galaxy camera moves the cursor, the orange ring
-(`TG_PostAsyncWork`). While the map is closed, it only cleans up, drops the spot where the map would open again when
+(`TG_PostAsyncWork`). While the map is closed, it advances any live trip, cleans up, drops the spot where the map would open again when
 the Normandy travels ([Where the map opens](#where-the-map-opens)), writes the spot into the plot table, makes the
 close's autosave ([Autosaves](#autosaves)), and, once per director (a load makes a new one), repairs what a save made
 with the map open left on ([After a load](#after-a-load)).
@@ -191,7 +295,7 @@ or opens again with a new panel. Each way out leaves the map as the game would h
 
 A map that opens at galaxy level, because the game found no cluster for the Normandy, stays as in the normal game for
 that whole opening: no relay, no gate, no jump and no edge round a system (`NoteOpening`, not tested). With
-`bClusterJump` off, the map travels as in the normal game, apart from the Mass relay movie setting.
+`bClusterJump` off, the map travels as in the normal game, apart from the Relay sequence setting.
 
 #### Moving between levels
 
@@ -579,7 +683,7 @@ outputs 1 and 3 of each:
 
 | Row | Vanilla target | The director's target |
 |---|---|---|
-| `SeqCond_CompareInt_1`, clusters | `BioSeqAct_BioToggleCinematicMode_1`, the relay movie | `BioSeqAct_BlackScreen_2` while the Mass relay movie setting is off |
+| `SeqCond_CompareInt_1`, clusters | `BioSeqAct_BioToggleCinematicMode_1`, the relay movie | `BioSeqAct_BlackScreen_2` when Relay sequence is off or the cockpit supports live jumps |
 | `SeqCond_CompareInt_0`, systems | `BioSeqAct_BioToggleCinematicMode_4`, the flyby movie | `BioSeqAct_BlackScreen_2` while relays are on |
 
 `BlackScreen_2` is the step after the movies. It turns off the black screen an undock leaves on, so neither row ever

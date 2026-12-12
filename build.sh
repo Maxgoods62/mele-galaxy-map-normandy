@@ -297,6 +297,14 @@ else
     # The normal build's director carries no spike code.
     ! grep -qE 'bLiveSpike|Spike[A-Z]' "$DIRECTOR_SRC" || die "spike code in $DIRECTOR_SRC: it belongs in src/spike"
 fi
+# LEC includes lines of comment text inside a function in its bytecode. Keep the
+# documented source as-is and blank just those full comment lines in the compiled
+# copy. Line numbers in compiler diagnostics still refer to the original file.
+mkdir -p "$BUILD/startup"
+director_input="$BUILD/startup/GalaxyMapNormandyDirector.uc"
+sed 's@^[[:blank:]][[:blank:]]*//.*$@@' "$DIRECTOR_SRC" > "$director_input.tmp"
+mv -T "$director_input.tmp" "$director_input"
+DIRECTOR_SRC="$director_input"
 STARTUP_SRCS=("$(win "$HERE/src/GalaxyMapNormandySettings.uc")" "$(win "$HERE/src/GalaxyMapNormandyShipLight.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyLinesBase.uc")" "$(win "$HERE/src/GalaxyMapNormandyRelayBase.uc")"
     "$(win "$HERE/src/GalaxyMapNormandySink.uc")" "$(win "$LIVE_BASE_SRC")" "$(win "$DIRECTOR_SRC")")
@@ -423,7 +431,10 @@ nor10_tree GalaxyMapNormandyMassRelay "$HERE/src/GalaxyMapNormandyLinesBase.uc:$
 # Report: <build>/missions/enumcheck.txt.
 echo "== enum check"
 NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip ERelayLink"
-LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
+LIVE_SRCS=("$(win "$HERE/tools/live-travel/generated/GalaxyMapNormandyCrossings.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyChart.uc")" "$(win "$HERE/src/GalaxyMapNormandyCourse.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyNavigation.uc")" "$(win "$HERE/src/GalaxyMapNormandyArrival.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
 ENUM_SRCS=("${STARTUP_SRCS[@]}")
 for f in "${MISSION_SRCS[@]}" "$HERE/src/GalaxyMapNormandyRelay.uc"; do ENUM_SRCS+=("$(win "$f")"); done
@@ -894,7 +905,8 @@ if [[ -z "$SPIKE" ]]; then
     LV="$BUILD/live"
     mkdir -p "$LV"
     rm -f "$LV/LiveTravel.pcc" "$LV/enumcheck.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"
-    LIVE_CLASSES=(GalaxyMapNormandyLive GalaxyMapNormandyRoute GalaxyMapNormandyPlanView GalaxyMapNormandyTripView)
+    LIVE_CLASSES=(GalaxyMapNormandyLive GalaxyMapNormandyRoute GalaxyMapNormandyPlanView GalaxyMapNormandyTripView
+        GalaxyMapNormandyCrossings GalaxyMapNormandyChart GalaxyMapNormandyCourse GalaxyMapNormandyNavigation GalaxyMapNormandyArrival)
     lectool compileclass "$(win "$LV/LiveTravel.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
         --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
     cp "$OUT" "$LV/LiveTravel.compile.txt"
@@ -958,7 +970,9 @@ def enums(path):
         yield m.group(1), [v.strip() for v in m.group(2).split(',') if v.strip()]
 def prefix(v):
     return v.split('_')[0] + '_'
-new = [(f, e, v) for f in (live, route, planview, tripview) for e, v in enums(f)]
+livefiles = [live, route, planview, tripview] + [pathlib.Path(gmn) / ('GalaxyMapNormandy' + name + '.uc')
+    for name in ('Chart', 'Course', 'Navigation', 'Arrival')]
+new = [(f, e, v) for f in livefiles for e, v in enums(f)]
 new += [(director, e, v) for e, v in enums(director) if e == 'ELiveLink']
 lines = ["new enums: " + "; ".join(f"{pathlib.Path(f).name} {e} {{{', '.join(v)}}}" for f, e, v in new)]
 clashes = []
@@ -969,7 +983,7 @@ for f, e, vals in new:
             clashes.append(f"prefix {p} in both {seen[p]} and {e}")
         seen[p] = e
 lines.append("prefixes: " + " ".join(sorted(seen)))
-newfiles = {pathlib.Path(f).resolve() for f in (live, route, planview, tripview)}
+newfiles = {pathlib.Path(f).resolve() for f in livefiles}
 for d in [gmn] + others:
     root = pathlib.Path(d)
     files = sorted(f for f in root.rglob('*.uc') if 'spike' not in f.relative_to(root).parts)

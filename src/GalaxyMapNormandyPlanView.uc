@@ -1,6 +1,6 @@
 Class GalaxyMapNormandyPlanView extends Object;
 
-// Live travel, Stage 1 (ai-docs/60-live-travel; final design 4, 7.2, 7.6; lead decisions D10-D12): plan mode on the open
+// The planning controls on the open
 // galaxy map. Compiled with the live classes into GalaxyMapNormandy_NOR10.pcc; made by GalaxyMapNormandyLive (Init), which
 // is the only caller, and it never names the director: the map's facts come through the live object's fields
 // (GalaxyMapNormandyLiveBase), and the director follows PlanState for its own part (the gate G_Plan, the game's ring
@@ -10,16 +10,16 @@ Class GalaxyMapNormandyPlanView extends Object;
 // the route preview (Canvas dots), the Plan Course / Close Planning button (a clone of LE1's Back button, as the Enter
 // button), and the controller bar's Y and A labels (X stays the game's Exit). Every way out of plan mode goes through
 // SetPlan(PL_Off), which puts back what plan mode changed here; Leave and Gone also drop what a closed map took with it.
-// Stage 1 (D10) plans in the Normandy's own system, at system view: Back closes plan mode, as there is nothing to browse
-// yet. Every word shown is a string id of the mod's GlobalTlk (src/tlk), drawn by the movie; the code builds only
-// digits. Every line it logs starts with "Plan:" (D11).
+// Back climbs the map, then returns to the ship. The last mark survives a change of level.
+// The mod's talk tables and the game's own Zoom Out label provide all the words.
 
 enum EPlan
 {
     PL_Off,
     PL_Browsing,
     PL_Marked,
-    PL_Committing
+    PL_Committing,
+    PL_Returning
 };
 
 // The Plan button's clip, as the Enter button's (the director's EEnterButtonState).
@@ -82,6 +82,9 @@ var transient BioSFPanel PlanPanel;
 // travel time has been drawn (Set Course waits ConfirmDelay); bEtaDrawn: drawn in the last frame.
 var transient Actor MarkActor;
 var transient int MarkWorld;
+var transient bool bMarkRelay;
+var transient int PreviewSystem;
+var transient float PreviewClearance;
 var transient int MarkNameRef;
 var transient string MarkName;
 var transient string EtaText;
@@ -101,6 +104,8 @@ var transient string LeftPattern;
 var transient string ClockPattern;
 var transient string SecondsPattern;
 var transient string NoRouteWord;
+var transient string JumpPattern;
+var transient string Computing;
 // The banner clips (0 the marked body's name, 1 the travel time box, 2 the trip's time left box), in ClipPanel. Their
 // depths, 1042200 to 1042202, are above the mission lines' (1042000 to 1042199), so a line box never covers the mark's
 // name or a time box; 1042200 to 1042299 are kept for live travel's clips.
@@ -199,6 +204,9 @@ var float DotGap;
 var float DotSample;
 var int DotMax;
 var Color DotColor;
+var Color Bracket;
+var Color Rim;
+var float BracketRadius;
 // The controller bar's words (TextFieldEx resolves "$id"): Plan Course, Close Planning, Set Course, the game's Scan for
 // the way back.
 var string PadPlanId;
@@ -226,7 +234,7 @@ public function Init(GalaxyMapNormandyLive InLive)
 {
     Live = InLive;
     ButtonWiden = 1.0;
-    PlanLog("plan view " $ PathName(self) $ " (live_set its tuning there): Stage 1, system view of the Normandy's system");
+    PlanLog("plan view " $ PathName(self) $ " (live_set its tuning there): system, cluster and galaxy views");
 }
 
 public function string PlanName(EPlan State)
@@ -254,6 +262,8 @@ public function ReadWords()
     LeftPattern = Word(string($74220046), EnglishLeft, 74220046, "{0}");
     ClockPattern = Word(string($74220047), EnglishClock, 74220047, "{1}");
     SecondsPattern = Word(string($74220048), EnglishSeconds, 74220048, "{0}");
+    JumpPattern = Word(string($74220050), "Relay jumps {0}", 74220050, "{0}");
+    Computing = Word(string($74220052), "Plotting course", 74220052, "");
     NoRouteWord = Word(string($74220051), EnglishNoRoute, 74220051, "");
 }
 
@@ -269,13 +279,13 @@ public function string Word(string Text, string English, int Id, string Needs)
 
 // A time in seconds as the player's language writes it, rounded to EtaRound seconds: "{0} s" under a minute, else
 // "{0}:{1}" with the minutes and two digits of seconds. The code builds only the digits.
-public function string TimeText(float Seconds)
+public function string TimeText(float Seconds, optional bool bRemaining)
 {
     local int R;
     local int Step;
 
     ReadWords();
-    Step = Max(1, int(EtaRound));
+    Step = bRemaining ? 1 : Max(1, int(EtaRound));
     R = Max(Step, int(Round(Seconds / float(Step))) * Step);
     if (R < 60)
     {
@@ -331,21 +341,27 @@ public function SetPlan(EPlan NewPlan, string Why)
     if (OldPlan == EPlan.PL_Off)
     {
         PlanPanel = Live.MapPanel;
+        Live.Navigation.OpenPlan();
     }
     if (NewPlan == EPlan.PL_Off || NewPlan == EPlan.PL_Browsing)
     {
         ClearMark(NewPlan == EPlan.PL_Off ? "plan mode closed" : "no mark");
     }
-    if (NewPlan == EPlan.PL_Off || NewPlan == EPlan.PL_Committing)
+    if (NewPlan == EPlan.PL_Off || NewPlan == EPlan.PL_Committing || NewPlan == EPlan.PL_Returning)
     {
         HideClip(0);
         HideClip(1);
+        HideClip(3);
         DotRoute = None;
         DotPoints.Length = 0;
         DotHidden.Length = 0;
     }
     if (NewPlan == EPlan.PL_Off)
     {
+        Live.Navigation.EndPreview();
+        Live.bPreviewRelay = FALSE;
+        Live.bPreviewStar = FALSE;
+        PreviewSystem = 0;
         ReleasePad(1, "plan mode closed");
         PlanPanel = None;
     }
@@ -356,6 +372,7 @@ public function ClearMark(string Why)
 {
     MarkActor = None;
     MarkWorld = 0;
+    bMarkRelay = FALSE;
     MarkNameRef = 0;
     MarkName = "";
     EtaText = "";
@@ -387,6 +404,7 @@ public function TickPlan(float DeltaTime)
         return;
     }
     PlanAge += DeltaTime;
+    ReadPreview();
     Why = WayOut();
     if (Why != "")
     {
@@ -397,11 +415,17 @@ public function TickPlan(float DeltaTime)
     {
         return;
     }
-    if (MarkActor == None || MarkActor.bDeleteMe || MarkActor.bHidden)
+    if (MarkWorld % 100 != 0 && Live.Navigation.AtSystem(MarkWorld)
+        && (MarkActor == None || MarkActor.bDeleteMe || MarkActor.bHidden))
     {
-        SetPlan(EPlan.PL_Browsing, "the marked object is gone or hidden");
+        MarkActor = ActorOfWorld(MarkWorld);
+        if (MarkActor == None)
+        {
+            SetPlan(EPlan.PL_Browsing, "the marked object is gone or hidden");
+            return;
+        }
     }
-    else if (Live.Plan == None || Live.PlanDest != MarkWorld)
+    if (Live.Plan == None || Live.PlanDest != MarkWorld)
     {
         SetPlan(EPlan.PL_Browsing, "the plan for the mark was dropped");
     }
@@ -434,13 +458,13 @@ public function string WayOut()
         }
         return "";
     }
-    if (Live.MapLevel != 3)
+    if (Plan == EPlan.PL_Returning)
     {
-        return "the map left system view (level " $ Live.MapLevel $ ")";
+        return Live.Navigation.AtSystem(Live.Navigation.Origin) ? "returned to the ship" : "";
     }
-    if (Live.MapWorld / 100 != Live.GetI(13) / 100)
+    if (Live.MapLevel < 1 || Live.MapLevel > 3 || Live.Navigation.Origin != Live.GetI(13))
     {
-        return "the map shows " $ Live.MapWorld $ ", the Normandy is in " $ Live.GetI(13);
+        return "the ship moved or the map closed during planning";
     }
     if (!Live.bSinkProven)
     {
@@ -537,7 +561,14 @@ public function bool TakeCommand(int Command)
             Back("B or Esc");
             return TRUE;
         case 18:
-            Confirm("the Set Course button");
+            if (Plan == EPlan.PL_Browsing)
+            {
+                Back("the Zoom Out button");
+            }
+            else
+            {
+                Confirm("the Set Course button");
+            }
             return TRUE;
         default:
             break;
@@ -551,8 +582,7 @@ public function Toggle(string How)
     {
         if (Live.IsBusy())
         {
-            PlanLog(How $ " during a trip (" $ Live.TripName(Live.LiveTrip) $ "): plan mode during a trip is Stage 5, "
-                $ "nothing done");
+            PlanLog(How $ " ignored while a trip is in progress");
             return;
         }
         if (Live.PlanBlock != "")
@@ -569,26 +599,34 @@ public function Toggle(string How)
         PlanLog(How $ " while the course is being set: nothing done");
         return;
     }
-    SetPlan(EPlan.PL_Off, How);
-    Live.bCommandActed = TRUE;
+    if (Plan != EPlan.PL_Returning)
+    {
+        SetPlan(Live.Navigation.AtSystem(Live.Navigation.Origin) ? EPlan.PL_Off : EPlan.PL_Returning, How);
+        Live.bCommandActed = TRUE;
+    }
 }
 
-// Stage 1 plans in one system at system view: Back has nothing to go up to, so it closes plan mode (design 4.1's "up
-// one level" needs browsing, Stage 2).
+// Back climbs one level with the ship still parked. At galaxy view it cancels and returns.
 public function Back(string How)
 {
-    if (Plan == EPlan.PL_Off)
-    {
-        PlanLog(How $ " with plan mode off: nothing done");
-        return;
-    }
     if (Plan == EPlan.PL_Committing)
     {
-        PlanLog(How $ " while the course is being set: nothing done");
+        Live.Navigation.bCloseRequested = TRUE;
         return;
     }
-    SetPlan(EPlan.PL_Off, How $ " (Stage 1 has nothing to browse: Back closes plan mode)");
-    Live.bCommandActed = TRUE;
+    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled)
+    {
+        return;
+    }
+    if (Live.MapLevel == 1)
+    {
+        Toggle(How);
+        return;
+    }
+    if (Live.Navigation.Up())
+    {
+        Live.bCommandActed = TRUE;
+    }
 }
 
 // A press on the selection: Set Course when it is the mark, else the selection becomes the mark. World, for the debug
@@ -597,10 +635,29 @@ public function MarkOrConfirm(int World, string How)
 {
     local Actor Selected;
 
-    if (Plan == EPlan.PL_Off || Plan == EPlan.PL_Committing)
+    if (Plan == EPlan.PL_Off || Plan == EPlan.PL_Committing || Plan == EPlan.PL_Returning || !Live.bMapSettled)
     {
         PlanLog(How $ " in " $ PlanName(Plan) $ ": nothing done");
         return;
+    }
+    if (Live.MapLevel < 3)
+    {
+        Live.bCommandActed = Live.Navigation.Browse(World);
+        return;
+    }
+    if (World == 0 && Live.MapCam != None && Live.MapCam.m_pSelectedObject == None)
+    {
+        ReadPreview();
+        if (OnMark(None))
+        {
+            Confirm(How $ " on the mark");
+            return;
+        }
+        if (OverRelay() || Live.bPreviewStar)
+        {
+            MarkPoint(OverRelay(), How);
+            return;
+        }
     }
     if (World != 0)
     {
@@ -615,7 +672,7 @@ public function MarkOrConfirm(int World, string How)
     {
         Selected = Live.MapCam.m_pSelectedObject;
     }
-    if (Plan == EPlan.PL_Marked && Selected != None && Selected == MarkActor)
+    if (OnMark(Selected))
     {
         Confirm(How $ " on the mark");
         return;
@@ -683,11 +740,62 @@ public function bool CanConfirm()
         && EtaShown >= ConfirmDelay && Live.TravelLock == "";
 }
 
-// The mark (design 4.5): a shown planet or station of the Normandy's system, a plan to it asked for at once.
+// Optional places without a planet actor. The camera's centre is the star. The relay uses
+// the same host, radius and bearing as the visible model. Never mark through another object.
+public function ReadPreview()
+{
+    local int Code;
+    local int Bearing;
+    local float Share;
+
+    Live.bPreviewStar = FALSE;
+    if (Live.MapLevel != 3 || Live.MapCam == None || !Live.bMapSettled || Live.MapCam.m_pCenterObject == None)
+    {
+        PreviewSystem = 0;
+        Live.bPreviewRelay = FALSE;
+        return;
+    }
+    Code = Live.Navigation.ViewedSystem();
+    if (Code != PreviewSystem || PreviewClearance != Live.RelayClearance)
+    {
+        Live.bPreviewRelay = Code > 0 && Live.Chart.Host(Code) == Code && LoadProbe(Code)
+            && Live.Chart.RelayAt(Probe, Live.PreviewOffset, Bearing, Share);
+        PreviewSystem = Code;
+        PreviewClearance = Live.RelayClearance;
+    }
+    Live.bPreviewStar = Live.MapCam.m_pSelectedObject == None && Live.MapCam.m_pCrossHairObject != None
+        && VSize2D(Live.MapCam.m_pCrossHairObject.Location - Live.MapCam.m_pCenterObject.Location) < 11.0;
+}
+
+public function bool OverRelay()
+{
+    local Vector P;
+    if (!Live.bPreviewRelay || Live.MapCam == None || Live.MapCam.m_pCenterObject == None
+        || Live.MapCam.m_pCrossHairObject == None || Live.MapCam.m_pSelectedObject != None)
+    {
+        return FALSE;
+    }
+    P = Live.MapCam.m_pCrossHairObject.Location - Live.MapCam.m_pCenterObject.Location;
+    return VSize2D(P - Live.PreviewOffset) <= Live.RelayHover;
+}
+
+public function bool OnMark(Actor A)
+{
+    if (Plan != EPlan.PL_Marked || !Live.Navigation.AtSystem(MarkWorld))
+    {
+        return FALSE;
+    }
+    if (MarkWorld % 100 == 0)
+    {
+        return bMarkRelay ? OverRelay() : Live.bPreviewStar;
+    }
+    return A != None && A == MarkActor;
+}
+
+// A mark is a particular place in the viewed system. Only the ship's stored pose is the start.
 public function Mark(Actor Selected, string How)
 {
     local string Why;
-    local string Answer;
     local int World;
     local int NameRef;
 
@@ -705,7 +813,29 @@ public function Mark(Actor Selected, string How)
         PlanLog("no mark (" $ How $ "): " $ Why);
         return;
     }
-    Answer = Live.RequestPlan(World);
+    MarkPlace(Selected, World, NameRef, FALSE, How);
+}
+
+public function MarkPoint(bool bRelay, string How)
+{
+    local int Code;
+    local int I;
+    local int NameRef;
+
+    Code = Live.Navigation.ViewedSystem();
+    I = Live.Chart.SystemIndex(Code);
+    if (I < 0 || !Live.Chart.Systems.GetIntEntryIN(I, 'Name', NameRef))
+    {
+        return;
+    }
+    MarkPlace(Live.MapCam.m_pCenterObject, Code, bRelay ? 74220034 : NameRef, bRelay, How);
+}
+
+public function MarkPlace(Actor Selected, int World, int NameRef, bool bRelay, string How)
+{
+    local string Answer;
+
+    Answer = Live.PlanTo(World, bRelay);
     if (Left(Answer, 7) == "refused")
     {
         PlanLog("no mark of " $ World $ " (" $ How $ "): " $ Answer);
@@ -713,6 +843,7 @@ public function Mark(Actor Selected, string How)
         return;
     }
     MarkActor = Selected;
+    bMarkRelay = bRelay;
     MarkWorld = World;
     MarkNameRef = NameRef;
     MarkName = NameRef > 0 ? string(stringref(NameRef)) : "";
@@ -761,7 +892,7 @@ public function string MarkRefusal(Actor Selected)
     }
     if (!(Left(string(Selected.Tag), 6) ~= "Planet"))
     {
-        return string(Selected.Tag) $ " is not a planet or station (Stage 1 marks the bodies of the ship's system)";
+        return string(Selected.Tag) $ " is not a planet or station (only bodies and stations can be marked here)";
     }
     if (Live.MapCam.m_pCenterObject != None)
     {
@@ -813,7 +944,7 @@ public function int WorldOfActor(Actor Item, out int NameRef)
     ActorName = string(Item.Name);
     Cut = InStr(ActorName, "_");
     NameRef = int(Cut >= 0 ? Left(ActorName, Cut) : ActorName);
-    if (!LoadProbe(Live.GetI(13) / 100 * 100))
+    if (!LoadProbe(Live.Navigation.ViewedSystem()))
     {
         return 0;
     }
@@ -918,7 +1049,12 @@ public function UpdateEta(float DeltaTime)
                     $ " %); Set Course takes once it has shown " $ ConfirmDelay $ " s");
             }
         }
-        else if (!Live.Plan.IsBuilding())
+        else if (Live.Plan.IsBuilding())
+        {
+            EtaText = Computing;
+            bEtaDrawn = FALSE;
+        }
+        else
         {
             EtaText = NoRouteWord;
             if (!bEtaLogged)
@@ -949,7 +1085,7 @@ public function WantTimeLeft(bool bWanted, float Seconds, float Alpha)
     if (bWanted)
     {
         ReadWords();
-        LeftText = Repl(LeftPattern, "{0}", TimeText(Seconds));
+        LeftText = Repl(LeftPattern, "{0}", TimeText(Seconds, TRUE));
         LeftAlpha = FClamp(Alpha, 0.0, 1.0);
     }
 }
@@ -958,6 +1094,10 @@ public function WantTimeLeft(bool bWanted, float Seconds, float Alpha)
 public function string EnterLabel()
 {
     ReadWords();
+    if (Plan == EPlan.PL_Browsing && Live.MapLevel > 1)
+    {
+        return string($136914);
+    }
     return CanConfirm() ? CourseWord : "";
 }
 
@@ -993,7 +1133,7 @@ public function UpdatePads()
     Selected = Live.MapCam != None ? Live.MapCam.m_pSelectedObject : None;
     bHidden = Selected != None && Selected.bHidden;
     bOffered = Live.PlanBlock == "" && !Live.IsBusy();
-    bConfirm = CanConfirm();
+    bConfirm = CanConfirm() && OnMark(Selected);
     if (Panel != PadSeenPanel || Selected != PadSeenSelected || bHidden != bPadSeenHidden || Plan != PadSeenPlan
         || MarkActor != PadSeenMark || bOffered != bPadSeenOffered || bConfirm != bPadSeenConfirm
         || Live.MapLevel != PadSeenLevel || Live.bPadInput != bPadSeenInput || Live.bMapSettled != bPadSeenSettled)
@@ -1034,7 +1174,7 @@ public function UpdatePads()
     {
         ReleasePad(0, bOffered ? "an unscanned object is selected: Y scans" : "plan mode cannot open here");
     }
-    if (bConfirm && Selected != None && Selected == MarkActor)
+    if (bConfirm)
     {
         bReached = WantPad(1, PadCourseId, TRUE, TRUE) && bReached;
     }
@@ -1251,7 +1391,7 @@ public function UpdateButton(float DeltaTime)
         ButtonAttaches = 0;
         ButtonNextAttach = 0.0;
     }
-    bWanted = !Live.bPadInput && Live.bPointerLive && Live.MapLevel == 3
+    bWanted = !Live.bPadInput && Live.bPointerLive && Live.MapLevel >= 1 && Live.MapLevel <= 3
         && (Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked
             || (Plan == EPlan.PL_Off && Live.PlanBlock == "" && !Live.IsBusy()));
     if (!bWanted || !Live.bMapSettled)
@@ -1838,6 +1978,158 @@ public function DrawMap(Canvas C)
     PlaceMark(C, Panel);
     PlaceTimeLeft(C, Panel);
     DrawDots(C);
+    DrawRouteLinks(C);
+}
+
+// The same bow and time as the ship. Use the actual actors so map mods can move them.
+// During a flight only the remaining arc stays lit. In planning, highlight every relay
+// link at galaxy view and the local faster-than-light legs at cluster view.
+public function DrawRouteLinks(Canvas C)
+{
+    local GalaxyMapNormandyCourse Route;
+    local Actor A;
+    local Actor B;
+    local Vector P;
+    local Vector W;
+    local Vector Q;
+    local Vector Start;
+    local Vector D;
+    local float F;
+    local float Px;
+    local float Space;
+    local float S;
+    local float Remaining;
+    local int N;
+    local int L;
+    local int I;
+    local bool bGalaxy;
+    local bool bFlying;
+
+    if (!Live.bMapSettled || Live.MapCam == None || (Live.MapLevel != 1 && Live.MapLevel != 2))
+    {
+        return;
+    }
+    bFlying = Live.InTransit();
+    Route = GalaxyMapNormandyCourse(bFlying ? Live.Trip : Live.Plan);
+    if (Route == None || !Route.IsReady() || (!bFlying && Plan != EPlan.PL_Marked))
+    {
+        return;
+    }
+    bGalaxy = Live.MapLevel == 1;
+    Px = FMax(0.5, float(C.SizeY) / 1080.0);
+    Space = FMax(3.0, DotSpacing * Px);
+    for (L = 0; L < Route.Legs.Length; L++)
+    {
+        if ((bFlying && L != Live.Leg) || Route.Legs[L].Kind != (bGalaxy ? 4 : 3)
+            || (!bGalaxy && Route.Legs[L].FromCode / 10000 != Live.Navigation.ClusterNumber()))
+        {
+            continue;
+        }
+        A = Live.Navigation.FindPlace(Route.Legs[L].FromCode, bGalaxy, TRUE);
+        B = Live.Navigation.FindPlace(Route.Legs[L].ToCode, bGalaxy, TRUE);
+        if (A == None || B == None)
+        {
+            continue;
+        }
+        Start = A.Location;
+        D = B.Location - A.Location;
+        D.Z = 0.0;
+        P = C.Project(A.Location);
+        Q = C.Project(B.Location);
+        N = Clamp(Round(VSize2D(Q - P) / Space), 4, 240);
+        Remaining = bFlying ? Live.Smooth(Live.LegFraction()) : 0.0;
+        S = (Live.Director.WorldInfo.RealTimeSeconds * DotDrift * Px) % Space / Space;
+        for (I = 0; I < N; I++)
+        {
+            F = (float(I) + S) / float(N);
+            if (F < FMax(Remaining, 0.06) || F > 0.94)
+            {
+                continue;
+            }
+            W = Route.BowPoint(Start, Start + D, 0.081 * VSize(D), F);
+            W.Z = Lerp(A.Location.Z, B.Location.Z, F);
+            P = C.Project(W);
+            DrawDot(C, P.X, P.Y, FMax(2.0, float(Round(Px * DotSize))));
+        }
+        if (bFlying && Live.TransitScale > 0.0 && BracketRadius > 0.0)
+        {
+            // Derivative of the same quadratic the ship follows. Project a second point
+            // on its plane to get the screen heading, including the camera's tilt.
+            D += Route.Rot2(Route.Unit2(D), 90.0) * (0.324 * VSize(D) * (1.0 - 2.0 * Remaining));
+            if (MapPoint(Live.TransitAt - Live.MapCam.m_pCenterObject.Location + D * 0.05, W))
+            {
+                P = C.Project(Live.TransitAt);
+                Q = C.Project(W);
+                DrawLocator(C, P, Q - P, Px);
+            }
+        }
+    }
+}
+
+// In galaxy and cluster view the engines can disappear in the blue of the map.
+// Leave the ship unobstructed. Two short arcs mark its sides and a point shows its heading.
+public function DrawLocator(Canvas C, Vector Centre, Vector Forward, float Px)
+{
+    local Vector Right;
+    local Vector A;
+    local Vector B;
+    local Vector Tip;
+    local float Radius;
+    local float Angle;
+    local int Side;
+    local int J;
+    local int K;
+    local int Width;
+    local Color Ink;
+
+    Forward.Z = 0.0;
+    if (VSize2D(Forward) < 0.01 || Centre.X < 0.0 || Centre.X > C.SizeX || Centre.Y < 0.0 || Centre.Y > C.SizeY)
+    {
+        return;
+    }
+    Forward = Normal(Forward);
+    Right.X = -Forward.Y;
+    Right.Y = Forward.X;
+    Width = Clamp(Round(1.7 * Px), 1, 4);
+    for (Side = -1; Side <= 1; Side += 2)
+    {
+        for (K = -1; K <= Width; K++)
+        {
+            Ink = K == -1 || K == Width ? Rim : Bracket;
+            Radius = BracketRadius * Px * FClamp(Live.TransitScale, 0.75, 2.0) + K;
+            for (J = -5; J <= 5; J++)
+            {
+                Angle = 0.12 * float(J);
+                B = Centre + Radius * (Sin(Angle) * Forward + float(Side) * Cos(Angle) * Right);
+                if (J > -5)
+                {
+                    C.Draw2DLine(A.X, A.Y, B.X, B.Y, Ink);
+                }
+                A = B;
+            }
+            Tip = Centre + Forward * (Radius + 6.0 * Px);
+            B = Tip - Forward * (6.0 * Px) + Right * (float(Side) * 5.0 * Px);
+            C.Draw2DLine(Tip.X, Tip.Y, B.X, B.Y, Ink);
+        }
+    }
+}
+
+public function DrawJumpCount(BioSFPanel Panel, float X, float Y)
+{
+    local GalaxyMapNormandyCourse Route;
+
+    Route = GalaxyMapNormandyCourse(Live.Plan);
+    if (Route == None || !Route.IsReady() || Route.JumpCount == 0)
+    {
+        HideClip(3);
+        return;
+    }
+    WantClip(3, BoxFrame, Repl(JumpPattern, "{0}", string(Route.JumpCount)));
+    if (Clips[3].State != EViewClip.VC_None && Clips[3].Frame != 0)
+    {
+        Panel.SetClipLocation(ClipPath(3), float(int(X)), float(int(Y + 35.0 * ClipScale / 100.0)));
+        SetClip(3, EViewClip.VC_Shown);
+    }
 }
 
 // The travel time box under the mark's own banner when the map draws one, else under an orange banner of ours with the
@@ -1851,19 +2143,45 @@ public function PlaceMark(Canvas C, BioSFPanel Panel)
     local float YS;
     local int K;
     local int Frame;
+    local bool bLocal;
+    local Vector Marker;
 
     bEtaDrawn = FALSE;
-    if (Plan != EPlan.PL_Marked || MarkActor == None || MarkActor.bDeleteMe || EtaText == "" || !MapSettled())
+    if (Plan != EPlan.PL_Marked || EtaText == "" || !Live.bMapSettled)
     {
         HideClip(0);
         HideClip(1);
+        HideClip(3);
         return;
     }
-    K = NativeBanner(Panel, MarkActor);
-    if (K >= 0)
+    bLocal = Live.Navigation.AtSystem(MarkWorld) && MarkActor != None && !MarkActor.bDeleteMe;
+    if (bLocal)
+    {
+        Marker = MarkActor.Location;
+        if (MarkWorld % 100 == 0)
+        {
+            Marker = Live.MapCam.m_pCenterObject.Location;
+            if (bMarkRelay)
+            {
+                Marker += Live.PreviewOffset;
+            }
+        }
+    }
+    K = bLocal && MarkWorld % 100 != 0 ? NativeBanner(Panel, MarkActor) : -1;
+    // The relay already draws its own inverted name banner. Stack the two travel lines
+    // under that label as for a planet, without drawing a second name on top of it.
+    if (bLocal && bMarkRelay && Panel.IsAvailable("_root.gmnRelayTag")
+        && Panel.GetVariableBool("_root.gmnRelayTag._visible"))
+    {
+        Path = "_root.gmnRelayTag";
+    }
+    else if (K >= 0)
+    {
+        Path = "_root.PlanetName" $ K;
+    }
+    if (Path != "")
     {
         HideClip(0);
-        Path = "_root.PlanetName" $ K;
         X = Panel.GetVariableFloat(Path $ "._x");
         Y = Panel.GetVariableFloat(Path $ "._y");
         XS = Panel.GetVariableFloat(Path $ "._xscale");
@@ -1873,16 +2191,21 @@ public function PlaceMark(Canvas C, BioSFPanel Panel)
         Y += SubOffsets[Frame - 1].Y * Abs(YS) / 100.0;
         if (YS < 0.0)
         {
-            Y += FlipDrop * Abs(YS) / 100.0;
+            // The inverted relay banner places the text field 18 units lower
+            // than a regular planet label at 100 percent scale.
+            Y += (FlipDrop + (bMarkRelay ? 18.0 : 0.0)) * Abs(YS) / 100.0;
         }
     }
     else
     {
-        if (!ToStage(C, MarkActor.Location, X, Y))
+        if (!bLocal || (Live.MapCam.m_pSelectedObject != None && !OnMark(Live.MapCam.m_pSelectedObject))
+            || !ToStage(C, Marker, X, Y) || X < 40.0 || X > StageWidth - 250.0
+            || Y < 70.0 || Y > StageHeight - 140.0)
         {
-            HideClip(0);
-            HideClip(1);
-            return;
+            // Mark may be outside the window, or in a different cluster while reviewing the path.
+            // Leave room for the game labels along the right side of the galaxy.
+            X = 43.0;
+            Y = StageHeight - 144.0;
         }
         X = float(int(X));
         Y = float(int(Y));
@@ -1902,6 +2225,9 @@ public function PlaceMark(Canvas C, BioSFPanel Panel)
             HideClip(0);
         }
     }
+    X = FClamp(X, 16.0, StageWidth - 244.0);
+    Y = FClamp(Y, 30.0, StageHeight - 119.0);
+    DrawJumpCount(Panel, X, Y);
     WantClip(1, BoxFrame, EtaText);
     if (Clips[1].State == EViewClip.VC_None || Clips[1].Frame == 0)
     {
@@ -1912,15 +2238,25 @@ public function PlaceMark(Canvas C, BioSFPanel Panel)
     bEtaDrawn = Clips[1].State == EViewClip.VC_Shown;
 }
 
-// The trip's time left box (GalaxyMapNormandyTripView), beside the ship.
+// A single-system trip briefly shows the clock beside the ship. Longer routes
+// keep it in one corner of the map through every change of coordinate system.
 public function PlaceTimeLeft(Canvas C, BioSFPanel Panel)
 {
     local Vector World;
     local float X;
     local float Y;
 
-    if (!bLeftWanted || LeftText == "" || !MapSettled() || !Live.bPose || !MapPoint(Live.PoseOffset, World)
-        || !ToStage(C, World, X, Y))
+    if (!bLeftWanted || LeftText == "" || !Live.bMapSettled || !Live.bPose)
+    {
+        HideClip(2);
+        return;
+    }
+    if (GalaxyMapNormandyCourse(Live.Trip) != None)
+    {
+        X = 28.0 - LeftOffsetX;
+        Y = StageHeight - 76.0 - LeftOffsetY;
+    }
+    else if (!MapSettled() || !MapPoint(Live.PoseOffset, World) || !ToStage(C, World, X, Y))
     {
         HideClip(2);
         return;
@@ -1999,6 +2335,7 @@ public function DrawDots(Canvas C)
 
     DotsDrawn = 0;
     if (Plan != EPlan.PL_Marked || DotRoute == None || DotRoute != Live.Plan || DotPoints.Length < 2 || !MapSettled()
+        || !Live.Navigation.AtSystem(MarkWorld)
         || Live.MapCam.m_pCenterObject == None)
     {
         return;
@@ -2134,7 +2471,7 @@ public function string PadText(int I)
 
 defaultproperties
 {
-    Clips = ({Name = "gmnPlanName", Depth = 1042200}, {Name = "gmnPlanEta", Depth = 1042201}, {Name = "gmnTripLeft", Depth = 1042202})
+    Clips = ({Name = "gmnPlanName", Depth = 1042200}, {Name = "gmnPlanEta", Depth = 1042201}, {Name = "gmnTripLeft", Depth = 1042202}, {Name = "gmnJumpCount", Depth = 1042203})
     Pads = ({Key = "Y"}, {Key = "A"})
     PadCheckTicks = 3
     PadRewriteMax = 12
@@ -2171,6 +2508,9 @@ defaultproperties
     FlipDrop = 41.3
     LeftOffsetX = -20.0
     LeftOffsetY = 28.0
+    BracketRadius = 34.0
+    Bracket = {R = 255, G = 173, B = 64, A = 246}
+    Rim = {R = 24, G = 15, B = 13, A = 181}
     DotSpacing = 8.0
     DotSize = 3.0
     DotDrift = 12.0

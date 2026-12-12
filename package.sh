@@ -9,11 +9,20 @@
 # makes (the steps are at the top of scripts/release.sh).
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 NAME="Galaxy Map Normandy"
-DIST="$HERE/dist"
+# Follow build.sh when a separate build directory is selected. In particular
+# --no-build must never pick up a different checkout's default archive.
+if [[ ! -v MELE_BUILD && -f "$HERE/build.env" ]]; then
+    MELE_BUILD="$(. "$HERE/build.env"; printf '%s' "${MELE_BUILD:-build}")"
+fi
+BUILD="${MELE_BUILD:-build}"
+[[ "$BUILD" == /* ]] || BUILD="$HERE/$BUILD"
+BUILD="$(realpath -m "$BUILD")"
+if [[ "$BUILD" == "$HERE/build" ]]; then DIST="$HERE/dist"; else DIST="$BUILD/dist"; fi
 MOD="$DIST/$NAME"
-PACKAGES=(Startup_MOD_GalaxyMapNormandy GalaxyMapNormandy_NOR10 GalaxyMapNormandy_SFX ModSettings_Submenus_GalaxyMapNormandy
+PACKAGES=(Startup_MOD_GalaxyMapNormandy GalaxyMapNormandy_NOR10 GalaxyMapNormandy_Live GalaxyMapNormandy_SFX
+    ModSettings_Submenus_GalaxyMapNormandy
     DLC_MOD_GalaxyMapNormandy_GlobalTlk DLC_MOD_GalaxyMapNormandy_GlobalTlk_{DE,ES,FE,FR,GE,IE,IT,JA,PL,PLPC,RA,RU})
 
 die() { echo "package.sh: $*" >&2; exit 1; }
@@ -64,7 +73,10 @@ done
     || die "$NAME holds files that build.sh does not put there: run ./package.sh without --no-build"
 
 ZIP="GalaxyMapNormandy-v$modver.zip"
-rm -f "$DIST/$ZIP" "$DIST/$ZIP.tmp" "$DIST/SHA256SUMS"
+# Publish only a checked archive, then its checksum. Never lose an older
+# archive to a failed compression or leave a stale success marker.
+rm -f "$DIST/SHA256SUMS"
+trap 'rm -f "$LIST" "$DIST/$ZIP.tmp" "$DIST/SHA256SUMS.tmp"' EXIT
 python3 -I - "$DIST/$ZIP.tmp" "$DIST" "$NAME" <<'EOF'
 import os, sys, zipfile
 out, dist, name = sys.argv[1:]
@@ -81,7 +93,7 @@ with zipfile.ZipFile(out) as z:
         sys.exit("package.sh: bad CRC for " + bad)
 EOF
 mv "$DIST/$ZIP.tmp" "$DIST/$ZIP"
-(cd "$DIST" && sha256sum "$ZIP" > SHA256SUMS)
+(cd "$DIST" && sha256sum "$ZIP" > SHA256SUMS.tmp && mv -T SHA256SUMS.tmp SHA256SUMS)
 
 python3 -I -m zipfile -l "$DIST/$ZIP"
 cat "$DIST/SHA256SUMS"

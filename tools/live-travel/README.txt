@@ -1,9 +1,39 @@
-Live travel tool (M0, offline)
-==============================
+Live travel tools
+=================
 
-What it does
-------------
-Plans Galaxy Map Normandy's live trips the way the final design (sections 5.4 to 5.8) describes them, from the
+Check the current map and cockpit
+---------------------------------
+Run from this directory with Python and NumPy:
+
+  python3 -I -B check_routes.py
+  python3 -I -B check_routes.py --arrivals
+  python3 -I -B check_routes.py --cockpit <path to Better Normandy Cockpit's src directory>
+
+The check reads the two layouts in data/, the map settings, the baked crossings in generated/
+and the in-game trip lengths. It checks each pair of relay hosts, samples every crossing and
+tests approaches to and from the system edge. It projects the crossing onto the normal 16:9
+system camera with the measured cursor position and camera offsets. That check uses the settled
+camera. Check the smoothing and zoom transitions in game. The third command also compares each cockpit
+position with the position on the map and checks both tunnel durations. It writes no files.
+
+The optional --arrivals sweep is slower (about two minutes). It checks the reference planner at
+normal pace on entry from each neighbouring system and from the local relay. Each approach gets
+the same initial heading choices as the live planner. It tests the paths to the system star,
+planets, stations and scan targets for tight turns and crossings of solid surfaces. It skips
+the plot marker for Liara (F1671 is false when viewing Artemis Tau) and zero-scale labels.
+On 2026-12-12 this covered 634 approaches on the original map and 753 on the expanded map.
+Use --all-paces to repeat the arrival check with every Trip pace in the menu (about nine
+minutes for five paces, 6,935 approaches). The fast check skips the arrival sweeps.
+
+The game reads its installed charts, checks the player's unlocked destinations and plans from
+there. The offline checks cover the supplied layouts. For actual map input and arrival events,
+run the routes start in ../../tests/game. The optional --flights input of check_routes.py accepts
+search results from the game. It compares all the pairs on that save's open charts.
+
+Original route study and table generator
+----------------------------------------
+
+The original live_travel.py tool plans Galaxy Map Normandy's live trips the way the final design (sections 5.4 to 5.8) describes them, from the
 galaxy map tables in data/ and the relay settings in ../../src/GalaxyMapNormandyDirector.uc. No game, no game files.
 
   crossings  every relay-system crossing (27 SEM relay systems, plus the vanilla ones whose shown planets differ)
@@ -68,7 +98,7 @@ Turn cap: 12 deg/s (the user's pick, 2026-11-26) for the trips, the bake and the
 run at 8 and 10 for comparison.
 
 Whole stay: the time the ship spends in a relay system it crosses between two jumps, from the end of the arrival
-jump's exit (12 s into the jump: the tunnel is gone and the ship flies out of the relay) to the end of the grab at the
+jump's exit (13.5 s into the jump, after the tunnel has faded) to the end of the grab at the
 relay core (the departure jump's launch starts there). That is the whole crossing leg (kind 5). Target 30-40 s at the
 12 deg/s cap (user, 2026-11-26).
 

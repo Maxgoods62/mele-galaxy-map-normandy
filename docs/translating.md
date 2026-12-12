@@ -23,6 +23,7 @@ them again from the new version's files. Files made from v1.1 or earlier lack 74
 volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
 74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5.1 or
 earlier also 74220034 to 74220037 (the mass relay) and 74220070 to 74220072 (the mission lines).
+The live travel build adds the course and timing ids listed below and changes 74220030 and 74220031.
 
 ## The files
 
@@ -74,7 +75,7 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220019 | the subtitle of the settings page | Changes show the next time the map opens. |
 | 74220020 | no longer used: leave it out | |
 | 74220021 | right of the step in use | Current |
-| 74220022 | the description of the mod's row in Mod Settings | Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie and size. The same for every save. |
+| 74220022 | the description of the mod's row in Mod Settings | Set how the Normandy flies and looks on the map. Adjust trip pace, flight volume, mission labels, relay size and the jump sequence. Applies to all saves. |
 | 74220023 | a setting's name | Flight sound volume |
 | 74220024 | its description | How loud the ship's flight sound is on the galaxy map, at both levels: the whoosh, the engine and the drive. 0% turns it off. |
 | 74220025 | the Enter button at cluster level | Enter System |
@@ -82,14 +83,31 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220027 | the Enter button on something still to scan | Scan |
 | 74220028 | a percent: the value of each setting that has steps, and each step | {0}% |
 | 74220029 | the 100% step, the default | {0}% (default) |
-| 74220030 | a setting's name | Mass relay movie |
-| 74220031 | its description | Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it. |
-| 74220032 | the value of Mass relay movie when it plays, and of Mission lines when the lines show | On |
-| 74220033 | the value of Mass relay movie when it does not, and of Mission lines when the lines do not show | Off |
+| 74220030 | a setting | Relay sequence |
+| 74220031 | its description | On a direct jump, use live travel with Better Normandy Cockpit or the original movie without it. Turn off to jump quickly. Planned courses always fly live. |
+| 74220032 | the value of Relay sequence when it plays, and of Mission lines when the lines show | On |
+| 74220033 | the value of Relay sequence when it does not, and of Mission lines when the lines do not show | Off |
 | 74220034 | the mass relay's name: the banner beside the relay in system view; in the cluster's other systems, the box under the relay system's name on the banner of the arrow that points to it; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |
 | 74220037 | its description | Size of the mass relay in system view. |
+| 74220038 | planning button and Y | Plan Course |
+| 74220039 | the same while planning | Close Planning |
+| 74220040 | confirm the mark, including A or Enter | Set Course |
+| 74220041 | reserved course control | Stop Here |
+| 74220042 | reserved course control | Resume Course |
+| 74220043 | reserved course control | Arrive Now |
+| 74220044 | reserved course control | Set Course and Go to the Cockpit |
+| 74220045 | time shown at the mark | Travel time {0} |
+| 74220046 | time left during a long trip or when the map reopens | Time left {0} |
+| 74220047 | minutes and two digits of seconds | {0}:{1} |
+| 74220048 | duration shorter than a minute | {0} s |
+| 74220050 | relay count below the travel time | Relay jumps {0} |
+| 74220051 | no available route | No route |
+| 74220052 | while the route is calculated | Plotting course |
+| 74220053 | reserved arrival notice | Arrived: {0} |
+| 74220056 | a setting | Trip pace |
+| 74220057 | its description | Changes the speed of future planned trips through star systems. Faster-than-light travel and relay jumps keep their duration. |
 | 74220070 | a setting's name | Mission lines |
 | 74220071 | its description | Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines. |
 | 74220072 | the last box of a place's mission lines on the galaxy map, when more missions wait there than the boxes show | +{0} more |
@@ -97,6 +115,12 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 In 74220028 and 74220029, `{0}` is the number. Write a percent as the game does in your language: English writes 100%,
 French 100 % with a no-break space (U+00A0) before the %. Never use U+202F, the narrow no-break space: the game's fonts
 lack it.
+
+For 74220045 and 74220046, `{0}` is the full duration made with 74220047 or 74220048. Keep
+both placeholders in 74220047. In 74220050, `{0}` is a count, including 1. In 74220053 it is a
+destination name. Planning uses the game's own 136914 for Zoom Out. A missing planning label or
+placeholder gives a `Plan: string` line in the log. The active planning labels and the updated
+setting descriptions have text in all eight languages. Native speakers have not checked them.
 
 In 74220072, `{0}` is how many more missions wait there, which the code writes in digits only, such as 2. Put it where
 your language wants it. The box is as wide as the widest of the map's blue boxes; longer words are squeezed sideways,
@@ -120,7 +144,7 @@ The mission lines are the game's own words too: each box is the journal's title 
 name banner the mod draws is the game's name for that cluster or system, both read from the game's talk tables in the
 language it runs. Only the Mission lines row and the "+{0} more" box are this mod's strings.
 
-Ids 74220038 to 74220069 and 74220073 to 74229999 are kept for this mod's later strings, and 74220020 is retired:
+Ids 74220049, 74220054 to 74220055, 74220058 to 74220069 and 74220073 to 74229999 are kept for this mod's later strings, and 74220020 is retired:
 leave them out of your files.
 
 ## When a string is missing

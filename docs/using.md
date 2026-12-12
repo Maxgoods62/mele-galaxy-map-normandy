@@ -27,8 +27,47 @@ levels, and the way you travel from one cluster to another:
 - While the Normandy is locked down, the map takes the ship nowhere ([Locked down](#locked-down)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
-ship flies. The name labels stay. At galaxy level and in planet view, there is no ship: the marker shows at galaxy
-level, and the game draws none in planet view.
+ship flies. The name labels stay. The locator returns at galaxy level while browsing. A live jump shows the
+moving ship there instead. The game draws neither in planet view.
+
+## Plan a course
+
+Start in the system where the Normandy is. If you are docked, use **Zoom Out** and let the departure finish first.
+You can start at the usual map in the CIC or at the cockpit console added by Better Normandy Cockpit.
+
+1. Choose **Plan Course**, press **P**, or press **Y** on a controller. The orange ring can now explore the map while
+   the ship stays where you left it. Move the ring with the stick or the arrow keys. With a mouse, hold the left
+   button to steer the ring at all three map levels.
+2. Use **Zoom Out**, **Esc**, or **B** once to see neighbouring systems. Go up again for the galaxy. Click a cluster
+   and then a system, or select each with **Enter** or **A**. Only places open in this playthrough are available.
+3. Select a planet or station to fly to it. Select the star for a view near the centre, or the relay to stop facing
+   it. A mark can take a few seconds to calculate. You can pick a different place before committing.
+4. Read the travel time and the number of relay jumps. The dotted line shows the approach. Go back up the map to
+   see the links. Pick **Set Course** or select the same mark again after the time appears.
+5. Leave the map open to watch the ship fly. Once it sets off, **Esc** or the controller's **X** closes the map
+   and the flight continues. With Better Normandy Cockpit, look through the windows. The cockpit console returns
+   you to the aisle behind the pilot. If you started at the CIC, walk forward to the cockpit.
+
+**P**, **Y** or **Close Planning** cancels a preview. **Esc** or **B** at the top also returns to the ship.
+A preview cannot start an arrival or open a travel prompt. When the game has locked the Normandy down, planning
+is unavailable. Once the ship sets off, the next course can be chosen when it parks.
+
+The map chooses the fewest open relay links to a single destination. You do not need to choose each stop. A
+system in the same cluster needs only the faster-than-light drive. For a different cluster, the ship first
+flies to the local relay system if necessary. Between consecutive jumps it makes a wide turn through the next
+system and flies back to its relay. The final flight takes you to the chosen orbit or spot. The map uses the
+relay links installed with your game, so two players can get different routes.
+
+During a jump or flight between systems, two amber arcs show where the Normandy is on the map.
+The small point between the arcs shows where the ship is heading.
+
+The estimate rounds to five seconds. The map counts down the remaining time during a long trip.
+The estimate includes the approach and every crossing. It excludes time waiting for
+the player to reach the cockpit, pauses and incoming calls. **Trip pace** changes the speed in systems. A jump
+always includes eight seconds at full warp. Planned trips never play either travel movie.
+
+The game can still call you at your destination. If the map was closed, that call can wait until you open it
+again. The ship stays parked where it finished. A landing still needs you to enter orbit and choose **Land**.
 
 ## Mass relays
 
@@ -45,8 +84,7 @@ Out there (Esc, B on a controller, or the Zoom Out button) leaves the dock:
 3. The map comes back on the planet, finishes its zoom out, and stops in the dock's system view (Widow, Pax or
    Theseus), with the ship beside the planet. The Normandy is no longer docked.
 
-From there the map works as it does in space. The airlock is locked when you close the map, and a jump through the relay
-plays only the relay movie. To dock again, enter the planet's orbit and pick Land: the game loads, plays its docking
+From there the map works as it does in space. The airlock is locked when you close the map. To dock again, enter the planet's orbit and pick Land: the game loads, plays its docking
 scene and autosaves, as in the normal game.
 
 The controller's X still closes the map with the ship docked. With keyboard and mouse, the dock planet's view has no
@@ -70,16 +108,14 @@ any other planet, Zoom Out works as in the normal game.
    button reads Plot Mass Relay Jump.
 3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
    second, with the cursor on your cluster.
-4. Pick another cluster, and the relay movie plays. If the Normandy is still docked, which happens only when Zoom Out
-   did not leave the dock ([Leave a dock](#leave-a-dock)), the scene of it leaving plays first. Then the map goes
-   straight into system view of that cluster's relay system, as in Mass Effect 2: the view zooms in toward the relay,
-   with the ship already parked beside it, and stops there with nothing selected. The first time you reach the
-   Armstrong Nebula, the map stops at cluster level for Hackett's call first, as in the normal game.
+4. Pick another cluster. With the latest Better Normandy Cockpit and **Relay sequence** on, the Normandy
+   flies to that cluster's relay. Close the map to watch the jump from the cockpit or stay on the map to
+   follow the ship. With **Relay sequence** off, the jump is quick. The docking and arrival events still
+   belong to the game.
 
 At galaxy level, Esc, B on a controller or a pick of your own cluster takes you back down to your relay, with no movie.
 The map zooms toward your cluster for half a second, as in Mass Effect 2, then goes straight into the relay system's
-view, with the ship already beside the relay: about a second in all. The galaxy level can only be reached through a
-relay.
+view, with the ship already beside the relay. Planning also lets you browse the galaxy from any system.
 
 ### The system's edge
 
@@ -151,11 +187,12 @@ relay, as LE1's banners do. The banners of the green arrows are the same banner,
 A cluster that another mod adds gets its relay in its first system, the one with the lowest number. Tested with one
 cluster of the Spectre Expansion Mod.
 
-### The Mass relay movie setting
+### The Relay sequence setting
 
-The setting turns off the movie of a jump to another cluster. The jump still happens. The scene of the Normandy leaving
-a dock still plays when you zoom out at the dock ([Leave a dock](#leave-a-dock)), with the setting off too (tested on
-2026-12-05). Moves inside a cluster have no flyby movie, whatever the setting.
+This is the former **Mass relay movie** switch. Your setting is kept. It affects direct jumps through
+**Plot Mass Relay Jump**. With the matching cockpit build, On gives you the live flight. Without it, On
+uses the original relay movie. Off gives a quick jump in either case. **Plan Course** always flies the
+course live, whatever this setting says. Leaving a dock still plays the departure scene.
 
 ### The Mass relay size setting
 
@@ -361,7 +398,7 @@ Relay line. The words are the game's own: each box reads the journal's title for
 boxes follow your language with no translation.
 
 The boxes are off by default. To turn them on, open the mod's settings page ([Settings](#settings)) and pick the
-Mission lines row, right under Mass relay movie, so that it reads On. The boxes show the next time you open the map.
+Mission lines row, right under Relay sequence, so that it reads On. The boxes show the next time you open the map.
 
 - At galaxy level, the boxes hang under the name of each cluster where a mission waits.
 - At cluster level, they hang under the name of each system where a mission waits. Under the relay system they come
@@ -579,14 +616,15 @@ Community Patch, and the mod's row is on its first page.
 
 ### The settings page
 
-The page has Flight sound volume first, then Mass relay movie, Mission lines, Mass relay size, four settings for cluster
+The page has Flight sound volume first, then Relay sequence, Mission lines, Mass relay size, Trip pace, four settings for cluster
 level, the same four for system view, and Restore defaults. The rows carry the level in their names, such as Cluster:
 flight speed and System: flight speed. Each setting shows its value on the right, such as 100% or On.
 
 | Setting | What it changes |
 |---|---|
 | Flight sound volume | how loud the whoosh, the engine and the drive are, at both levels |
-| Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster at galaxy level |
+| Relay sequence | On for the full travel sequence on direct jumps, Off for quick jumps |
+| Trip pace | Changes the speed of future courses within systems, from 75% to 200% |
 | Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |
 | Mass relay size | the size of the mass relay in system view |
 | Flight speed | how fast the ship and the map cursor move |
@@ -609,13 +647,8 @@ Flight sound volume has its own list, from 0% to 140% in steps of 10%. 0% turns 
 
 Mass relay size has its own list too, from 50% to 200% in steps of 25%.
 
-Mass relay movie and Mission lines have no list: pick the row to switch it between On and Off. Mass relay movie is On
-by default, and Mission lines is Off. With Mass relay movie Off, the jump still happens, without the movie. The scene
-of the Normandy leaving a dock still plays when you zoom out at the dock. With Mission lines Off, no mission box shows,
-and the mod does not work out where missions wait.
-
-Restore defaults, the last row of the page, sets the ten percent settings back to 100%, turns the mass relay movie back
-on and turns the mission lines off.
+**Relay sequence** and **Mission lines** switch between On and Off. **Restore defaults** sets the speed,
+size, response, sound volume and trip pace to 100%, turns the relay sequence on and turns mission lines off.
 
 ### Languages of the pages
 
@@ -632,7 +665,7 @@ files are in [translating.md](translating.md).
 
 The mod keeps your choices in the game's gamer profile. This is the file `Save\ME1\PROFILE\GamerProfile.pcsav` in
 `Documents\BioWare\Mass Effect Legendary Edition`. So your choices are the same for every career and every save. The mod
-writes the file as soon as you pick a step, the Mass relay movie row, the Mission lines row or Restore defaults. It does
+writes the file as soon as you pick a step, the Relay sequence row, the Mission lines row or Restore defaults. It does
 not write it when the game in play has no career in the profile, as with a game loaded from a developer save: the choice
 then holds until the game closes.
 

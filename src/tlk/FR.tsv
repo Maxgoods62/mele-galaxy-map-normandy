@@ -20,7 +20,7 @@
 74220018	Rétablit tous les paramètres de cette page à leur valeur par défaut.
 74220019	Effet à la prochaine ouverture de la carte.
 74220021	Actuel
-74220022	Vitesse de vol et de rotation, réactivité et taille du vaisseau sur la carte de la galaxie, au niveau du secteur et du système, volume du son de vol, cinématique et taille du relais cosmodésique. Paramètres communs à toutes les sauvegardes.
+74220022	Réglez le pilotage et l’apparence du Normandy sur la carte, la vitesse de croisière, le volume, les missions affichées, la taille des relais et la séquence de saut. Ces réglages valent pour toutes les sauvegardes.
 74220023	Volume du son de vol
 74220024	Règle le volume du son du vaisseau sur la carte de la galaxie, aux deux niveaux : le souffle, le moteur et la propulsion. À 0 %, le son est coupé.
 74220025	Entrer dans le système
@@ -29,8 +29,8 @@
 # Number patterns: {0} is the number, which the code puts in. 74220028 is a percent, 74220029 the default step.
 74220028	{0} %
 74220029	{0} % (par défaut)
-74220030	Cinématique du relais cosmodésique
-74220031	Lance la cinématique du relais cosmodésique quand un autre secteur est choisi sur la carte de la galaxie. Sur Non, le vaisseau s'y rend sans elle.
+74220030	Séquence de saut
+74220031	Pour un saut direct, voyez le voyage en temps réel avec Better Normandy Cockpit ou la cinématique d’origine sans ce mod. Désactivez pour un saut rapide. Les trajets planifiés restent en temps réel.
 74220032	Oui
 74220033	Non
 74220034	Relais cosmodésique
@@ -41,25 +41,28 @@
 # label (74220038 to open, 74220039 to close), Set Course (the Enter button's slot and the pad's A on the mark),
 # the course buttons of later stages (74220041 to 74220044), the travel time and time left lines (74220045, 74220046:
 # {0} is the time, written with 74220047 for minutes and seconds, {0} the minutes and {1} two digits of seconds, or with
-# 74220048 under a minute, {0} the seconds), "No route" when no course can be found, and the arrival notice of a later
+# 74220048 under a minute, {0} the seconds), 74220050 with {0} relay jumps, 74220051 for no route, 74220052 while
+# plotting the course, and the arrival notice of a later
 # stage (74220053, {0} a planet or system name). Languages nobody has translated hold the English text.
-74220038	Plan Course
-74220039	Close Planning
-74220040	Set Course
+74220038	Planifier le vol
+74220039	Fermer le plan
+74220040	Mettre le cap
 74220041	Stop Here
 74220042	Resume Course
 74220043	Arrive Now
 74220044	Set Course and Go to the Cockpit
-74220045	Travel time {0}
-74220046	Time left {0}
+74220045	Durée du trajet {0}
+74220046	Temps restant {0}
 74220047	{0}:{1}
-74220048	{0} s
-74220051	No route
+74220048	{0} s
+74220050	Sauts par relais {0}
+74220051	Aucun trajet
+74220052	Calcul du trajet
 74220053	Arrived: {0}
 # The Trip pace row of the settings page: its name and its description. Its value and steps are 74220028 and
 # 74220029.
-74220056	Trip pace
-74220057	How fast the Normandy flies a course you set in plan mode on the galaxy map. Higher is quicker. A course already set keeps its pace.
+74220056	Vitesse de croisière
+74220057	Règle la vitesse dans les systèmes pour les prochains trajets planifiés. La durée des vols supraluminiques et des sauts par relais reste la même.
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
 # many more, digits only). Nobody has translated them yet: they hold the English text.
 74220070	Mission lines

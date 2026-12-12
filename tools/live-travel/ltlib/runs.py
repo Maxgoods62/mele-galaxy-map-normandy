@@ -246,7 +246,7 @@ def openlegs_text(rows):
            'then one',
            'flyby of each body near the way; at most one inflection; departures from orbit turn to starboard first;',
            'approaches keep the destination about 35 deg to port; the shortest that meets the caps wins, else the one',
-           'with the fewest fails). Crossings: the chosen loop + its grab into the core. Jumps 12 s. FTL 4 + L/25.',
+           'with the fewest fails). Crossings: the chosen loop + its grab into the core. Jumps 13.5 s. FTL 9 s.',
            '"loop+d/16": the crossing timed as the study did (loop + grab distance / 16 u/s).', '']
     for r in rows:
         st = r.get('study')

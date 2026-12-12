@@ -191,6 +191,10 @@ If you drop the zip on M3's window, M3 imports it with a warning that the mod wa
 from `mod/`, `LICENSE` or `NOTICE`. It also stops when `dist/build.stamp` is missing: the last build stopped, and the
 folder may be the build before it.
 
+For a separate build folder, use the same `MELE_BUILD` value on the build and packaging commands.
+The archive and checksum go into that folder's `dist`. The package check includes
+`GalaxyMapNormandy_Live.pcc`, the backup copy of the live travel classes.
+
 The zip holds content made from your game files ([NOTICE](../NOTICE)), so keep it for your own tests. Players get the
 7z that M3's Deploy mod makes, on Nexus Mods only.
 

@@ -1,0 +1,272 @@
+# Developer slot 99 after the normal Noveria departure. The two-jump flight travels. The last check previews a return only.
+# Both supported maps connect Horse Head to Hades Gamma through the Exodus Cluster.
+suite: gmn
+id: 28-live-routes
+title: Planned travel across systems and clusters
+say: The map can look ahead without moving the ship. A flight makes the jumps one at a time and runs only the destination's arrival when the player opens the map again.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  live: '${dir}>Live'
+  system_event: '${gm}.BioSeqEvt_GalaxyMap_2'
+  cluster_event: '${gm}.BioSeqEvt_GalaxyMap_1'
+
+macros:
+  CHART:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 3}}
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 10, poll: 0.1}
+      say: The ship has a starting point and the map is ready to plan.
+    - snapshot: {name: system_before, object: '${system_event}', props: [TriggerCount, bEnabled]}
+      say: The test records the number of system arrivals.
+    - snapshot: {name: cluster_before, object: '${cluster_event}', props: [TriggerCount, bEnabled]}
+      say: The test records the number of cluster arrivals.
+    - snapshot: {name: movies_before, object: '${relay_movie}', props: [ActivateCount]}
+      say: The test records the play count of the relay movie.
+    - snapshot: {name: flybys_before, object: '${relay_movie_0}', props: [ActivateCount]}
+      say: The test records the play count of the flyby.
+    - use: {macro: PRESS, with: {key: p}}
+    - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4, poll: 0.1}
+      say: P opens course planning.
+  UP:
+    - use: {macro: PRESS, with: {key: esc}}
+    - use: {macro: SETTLED, with: {level: '${to}'}}
+    - live_get: {object: '${dir}', property: Gate, expect: G_Plan}
+      say: Escape went up a level and left planning in control.
+  LOOK:
+    - live_call: {object: '${dir}', function: LiveDebugMark, args: ['${place}'], expect: {contains: 'plan PL_Browsing'}}
+      say: The test selects a place in the map's own list.
+    - use: {macro: SETTLED, with: {level: '${target_level}'}}
+  READY:
+    - live_call: {object: '${dir}', function: LiveDebugMark, args: ['${worldcode}'], expect: {contains: 'plan PL_Marked'}}
+      say: The planet becomes the destination.
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 40, poll: 0.2}
+      say: The travel time is on the map and the player can set the course.
+  MOVIES_UNCHANGED:
+    - compare: {snapshot: movies_before}
+      say: The game has not played the relay movie.
+    - compare: {snapshot: flybys_before}
+      say: The game has not played the flyby.
+  STILL_HERE:
+    - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
+      say: The ship remains in Pax with no trip running.
+    - compare: {snapshot: system_before}
+      say: No system arrival fired and the event is still available.
+    - compare: {snapshot: cluster_before}
+      say: No cluster arrival fired and the event is still available.
+    - use: MOVIES_UNCHANGED
+
+setup:
+  - use: GMN_NO_SAVE
+  - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
+    say: The Normandy has left Noveria and is free in the Pax system.
+  - live_get: {object: '${dir}', property: LiveLink, expect: LK_Level}
+    say: The flight code is available with the Normandy.
+
+checks:
+  - id: plan-then-cancel
+    row: LIVE-ROUTE-01
+    title: Look at Xawin without leaving Pax
+    say: P and Escape let you explore the cluster. Planning the route to Xawin shows one faster-than-light leg and does not trigger a transmission.
+    steps:
+      - use: CHART
+      - use: {macro: UP, with: {to: 2}}
+      - use: {macro: LOOK, with: {place: 80200, target_level: 3}}
+      - use: {macro: READY, with: {worldcode: 80201}}
+      - live_call: {object: '${live}', function: PlanLegKind, args: [1], expect: 3}
+        say: The second leg is a flight between star systems.
+      - live_get: {object: '${live}>Plan', property: JumpCount, expect: 0}
+        say: Two systems of one cluster need no relay jump.
+      - use: STILL_HERE
+      - use: {macro: UP, with: {to: 2}}
+      - use: {macro: UP, with: {to: 1}}
+      - live_get: {object: '${dir}', property: bPlanKeyTaken, expect: true}
+        say: P is still available at galaxy level.
+      - wait_until: {call: {object: '${live}>PlanView', function: CanConfirm}, expect: true, timeout: 5, poll: 0.1}
+        say: The course is still marked here.
+      - wait_until: {get: {object: '${dir}', property: EnterState}, expect: EBS_Shown, timeout: 5, poll: 0.1}
+        say: The Set Course button is present at galaxy level.
+      - use: STILL_HERE
+      - use: {macro: PRESS, with: {key: p}}
+      - wait_until:
+          all:
+            - {call: {object: '${live}', function: PlanState}, expect: 0}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {plot: {int: 105}, expect: 80100}
+          timeout: 12
+          poll: 0.1
+        say: P cancels the mark and returns the camera to Pax.
+      - use: STILL_HERE
+      - use: CLOSE_MAP
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: beside-a-relay
+    row: LIVE-ROUTE-02
+    title: The mass relay itself can be marked
+    say: In planning mode the relay takes a mark. It never requests a movie or starts a jump by itself.
+    steps:
+      - use: CHART
+      - wait_until: {get: {object: '${relay}', property: View}, expect: RV_System, timeout: 8}
+        say: The relay is visible in the system.
+      - live_get: {object: '${relay}', property: RelaySpot}
+        save_as: place
+        say: The test reads the point that the map drew.
+      - teleport: {object: '${ring}', near: '${place}'}
+        say: The planning cursor moves onto the relay.
+      - wait_until: {get: {object: '${dir}', property: bRelayHovered}, expect: true, timeout: 5}
+        say: The map highlights the relay.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until: {get: {object: '${live}>PlanView', property: bMarkRelay}, expect: true, timeout: 5}
+        say: The relay is the mark.
+      - wait_until: {call: {object: '${live}', function: PlannerState}, expect: 2, timeout: 5}
+        say: A course to the relay is ready.
+      - use: STILL_HERE
+      - use: {macro: PRESS, with: {key: p}}
+      - use: CLOSE_MAP
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: two-jumps
+    row: LIVE-ROUTE-03
+    title: Fly through Utopia to Trebin with the map closed
+    say: A planned trip from Pax to Trebin takes two jumps. The map follows the first one. The second runs with the map closed. The next opening restores the orbit after one arrival.
+    steps:
+      - use: CHART
+      - use: {macro: UP, with: {to: 2}}
+      - use: {macro: UP, with: {to: 1}}
+      - use: {macro: LOOK, with: {place: 90000, target_level: 2}}
+      - use: {macro: LOOK, with: {place: 90700, target_level: 3}}
+      - use: {macro: READY, with: {worldcode: 90701}}
+      - live_get: {object: '${live}>Plan', property: JumpCount, expect: 2}
+        say: The two relay links are present in the plan.
+      - live_call: {object: '${live}', function: PlanLegSeconds, args: [1], expect: 13.5}
+        say: The first jump includes its full eight seconds in the tunnel.
+      - live_call: {object: '${live}', function: PlanLegKind, args: [2], expect: 5}
+        say: The middle system has a crossing between the two jumps.
+      - use: STILL_HERE
+      - mark: course
+        say: The test notes the start of this one flight.
+      - live_call: {object: '${dir}', function: LiveDebugConfirm, expect: {contains: PL_Committing}}
+        say: The test sets the course.
+      - wait_until:
+          all:
+            - {plot: {int: 13}, expect: 70100}
+            - {plot: {int: 773}, expect: 5}
+            - {get: {object: '${dir}', property: bLiveWatched}, expect: true}
+          timeout: 70
+          poll: 0.25
+        say: The Normandy is flying across Utopia on the map.
+      - assert_plot: {int: {45: 80100, 769: 1, 771: 90701}}
+        say: Utopia did not count as a final arrival.
+      - compare: {snapshot: system_before}
+        say: Passing through has not started an arrival scene.
+      - use: CLOSE_MAP
+      - wait_until:
+          all:
+            - {plot: {int: 13}, expect: 90700}
+            - {plot: {int: 769}, expect: 3}
+          timeout: 240
+          poll: 0.5
+        say: The flight finished in Antaeus with the map closed.
+      - assert_plot: {int: {45: 80100, 771: 90701, 774: 90700, 775: 1}}
+        say: The ship has parked in orbit of Trebin. The arrival is pending.
+      # In slot 99 the pending SP125 transmission can replace the map camera
+      # within 0.1 s. The log proves the correct opening even on a slower poll.
+      - use: USE_MAP_CONSOLE
+      - wait_until:
+          all:
+            - {log: {regex: 'Map opened at level 3, Active_World 90700$', since: 'mark:open'}, expect: 1}
+            - {log: {regex: 'arrival CA_Pending -> CA_System at 90700', since: 'mark:open'}, expect: 1}
+            - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+          timeout: 40
+          poll: 0.25
+        say: The destination triggers the pending call that this test save has never heard.
+      - wait_until:
+          any:
+            - all:
+                - {call: {object: '${gui}', function: IsInConversation}, expect: false}
+                - {get: {object: '${live}', property: bArrivalBusy}, expect: false}
+            - all:
+                - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A]}, expect: {ne: no-such-value}}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A_RELEASE]}, expect: {ne: no-such-value}}
+                - {status: map, expect: no-such-map}
+          timeout: 150
+          poll: 2
+        say: The test answers the transmission in this developer slot and waits for the map to return.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until:
+          all:
+            - {plot: {int: 45}, expect: 90700}
+            - {get: {object: '${live}', property: bArrivalBusy}, expect: false}
+            - {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted}
+          timeout: 50
+          poll: 0.25
+        say: The game's normal arrival finishes and the ship is restored.
+      - live_get: {object: '${live}', property: ParkOffset}
+        save_as: park
+        say: The test reads the saved point in orbit.
+      - live_get: {object: '${dir}', property: KeptOffset}
+        save_as: kept_point
+        say: The test reads the restored position.
+      - assert: {distance: {a: '${kept_point}', b: '${park}', axis: xy}, expect: {max: 0.3}}
+        say: The marker and the flight agree on where the ship stopped.
+      - mark: flush
+        say: The game writes the last checks to the log.
+      - assert_log: {since: 'mark:course', errors: false, regex: 'arrival CA_Pending -> CA_System', expect: 1}
+        say: The game ran the destination arrival once.
+      - use: MOVIES_UNCHANGED
+      - use: CLOSE_MAP
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: plan-return-to-pax
+    row: LIVE-ROUTE-04
+    title: The approach to the Pax star takes a wide turn
+    say: Plan a return course to the star from Trebin. The first direction points the ship into a tight turn. The planner tries a different way out of the relay.
+    steps:
+      - use: CHART
+      - live_call: {object: '${dir}', function: LiveDebugPace, args: [100], expect: {contains: 'pace 100 %'}}
+        say: This check uses normal speed, in memory only.
+      - use: {macro: UP, with: {to: 2}}
+      - use: {macro: UP, with: {to: 1}}
+      - use: {macro: LOOK, with: {place: 80000, target_level: 2}}
+      - use: {macro: LOOK, with: {place: 80100, target_level: 3}}
+      - teleport: {object: '${ring}', near: '${centre}'}
+        say: The cursor moves to the Pax star.
+      - wait_until: {get: {object: '${live}', property: bPreviewStar}, expect: true, timeout: 5}
+        say: The map recognises the star.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 35, poll: 0.25}
+        say: The route is ready to preview.
+      - live_get: {object: '${live}>Plan', property: EntryTrial, expect: {min: 2, max: 3}}
+        say: The planner compared arrival directions.
+      - live_get: {object: '${live}>Plan>Approach', property: BestMinRadius, expect: {min: 15}}
+        say: The turn has enough room.
+      - live_get: {object: '${live}>Plan>Approach', property: PlanTime, expect: {min: 10, max: 70}}
+        say: The final approach takes at most 70 seconds.
+      - use: {macro: PRESS, with: {key: p}}
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {plot: {int: 105}, expect: 90700, timeout: 10, poll: 0.1}
+        say: The camera returned to Antaeus.
+      - assert_plot: {int: {13: 90700, 45: 90700, 769: 3, 771: 90701}}
+        say: The ship is still parked at Trebin.
+      - use: MOVIES_UNCHANGED
+      - use: CLOSE_MAP
+      - use: GMN_CLEAN
+    cleanup:
+      - live_call: {object: '${dir}', function: LiveDebugPace, args: [0]}
+        say: Go back to the player's speed.
+      - use: CLOSE_MAP
+
+  - id: no-script-errors
+    row: ROBUST-01
+    title: No script errors on these routes
+    say: The game and mod logged no script failures for these checks.
+    steps:
+      - use: GMN_FILE_CLEAN

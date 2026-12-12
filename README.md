@@ -9,12 +9,17 @@ the names on the map can list the missions waiting there, in the journal's own w
 settings ([docs/using.md](docs/using.md#mission-lines)). The game autosaves when the map opens, when the ship reaches
 another system and when the map closes.
 
-Download the 7z file from the
+**Development branch**. Choose **Plan Course** in system view. **Esc** or **Zoom Out** goes up to the
+cluster, then the galaxy. Select a destination and choose **Set Course** to watch the Normandy travel through
+every system on its route. Close the map to follow the same flight through the windows with Better Normandy
+Cockpit. [Planning and controls](docs/using.md#plan-a-course) covers the test build in this branch.
+
+Download the released 7z file from the
 [Nexus Mods page](https://www.nexusmods.com/masseffectlegendaryedition/mods/3538). You can also build the mod from this
 repo with your own game files ([docs/building.md](docs/building.md)).
 
-All of the code here was written by LLMs, Claude Opus 5.5 and Claude Fable 5.2, through Claude Code, from my
-instructions. I decide what to build and I test the results in the game.
+I use AI coding tools to work on this mod, including Claude Code and Codex. I decide what to build and test
+the results in the game.
 
 ## Requirements
 
@@ -48,15 +53,16 @@ At cluster and system level:
 
 A click is a press shorter than 0.25 s. When the ship is on something to select, it waits that long before it flies.
 Any press counts on the Enter Orbit button, which shows at the bottom of the screen when the ship is on something you
-can enter. At galaxy level and in planet view there is no ship, and the 2D "you are here" marker shows at galaxy
-level. At cluster and system level the ship takes its place, and the name labels stay. All controls:
+can enter. The 2D locator shows your cluster at galaxy level while browsing. A live jump shows the ship moving
+across the galaxy. The normal controls are in
 [docs/using.md](docs/using.md#controls).
 
 ## Mass relays
 
 Each cluster has one mass relay, in one of its systems, and it is the only way out of the cluster. In that system's
 view, put the cursor on the relay and select it: the map pulls out to galaxy level. Pick another cluster to jump
-there. The relay movie plays, and you arrive in system view beside that cluster's relay. Back, or a pick of your own
+there. With the matching cockpit build you can watch the jumps live. A direct jump uses the original movie
+when the cockpit mod is absent. Back, or a pick of your own
 cluster, takes you back down to your relay.
 
 In system view, a thin green circle marks the system's edge, as in Mass Effect 2. Fly the ship past it to go up to
@@ -71,8 +77,8 @@ zooming out of the planet's view leaves the dock, with the game's departure scen
 
 Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate, response
 and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system view have
-separate settings, except for the volume. The Mass relay movie row turns the movie off: the jump still happens, with no
-movie. The mission boxes are off by default: the Mission lines row, right under Mass relay movie, turns them on. The
+separate settings, except for the volume. **Trip pace** controls flights you plan. Turn **Relay sequence** off
+for quick direct jumps. The mission boxes are off by default. **Mission lines** turns them on. The
 Mass relay size row makes the relay smaller or bigger, from 50% to 200%. Your choices hold for every save and apply the
 next time the map opens. Details:
 [docs/using.md](docs/using.md#settings).

@@ -5,6 +5,18 @@ became v1.0 with the changes marked v1.0 in that list. The version number is `mo
 
 ## Unreleased
 
+On the live travel branch, **Plan Course** now reaches unlocked planets, stations, stars and relays
+in other systems and clusters. Preview the route with the orange ring, then watch the ship fly on
+the map or through the windows with Better Normandy Cockpit. Each relay crossing takes the ship
+through the host system. Only the destination runs the normal arrival, even with the map closed.
+
+Direct jumps can use the live flight with the matching cockpit build. The **Relay sequence** switch
+keeps the previous movie setting. Off still gives a quick direct jump.
+
+Translators can find the planning controls, time, jump count and pace strings in the range 74220038
+to 74220057. The relay setting uses revised text at 74220030 and 74220031.
+See [the full list](docs/translating.md).
+
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.
 
 - Each cluster has one mass relay, in one of its systems. In that system's view, the relay is LE1's relay model, with

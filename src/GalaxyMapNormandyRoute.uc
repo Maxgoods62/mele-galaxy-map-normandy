@@ -176,6 +176,13 @@ struct LTBody
     var int Vis;
     var bool bNever;
     var bool bRinged;
+    // The exact map cells used to match a pre-flown relay crossing (ltlib/bake.py).
+    var int TableX;
+    var int TableY;
+    var int TableScale;
+    var int SystemType;
+    var int PlanetType;
+    var int OrbitRing;
 };
 
 // A spline segment: P(u) = A + B u + C u^2 + D u^3 for u = t - T0 in [0, H] (chord-length parameter t).
@@ -975,6 +982,7 @@ public function bool LoadSystem(int Code)
         Problem = "no System row for " $ Code;
         return FALSE;
     }
+    SysCode = Code / 100 * 100;
     SysRowId = SystemTable.GetRowNumber(SystemIndex);
     Scale = 1.0;
     if (!SystemTable.GetFloatEntryIN(SystemIndex, 'Scale', Scale))
@@ -1012,6 +1020,12 @@ public function bool LoadSystem(int Code)
         B.RowId = PlanetTable.GetRowNumber(Row);
         B.World = 0;
         PlanetTable.GetIntEntryIN(Row, 'ActiveWorld', B.World);
+        B.TableX = Round(X * 1000.0) + 100000;
+        B.TableY = Round(Y * 1000.0) + 100000;
+        B.TableScale = Round(Scale * 1000.0);
+        B.SystemType = SLT;
+        B.PlanetType = PLT;
+        B.OrbitRing = Ring;
         B.X = X * MapScale - MapBias;
         B.Y = Y * MapScale - MapBias;
         B.R = (SLT == 1 ? ObjectR : PlanetR) * Scale;

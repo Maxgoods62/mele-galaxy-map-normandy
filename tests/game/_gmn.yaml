@@ -120,8 +120,8 @@ macros:
         poll: 0.1
       say: About half a second after the map stood still, the mod decided about the autosave it makes when the map opens. In a test game it never writes one.
 
-  # Opens the galaxy map the way the console does and waits for the mod's opening line. Sets mark open.
-  OPEN_MAP:
+  # Activate the console and set mark open. The caller waits for the expected response.
+  USE_MAP_CONSOLE:
     - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
       say: The galaxy map is closed before the test opens it.
     - mark: open
@@ -136,6 +136,11 @@ macros:
       say: The test gives the deck around the console a second to load.
     - raise_event: {object: '${map_use_event}', originator: '${map_useable}'}
       say: The test uses the console the way the game does when the player presses its button.
+
+  # Ordinary openings keep the map on screen. An arrival with a pending call can
+  # release the camera to the conversation before the next test poll.
+  OPEN_MAP:
+    - use: USE_MAP_CONSOLE
     - wait_until:
         all:
           - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: false}}

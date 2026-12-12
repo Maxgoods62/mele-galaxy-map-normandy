@@ -13,12 +13,10 @@ PASS_MAX = 45.0
 KEEP_IN = 1.4            # widest orbits: the path stays inside this (the edge circle is at 1.5)
 HERO_ALPHA = 6.0         # deg, angular radius of the hero at its closest
 PASS_ALPHA = 3.0         # deg, angular radius of a passing body
-FTL_SPOOL = 4.0          # s
-FTL_SPEED = 25.0         # cluster units / s
-FTL_MIN = 10.0           # s (final design 5.9)
 ARC_TANGENT = 18.0       # deg, the cluster arc's end tangents off its chord
 ARC_CLEAR = 25.0         # cluster units kept between an FTL arc and any other system of the cluster
-JUMP_TIME = 12.0         # s, a relay jump (final design 5.7)
+JUMP_TIME = 13.5         # launch, eight seconds of warp, return to space
+DRIVE_TIME = 9.0         # flight between systems in the same cluster
 RELAY_SPEED = 14.0       # map units / s, out of a relay core
 GRAB_SPEED = 16.0        # map units / s, the grab into a relay core
 EDGE_SPEED = 24.0        # map units / s at the edge circle and the entry circle
@@ -394,7 +392,7 @@ class ClusterArc:
         self.clearance, tangent, tau = best
         self.tau, self.tangent = tau, tangent
         self._setup(A, B, tangent, tau)
-        self.time = max(FTL_MIN, FTL_SPOOL + self.length / (FTL_SPEED * pace.p))
+        self.time = DRIVE_TIME
 
     def _setup(self, A, B, tangent, tau):
         ch = B - A

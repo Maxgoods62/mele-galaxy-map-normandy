@@ -8,7 +8,7 @@
 # repairs the music and leaves the park alone), LIVE-PAD-01 (plan mode on the relay and the controller's A), ROBUST-01.
 #
 # Every trip goes through the director's debug calls, the inputs of plan mode without a controller (LiveDebugPace,
-# LiveDebugPlanToggle, LiveDebugMark, LiveDebugConfirm, LiveDebugPlanBack, LiveDebugStatus), from the ship's spot to a
+# LiveDebugPlanToggle, LiveDebugMark, LiveDebugConfirm, LiveDebugStatus), from the ship's spot to a
 # planet of Pax at 200 % pace. The destinations alternate between Veles (80104) and Svarog (80102), so no trip starts at
 # its own destination. No trip starts from the relay: a route from the relay's arrival spot to Veles failed its checks
 # in round 3 of live travel (ai-docs/60 08), so LIVE-PAD-01, which leaves the ship on the relay, comes last.
@@ -175,8 +175,8 @@ checks:
         say: The test opens plan mode, as the controller's Y does.
       - sleep: 1.5
         say: Plan mode stays open for a second and a half.
-      - live_call: {object: '${dir}', function: LiveDebugPlanBack, expect: {contains: 'plan PL_Off'}}
-        say: The test leaves plan mode, as the controller's B does.
+      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
+        say: The test leaves plan mode, as the controller's Y does.
       - sleep: 1.5
         say: The map stays open for a second and a half.
       - mark: flush
@@ -227,7 +227,7 @@ checks:
         say: The opening autosave is still due.
       - mark: back
         say: The test notes where the game's logs are now, just before leaving plan mode.
-      - live_call: {object: '${dir}', function: LiveDebugPlanBack, expect: {contains: 'plan PL_Off'}}
+      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
         say: The test leaves plan mode.
       # Five seconds of settled ticks, then the decision, then up to a second for the log to be written out.
       - wait_until: {log: {regex: 'Autosave: AS_Open -> AS_None \(the map opened: ', since: 'mark:back'}, expect: 1, timeout: 8, poll: 0.2}
@@ -323,7 +323,7 @@ checks:
         say: The test presses Set Course a second time. Plan mode still stays, with its mark.
       - wait_until: {log: {regex: 'Plan: Travel refused \(Set Course, live_call LiveDebugConfirm\): conditional 791 ', since: 'mark:refuse'}, expect: 2, timeout: 3, poll: 0.1}
         say: The second press was refused the same way.
-      - live_call: {object: '${dir}', function: LiveDebugPlanBack, expect: {contains: 'plan PL_Off'}}
+      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
         say: The test leaves plan mode with Back.
       - use: LIVE_UNLOCK
       - assert_plot: {int: {769: 0}}
@@ -832,7 +832,7 @@ checks:
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible]}, expect: false}
             - {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text]}, expect: {ne: '${pad_relay_text}'}}
         say: In plan mode, A no longer offers the relay jump (its label is hidden or reads something else).
-      - live_call: {object: '${dir}', function: LiveDebugPlanBack, expect: {contains: 'plan PL_Off'}}
+      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
         say: The test leaves plan mode.
       - wait_until:
           all:

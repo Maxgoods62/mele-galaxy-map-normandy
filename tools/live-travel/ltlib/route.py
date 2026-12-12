@@ -1,5 +1,5 @@
 # A whole trip, leg by leg, with its time (final design 3.14 and 5.2): open legs from openleg.py, crossings from
-# crossing.py (the chosen loop at the trip's cap, its grab flown as crossing.build_leg does), FTL arcs and 12 s jumps.
+# crossing.py (the chosen loop at the trip's cap, its grab flown as crossing.build_leg does), FTL arcs and 13.5 s jumps.
 # Ported from the study's lt_route.plan_route with the final design's leg kinds.
 import numpy as np
 

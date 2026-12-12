@@ -38,7 +38,7 @@
 suite: gmn
 id: 27-settings-page
 title: The Galaxy Map Normandy page in Mod Settings
-say: The mod's page in LE1 Community Patch's Mod Settings menu. Mission lines is the third row, right under Mass relay movie, and reads Off by default. Its button turns the lines on and off, a stray value in its place reads Off, and Restore defaults turns them off again. Your settings are put back as they were at the end.
+say: The mod's page in LE1 Community Patch's Mod Settings menu. Mission lines is the third row, right under Relay sequence, and reads Off by default. Its button turns the lines on and off, a stray value in its place reads Off, and Restore defaults turns them off again. Your settings are put back as they were at the end.
 game: LE1
 include: [_gmn.yaml]
 
@@ -89,7 +89,7 @@ macros:
     - use: {macro: SP_SLOT_BACK, with: {slot: 105, was: '${sp_s105.return}', what: system turn rate}}
     - use: {macro: SP_SLOT_BACK, with: {slot: 106, was: '${sp_s106.return}', what: system ship response}}
     - use: {macro: SP_SLOT_BACK, with: {slot: 107, was: '${sp_s107.return}', what: system ship size}}
-    - use: {macro: SP_SLOT_BACK, with: {slot: 108, was: '${sp_s108.return}', what: mass relay movie}}
+    - use: {macro: SP_SLOT_BACK, with: {slot: 108, was: '${sp_s108.return}', what: relay sequence}}
     - use: {macro: SP_SLOT_BACK, with: {slot: 109, was: '${sp_s109.return}', what: flight sound volume}}
     - use: {macro: SP_SLOT_BACK, with: {slot: 110, was: '${sp_s110.return}', what: mass relay size}}
     - use: {macro: SP_SLOT_BACK, with: {slot: 111, was: '${sp_s111.return}', what: mission lines}}
@@ -162,7 +162,7 @@ setup:
     say: The test notes your system ship size setting.
   - live_call: {object: '${settings}', function: GetPercent, args: [108]}
     save_as: sp_s108
-    say: The test notes your mass relay movie setting.
+    say: The test notes your relay sequence setting.
   - live_call: {object: '${settings}', function: GetPercent, args: [109]}
     save_as: sp_s109
     say: The test notes your flight sound volume setting.
@@ -183,8 +183,8 @@ setup:
 checks:
   - id: page-rows
     row: SETTINGS-01, ML-09
-    title: Mod Settings has a Galaxy Map Normandy row, and its page lists Mission lines right under Mass relay movie, reading Off by default
-    say: You open Mod Settings and pick Galaxy Map Normandy. The page lists Flight sound volume, Mass relay movie, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows, and Restore defaults last. With the setting at its default, Mission lines reads Off.
+    title: Mod Settings has a Galaxy Map Normandy row, and its page lists Mission lines right under Relay sequence, reading Off by default
+    say: You open Mod Settings and pick Galaxy Map Normandy. The page lists Flight sound volume, Relay sequence, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows, and Restore defaults last. With the setting at its default, Mission lines reads Off.
     steps:
       # A call that comes too soon after a level load returns None (Accessed None 'oNewPanel', 2026-10-31): the poll
       # tries again. That None comes from CreatePanel making no panel, so a try that failed added no menu. Each try first
@@ -261,9 +261,9 @@ checks:
       - live_get: {object: '${sp_handler}', property: submenuStack, expect: {len: 2}}
         say: It opened from Mod Settings' first page, so Esc leads back there.
       - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}, expect: '${sp_rows}', timeout: 5, poll: 0.25}
-        say: 'The page lists its rows in this order: Flight sound volume, Mass relay movie, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows, and Restore defaults last.'
+        say: 'The page lists its rows in this order: Flight sound volume, Relay sequence, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows, and Restore defaults last.'
       - live_get: {object: '${sp_page}', property: RelayRow, expect: 1}
-        say: The page's code knows the Mass relay movie row as the second row.
+        say: The page's code knows the Relay sequence row as the second row.
       - live_get: {object: '${sp_page}', property: MissionRow, expect: 2}
         say: It knows the Mission lines row as the third, so that row's button changes the mission lines.
       - live_get: {object: '${sp_page}', property: RestoreRow, expect: 13}
@@ -271,7 +271,7 @@ checks:
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText', expect: 74220033}
         say: With the setting at 0, its default, the Mission lines row reads Off.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[1].srRightText', expect: {in: [74220032, 74220033]}}
-        say: The Mass relay movie row above it reads On or Off, as your setting says.
+        say: The Relay sequence row above it reads On or Off, as your setting says.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srDescriptionText', expect: 74220071}
         say: The Mission lines row's description is the mod's own.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].sLeftText', expect: ''}
@@ -281,7 +281,7 @@ checks:
       - live_call: {object: '${sp_handler}', function: ItemSelectedEx, args: [2]}
         say: The test selects the Mission lines row, as the cursor on it does, so the right side shows its description.
       - screenshot: {name: settings-page, review: true}
-        say: 'A picture of the page for a person to look at: Mission lines is the third row, right under Mass relay movie, and reads Off.'
+        say: 'A picture of the page for a person to look at: Mission lines is the third row, right under Relay sequence, and reads Off.'
       - use: GMN_CLEAN
 
   - id: mission-lines-row
@@ -363,13 +363,13 @@ checks:
       - live_set: {object: '${sp_profile.return}', property: 'IntStats[111]', value: 1}
         say: The test turns the mission lines on, in memory only.
       - live_set: {object: '${sp_profile.return}', property: 'IntStats[108]', value: 1}
-        say: The test turns the mass relay movie off, in memory only.
+        say: The test turns the relay sequence off, in memory only.
       - live_call: {object: '${sp_handler}', function: RefreshMenu}
         say: The test makes the page read the settings again, as it does after every press.
       - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220032, timeout: 3, poll: 0.25}
         say: The Mission lines row reads On before Restore defaults.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[1].srRightText', expect: 74220033}
-        say: The Mass relay movie row reads Off.
+        say: The Relay sequence row reads Off.
       - live_call: {object: '${sp_handler}', function: ItemSelectedEx, args: [13]}
         say: The test selects Restore defaults, the last row.
       - mark: restore
@@ -379,7 +379,7 @@ checks:
       # Slots 108 and 111 held 1 before the press, so 0 there is Restore defaults' doing; the other ten are read too.
       - wait_until: {get: {object: '${sp_profile.return}', property: 'IntStats[111]'}, expect: 0, timeout: 3, poll: 0.25}
         say: Restore defaults puts 0, the default, in the mission lines setting.
-      - use: {macro: SP_SLOT_ZERO, with: {slot: 108, what: mass relay movie}}
+      - use: {macro: SP_SLOT_ZERO, with: {slot: 108, what: relay sequence}}
       - use: {macro: SP_SLOT_ZERO, with: {slot: 100, what: cluster flight speed}}
       - use: {macro: SP_SLOT_ZERO, with: {slot: 101, what: cluster turn rate}}
       - use: {macro: SP_SLOT_ZERO, with: {slot: 102, what: cluster ship response}}
@@ -397,7 +397,7 @@ checks:
       - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220033, timeout: 3, poll: 0.25}
         say: The Mission lines row reads Off.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[1].srRightText', expect: 74220032}
-        say: The Mass relay movie row reads On, its default.
+        say: The Relay sequence row reads On, its default.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText', expect: '${sp_rows}'}
         say: The rows kept their order.
       - mark: flush
