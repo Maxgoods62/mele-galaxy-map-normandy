@@ -35,6 +35,11 @@ there. The offline checks cover the supplied layouts. For actual map input and a
 run the routes start in ../../tests/game. The optional --flights input of check_routes.py accepts
 search results from the game. It compares all the pairs on that save's open charts.
 
+With the matching cockpit build, check a DebugLogger capture of complete jumps with
+--sound-log <path>. Include an ordinary flight and a pause during the approach. The check
+expects one cue per launch unless the flight stopped for a hold, then verifies the time at
+release, including the offset into the original recording on resume.
+
 Original route study and table generator
 ----------------------------------------
 

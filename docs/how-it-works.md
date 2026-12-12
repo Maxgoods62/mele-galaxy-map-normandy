@@ -28,17 +28,17 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-12. The startup package takes 259,528 bytes and
-the largest talk table package, Japanese, takes 8,190 bytes. The two together take 267,718 bytes. `build.sh` checks
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-12. The startup package takes 259,883 bytes and
+the largest talk table package, Japanese, takes 8,190 bytes. The two together take 268,073 bytes. `build.sh` checks
 two limits of 300,000 bytes: the startup package alone, right after it is compiled, and the startup package plus the
 largest talk table package, after the talk tables are built (step "boot memory"). It warns above 290,000 and writes
 the three numbers to `bootmem.txt` in the build folder. The startup package holds:
 
 | Part | Bytes |
 |---|---|
-| The director, with its defaults | 238,344 |
+| The director, with its defaults | 238,543 |
 | The settings helper | 6,161 |
-| Live travel's base class | 7,209 |
+| Live travel's base class | 7,365 |
 | The mission lines' base class | 3,562 |
 | The mass relay's base class | 1,865 |
 | The sink handler | 1,309 |
@@ -51,7 +51,7 @@ director. This saved 23,086 bytes while keeping the original source and compiler
 
 The classes that do the work load with the Normandy's levels, in `GalaxyMapNormandy_NOR10`: the mission lines' class
 and table (89,306 bytes with the copies of their bases), the mass relay's class (52,917 bytes with its bases' copies)
-and live travel's classes (350,863 bytes). At its first tick the director finds each by its path in that package and
+and live travel's classes (356,027 bytes). At its first tick the director finds each by its path in that package and
 holds the class for the rest of its life. A class it cannot find leaves that part out (a `-> ML_Missing`,
 `-> RL_Missing` or `-> LK_Missing` line): no mission lines, the game's own relay travel, or no live travel. The relay
 class moved there from the startup package on 2026-12-09, which took it out of the boot set.
@@ -1836,6 +1836,27 @@ load, the director plays the original sound.
 
 A flight starts with a whoosh. The loops rise with speed, and fade out once the ship stops or the map closes. ISACT
 plays a loop wave once, so the director restarts each loop with a crossfade. [tuning.md](tuning.md) has the values.
+
+### Live relay sound
+
+The matching cockpit build supplies a stereo recording of the relay. The flight owns its audio
+component, so switching between the map and cockpit does not restart the charge. The cue loads
+by name as the ship closes on the relay. Only a jump has the charge. A flight that parks beside
+the relay, a local flight and a map without the cockpit build make no request for it.
+
+The five-second turn and launch include 0.8 seconds before the recording begins. The flash is
+4.20 seconds into the sound, on frame 126 of the original sequence. The cue starts 80 ms ahead
+of the picture to allow for the LE1 mixer. Its tail plays into the eight-second tunnel. No
+movie starts. The map's Flight sound volume also controls the relay. The departure whoosh
+and both map engine loops fade out as the relay takes over. The model's thrust still follows
+its speed, and the loops can return when the recording ends.
+
+LE1 restarts an ISACT wave when asked to pause it. As the ship slows for a hold the recording
+fades out. A flight resuming during the sound can load the same recording from a later whole
+second. The timing calculation includes the time the ship spends getting back up to speed.
+For a hold just before release it counts only the part of that acceleration before the ship
+reaches the tips. The recording always plays at its original pitch. Cancelling a course or
+losing the level stops it and releases the component.
 
 ## Files
 

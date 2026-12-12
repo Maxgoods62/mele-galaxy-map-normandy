@@ -36,6 +36,23 @@ enum ELiveStart
     LV_TableGone
 };
 
+// One uninterrupted recording spans the approach and the jump. It belongs to
+// the flight, since closing the map can rebuild the view during either leg.
+enum ERelayAudio
+{
+    RLY_Off,
+    RLY_Ready,
+    RLY_Playing,
+    RLY_Held,
+    RLY_Skipped
+};
+
+var transient ERelayAudio RelayAudioState;
+var transient AudioComponent RelayAudio;
+var transient int RelayCueAt;
+var float RelayRelease;
+var float RelayDelay;
+
 var transient ELiveTrip LiveTrip;
 var transient string TripWhy;
 // LT_Departing left from LT_Parked (set and cleared by SetLiveTrip only): a departure that does not get under way goes
@@ -290,6 +307,7 @@ public function TickLive(float DeltaTime)
 {
     if (Director == None || Globals() == None || LiveStart == ELiveStart.LV_TableGone)
     {
+        SetRelayAudio(ERelayAudio.RLY_Off);
         return;
     }
     // Int 13 reads 0 only in a table that holds no game yet: before FirstTick the object waits for one (the same readiness
@@ -473,7 +491,8 @@ public function GoUnderway(string Why)
 public function bool WantsSpool()
 {
     return Trip != None && Leg == 0 && Trip.Legs.Length > 0 && Trip.Legs[0].Kind == 1 && LegTime < SpoolLegSeconds
-        && BNCAnswers() && !ViewerInCockpit();
+        && BNCAnswers() && !ViewerInCockpit()
+        && (LegTime == 0.0 || RelayClipTime() < -RateEaseSeconds * 0.5);
 }
 
 // The departure wait's test (7.4): the local view point on the CIC deck, toward the cockpit.
@@ -490,6 +509,190 @@ public function bool ViewerInCockpit()
     }
     PC.GetPlayerViewPoint(L, R);
     return L.Y < ViewerMaxY && Abs(L.Z - ViewerDeckZ) <= ViewerDeckRange;
+}
+
+// Seconds into GLO_01_Relay. Frame 126 at 30 fps is the release. Measure
+// backwards from the tunnel boundary so different approach lengths all work.
+public function float RelayClipTime()
+{
+    local GalaxyMapNormandyCourse C;
+
+    C = GalaxyMapNormandyCourse(Trip);
+    if (C != None && bCockpitJumps)
+    {
+        if (C.IsJump(Leg))
+        {
+            return LegTime + RelayRelease - C.LaunchSeconds;
+        }
+        if (C.IsJump(Leg + 1) && C.Spans[Leg].Grab > 0.0)
+        {
+            return LegTime - C.Legs[Leg].T + RelayRelease - C.LaunchSeconds;
+        }
+    }
+    return -100.0;
+}
+
+// With the ship accelerating, the remaining area above StepRate's
+// smoothstep gives the time the flight will lose relative to the sound.
+public function float RelayLag(float At)
+{
+    local float U;
+
+    U = FClamp(At / RateDur, 0.0, 1.0);
+    return 0.5 * (1.0 - RateFrom) * RateDur * (1.0 - U) * (1.0 - U) * (1.0 - U) * (1.0 + U);
+}
+
+// Start a few frames ahead for the ISACT mixer. If a hold ended just
+// before launch, the ship can reach the tips at less than full speed.
+// Find the real time left to the flash, counting only the lag up to it.
+public function float RelaySoundTime(float T)
+{
+    local float Lost;
+    local float Left;
+    local float Low;
+    local float High;
+    local float Mid;
+    local int I;
+
+    if (ClockRate >= 1.0 || RateDur <= 0.0)
+    {
+        return T + RelayDelay;
+    }
+    Lost = RelayLag(RateT);
+    Left = RelayRelease - T;
+    High = RateDur - RateT;
+    if (Left <= 0.0 || Left + Lost >= High)
+    {
+        return T + RelayDelay - Lost;
+    }
+    for (I = 0; I < 10; I++)
+    {
+        Mid = 0.5 * (Low + High);
+        if (Mid - Lost + RelayLag(RateT + Mid) < Left)
+        {
+            Low = Mid;
+        }
+        else
+        {
+            High = Mid;
+        }
+    }
+    return RelayRelease - High + RelayDelay;
+}
+
+// Only writer of RelayAudioState. Nothing from either sound package loads
+// with startup or with a standalone map install. Missing audio is optional.
+public function SetRelayAudio(ERelayAudio Next, optional int Offset)
+{
+    local SoundCue Cue;
+    local string Path;
+
+    if (Next == RelayAudioState)
+    {
+        return;
+    }
+    if (Next == ERelayAudio.RLY_Ready)
+    {
+        RelayCueAt = Offset;
+        if (Offset == 0)
+        {
+            Path = "BetterNormandyCockpit_Relay.c_bnc_relay_transit";
+        }
+        else
+        {
+            Path = "BetterNormandyCockpit_RelayResume.c_bnc_relay_resume" $ Offset;
+        }
+        Cue = SoundCue(DynamicLoadObject(Path, Class'SoundCue', TRUE));
+        if (Cue != None)
+        {
+            RelayAudio = Director.CreateAudioComponent(Cue, FALSE, TRUE);
+        }
+        if (RelayAudio == None)
+        {
+            Next = ERelayAudio.RLY_Skipped;
+        }
+    }
+    else if (Next == ERelayAudio.RLY_Playing)
+    {
+        RelayAudio.Play();
+        LiveLog("relay audio start " $ TripSys $ ", " $ (RelayRelease - RelayClipTime()) $ " s to warp, "
+            $ RelayAudio.SoundCue $ ", volume " $ RelayVolume $ ", offset " $ RelayCueAt);
+    }
+    else if (RelayAudio != None)
+    {
+        if (Next == ERelayAudio.RLY_Held)
+        {
+            LiveLog("relay audio held at " $ RelayClipTime());
+        }
+        RelayAudio.Stop();
+        RelayAudio.SoundCue = None;
+        RelayAudio = None;
+    }
+    RelayAudioState = Next;
+}
+
+public function bool RelaySoundActive()
+{
+    return RelayAudio != None || RelayAudioState == ERelayAudio.RLY_Held;
+}
+
+public function TickRelayAudio()
+{
+    local float T;
+    local float SoundTime;
+    local int Offset;
+
+    T = RelayClipTime();
+    if (T < -0.75 || T > 9.10 || LiveTrip == ELiveTrip.LT_Stopping)
+    {
+        SetRelayAudio(ERelayAudio.RLY_Off);
+        return;
+    }
+    if (RateTo < 1.0)
+    {
+        // LE1 restarts an ISACT wave on both Pause and UnPause. Fade out
+        // with the ship instead. A brief change of view can leave it running.
+        if (ClockRate <= 0.55 || RelayAudioState != ERelayAudio.RLY_Playing)
+        {
+            SetRelayAudio(ERelayAudio.RLY_Held);
+        }
+        else
+        {
+            RelayAudio.VolumeMultiplier = RelayVolume * Smooth((ClockRate - 0.55) / 0.35);
+        }
+        return;
+    }
+    if (RelayAudioState != ERelayAudio.RLY_Playing)
+    {
+        SoundTime = RelaySoundTime(T);
+    }
+    if (RelayAudioState == ERelayAudio.RLY_Off || RelayAudioState == ERelayAudio.RLY_Held)
+    {
+        // The regular jump always uses the complete wave. A hold or a load
+        // can start inside it. Select the next whole second and start that
+        // portion of the same recording as the ship picks up speed.
+        Offset = Max(0, int(SoundTime + 0.97));
+        // Stay on the same side of the blast, even on a load just after it.
+        Offset = T < RelayRelease ? Min(Offset, int(RelayRelease)) : Max(Offset, int(RelayRelease) + 1);
+        SetRelayAudio(Offset > 8 ? ERelayAudio.RLY_Skipped : ERelayAudio.RLY_Ready, Offset);
+    }
+    if (RelayAudio != None)
+    {
+        // Fade in under the accelerating ship, but let the blast reach
+        // full volume even when release comes early in that acceleration.
+        RelayAudio.VolumeMultiplier = RelayVolume * FMax(Smooth((ClockRate - 0.46) / 0.41),
+            Smooth((T - RelayRelease + 0.4) / 0.3));
+        if (RelayCueAt > 0)
+        {
+            RelayAudio.VolumeMultiplier *= Smooth(RelayAudio.PlaybackTime / 0.075);
+        }
+        if (RelayAudioState == ERelayAudio.RLY_Ready && SoundTime >= RelayCueAt)
+        {
+            // The component may start quietly under the fade when resuming.
+            RelayAudio.bStopWhenQuiet = FALSE;
+            SetRelayAudio(ERelayAudio.RLY_Playing);
+        }
+    }
 }
 
 public function TickFlying(float DeltaTime)
@@ -513,6 +716,7 @@ public function TickFlying(float DeltaTime)
         return;
     }
     UpdatePose();
+    TickRelayAudio();
     BlendT += DeltaTime;
     FrameT += DeltaTime;
     if (LiveTrip == ELiveTrip.LT_Spooling)
@@ -552,7 +756,9 @@ public function float TargetRate()
     switch (LiveTrip)
     {
         case ELiveTrip.LT_Spooling:
-            return SpoolRate;
+            // Even starting next to the relay, wait for the viewer outside the
+            // sound window. Leave room for the clock to reach its normal speed.
+            return RelayClipTime() >= -RateEaseSeconds * 0.5 ? 0.0 : SpoolRate;
         case ELiveTrip.LT_Underway:
             if ((bMapPanel && !bMapActive) || bOpenHold || Arrival.Holding())
             {
@@ -568,6 +774,7 @@ public function StepRate(float DeltaTime)
 {
     local float Target;
     local float F;
+    local float ToFlash;
 
     Target = TargetRate();
     if (Target != RateTo)
@@ -576,6 +783,16 @@ public function StepRate(float DeltaTime)
         RateTo = Target;
         RateT = 0.0;
         RateDur = FMax((bEaseIn ? EaseInSeconds : RateEaseSeconds) * Abs(RateTo - RateFrom), 0.0001);
+        if (Target == 0.0 && RateFrom > 0.0 && LiveTrip != ELiveTrip.LT_Stopping)
+        {
+            // A hold just before release should stop short of the flash.
+            // Otherwise it can fire at a standstill with the sound faded out.
+            ToFlash = RelayRelease - RelayClipTime();
+            if (ToFlash > 0.0 && ToFlash < 1.0)
+            {
+                RateDur = FMin(RateDur, 1.4 * ToFlash / RateFrom);
+            }
+        }
     }
     if (ClockRate == RateTo)
     {
@@ -610,6 +827,11 @@ public function AdvanceClock(float DeltaTime)
             // A poll of the open map can miss the whole launch on a slow frame.
             LiveLog("relay release " $ TripSys $ " at " $ C.LaunchSeconds $ " s, map level "
                 $ (bMapActive ? MapLevel : 0) $ ", heading " $ PoseYaw $ ", speed " $ PoseSpeed);
+            if (RelayAudio != None)
+            {
+                LiveLog("relay audio release " $ TripSys $ ", playing " $ RelayAudio.BioIsPlaying()
+                    $ ", time " $ (RelayCueAt + RelayAudio.PlaybackTime) $ ", offset " $ RelayCueAt);
+            }
         }
         if (L.FromCode != L.ToCode && TripSys == L.FromCode && Next >= Middle)
         {
@@ -763,6 +985,10 @@ public function SetLiveStart(ELiveStart NewStart, string Why)
     }
     OldStart = LiveStart;
     LiveStart = NewStart;
+    if (NewStart == ELiveStart.LV_TableGone)
+    {
+        SetRelayAudio(ERelayAudio.RLY_Off);
+    }
     LiveLog("start " $ GetEnum(Enum'ELiveStart', OldStart) $ " -> " $ GetEnum(Enum'ELiveStart', NewStart) $ " (" $ Why
         $ ")");
 }
@@ -786,6 +1012,10 @@ public function SetLiveTrip(ELiveTrip NewTrip, string Why)
     bParkAway = NewTrip == ELiveTrip.LT_Parked && bMapPanel && !(bTripShown && OwnsMap())
         && !(PlanView.PlanStateInt() != 0 && bShipSpot);
     LiveTrip = NewTrip;
+    if (!Flying() || NewTrip == ELiveTrip.LT_Stopping)
+    {
+        SetRelayAudio(ERelayAudio.RLY_Off);
+    }
     StateTime = 0.0;
     TripWhy = Why;
     if (NewTrip == ELiveTrip.LT_Parked && (OldTrip == ELiveTrip.LT_Spooling || OldTrip == ELiveTrip.LT_Underway
@@ -2030,6 +2260,7 @@ public function int PlanetAt(Vector Offset, int Viewed)
 public function DirectorGone()
 {
     // The views first, while the director still answers for the map's panel (what a live movie holds goes back).
+    SetRelayAudio(ERelayAudio.RLY_Off);
     Navigation.Gone();
     RemoveRelayMarker();
     PlanView.Gone();
@@ -2800,6 +3031,8 @@ public function SaveArrival(string Why)
 defaultproperties
 {
     DepartTimeout = 10.0
+    RelayRelease = 4.20
+    RelayDelay = 0.08
     SpoolSeconds = 40.0
     SpoolLegSeconds = 4.0
     SpoolRate = 0.1

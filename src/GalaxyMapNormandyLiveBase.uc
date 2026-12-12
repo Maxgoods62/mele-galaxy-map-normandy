@@ -41,6 +41,7 @@ var transient Vector RelaySpotOffset;
 var transient int RelaySpotWorld;
 var transient float RelayHover;
 var transient float RelaySize;
+var transient float RelayVolume;
 // The director's placement data, including the player's chosen relay size. Used with the map closed too.
 var transient array<int> HostNumbers;
 var transient array<int> Bearings;
@@ -122,6 +123,12 @@ public function Init(Actor InDirector)
 // Every director tick, before the map's inactive branch (design 7.3 (1)), map open or closed.
 public function TickLive(float DeltaTime)
 {
+}
+
+// Keep the map's thruster sounds clear of the charge. Engine glow continues.
+public function bool RelaySoundActive()
+{
+    return FALSE;
 }
 
 // The end of a settled director tick (7.3 (4)): the foreign-write check.

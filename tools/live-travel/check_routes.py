@@ -186,18 +186,75 @@ def check_cockpit(folder, spots):
     enter, leave = [float(default(timing, k)) for k in ('FtlInSeconds', 'FtlOutSeconds')]
     course = (SRC / 'GalaxyMapNormandyCourse.uc').read_text(encoding='utf-8')
     require(float(default(course, 'LaunchSeconds')) == start, 'map must reach the tip at the cockpit flash')
+    live = (SRC / 'GalaxyMapNormandyLive.uc').read_text(encoding='utf-8')
+    blast = float(default(live, 'RelayRelease'))
+    require(blast == float(default(model, 'ClipRelease')) == 126 / 30, 'wrong release frame')
+    lead = sum(float(default(course, k)) for k in ('TurnSeconds', 'StraightSeconds')) + start - blast
+    require(abs(lead - .8) < .001 and blast + end - start > 9.05, 'relay soundtrack window')
+    print(f'cockpit: {lead:g} s lead-in, charge to release {blast:g} s')
     require(0 < start < JUMP_TIME / 2 < end < JUMP_TIME and 6 <= end - start <= 10, 'relay window')
     require(0 < enter < DRIVE_TIME / 2 < DRIVE_TIME - leave < DRIVE_TIME, 'FTL window')
     print(f'cockpit: {len(hosts)} points match, {start:g} s launch, {end-start:g} s warp, {JUMP_TIME-end:g} s exit')
 
 
+def check_audio(path):
+    """Use a log of complete jumps, with the live cockpit installed and flight audio on."""
+    live = (SRC / 'GalaxyMapNormandyLive.uc').read_text(encoding='utf-8')
+    blast = float(default(live, 'RelayRelease'))
+    delay = float(default(live, 'RelayDelay'))
+    require(0 <= delay < .2, 'unexpected mixer compensation')
+    pending = None
+    flight = None
+    releases = 0
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+        # Old cue names here would indicate two builds trying to play audio.
+        require(not re.search(r'Relay: (charge|launch|exit) sound ', line), 'layered relay sound')
+        # A hold can also interrupt the fade after a release. The tail has no
+        # subsequent launch of its own. Stopping a course cancels the cue.
+        if 'Live: relay audio held at ' in line or re.search(r'Live: trip \w+ -> LT_(Stopping|None) ', line):
+            pending = None
+        start = re.search(r'Live: relay audio start (\d+), ([-\d.]+) s to warp, (\w+), .*offset (\d+)', line)
+        if start:
+            system, left, cue, offset = start.groups()
+            require(pending is None, 'relay recording played twice')
+            if int(offset) == 0:
+                require(cue == 'c_bnc_relay_transit', f'unexpected full cue {cue}')
+                # The ship can still be accelerating at the beginning of a direct pick.
+                require(abs(float(left) - blast - delay) < .15, f'late or early start at {left}')
+            else:
+                require(1 <= int(offset) <= 8 and cue == f'c_bnc_relay_resume{offset}', 'wrong resume cue')
+            if float(left) < 0:
+                require(int(offset) > blast, 'a hold in the tunnel repeated the blast')
+            else:
+                require(int(offset) < blast, 'charge skipped the blast')
+                pending = system, offset
+        launch = re.search(r'Live: relay release (\d+) at ', line)
+        if launch:
+            require(flight is None and pending and pending[0] == launch[1], 'missing sound on release')
+            flight = launch[1]
+        hit = re.search(r'Live: relay audio release (\d+), playing (\w+), time ([\d.]+), offset (\d+)', line)
+        if hit:
+            system, playing, elapsed, offset = hit.groups()
+            require(flight == system and pending == (system, offset), 'sound from another flight')
+            error = float(elapsed) - delay - blast
+            require(playing == 'True' and abs(error) < .09, f'bad sound at release in {system}: {hit[0]}')
+            print(f'{system}: release at {float(elapsed) - delay:.3f} s with mixer compensation, start {offset} s')
+            releases += 1
+            flight = pending = None
+    require(releases > 0 and not pending and not flight, 'use a log of complete relay flights')
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--cockpit', type=Path)
+    parser.add_argument('--sound-log', type=Path, action='append', default=[],
+                        help='check a DebugLogger capture of full jumps, including held approaches')
     parser.add_argument('--flights', type=Path, nargs='*', default=[])
     parser.add_argument('--arrivals', action='store_true', help='also sample all final approaches at 100%% pace')
     parser.add_argument('--all-paces', action='store_true', help='sample arrivals at every pace the menu offers')
     args = parser.parse_args()
+    for path in args.sound_log:
+        check_audio(path)
     code = (SRC / 'GalaxyMapNormandyCourse.uc').read_text(encoding='utf-8')
     require(float(default(code, 'JumpSeconds')) == JUMP_TIME, 'map jump time')
     require(float(default(code, 'DriveSeconds')) == DRIVE_TIME, 'map FTL time')

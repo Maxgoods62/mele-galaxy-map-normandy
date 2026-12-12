@@ -61,7 +61,8 @@ relay links installed with your game, so two players can get different routes.
 Before a jump the pilot aims past the tips of the relay. The rings come into view through
 the left window. The ship turns gently and flies beside the arms. The last turn and launch
 take five seconds. The map follows the ship to the tips. Close it to watch the same pass
-through the cockpit windows.
+through the cockpit windows. With the matching cockpit build you hear the original relay
+charge through either view. Its blast coincides with the start of the tunnel.
 
 During a jump or flight between systems, two amber arcs show where the Normandy is on the map.
 The small point between the arcs shows where the ship is heading.
@@ -609,8 +610,11 @@ mouse move alone does not.
 ## Sound
 
 A whoosh plays each time the ship sets off. While the ship flies, an engine and a drive play. They get higher and louder
-as the ship goes faster, and they fade out when it stops. When you close the map, all of the sound fades out. The
-Flight sound volume setting sets how loud all three are.
+as the ship goes faster, and they fade out when it stops. These map sounds fade out when you close the map.
+
+During live travel with Better Normandy Cockpit, the map sounds fade for the relay charge. It continues
+when you close the map. The sound fades away inside the tunnel. Set **Flight sound volume** to
+adjust both the map sounds and the relay.
 
 ## Settings
 
@@ -627,7 +631,7 @@ flight speed and System: flight speed. Each setting shows its value on the right
 
 | Setting | What it changes |
 |---|---|
-| Flight sound volume | how loud the whoosh, the engine and the drive are, at both levels |
+| Flight sound volume | how loud the map's flight sounds and the live relay charge are |
 | Relay sequence | On for the full travel sequence on direct jumps, Off for quick jumps |
 | Trip pace | Changes the speed of future courses within systems, from 75% to 200% |
 | Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |

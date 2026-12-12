@@ -14,6 +14,10 @@ The Normandy now comes around the ring end of each mass relay and flies alongsid
 before every live jump. The system view follows the ship to the tips. The turn and the burst
 of speed into the tunnel take five seconds in total. Setting a course to the relay itself still parks the ship beside it.
 
+The matching cockpit build plays the original stereo relay sound during a live jump.
+It follows the ship across the map and cockpit views and resumes after a hold.
+**Flight sound volume** also adjusts the relay.
+
 Direct jumps can use the live flight with the matching cockpit build. The **Relay sequence** switch
 keeps the previous movie setting. Off still gives a quick direct jump.
 

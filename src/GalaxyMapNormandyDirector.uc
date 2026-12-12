@@ -1428,7 +1428,7 @@ public function UpdateEngines(float DeltaTime)
     local int I;
 
     Target = 0.0;
-    if (bFlying)
+    if (bFlying || (Live != None && Live.RelaySoundActive()))
     {
         Target = SpeedAlpha(GalaxyCam != None && GalaxyCam.m_nCurrentState == 3);
     }
@@ -1509,6 +1509,12 @@ public function UpdateFlightSound(float DeltaTime)
     local bool bSystem;
     local bool bSlow;
 
+    if (Live != None && Live.RelaySoundActive())
+    {
+        FadeMapFlight();
+        RestTime = 0.0;
+        return;
+    }
     bSystem = GalaxyCam != None && GalaxyCam.m_nCurrentState == 3;
     if (!bFlying)
     {
@@ -1683,6 +1689,18 @@ public function RestartLoop(out AudioComponent Current, out AudioComponent Old, 
     if (PlayCue(Current, Cue, Ending.PitchMultiplier, Ending.VolumeMultiplier))
     {
         Current.FadeIn(LoopCrossfade, 1.0);
+    }
+}
+
+// A map close or a live relay takes over from both loops and the
+// departure whoosh. Fade once, even when called on every tick.
+public function FadeMapFlight()
+{
+    StopFlying();
+    if (bWhooshPlaying)
+    {
+        bWhooshPlaying = FALSE;
+        WhooshSound.FadeOut(LoopFadeOut, 0.0);
     }
 }
 
@@ -10364,12 +10382,7 @@ public function Cleanup()
     // The loops fade out as when the ship stops (StopFlying fades only what still flies, so it can run every tick). The
     // whoosh fades too, once per play: Cleanup runs every tick while the map is closed, and a FadeOut called again
     // starts over from full volume. The whoosh before it already fades (PlayWhoosh).
-    StopFlying();
-    if (bWhooshPlaying)
-    {
-        bWhooshPlaying = FALSE;
-        WhooshSound.FadeOut(LoopFadeOut, 0.0);
-    }
+    FadeMapFlight();
     RestoreMovementScalar();
     bSettingsRead = FALSE;
     SystemWorld = 0;
@@ -10690,6 +10703,7 @@ public function LiveMailbox(SFXGameModeGalaxy Mode, bool bPanel)
     Live.TransitScale = 0.0;
     Live.bChartRelays = bClusterJump;
     Live.RelaySize = RelayScale();
+    Live.RelayVolume = FlightVolumeScale;
     Live.RelayHover = HoverRadius * Live.RelaySize;
     Live.RelayClearance = Live.RelayHover + Sqrt(bActive ? float(Cam.m_nScanRange) : 120.0) + RelayClearMargin;
     Live.bRelaySpot = FALSE;
