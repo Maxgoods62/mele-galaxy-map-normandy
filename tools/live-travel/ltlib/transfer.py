@@ -21,14 +21,20 @@ def unit(d):
     return d / abs(d) if abs(d) > 1e-8 else 1 + 0j
 
 
-def edge(system, other, inward, avoid=0j):
+def arm_gap(point, core, axis):
+    local = (point-core)/axis
+    return abs(local - np.clip(local.real, -15., 34.)) * abs(axis)
+
+
+def edge(system, other, inward, avoid=0j, axis=None):
     direction = unit(complex(*other.layout) - complex(*system.layout))
     best = -np.inf
     for i in range(13):
         turn = ((i + 1) // 2) * (12 if i % 2 else -12)
         head = direction * rotate(turn + (12 if inward else -12))
         point = head * max(40., system.shown_orbit * (1.24 if inward else 1.46))
-        room = min(42., abs(point - avoid) - 25.)
+        gap = abs(point - avoid) if axis is None else arm_gap(point, avoid, axis)
+        room = min(42., gap - 25.)
         for body in system.bodies:
             if keep_out(system, body):
                 room = min(room, abs(point - complex(*body.pos)) - keep_out(system, body))
@@ -38,13 +44,15 @@ def edge(system, other, inward, avoid=0j):
     return chosen
 
 
-def start(system, body, goal, angles):
+def start(system, body, goal, angles, axis=None):
     best = -np.inf
     origin = complex(*body.pos)
     distance = max(9., 1.35 * body.r)
     for i, angle in enumerate(angles):
         point = origin + rotate(angle) * unit(goal - origin) * distance
         room = abs(point) - system.star_r
+        if axis is not None:
+            room = min(room, arm_gap(point, goal, axis) - 13.*abs(axis))
         for other in system.bodies:
             if other is not body and not other.never and other.kind == 'sphere':
                 room = min(room, abs(point - complex(*other.pos)) - other.r)
@@ -89,7 +97,6 @@ def transfers(g, angles):
             yield system, None, 'finish beside receiver', a, berth(a)
             for other in neighbours:
                 entry = edge(system, other, True, core)
-                yield system, None, 'edge to launch', entry, core
                 yield system, None, 'edge to berth', entry, berth(entry)
                 yield system, None, 'receiver to edge', core, edge(system, other, False, core)
 
@@ -98,11 +105,18 @@ def transfers(g, angles):
                 continue
             if host:
                 a = start(system, body, core, angles)
-                yield system, body, 'orbit to launch', a, core
                 yield system, body, 'orbit to berth', a, berth(a)
             for other in neighbours:
                 goal = edge(system, other, False)
                 yield system, body, 'orbit to edge', start(system, body, goal, angles), goal
+
+
+def clearance(system, p):
+    gap = np.min(abs(p)) - system.star_r
+    for other in system.bodies:
+        if not other.never and other.kind == 'sphere':
+            gap = min(gap, np.min(abs(p - complex(*other.pos))) - other.r)
+    return gap
 
 
 def check(g, angles):
@@ -116,16 +130,10 @@ def check(g, angles):
         label = f"{system.name} / {body.name if body else direction} / {direction}"
         count += 1
         t = np.linspace(0, 1, 1025)
-        if direction == 'orbit to launch' and abs(b - a) < 24:
-            p = a + (b - a) * t ** 2
-        else:
-            p = arc(a, b, choose(system, a, b, body is not None), t)
+        p = arc(a, b, choose(system, a, b, body is not None), t)
         if abs(p[0] - a) > .001 or abs(p[-1] - b) > .001 or not np.isfinite(p).all():
             raise ValueError(f'broken curve at {label}')
-        gap = np.min(abs(p)) - system.star_r
-        for other in system.bodies:
-            if not other.never and other.kind == 'sphere':
-                gap = min(gap, np.min(abs(p - complex(*other.pos))) - other.r)
+        gap = clearance(system, p)
         if gap <= 0:
             raise ValueError(f'curve crosses a surface at {label} by {-gap:.3f}')
         least = min(least, gap)

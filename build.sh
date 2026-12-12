@@ -431,8 +431,7 @@ nor10_tree GalaxyMapNormandyMassRelay "$HERE/src/GalaxyMapNormandyLinesBase.uc:$
 # Report: <build>/missions/enumcheck.txt.
 echo "== enum check"
 NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip ERelayLink"
-LIVE_SRCS=("$(win "$HERE/tools/live-travel/generated/GalaxyMapNormandyCrossings.uc")"
-    "$(win "$HERE/src/GalaxyMapNormandyChart.uc")" "$(win "$HERE/src/GalaxyMapNormandyCourse.uc")"
+LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyChart.uc")" "$(win "$HERE/src/GalaxyMapNormandyCourse.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyNavigation.uc")" "$(win "$HERE/src/GalaxyMapNormandyArrival.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
@@ -906,7 +905,7 @@ if [[ -z "$SPIKE" ]]; then
     mkdir -p "$LV"
     rm -f "$LV/LiveTravel.pcc" "$LV/enumcheck.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"
     LIVE_CLASSES=(GalaxyMapNormandyLive GalaxyMapNormandyRoute GalaxyMapNormandyPlanView GalaxyMapNormandyTripView
-        GalaxyMapNormandyCrossings GalaxyMapNormandyChart GalaxyMapNormandyCourse GalaxyMapNormandyNavigation GalaxyMapNormandyArrival)
+        GalaxyMapNormandyChart GalaxyMapNormandyCourse GalaxyMapNormandyNavigation GalaxyMapNormandyArrival)
     lectool compileclass "$(win "$LV/LiveTravel.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
         --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
     cp "$OUT" "$LV/LiveTravel.compile.txt"

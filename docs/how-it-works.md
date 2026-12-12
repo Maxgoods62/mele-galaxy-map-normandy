@@ -28,17 +28,17 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-12. The startup package takes 259,447 bytes and
-the largest talk table package, Japanese, takes 8,190 bytes. The two together take 267,637 bytes. `build.sh` checks
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-12. The startup package takes 259,528 bytes and
+the largest talk table package, Japanese, takes 8,190 bytes. The two together take 267,718 bytes. `build.sh` checks
 two limits of 300,000 bytes: the startup package alone, right after it is compiled, and the startup package plus the
 largest talk table package, after the talk tables are built (step "boot memory"). It warns above 290,000 and writes
 the three numbers to `bootmem.txt` in the build folder. The startup package holds:
 
 | Part | Bytes |
 |---|---|
-| The director, with its defaults | 238,307 |
+| The director, with its defaults | 238,344 |
 | The settings helper | 6,161 |
-| Live travel's base class | 7,165 |
+| Live travel's base class | 7,209 |
 | The mission lines' base class | 3,562 |
 | The mass relay's base class | 1,865 |
 | The sink handler | 1,309 |
@@ -51,7 +51,7 @@ director. This saved 23,086 bytes while keeping the original source and compiler
 
 The classes that do the work load with the Normandy's levels, in `GalaxyMapNormandy_NOR10`: the mission lines' class
 and table (89,306 bytes with the copies of their bases), the mass relay's class (52,917 bytes with its bases' copies)
-and live travel's classes and turns (426,171 bytes). At its first tick the director finds each by its path in that package and
+and live travel's classes (350,863 bytes). At its first tick the director finds each by its path in that package and
 holds the class for the rest of its life. A class it cannot find leaves that part out (a `-> ML_Missing`,
 `-> RL_Missing` or `-> LK_Missing` line): no mission lines, the game's own relay travel, or no live travel. The relay
 class moved there from the startup package on 2026-12-09, which took it out of the boot set.
@@ -90,10 +90,50 @@ links require charts that the player has not acquired. A failed search leaves th
 `GalaxyMapNormandyRoute` still plans a single system and the final orbital approach. For longer trips
 `GalaxyMapNormandyCourse` builds an itinerary, then samples each leg through the same pose interface.
 Orbit starts test the nearby star and companions. The in-system transfers test alternative curved paths
-against the bodies of the current system. At an intermediate relay the ship flies a wide turn through
-the system. Precomputed turns are used only if both the system code and the layout signature match,
-including the planet positions, scales, types and the relay placement. The 30 matching shapes cover
-the base and expanded maps. Other layouts use a local search for a clear loop.
+against the bodies of the current system.
+
+### Approaching a mass relay
+
+The ring centre is the fixed point on the map. The two long arms extend along the model's negative
+X axis. Starting at the ring and looking toward the tips, the ship flies on the right, with the
+relay on its left. Both the turn and the gap follow the player's relay size setting.
+
+The ship can start from an orbit, an arbitrary point or the edge of a system. The planner tests
+a set of bends from that point to the ring end of the relay. At an intermediate stop it tests 24
+wide turns from the receiving relay through the system. Each candidate is a cubic Bézier curve.
+The two handles control how far the ship goes into the system and where it lines up for the final
+turn. The planner checks the actual star, planets and stations on the installed map. This replaces
+the precomputed paths that ended at the hub. A forward and backward pass over the chosen curve
+limits speed according to the heading change and available braking distance.
+
+Every launch ends the same way. A direct pick or a start very close to the ring enters here,
+using the map's usual two-second transition from the old spot. The five seconds from capture
+to the tunnel are split across the local leg and the start of the jump. The last 3.65 seconds
+of the local leg include a 3.4-second turn to the right, then a quarter second straight.
+The ship then accelerates along the same line for the first 1.35 seconds of the jump. Its speed rises
+from about 6 to 58 map units per second at normal relay size. The ship reaches the tips as
+the cockpit enters the tunnel. The map uses the same position and heading until it zooms out.
+A course that ends beside the relay keeps the existing parking approach.
+
+### Where the pilot aims
+
+The speed comes from the flight path. The bow can turn ahead of that path as the ship drifts
+through a bend. In the relay's frame the ship enters 31 units behind the ring, 22 to its right.
+It aims at a fixed point in open space 100 units ahead of the ring and 6.5 to its right. The
+ship and the target lie on the same line at release. These offsets scale with the relay.
+
+`SteerRun` works back from the required entry heading and limits how quickly that heading
+changes. It also limits how far the pilot can turn ahead of the direction of travel.
+The map and the cockpit receive the same bow heading. The ring starts about 29 degrees to
+the left. The bow has only 6.75 degrees left to turn when the relay takes hold. At the fastest
+part of this turn the view rotates about 3.2 degrees per second. The moving arms and the
+change in perspective give the sense of passing the structure.
+
+For short crossings the clock eases through the wide turn among the planets to keep the
+30-second minimum at normal pace. That adjustment leaves the speeds at both ends unchanged.
+Trip pace affects travel to the relay. The final five seconds always run at the same speed.
+
+### Choosing an arrival
 
 The far end of a tunnel gives the planner a choice of heading. The first approach starts 22 degrees
 off the line to the destination. If that path needs a turn tighter than 15 map units or takes more
@@ -107,15 +147,15 @@ one planning budget per frame. The exit and the beginning of the approach share 
 | 1 | Departure for a planet, the system edge or the local relay |
 | 2 | Cruise in a star system |
 | 3 | Nine seconds to the next system in this cluster |
-| 4 | Relay jump with 3.25 seconds of launch, eight at full warp and 2.25 of arrival |
+| 4 | Relay jump with 1.35 seconds of launch, eight at full warp and 2.25 of arrival |
 | 5 | Intermediate crossing, about 30 to 40 seconds at normal pace |
 | 6 | Approach to an orbit or the parking point near a relay |
 | 7 | From the receiving relay to the edge of its system |
 | 8 | From the entry circle to a relay in the same system |
 
 The open map follows the local flight in system view. For long courses the camera lets the ship move
-up to 21 map units away from the framing point before the game's cursor limit applies. A fitted
-turn's axis is measured from the positive X axis. At cluster and galaxy level the map projects the ship
+up to 21 map units away from the framing point before the game's cursor limit applies. At cluster
+and galaxy level the map projects the ship
 and its remaining path between the two map objects. Two short amber arcs and a point mark the ship
 and its direction. These use the actual projected ship position and the cluster ship size setting.
 On exit, the ship switches back to the local view when the camera enters the destination system.
@@ -149,7 +189,9 @@ even if rounding would otherwise give them the same fraction.
 
 With a compatible Better Normandy Cockpit, the hidden `GalaxyMapNormandyRelayPoint` actor holds the
 current relay offset in its location. Its velocity contains the system code, a presence flag and an
-update time. A measured open-map position takes priority over the computed one. The marker has no
+update time. During a launch approach its acceleration gives the direction from the ring towards
+the tips. The length of that vector is the relay size setting as a factor. At all other times the
+vector is zero. A measured open-map position takes priority over the computed one. The marker has no
 mesh or collision. The two existing flight markers carry the ship pose and its subject. The pose
 marker holds the serial. The subject marker holds the same writer and the time of the frame, the
 fraction where the relay begins charging and the heading one second ahead. The receiver reads these

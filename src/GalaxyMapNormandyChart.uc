@@ -24,8 +24,6 @@ var transient Bio2DA Systems;
 var transient Bio2DA Links;
 var transient array<ChartStop> Stops;
 var transient array<ChartLink> Paths;
-var transient int AWord;
-var transient int BWord;
 
 public function bool Ready()
 {
@@ -389,45 +387,4 @@ public function bool RelayAt(GalaxyMapNormandyRoute R, out Vector P, out int Bea
     }
     P = R.DirOf(float(Bearing) * DegToRad) * Radius;
     return TRUE;
-}
-
-public function AddValue(int V)
-{
-    AWord = (AWord + V) % 65521;
-    BWord = (BWord + AWord) % 65521;
-}
-
-// ltlib/bake.py signature_values. A changed row or relay spot needs a fresh curve.
-public function int Crossing(GalaxyMapNormandyRoute R, int Bearing, float Share)
-{
-    local int I;
-    AWord = 1;
-    BWord = 0;
-    AddValue(R.SysCode / 10000);
-    AddValue((R.SysCode / 100) % 100);
-    for (I = 0; I < R.Bodies.Length; I++)
-    {
-        if (!R.Bodies[I].bNever)
-        {
-            AddValue(R.Bodies[I].RowId);
-            AddValue(R.Bodies[I].TableX);
-            AddValue(R.Bodies[I].TableY);
-            AddValue(R.Bodies[I].TableScale);
-            AddValue(R.Bodies[I].SystemType);
-            AddValue(R.Bodies[I].PlanetType);
-            AddValue(R.Bodies[I].OrbitRing);
-        }
-    }
-    AddValue(Bearing);
-    AddValue(Round(Share * 1000.0));
-    for (I = 0; I < Class'GalaxyMapNormandyCrossings'.default.Systems.Length; I++)
-    {
-        if (Class'GalaxyMapNormandyCrossings'.default.Systems[I] == R.SysCode
-            && Class'GalaxyMapNormandyCrossings'.default.SigA[I] == AWord
-            && Class'GalaxyMapNormandyCrossings'.default.SigB[I] == BWord)
-        {
-            return I;
-        }
-    }
-    return -1;
 }

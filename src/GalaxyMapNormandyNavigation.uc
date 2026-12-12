@@ -336,7 +336,7 @@ public function TickView(float DeltaTime)
     {
         Level = 3;
         Code = Live.TripSys;
-        if (Live.InTransit() && !Live.ShowingExit())
+        if (Live.InTransit() && !Live.ShowingLaunch() && !Live.ShowingExit())
         {
             Level = Live.Trip.Legs[Live.Leg].Kind == 4 ? 1 : 2;
         }

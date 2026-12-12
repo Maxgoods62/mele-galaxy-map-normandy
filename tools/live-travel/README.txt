@@ -9,12 +9,17 @@ Run from this directory with Python and NumPy:
   python3 -I -B check_routes.py --arrivals
   python3 -I -B check_routes.py --cockpit <path to Better Normandy Cockpit's src directory>
 
-The check reads the two layouts in data/, the map settings, the baked crossings in generated/
-and the in-game trip lengths. It checks each pair of relay hosts, samples every crossing and
-tests approaches to and from the system edge. It projects the crossing onto the normal 16:9
-system camera with the measured cursor position and camera offsets. That check uses the settled
-camera. Check the smoothing and zoom transitions in game. The third command also compares each cockpit
-position with the position on the map and checks both tunnel durations. It writes no files.
+The check reads both layouts in data/, the map settings, the approach curves and the
+in-game trip lengths. It checks every pair of relay hosts, then tests the seven relay sizes.
+It checks each crossing against the host's star and planets and projects it onto the standard
+16:9 system camera. It checks the direction at entry, the bow heading, the parallel stretch and
+the position at the tips just before full warp. It tests the view from the cockpit too.
+Both the rings and the end of the long arms must stay to the left of the bow. The third command checks the cockpit locations
+and timing too. The check writes no files.
+
+The current game builds the curve in the system as it plans the trip. The older crossing
+study below still produces reference paths into the ring. The game no longer loads its
+generated class. Use check_routes.py to check the route alongside the arms.
 
 The optional --arrivals sweep is slower (about two minutes). It checks the reference planner at
 normal pace on entry from each neighbouring system and from the local relay. Each approach gets

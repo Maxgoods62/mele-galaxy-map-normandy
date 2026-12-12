@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the packed crossing geometry, relay map and jump timing without starting the game.
+"""Check the relay approach geometry, relay map and jump timing without starting the game.
 
 python3 -I -B tools/live-travel/check_routes.py [--cockpit <cockpit source directory>]
 The optional --flights arguments are JSON captures of the in-game route search, not game files.
@@ -17,8 +17,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[1] / 'src'
 sys.path.insert(0, str(HERE))
-from ltlib import transfer
-from ltlib.bake import signature
+from ltlib import launch, transfer
 from ltlib.data import Galaxy, read_director, relay_spot
 from ltlib.geometry import JUMP_TIME, DRIVE_TIME
 
@@ -30,7 +29,7 @@ def require(condition, message):
 
 def default(source, name):
     s = source.split('defaultproperties')[-1]
-    match = re.search(r'^\s*' + re.escape(name) + r'\s*=\s*(\(.*?\)|[-\d.]+)\s*$', s, re.M | re.S)
+    match = re.search(r'^\s*' + re.escape(name) + r'\s*=\s*(\(.*?\)|\{.*?\}|[-\d.]+)\s*$', s, re.M | re.S)
     if not match:
         raise ValueError(f'no default for {name}')
     return match[1]
@@ -42,56 +41,21 @@ def array(source, name):
     return values
 
 
-def packed():
-    text = (HERE / 'generated/GalaxyMapNormandyCrossings.uc').read_text(encoding='utf-8')
-    tables = {k: array(text, k) for k in ('Systems', 'SigA', 'SigB', 'Shape', 'SegFirst', 'SegCount',
-                                         'Seg', 'Grab', 'S', 'U')}
-    keys = list(zip(tables['Systems'], tables['SigA'], tables['SigB'], strict=True))
-    require(len(keys) == len(set(keys)) and len(keys) > 0, 'missing or repeated crossing')
-    for key, width in [('Shape', 13), ('Grab', 17), ('S', 256), ('U', 256)]:
-        tables[key] = tables[key].reshape((len(keys), width))
-    for k in ('SegFirst', 'SegCount'):
-        require(len(tables[k]) == len(keys), f'{k} count')
-    segments = tables['Seg'].reshape(-1, 9)
-    require(sum(tables['SegCount']) == len(segments), 'segment total')
-    for i, key in enumerate(keys):
-        first, count = (int(tables[k][i]) for k in ('SegFirst', 'SegCount'))
-        shape, grab, times, arcs = (tables[k][i] for k in ('Shape', 'Grab', 'S', 'U'))
-        seg = segments[first:first + count]
-        require(count > 0 and len(seg) == count and (seg[:, 8] > 0).all(), f'bad spline {key}')
-        require(grab[16] > 0 and abs(sum(seg[:, 8]) - shape[9]) < .02, f'bad length {key}')
-        require(np.all(np.diff(times) >= 0) and np.all(np.diff(arcs) >= 0), f'nonmonotone table {key}')
-        require(abs(times[-1] - shape[7]) < .01 and abs(arcs[-1] - shape[9] - grab[16]) < .01,
-                f'wrong end parameter {key}')
-        require(0 < shape[8] < shape[6] and 29.5 < shape[6] < 40.5, f'crossing time {key}, {shape[6]}')
-        yield tuple(int(n) for n in key), (shape, seg, grab, times, arcs)
-
-
-def position(table, fraction):
-    """Evaluate the two lookup tables independently of the UnrealScript code."""
-    shape, seg, grab, times, arcs = table
-    unit = np.linspace(0, 1, 256)
-    s = np.interp(fraction, unit, times)
-    u = np.interp(s / shape[7], unit, arcs)
-    boundaries = np.r_[0., np.cumsum(seg[:, 8])]
-    index = np.minimum(np.searchsorted(boundaries[1:], u), len(seg) - 1)
-    tau = np.clip((u - boundaries[index]) / seg[index, 8], 0, 1)
-    result = np.einsum('ijk,ij->ik', seg[index, :8].reshape(-1, 4, 2), tau[:, None] ** np.arange(4))
-    capture = u >= shape[9]
-    x = np.clip((u[capture] - shape[9]) / grab[16], 0, 1)
-    result[capture] = (x[:, None] ** np.arange(8)) @ grab[:16].reshape(8, 2)
-    return result
-
-
-def crossing_frame(curve, shape, reach, radius):
+def crossing_frame(system, loop, turn, radius):
     """Project the ship onto the standard LE1 system camera at 16:9 with a horizontal FOV of 90.
 
     Values measured with the map open. The camera moves half the cursor distance and looks
     at 90 percent of it. The game also eases the camera, so allow a margin at the edges here.
     """
-    bearing = np.radians(shape[0])
-    centre = curve[0] + np.array([np.cos(bearing), np.sin(bearing)]) * shape[1] * .5
+    reach = 1.2 * system.true_orbit
+    curve = np.column_stack((loop.real, loop.imag))
+    centre = (curve.min(axis=0) + curve.max(axis=0)) * .5
+    curve = np.vstack((curve, np.column_stack((turn.real, turn.imag))))
     delta = centre - curve
+    # The last 1025 points cover the straight launch. The camera moves from
+    # the loop frame toward the hub while the ship passes the arms.
+    u = np.linspace(0., 1., 1025)
+    delta[-len(u):] += (u*u*(3.-2.*u))[:, None] * (curve[0]-centre)
     cursor = curve + delta * radius / np.sqrt(radius ** 2 + np.sum(delta ** 2, axis=1, keepdims=True))
     cursor *= np.minimum(1., reach / np.maximum(.01, np.linalg.norm(cursor, axis=1, keepdims=True)))
     camera = np.array([-4.176, 129.732]) + cursor * .5
@@ -108,19 +72,52 @@ def crossing_frame(curve, shape, reach, radius):
     return float(np.max(np.abs([x, y])))
 
 
+def launch_config(code):
+    relay = (SRC / 'GalaxyMapNormandyRelay.uc').read_text(encoding='utf-8')
+    route = (SRC / 'GalaxyMapNormandyRoute.uc').read_text(encoding='utf-8')
+    keys = ('RunYaw GateAlong GateAcross GateAngle GateHandle GateReach Along Across RunHandle RunReach '
+            'AimAlong AimStart AimFull MaxLeadDeg TipAlong TurnSeconds StraightSeconds LaunchSeconds').split()
+    config = {k: float(default(code, k)) for k in keys}
+    config['BodyScale'] = float(default(relay, 'BodyScale'))
+    for name in ('YawCapDeg', 'AMax'):
+        config[name] = float(default(route, name))
+    for name in ('DepartureAngles', 'Bends'):
+        config[name] = array(code, name)
+    handles = re.findall(r'[XYZ] = ([0-9.]+)', default(code, 'LoopHandles'))
+    config['LoopHandles'] = np.asarray(handles, dtype=float).reshape(-1, 3)
+    yaw = int(re.search(r'Yaw = (-?\d+)', default(relay, 'BodyRotation'))[1])
+    require((yaw+32768) % 65536 == config['RunYaw'], 'flight direction does not match the map model')
+    return config
+
+
 def check_tables(cfg, code, paces):
     angles = array(code, 'DepartureAngles')
     radius = float(default((SRC / 'GalaxyMapNormandyLive.uc').read_text(encoding='utf-8'), 'CourseFrameRadius'))
     require(radius > 0, 'the camera cannot follow wide turns')
     farthest = 0.
-    raw = dict(packed())
-    used, spots = set(), {}
-    max_gap = 0.
+    run = launch_config(code)
+    menu = (SRC / 'ModSettingsSubmenu_GalaxyMapNormandyStep.uc').read_text(encoding='utf-8')
+    sizes = array(menu, 'RelaySteps') / 100.
+    spots = {}
+    times = []
     for name in ('vanilla', 'sem'):
         g = Galaxy(str(HERE / 'data'), name, cfg)
         clusters = g.relay_clusters()
         count, gap = transfer.check(g, angles)
         print(f'{name}: {count} transfers clear all spheres, minimum clearance {gap:.3f} map units')
+        launches, closest = 0, np.inf
+        for size in sizes:
+            scaled = dict(cfg, HoverRadius=cfg['HoverRadius'] * size)
+            count, gap, sightline, durations, extent = launch.check(
+                Galaxy(str(HERE / 'data'), name, scaled), run, size,
+                lambda system, loop, turn: crossing_frame(system, loop, turn, radius))
+            times.extend(durations)
+            require(extent < .9, f'{name} at size {size}: ship crosses a screen edge at {extent:.3f}')
+            farthest = max(farthest, extent)
+            launches += count
+            closest = min(closest, gap)
+        print(f'{name}: {launches} relay approaches across {len(sizes)} sizes, minimum surface gap {closest:.3f}, '
+              f'peak bow turn {sightline[2]:.2f} degrees/s')
         for percent in paces:
             n, targets, margin, tight = transfer.check_arrivals(
                 g, array(code, 'EntryAngles'), float(default(code, 'LongApproach')), percent / 100.)
@@ -133,27 +130,14 @@ def check_tables(cfg, code, paces):
             require(all(g.host(i) for i in route), f'no relay for {route}')
         for c in clusters:
             sy = g.host(c)
-            key = (sy.code, *signature(g, sy))
-            require(key in raw, f'no crossing for {name} {sy.name} {key}')
             expected = np.array(relay_spot(g, sy)[0])
             require(sy.code not in spots or np.linalg.norm(spots[sy.code] - expected) < .02,
                     f'layout differs at {sy.name}')
             spots[sy.code] = expected
-            table = raw[key]
-            curve = position(table, np.linspace(0., 1., 1025))
-            gap = np.linalg.norm(curve[[0, -1]] - expected, axis=1).max()
-            max_gap = max(max_gap, gap)
-            require(gap < .04, f'{sy.name} misses its relay by {gap:.4f}')
-            speed = np.linalg.norm(np.diff(curve, axis=0), axis=1) * 1024 / table[0][6]
-            require(np.isfinite(curve).all() and speed.min() > .1 and speed.max() < 47.,
-                    f'bad curve or speed at {sy.name}: {speed.min()} to {speed.max()}')
-            extent = crossing_frame(curve, table[0], 1.2 * sy.true_orbit, radius)
-            require(extent < .9, f'{sy.name} crosses a screen edge at {extent:.3f}')
-            farthest = max(farthest, extent)
-            used.add(key)
         print(f'{name}: {len(clusters)} relays, {len(clusters)*(len(clusters)-1)} directed routes')
-    require(set(raw) == used, f'obsolete crossings: {set(raw)-used}')
-    print(f'{len(used)} fitted crossings, greatest distance from a relay at a join {max_gap:.6f} map units')
+    print(f'cockpit: ring starts {-sightline[0]:.1f} degrees to port, tip stays at least '
+          f'{-sightline[1]:.1f} degrees to port')
+    print(f'{len(times)} crossings at normal pace from {min(times):.2f} to {max(times):.2f} seconds')
     print(f'16:9 system camera: {100 * (1 - farthest) / 2:.1f}% minimum margin to the nearest screen edge')
     return spots
 
@@ -200,6 +184,8 @@ def check_cockpit(folder, spots):
         require(np.linalg.norm(spots[code] - spot[:2]) < .005, f'cockpit relay {code} at {spot}')
     start, end = [float(default(timing, k)) for k in ('LaunchSeconds', 'CorridorEndSeconds')]
     enter, leave = [float(default(timing, k)) for k in ('FtlInSeconds', 'FtlOutSeconds')]
+    course = (SRC / 'GalaxyMapNormandyCourse.uc').read_text(encoding='utf-8')
+    require(float(default(course, 'LaunchSeconds')) == start, 'map must reach the tip at the cockpit flash')
     require(0 < start < JUMP_TIME / 2 < end < JUMP_TIME and 6 <= end - start <= 10, 'relay window')
     require(0 < enter < DRIVE_TIME / 2 < DRIVE_TIME - leave < DRIVE_TIME, 'FTL window')
     print(f'cockpit: {len(hosts)} points match, {start:g} s launch, {end-start:g} s warp, {JUMP_TIME-end:g} s exit')

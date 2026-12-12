@@ -40,6 +40,7 @@ var transient bool bRelaySpot;
 var transient Vector RelaySpotOffset;
 var transient int RelaySpotWorld;
 var transient float RelayHover;
+var transient float RelaySize;
 // The director's placement data, including the player's chosen relay size. Used with the map closed too.
 var transient array<int> HostNumbers;
 var transient array<int> Bearings;

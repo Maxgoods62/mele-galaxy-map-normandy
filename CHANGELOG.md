@@ -10,6 +10,10 @@ in other systems and clusters. Preview the route with the orange ring, then watc
 the map or through the windows with Better Normandy Cockpit. Each relay crossing takes the ship
 through the host system. Only the destination runs the normal arrival, even with the map closed.
 
+The Normandy now comes around the ring end of each mass relay and flies alongside the arms
+before every live jump. The system view follows the ship to the tips. The turn and the burst
+of speed into the tunnel take five seconds in total. Setting a course to the relay itself still parks the ship beside it.
+
 Direct jumps can use the live flight with the matching cockpit build. The **Relay sequence** switch
 keeps the previous movie setting. Off still gives a quick direct jump.
 

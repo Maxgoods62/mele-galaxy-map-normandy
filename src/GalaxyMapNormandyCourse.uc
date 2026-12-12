@@ -8,7 +8,6 @@ struct FlightSpan
 {
     var GalaxyMapNormandyRoute LocalRoute;
     var int LocalLeg;
-    var int LoopIndex;
     var Vector Start;
     var Vector Finish;
     var Vector StartDir;
@@ -19,8 +18,43 @@ struct FlightSpan
     var Vector MapA;
     var Vector MapB;
     var int FirstPoint;
-    var bool bAlignment;
+    var int LastPoint;
+    var float TurnAt;
 };
+
+struct RunPoint
+{
+    var Vector P;
+    var Vector H;
+    var float Limit;
+    var float S;
+    var float T;
+};
+
+var transient array<RunPoint> Run;
+var transient Vector RunAxis;
+var transient float RunSize;
+var transient float RunSpeed;
+var int RunYaw;
+var float GateAlong;
+var float GateAcross;
+var float GateAngle;
+var float AimAlong;
+var float AimStart;
+var float AimFull;
+var float MaxLeadDeg;
+var float GateHandle;
+var float GateReach;
+var float Along;
+var float Across;
+var float RunHandle;
+var float RunReach;
+var float TurnSeconds;
+var float StraightSeconds;
+var float LaunchSeconds;
+var float TipAlong;
+var array<float> Bends;
+var array<Vector> LoopHandles;
 
 var transient GalaxyMapNormandyChart Chart;
 var transient array<int> SystemsToFly;
@@ -71,6 +105,9 @@ public function bool Begin(int Code, int PacePct, bool bOrbit, int FromWorld, Ve
     {
         return FailCourse("the destination system is unavailable");
     }
+    RunSize = Chart.Live.RelaySize > 0.0 ? Chart.Live.RelaySize : 1.0;
+    RunAxis = HeadingOfYaw(RunYaw) * RunSize;
+    RunSpeed = 5.0 * RunHandle / TurnSeconds;
     SystemsToFly.AddItem(SysCode);
     if (SysCode / 10000 != DestinationSystem / 10000)
     {
@@ -121,6 +158,7 @@ public function FreeAll()
     Spans.Length = 0;
     SystemsToFly.Length = 0;
     Points.Length = 0;
+    Run.Length = 0;
     Distances.Length = 0;
     Times.Length = 0;
     Approach = None;
@@ -172,7 +210,7 @@ public function bool Step()
     }
     if (bFromRelay && bToRelay)
     {
-        AddCrossing(R, P, Chart.Crossing(R, Bearing, Share));
+        AddRun(R, P, P, 5);
     }
     else
     {
@@ -203,12 +241,12 @@ public function bool Step()
                 }
                 OriginAt = R.BodyPos(I);
                 OriginRow = R.Bodies[I].RowId;
-                A = ClearStart(R, I, B);
+                A = ClearStart(R, I, B, bToRelay);
             }
         }
         else
         {
-            A = bFromRelay ? P : EdgePoint(R, Previous, TRUE, P);
+            A = bFromRelay ? P : EdgePoint(R, Previous, TRUE, P, bToRelay);
         }
         if (Next == 0)
         {
@@ -229,7 +267,14 @@ public function bool Step()
             }
             return FALSE;
         }
-        AddOpen(R, A, B, Previous == 0 ? 1 : (bToRelay ? 8 : 7), bToRelay);
+        if (bToRelay)
+        {
+            AddRun(R, A, P, Previous == 0 ? 1 : 8);
+        }
+        else
+        {
+            AddOpen(R, A, B, Previous == 0 ? 1 : 7);
+        }
     }
     if (Previous > 0)
     {
@@ -262,7 +307,7 @@ public function FinishAtRelay(GalaxyMapNormandyRoute R, Vector A, Vector Relay, 
     Head = Unit2(Relay - A);
     B = Relay - Head * FMin(19.0, D * 0.58);
     N = Legs.Length;
-    AddOpen(R, A, B, 6, FALSE);
+    AddOpen(R, A, B, 6);
     Spans[N].Relay = Relay;
     Spans[N].FinishDir = Rot2(Head, 18.5);
     if (N > 0)
@@ -368,7 +413,6 @@ public function FinishApproach()
     {
         L = Approach.Legs[I];
         F.LocalLeg = I;
-        F.LoopIndex = -1;
         Approach.PoseAt(I, 0.0, F.Start, F.StartDir, V0);
         Approach.PoseAt(I, L.T, F.Finish, F.FinishDir, V0);
         if (I == Approach.Legs.Length - 1 && !bStarDest)
@@ -410,7 +454,7 @@ public function bool IsTransit(int I)
 // Never start the ship inside a close companion or the star. Among equally clear
 // orbit points favour the original tangent. A surface has to be six units away
 // before extra room stops improving the choice.
-public function Vector ClearStart(GalaxyMapNormandyRoute R, int FromBody, Vector Goal)
+public function Vector ClearStart(GalaxyMapNormandyRoute R, int FromBody, Vector Goal, bool bRun)
 {
     local Vector P;
     local Vector Best;
@@ -431,6 +475,10 @@ public function Vector ClearStart(GalaxyMapNormandyRoute R, int FromBody, Vector
     {
         P = Centre + Rot2(ToGoal, DepartureAngles[I]) * Radius;
         Room = VSize(P) - R.StarR;
+        if (bRun)
+        {
+            Room = FMin(Room, ArmGap(P, Goal) - 13.0 * RunSize);
+        }
         for (J = 0; J < R.Bodies.Length; J++)
         {
             if (J != FromBody && !R.Bodies[J].bNever && R.Bodies[J].Kind == 0)
@@ -454,7 +502,7 @@ public function Vector ClearStart(GalaxyMapNormandyRoute R, int FromBody, Vector
 
 // Position on the exit or entry circle. The cluster bearing is a preference, not permission to
 // fly straight through another world. Look for an open lane on either side of that bearing.
-public function Vector EdgePoint(GalaxyMapNormandyRoute R, int Other, bool bInward, Vector Avoid)
+public function Vector EdgePoint(GalaxyMapNormandyRoute R, int Other, bool bInward, Vector Avoid, optional bool bRun)
 {
     local Vector D;
     local Vector E;
@@ -474,7 +522,7 @@ public function Vector EdgePoint(GalaxyMapNormandyRoute R, int Other, bool bInwa
         Turn = float((I + 1) / 2) * (I % 2 == 1 ? 12.0 : -12.0);
         E = Rot2(D, Turn + (bInward ? 12.0 : -12.0));
         P = E * FMax(40.0, R.ShownOrbit * (bInward ? 1.24 : 1.46));
-        Dist = FMin(42.0, VSize(P - Avoid) - 25.0);
+        Dist = FMin(42.0, (bRun ? ArmGap(P, Avoid) : VSize(P - Avoid)) - 25.0);
         for (J = 0; J < R.Bodies.Length; J++)
         {
             if (!R.Bodies[J].bNever && R.Bodies[J].Kind < 3)
@@ -492,8 +540,7 @@ public function Vector EdgePoint(GalaxyMapNormandyRoute R, int Other, bool bInwa
     return Best;
 }
 
-// Pick a bowed path in the system. The launch follows the final tangent of the
-// curve. Clearances are measured along the path from the departure point.
+// Pick a bowed path for a drive leg or a visit to a relay.
 public function Vector BowPoint(Vector A, Vector B, float Curve, float T)
 {
     return A + (B - A) * T + Rot2(Unit2(B - A), 90.0) * (4.0 * Curve * T * (1.0 - T));
@@ -561,50 +608,7 @@ public function float ChooseBend(GalaxyMapNormandyRoute R, Vector A, Vector B)
     return Result;
 }
 
-// A modified system with no matching baked crossing gets a broad loop, tested in both
-// directions around the star. The ends meet at the map relay, with no turn on the spot.
-public function Vector LoopPoint(Vector P, float Axis, float T)
-{
-    local Vector D;
-    local float Radius;
-    local float Phase;
-
-    D = Rot2(Unit2(-P), Axis);
-    Radius = VSize(P) * 0.57;
-    Phase = 6.28318531 * T;
-    return P + D * (Radius * (1.0 - Cos(Phase))) + Rot2(D, 90.0) * (Radius * 0.83 * Sin(Phase));
-}
-
-public function float ChooseLoop(GalaxyMapNormandyRoute R, Vector P)
-{
-    local int I;
-    local int J;
-    local float Axis;
-    local float Score;
-    local float Best;
-    local float Result;
-    local Vector Q;
-
-    Best = -100000.0;
-    for (I = 0; I <= 12; I++)
-    {
-        Axis = float((I + 1) / 2) * (I % 2 == 0 ? 12.0 : -12.0);
-        Score = 100.0;
-        for (J = 1; J < 48; J++)
-        {
-            Q = LoopPoint(P, Axis, float(J) / 48.0);
-            Score = FMin(Score, FMin(Margin(R, Q, P), 1.53 * R.ShownOrbit - VSize(Q)));
-        }
-        if (Score > Best)
-        {
-            Best = Score;
-            Result = Axis;
-        }
-    }
-    return Result;
-}
-
-public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind, bool bGrab)
+public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind)
 {
     local FlightSpan F;
     local LTLeg L;
@@ -624,36 +628,11 @@ public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind, 
     local Vector Hi;
     local Vector PrevDir;
     local Vector H;
-    local bool bLoop;
 
-    if (Kind == 1 && bGrab && VSize(B - A) < 24.0)
-    {
-        // Already at the relay. The same charge plays, with a short drift into the
-        // core. A closed loop is only for the stop between two consecutive jumps.
-        F.bAlignment = TRUE;
-        F.LoopIndex = -1;
-        F.Start = A;
-        F.Finish = B;
-        F.Relay = B;
-        F.StartDir = StartHeading;
-        F.FinishDir = F.StartDir;
-        F.Grab = 0.015;
-        L.Kind = Kind;
-        L.FromCode = R.SysCode;
-        L.ToCode = R.SysCode;
-        L.Subject = -1;
-        L.T = 5.1;
-        L.Length = VSize(B - A);
-        L.Centre = B;
-        AppendLeg(L, F);
-        return;
-    }
-    bLoop = Kind == 5;
-    F.LoopIndex = -1;
     F.FirstPoint = Points.Length;
     F.Start = A;
     F.Finish = B;
-    F.Curve = bLoop ? ChooseLoop(R, B) : ChooseBend(R, A, B);
+    F.Curve = ChooseBend(R, A, B);
     L.FromCode = R.SysCode;
     L.ToCode = R.SysCode;
     L.Kind = Kind;
@@ -661,12 +640,12 @@ public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind, 
     L.SubjectRole = Kind == 1 && OriginRow > 0 ? 1 : 0;
     Lo = A;
     Hi = A;
-    BaseSpeed = (bLoop ? VSize(B) * 0.11 : 22.0) * Pace;
+    BaseSpeed = 22.0 * Pace;
     V0 = Kind == 1 || Kind == 6 || Kind == 7 ? 0.0 : 14.0;
     for (I = 0; I <= 96; I++)
     {
         U = float(I) / 96.0;
-        P = bLoop ? LoopPoint(B, F.Curve, U) : BowPoint(A, B, F.Curve, U);
+        P = BowPoint(A, B, F.Curve, U);
         K = Points.Length;
         Points[K] = P;
         Lo.X = FMin(Lo.X, P.X);
@@ -685,10 +664,6 @@ public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind, 
             Span = VSize(P - Points[K - 1]);
             Total += Span;
             Limit = FMin(BaseSpeed, YawCapDeg * Span / FMax(0.001, Turn));
-            if (bGrab && !bLoop)
-            {
-                Limit = FMin(Limit, 12.0 + VSize(B - P) * 0.12);
-            }
             if (Kind == 6)
             {
                 Limit = FMin(Limit, Sqrt(2.0 * AMax * VSize(B - P)));
@@ -711,11 +686,6 @@ public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind, 
     }
     L.Length = Total;
     L.Centre = (Lo + Hi) * 0.5;
-    if (bGrab)
-    {
-        F.Relay = B;
-        F.Grab = FClamp(1.0 - 5.0 / L.T, 0.04, 0.90);
-    }
     if (Legs.Length == 0)
     {
         StartPos = F.Start;
@@ -756,131 +726,461 @@ public function bool OpenPose(FlightSpan F, float Fraction, float Seconds, out V
     DT = FMax(0.00001, Times[J] - Times[I]);
     U = (float(I - K) + (T - Times[I]) / DT) / 96.0;
     Speed = (Distances[J] - Distances[I]) * LengthT / DT / Seconds;
-    if (F.Finish == F.Start)
-    {
-        P = LoopPoint(F.Finish, F.Curve, U);
-        H = Unit2(LoopPoint(F.Finish, F.Curve, U + 0.0005) - LoopPoint(F.Finish, F.Curve, U - 0.0005));
-    }
-    else
-    {
-        D = F.Finish - F.Start;
-        P = BowPoint(F.Start, F.Finish, F.Curve, U);
-        H = Unit2(D + Rot2(Unit2(D), 90.0) * (4.0 * F.Curve * (1.0 - 2.0 * U)));
-    }
+    D = F.Finish - F.Start;
+    P = BowPoint(F.Start, F.Finish, F.Curve, U);
+    H = Unit2(D + Rot2(Unit2(D), 90.0) * (4.0 * F.Curve * (1.0 - 2.0 * U)));
     return TRUE;
 }
 
-// Evaluate the fitted cubic pieces and final seventh-degree capture from the offline flight study.
-// Time and distance have separate lookup tables. A curve is only used for its exact layout signature.
-public function AddCrossing(GalaxyMapNormandyRoute R, Vector P, int E)
+// The big ring is the model origin, the long forks point along local -X.
+// Express the fly-by in the model's plane, with +X running down the forks
+// and +Y across the gap to the ship. RunAxis includes the map size setting.
+public function float ArmGap(Vector P, Vector Relay)
 {
-    local LTLeg L;
-    local FlightSpan F;
-    local Vector Q;
-    local float V0;
-    local int K;
+    local float X;
 
-    if (E < 0)
+    X = Dot2(P - Relay, RunAxis) / (RunSize * RunSize);
+    return VSize(P - Relay - RunAxis * FClamp(X, -15.0, 34.0));
+}
+
+public function Vector GateAt(Vector Relay)
+{
+    return Relay + GateAlong * RunAxis + GateAcross * Rot2(RunAxis, 90.0);
+}
+
+// Aim down the launch lane, beyond the tips. The ship can turn its bow
+// while carrying sideways velocity in space. One aim point for the whole
+// pass gives the ring and the two arms their own rates of motion in the glass.
+public function Vector AimAt(Vector Relay)
+{
+    return Relay + AimAlong * RunAxis + Across * Rot2(RunAxis, 90.0);
+}
+
+// A quintic Bezier with zero curvature at both ends. Its derivative
+// gives the speed. The bow is already looking down the launch lane.
+public function RunPose(Vector Relay, float T, out Vector P, out Vector H, out float Speed)
+{
+    local Vector A;
+    local Vector B;
+    local Vector C;
+    local Vector D;
+    local Vector E;
+    local Vector F;
+    local float U;
+    local float V;
+
+    F = Relay + Along * RunAxis + Across * Rot2(RunAxis, 90.0);
+    if (T >= TurnSeconds)
     {
-        AddLine("  new layout in " $ R.SysCode $ ": measured loop");
-        AddOpen(R, P, P, 5, TRUE);
+        Speed = RunSpeed * RunSize;
+        H = RunAxis / RunSize;
+        P = F + H * (Speed * (T - TurnSeconds));
         return;
     }
-    K = 13 * E;
-    F.LoopIndex = E;
-    F.Start = P;
-    F.Finish = P;
-    F.Relay = P;
-    F.Grab = Class'GalaxyMapNormandyCrossings'.default.Shape[K + 8]
-        / Class'GalaxyMapNormandyCrossings'.default.Shape[K + 6];
-    L.Kind = 5;
-    L.Subject = -1;
+    H = Rot2(RunAxis, GateAngle);
+    A = GateAt(Relay);
+    B = A + H * GateHandle;
+    C = A + H * GateReach;
+    D = F - RunAxis * RunReach;
+    E = F - RunAxis * RunHandle;
+    U = FMax(T, 0.0) / TurnSeconds;
+    V = 1.0 - U;
+    A = V*A + U*B;
+    B = V*B + U*C;
+    C = V*C + U*D;
+    D = V*D + U*E;
+    E = V*E + U*F;
+    A = V*A + U*B;
+    B = V*B + U*C;
+    C = V*C + U*D;
+    D = V*D + U*E;
+    A = V*A + U*B;
+    B = V*B + U*C;
+    C = V*C + U*D;
+    A = V*A + U*B;
+    B = V*B + U*C;
+    P = V*A + U*B;
+    H = Unit2(AimAt(Relay) - P);
+    Speed = 5.0 * VSize(B - A) / TurnSeconds;
+}
+
+// Keep travelling down the same line during the launch. The tips come
+// abeam at the hand-off to warp. Only accelerate hard under full cover.
+public function RunLaunch(float T, out float Span, out float Speed)
+{
+    local float U;
+    local float Extra;
+    local float Hidden;
+    local float Pull;
+
+    U = FMin(1.0, T / LaunchSeconds);
+    Extra = TipAlong - Along - RunSpeed * (StraightSeconds + LaunchSeconds);
+    // A continuous velocity at capture followed by a hard release.
+    // The seventh power puts most of the pull in the final half second.
+    Pull = U * U * U;
+    Pull *= Pull;
+    Span = (RunSpeed * U * LaunchSeconds + Extra * Pull * U) * RunSize;
+    Speed = (RunSpeed + 7.0 * Extra * Pull / LaunchSeconds) * RunSize;
+    Hidden = FMax(0.0, T - LaunchSeconds);
+    Span += Speed * Hidden + 4.0 * Hidden * Hidden + Hidden * Hidden * Hidden * Hidden;
+    Speed += 8.0 * Hidden + 4.0 * Hidden * Hidden * Hidden;
+}
+
+public function JoinPoint(Vector A, Vector B, Vector C, Vector D, float U, out Vector P, out Vector H)
+{
+    local float V;
+
+    V = 1.0 - U;
+    A = V*A + U*B;
+    B = V*B + U*C;
+    C = V*C + U*D;
+    A = V*A + U*B;
+    B = V*B + U*C;
+    P = V*A + U*B;
+    H = Unit2(B - A);
+}
+
+// An orbit or a drive arrival has a known start but a free departure
+// heading. A crossing starts at the same relay it will use next. One
+// continuous curve through the system returns to the start of the run.
+// Score these against the installed planets, including changed layouts.
+public function ChooseJoin(GalaxyMapNormandyRoute R, Vector Relay, Vector A, bool bLoop,
+    out Vector Handle1, out Vector Handle2)
+{
+    local int I;
+    local int J;
+    local Vector Gate;
+    local Vector Head;
+    local Vector D;
+    local Vector B;
+    local Vector C;
+    local Vector P;
+    local Vector H;
+    local Vector Prev;
+    local Vector LastDir;
+    local float Length;
+    local float Reach;
+    local float Bend;
+    local float Room;
+    local float Gap;
+    local float Far;
+    local float Radius;
+    local float Angle;
+    local float Turn;
+    local float Score;
+    local float Best;
+    local float Depth;
+    local float Orbit;
+    local float Outer;
+    local float EntryRadius;
+    local float U;
+    local int Samples;
+
+    Gate = GateAt(Relay);
+    Head = Unit2(Rot2(RunAxis, GateAngle));
+    D = Gate - A;
+    Length = VSize(D);
+    Bend = 0.22 * TurnDeg(Head, Unit2(D)) / 180.0;
+    Best = 100000000.0;
+    Samples = bLoop ? 48 : 33;
+    Orbit = FMax(1.0, VSize(Relay));
+    Outer = FMax(1.34 * R.ShownOrbit, VSize(A));
+    EntryRadius = 5.0 * GateHandle * RunSize / (TurnSeconds * 0.98 * YawCapDeg * DegToRad);
+    for (I = 0; I < (bLoop ? LoopHandles.Length : Bends.Length); I++)
+    {
+        if (bLoop)
+        {
+            B = A + Rot2(RunAxis, LoopHandles[I].X) * (LoopHandles[I].Y * Orbit / RunSize);
+            // Keep the far end of the bend about the same distance
+            // from the star when the entry moves with the relay size.
+            Reach = LoopHandles[I].Z * Orbit - GateAcross * (RunSize - 1.0);
+            Reach = FMax(14.0 * RunSize, Reach);
+        }
+        else
+        {
+            B = A + D * (I < 9 ? 0.36 : 0.43) + Rot2(D, 90.0) * Bends[I];
+            Reach = I < 9 ? 0.35 : 0.70;
+            Reach = FClamp(Length * (Reach + Bend), 14.0 * RunSize, FMax(48.0, 56.0 * RunSize));
+        }
+        // The final radius of a cubic is 1.5 * reach^2 / lateral offset.
+        // Leave room to enter the turn at its actual speed, including
+        // the last sampled chord and the larger relay settings.
+        Reach = FMax(Reach, 1.10 * Sqrt(EntryRadius * Abs(Cross2(B - Gate, Head)) / 1.5));
+        C = Gate - Head * Reach;
+        Room = 1000.0;
+        Gap = 1000.0;
+        Radius = 10000.0;
+        Far = 0.0;
+        Depth = 0.0;
+        Turn = 0.0;
+        Prev = A;
+        LastDir = Unit2(B - A);
+        for (J = 1; J <= Samples; J++)
+        {
+            U = float(J) / float(Samples);
+            // Check more closely where the ship leaves a planet. A wide
+            // first chord can skip a small companion or the departure orbit.
+            if (!bLoop)
+            {
+                U = U * U * (3.0 - 2.0 * U);
+            }
+            JoinPoint(A, B, C, Gate, U, P, H);
+            Angle = TurnDeg(LastDir, H);
+            Radius = FMin(Radius, VSize(P - Prev) * RadToDeg / FMax(0.001, Angle));
+            Room = FMin(Room, Margin(R, P, A));
+            Far = FMax(Far, VSize(P));
+            if (bLoop)
+            {
+                Depth = FMax(Depth, VSize(P - Relay));
+            }
+            else
+            {
+                Turn += Angle;
+                Gap = FMin(Gap, FMin(VSize(P - Relay) - 9.0 * RunSize, ArmGap(P, Relay) - 6.0 * RunSize));
+            }
+            LastDir = H;
+            Prev = P;
+        }
+        if (bLoop)
+        {
+            // Prefer a broad sweep past a world to a distant loop in
+            // empty space. A clear path and a gentle turn come first.
+            Depth /= Orbit;
+            Score = 100.0 * FMax(0.0, 0.5 - Room)
+                + 300.0 * FMax(0.0, Far / FMax(1.0, R.ShownOrbit) - 1.50)
+                + 18.0 * FMax(0.0, 16.0 - Radius)
+                + 12.0 * FMax(0.0, Depth - 0.93) + 20.0 * FMax(0.0, 0.68 - Depth)
+                + 0.3 * FMax(0.0, LoopHandles[I].X - 168.0)
+                + 0.15 * FClamp(Room, 0.0, 13.0) + 0.07 * float(I);
+        }
+        else
+        {
+            Score = FMax(0.0, -Room) * 100.0 + FMax(0.0, -Gap) * 250.0
+                + FMax(0.0, 14.0 - Radius) * 2.0 + FMax(0.0, 8.0 - Radius) * 10.0
+                + FMax(0.0, Far - Outer) * 0.15 + Turn * 0.032 + float(I) * 0.15;
+        }
+        if (Score < Best)
+        {
+            Best = Score;
+            Handle1 = B;
+            Handle2 = C;
+        }
+        if (Best < (bLoop ? 0.07 : 0.15) * float(I + 1))
+        {
+            break;
+        }
+    }
+}
+
+// Let the pilot look past the relay before it fills the glass. Work back
+// from the required entry heading, so a late turn cannot leave a last-frame
+// correction. A route arriving from behind the relay can begin the turn early.
+// Leave the path itself untouched. Calculate times from the tangents first.
+public function SteerRun(out FlightSpan F)
+{
+    local Vector Aim;
+    local float Nose;
+    local float Wanted;
+    local float Look;
+    local float Limit;
+    local float W;
+    local int I;
+    local int J;
+
+    Aim = AimAt(F.Relay);
+    J = F.LastPoint;
+    Run[J].H = Unit2(Aim - Run[J].P);
+    Nose = Ang(Run[J].H);
+    for (I = J - 1; I >= F.FirstPoint; I--)
+    {
+        Look = Ang(Aim - Run[I].P);
+        W = FClamp((Run[J].T - Run[I].T - AimFull) / (AimStart - AimFull), 0.0, 1.0);
+        W = W * W * (3.0 - 2.0 * W);
+        // On a very wide bend the tips can still be behind the ship.
+        // Keep a forward component of motion as the bow comes round.
+        Wanted = Ang(Run[I].H);
+        Wanted += (1.0 - W) * FClamp(WrapPi(Look - Wanted), -MaxLeadDeg * DegToRad, MaxLeadDeg * DegToRad);
+        Limit = 0.97 * YawCapDeg * DegToRad * (Run[I+1].T - Run[I].T);
+        Nose += FClamp(WrapPi(Wanted - Nose), -Limit, Limit);
+        Run[I].H = DirOf(Nose);
+    }
+    F.StartDir = Run[F.FirstPoint].H;
+}
+
+// Limit the whole approach in both directions. The backward pass leaves
+// room to brake for the next turn, including the start of the final turn.
+public function TimeRun(out FlightSpan F, out LTLeg L)
+{
+    local int I;
+    local int J;
+    local float Ds;
+    local float V;
+    local float Direction;
+    local float U;
+    local float Extra;
+    local Vector Lo;
+    local Vector Hi;
+
+    I = F.FirstPoint;
+    J = Run.Length - 1;
+    F.LastPoint = J;
+    F.Start = Run[I].P;
+    Lo = F.Start;
+    Hi = F.Start;
+    Run[I].Limit = L.Kind == 1 ? 0.0 : 14.0;
+    Run[J].Limit = (5.0 * GateHandle / TurnSeconds) * RunSize;
+    for (I = F.FirstPoint + 1; I <= J; I++)
+    {
+        Ds = VSize(Run[I].P - Run[I-1].P);
+        Direction = TurnDeg(Run[I-1].H, Run[I].H);
+        V = 0.98 * YawCapDeg * Ds / FMax(0.001, Direction);
+        Run[I].Limit = FMin(Run[I].Limit, V);
+        Run[I-1].Limit = FMin(Run[I-1].Limit, V);
+        Run[I].S = Run[I-1].S + Ds;
+        Lo.X = FMin(Lo.X, Run[I].P.X);
+        Lo.Y = FMin(Lo.Y, Run[I].P.Y);
+        Hi.X = FMax(Hi.X, Run[I].P.X);
+        Hi.Y = FMax(Hi.Y, Run[I].P.Y);
+    }
+    for (I = J - 1; I >= F.FirstPoint; I--)
+    {
+        Ds = Run[I+1].S - Run[I].S;
+        V = Run[I+1].Limit;
+        Run[I].Limit = FMin(Run[I].Limit, Sqrt(V*V + 2.0 * AMax * Ds));
+    }
+    for (I = F.FirstPoint + 1; I <= J; I++)
+    {
+        Ds = Run[I].S - Run[I-1].S;
+        V = Run[I-1].Limit;
+        Run[I].Limit = FMin(Run[I].Limit, Sqrt(V*V + 2.0 * AMax * Ds));
+        Run[I].T = Run[I-1].T + 2.0 * Ds / FMax(0.001, Run[I].Limit + V);
+    }
+    L.T = Run[J].T;
+    if (L.Kind == 5 && L.T > 0.1)
+    {
+        // Preserve the minimum crossing time at normal pace. Ease only
+        // the broad part of a short loop. The arrival and the final turn
+        // keep both their speeds and the same five-second release.
+        Extra = FMax(0.0, (30.0 - TurnSeconds - StraightSeconds) / Pace - L.T);
+        if (Extra > 0.0)
+        {
+            for (I = F.FirstPoint + 1; I <= J; I++)
+            {
+                U = Run[I].T / L.T;
+                Run[I].T += Extra * U * U * (3.0 - 2.0 * U);
+                Run[I].Limit /= 1.0 + 6.0 * U * (1.0 - U) * Extra / L.T;
+            }
+            L.T = Run[J].T;
+        }
+    }
+    L.Length = Run[J].S;
+    L.Centre = (Lo + Hi) * 0.5;
+}
+
+public function AddRun(GalaxyMapNormandyRoute R, Vector A, Vector Relay, int Kind)
+{
+    local FlightSpan F;
+    local LTLeg L;
+    local int I;
+    local Vector B;
+    local Vector C;
+    local Vector Gate;
+    local int Samples;
+    local Vector Prev;
+    local RunPoint Q;
+    local float EntrySpeed;
+
     L.FromCode = R.SysCode;
     L.ToCode = R.SysCode;
-    L.T = Class'GalaxyMapNormandyCrossings'.default.Shape[K + 6] / FMin(1.25, Pace);
-    L.Length = Class'GalaxyMapNormandyCrossings'.default.Shape[K + 7];
-    // The fitted axis is an absolute map bearing measured from positive X.
-    L.Centre = P + Rot2(vect(1.0, 0.0, 0.0), Class'GalaxyMapNormandyCrossings'.default.Shape[K])
-        * (0.5 * Class'GalaxyMapNormandyCrossings'.default.Shape[K + 1]);
-    LoopPose(E, 0.0, L.Length, L.T, Q, F.StartDir, V0);
-    if (VSize(Q - P) > 0.15)
+    L.Kind = Kind;
+    L.Subject = -1;
+    L.SubjectRole = Kind == 1 && OriginRow > 0 ? 1 : 0;
+    F.Relay = Relay;
+    Gate = GateAt(Relay);
+    F.FirstPoint = Run.Length;
+    // A direct pick puts the map marker exactly on the ring. A ship
+    // parked beside it is already close too. Start these at the near
+    // end of the approach, with the same map ease as a start in orbit.
+    if (Kind == 1 && !bOrbitStart && (VSize(A - Relay) < FMax(24.0, 25.0 * RunSize)
+        || VSize(A - Gate) < 14.0 * RunSize))
     {
-        AddLine("  fitted relay moved in " $ R.SysCode $ ": measured loop");
-        AddOpen(R, P, P, 5, TRUE);
-        return;
+        F.Start = Gate;
+        F.StartDir = Unit2(AimAt(Relay) - Gate);
+        L.Centre = Relay;
     }
-    LoopPose(E, 1.0, L.Length, L.T, Q, F.FinishDir, V0);
+    else
+    {
+        ChooseJoin(R, Relay, A, Kind == 5, B, C);
+        Samples = Kind == 5 ? 256 : 128;
+        EntrySpeed = FMax(6.0, 5.0 * GateHandle * RunSize / TurnSeconds);
+        for (I = 0; I <= Samples; I++)
+        {
+            JoinPoint(A, B, C, Gate, float(I) / float(Samples), Q.P, Q.H);
+            Q.Limit = FMin(22.0 * (Kind == 5 ? FMin(1.25, Pace) : Pace),
+                EntrySpeed + 0.45 * VSize(Q.P - Gate));
+            Run.AddItem(Q);
+        }
+        TimeRun(F, L);
+        SteerRun(F);
+    }
+    F.TurnAt = L.T;
+    L.T += TurnSeconds + StraightSeconds;
+    F.Grab = FMax(0.0001, F.TurnAt / L.T);
+    Prev = Gate;
+    for (I = 1; I <= 32; I++)
+    {
+        RunPose(Relay, TurnSeconds * float(I) / 32.0, Q.P, Q.H, Q.Limit);
+        L.Length += VSize(Q.P - Prev);
+        Prev = Q.P;
+    }
+    L.Length += StraightSeconds * RunSpeed * RunSize;
+    RunPose(Relay, TurnSeconds + StraightSeconds, F.Finish, F.FinishDir, Q.Limit);
+    if (Legs.Length == 0)
+    {
+        StartPos = F.Start;
+        StartHeading = F.StartDir;
+    }
     AppendLeg(L, F);
 }
 
-public function bool LoopPose(int E, float Fraction, float Length, float Seconds, out Vector P, out Vector H, out float Speed)
+public function ApproachPose(FlightSpan F, float T, out Vector P, out Vector H, out float Speed)
 {
     local int I;
-    local int K;
     local int J;
-    local int N;
-    local int Base;
-    local float X;
-    local float Arc;
+    local int M;
     local float U;
-    local float End;
-    local float Tau;
-    local float Width;
-    local Vector D;
-    local Vector V0;
+    local float Dt;
+    local float A;
+    local float B;
 
-    Base = E * 256;
-    X = 255.0 * Fraction;
-    I = Min(254, int(X));
-    Arc = Class'GalaxyMapNormandyCrossings'.default.S[Base + I];
-    Speed = Class'GalaxyMapNormandyCrossings'.default.S[Base + I + 1] - Arc;
-    Arc += Speed * (X - float(I));
-    Speed *= 255.0 / Seconds;
-    X = 255.0 * FClamp(Arc / Length, 0.0, 1.0);
-    I = Min(254, int(X));
-    U = Class'GalaxyMapNormandyCrossings'.default.U[Base + I];
-    U += (Class'GalaxyMapNormandyCrossings'.default.U[Base + I + 1] - U) * (X - float(I));
-    End = Class'GalaxyMapNormandyCrossings'.default.Shape[E * 13 + 9];
-    P = vect(0,0,0);
-    if (U >= End)
+    if (T >= F.TurnAt)
     {
-        Base = E * 17;
-        Tau = FClamp((U - End) / Class'GalaxyMapNormandyCrossings'.default.Grab[Base + 16], 0.0, 1.0);
-        for (I = 7; I >= 0; I--)
+        RunPose(F.Relay, T - F.TurnAt, P, H, Speed);
+        return;
+    }
+    I = F.FirstPoint;
+    J = F.LastPoint;
+    while (I + 1 < J)
+    {
+        M = (I + J) / 2;
+        if (Run[M].T > T)
         {
-            K = Base + I * 2;
-            V0.X = Class'GalaxyMapNormandyCrossings'.default.Grab[K];
-            V0.Y = Class'GalaxyMapNormandyCrossings'.default.Grab[K + 1];
-            D = D * Tau + P;
-            P = P * Tau + V0;
+            J = M;
+        }
+        else
+        {
+            I = M;
         }
     }
-    else
-    {
-        N = Class'GalaxyMapNormandyCrossings'.default.SegCount[E];
-        Base = 9 * Class'GalaxyMapNormandyCrossings'.default.SegFirst[E];
-        for (J = 0; J < N; J++)
-        {
-            Width = Class'GalaxyMapNormandyCrossings'.default.Seg[Base + 8];
-            if (U <= Width || J + 1 == N)
-            {
-                break;
-            }
-            U -= Width;
-            Base += 9;
-        }
-        Tau = FClamp(U / Width, 0.0, 1.0);
-        for (I = 3; I >= 0; I--)
-        {
-            K = Base + I * 2;
-            V0.X = Class'GalaxyMapNormandyCrossings'.default.Seg[K];
-            V0.Y = Class'GalaxyMapNormandyCrossings'.default.Seg[K + 1];
-            D = D * Tau + P;
-            P = P * Tau + V0;
-        }
-    }
-    H = Unit2(D);
-    return TRUE;
+    Dt = FMax(0.00001, Run[J].T - Run[I].T);
+    U = FClamp((T - Run[I].T) / Dt, 0.0, 1.0);
+    A = Run[I].Limit;
+    B = Run[J].Limit;
+    Speed = A + (B - A) * U;
+    // Divide distance travelled under constant acceleration by segment length.
+    U = U * (A + Speed) / FMax(0.00001, A + B);
+    P = Run[I].P + U * (Run[J].P - Run[I].P);
+    H = Unit2(Run[I].H + U * (Run[J].H - Run[I].H));
 }
 
 public function AddTransit(int A, int B, bool bJump)
@@ -896,7 +1196,6 @@ public function AddTransit(int A, int B, bool bJump)
     F.MapA = Chart.MapAt(A, bJump);
     F.MapB = Chart.MapAt(B, bJump);
     F.Curve = 0.081 * VSize(F.MapB - F.MapA);
-    F.LoopIndex = -1;
     L.Length = VSize(F.MapB - F.MapA) * 1.017;
     L.Centre = (F.MapA + F.MapB) * 0.5;
     AppendLeg(L, F);
@@ -904,6 +1203,7 @@ public function AddTransit(int A, int B, bool bJump)
 
 public function JoinTransit(int I)
 {
+    Spans[I].Relay = Spans[I - 1].Relay;
     Spans[I].Start = Spans[I - 1].Finish;
     Spans[I].StartDir = Spans[I - 1].FinishDir;
     Spans[I].Finish = Spans[I + 1].Start;
@@ -930,26 +1230,26 @@ public function bool PoseAt(int Leg, float T, out Vector P, out Vector Heading, 
         bAfter = Fraction >= 0.5;
         Heading = bAfter ? F.FinishDir : F.StartDir;
         U = FMin(Fraction, 1.0 - Fraction) * Legs[Leg].T;
+        if (!bAfter && IsJump(Leg))
+        {
+            RunLaunch(U, Span, Speed);
+            P = F.Start + Heading * Span;
+            return TRUE;
+        }
         V0 = bAfter ? (Legs[Leg + 1].Kind == 5 || Legs[Leg + 1].Kind == 8 ? 14.0 : 0.0) : 14.0;
         Span = V0 * U + 4.0 * U * U + U * U * U * U;
         Speed = V0 + 8.0 * U + 4.0 * U * U * U;
         P = bAfter ? F.Finish - Heading * Span : F.Start + Heading * Span;
         return TRUE;
     }
-    if (F.bAlignment)
+    if (F.Grab > 0.0)
     {
-        P = F.Start + (F.Finish - F.Start) * (Fraction * Fraction);
-        Heading = F.StartDir;
-        Speed = 2.0 * Fraction * Legs[Leg].Length / Legs[Leg].T;
+        ApproachPose(F, FClamp(T, 0.0, Legs[Leg].T), P, Heading, Speed);
         return TRUE;
     }
     if (F.LocalRoute != None)
     {
         return F.LocalRoute.PoseAt(F.LocalLeg, T, P, Heading, Speed);
-    }
-    if (F.LoopIndex >= 0)
-    {
-        return LoopPose(F.LoopIndex, Fraction, Legs[Leg].Length, Legs[Leg].T, P, Heading, Speed);
     }
     OpenPose(F, Fraction, Legs[Leg].T, P, Heading, Speed);
     if (bRelayGoal && Leg == Legs.Length - 1)
@@ -984,7 +1284,11 @@ public function bool RelaySubject(int I, int World, float Fraction, out Vector P
     F = Spans[I];
     if (IsJump(I))
     {
-        P = World == Legs[I].FromCode ? F.Start : F.Finish;
+        P = World == Legs[I].FromCode ? F.Relay : F.Finish;
+        if (World == Legs[I].ToCode && bRelayGoal && I + 2 == Legs.Length)
+        {
+            P = Spans[I + 1].Relay;
+        }
         H = World == Legs[I].FromCode ? F.StartDir : F.FinishDir;
         return TRUE;
     }
@@ -1009,10 +1313,46 @@ public function bool RelaySubject(int I, int World, float Fraction, out Vector P
 
 defaultproperties
 {
+    // Map mesh yaw -12800 plus a half turn. The arm is 1048 mesh
+    // units long at 0.032 map units each. Keep the hub at map zero.
+    RunYaw = 19968
+    GateAlong = -31.0
+    GateAcross = 22.0
+    GateAngle = -48.0
+    AimAlong = 100.0
+    AimStart = 10.0
+    AimFull = 4.5
+    MaxLeadDeg = 60.0
+    GateHandle = 3.8
+    GateReach = 16.0
+    Along = 13.75
+    Across = 6.5
+    RunHandle = 4.15
+    RunReach = 12.0
+    TipAlong = 33.53
+    TurnSeconds = 3.4
+    StraightSeconds = 0.25
+    LaunchSeconds = 1.35
+    Bends = (0.0, -0.22, 0.22, -0.44, 0.44, -0.70, 0.70, -0.99, 0.99, -0.48, 0.48, -0.82, 0.82, -1.34, 1.34)
+    // Crossing candidates. X is the departure angle from the arm.
+    // Y and Z are the two control lengths in units of the relay orbit.
+    LoopHandles = ({X = 38.0, Y = 1.32, Z = 1.00}, {X = 46.0, Y = 1.14, Z = 1.10},
+                   {X = 158.0, Y = 1.35, Z = 1.25}, {X = 32.0, Y = 1.45, Z = 0.90},
+                   {X = 50.0, Y = 1.50, Z = 1.10}, {X = 164.0, Y = 1.20, Z = 1.10},
+                   {X = 34.0, Y = 1.00, Z = 1.30}, {X = 48.0, Y = 1.00, Z = 1.00},
+                   {X = 24.0, Y = 1.66, Z = 1.00}, {X = 56.0, Y = 1.10, Z = 0.90},
+                   {X = 160.0, Y = 1.60, Z = 1.00}, {X = 44.0, Y = 1.34, Z = 0.83},
+                   {X = 52.0, Y = 1.10, Z = 1.45}, {X = 36.0, Y = 1.13, Z = 1.40},
+                   {X = 146.0, Y = 1.44, Z = 0.95}, {X = 173.0, Y = 1.35, Z = 1.10},
+                   {X = 44.0, Y = 1.08, Z = 1.69}, {X = 40.0, Y = 1.22, Z = 1.36},
+                   {X = 169.0, Y = 1.64, Z = 1.48}, {X = 180.0, Y = 1.50, Z = 1.22},
+                   {X = 174.0, Y = 1.35, Z = 1.05}, {X = 44.0, Y = 2.52, Z = 1.56},
+                   {X = 74.0, Y = 1.90, Z = 0.70}, {X = 62.0, Y = 1.60, Z = 0.70})
     EntryAngles = (22.0, -44.0, 44.0)
     LongApproach = 70.0
     DepartureAngles = (50.0, 30.0, 70.0, 10.0, 90.0, -10.0, -30.0, -50.0, -70.0)
-    // 3.25 s launch, 8 s at full warp, 2.25 s to emerge. Pace never shortens a relay.
-    JumpSeconds = 13.5
+    // Five seconds from capture to the tips, including the last 3.65 s
+    // of the approach. Then 8 s at full warp and 2.25 s to emerge.
+    JumpSeconds = 11.6
     DriveSeconds = 9.0
 }

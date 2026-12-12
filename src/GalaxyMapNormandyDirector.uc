@@ -10689,7 +10689,8 @@ public function LiveMailbox(SFXGameModeGalaxy Mode, bool bPanel)
     Live.ShipSpotWorld = World;
     Live.TransitScale = 0.0;
     Live.bChartRelays = bClusterJump;
-    Live.RelayHover = HoverRadius * RelayScale();
+    Live.RelaySize = RelayScale();
+    Live.RelayHover = HoverRadius * Live.RelaySize;
     Live.RelayClearance = Live.RelayHover + Sqrt(bActive ? float(Cam.m_nScanRange) : 120.0) + RelayClearMargin;
     Live.bRelaySpot = FALSE;
     if (bActive && Live.PlanState() == 0 && !Live.IsBusy() && Cam.m_nCurrentState == 3

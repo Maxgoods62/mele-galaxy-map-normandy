@@ -143,7 +143,7 @@ checks:
       - use: {macro: READY, with: {worldcode: 90701}}
       - live_get: {object: '${live}>Plan', property: JumpCount, expect: 2}
         say: The two relay links are present in the plan.
-      - live_call: {object: '${live}', function: PlanLegSeconds, args: [1], expect: 13.5}
+      - live_call: {object: '${live}', function: PlanLegSeconds, args: [1], expect: {min: 11.599, max: 11.601}}
         say: The first jump includes its full eight seconds in the tunnel.
       - live_call: {object: '${live}', function: PlanLegKind, args: [2], expect: 5}
         say: The middle system has a crossing between the two jumps.
@@ -152,6 +152,15 @@ checks:
         say: The test notes the start of this one flight.
       - live_call: {object: '${dir}', function: LiveDebugConfirm, expect: {contains: PL_Committing}}
         say: The test sets the course.
+      # The long forks point along local -X. The map model's yaw is -12800.
+      # A half turn more is 19968. Check the actual release frame. Polling
+      # across four requests can miss the entire burst on a slow machine.
+      - wait_until:
+          log: {regex: 'Live: relay release 80100 at 1[.]350* s, map level 3, heading 19968, speed [1-9]', since: 'mark:course'}
+          expect: 1
+          timeout: 65
+          poll: 0.25
+        say: The ship is moving parallel to the arms and the camera is still in system view when the relay lets go.
       - wait_until:
           all:
             - {plot: {int: 13}, expect: 70100}
@@ -172,6 +181,8 @@ checks:
           timeout: 240
           poll: 0.5
         say: The flight finished in Antaeus with the map closed.
+      - assert_log: {since: 'mark:course', errors: false, regex: 'Live: relay release 70100 at 1[.]350* s, map level 0, heading 19968, speed [1-9]', expect: 1}
+        say: The second launch is parallel too, with the map closed.
       - assert_plot: {int: {45: 80100, 771: 90701, 774: 90700, 775: 1}}
         say: The ship has parked in orbit of Trebin. The arrival is pending.
       # In slot 99 the pending SP125 transmission can replace the map camera

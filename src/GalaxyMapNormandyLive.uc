@@ -596,12 +596,21 @@ public function AdvanceClock(float DeltaTime)
     local LTLeg L;
     local float Middle;
     local float Next;
+    local GalaxyMapNormandyCourse C;
 
+    C = GalaxyMapNormandyCourse(Trip);
     Next = LegTime + DeltaTime * ClockRate;
     while (TRUE)
     {
         L = Trip.Legs[Leg];
         Middle = L.T * 0.5;
+        if (L.Kind == 4 && C != None && LegTime < C.LaunchSeconds && Next >= C.LaunchSeconds)
+        {
+            // Record the last visible local pose together with the map level.
+            // A poll of the open map can miss the whole launch on a slow frame.
+            LiveLog("relay release " $ TripSys $ " at " $ C.LaunchSeconds $ " s, map level "
+                $ (bMapActive ? MapLevel : 0) $ ", heading " $ PoseYaw $ ", speed " $ PoseSpeed);
+        }
         if (L.FromCode != L.ToCode && TripSys == L.FromCode && Next >= Middle)
         {
             // A rounded checkpoint on the near side must never read 5000 after a load.
@@ -1848,13 +1857,15 @@ public function bool MapPose(out Vector Offset, out int NoseYaw, out Vector Fram
     local GalaxyMapNormandyCourse C;
     local bool bGalaxy;
     local bool bExit;
+    local bool bLaunch;
 
     if (!OwnsMap())
     {
         return FALSE;
     }
     bExit = MapLevel == 3 && ShowingExit() && Navigation.AtSystem(TripSys);
-    if (InTransit() && !bExit)
+    bLaunch = MapLevel == 3 && ShowingLaunch() && Navigation.AtSystem(TripSys);
+    if (InTransit() && !bExit && !bLaunch)
     {
         bGalaxy = Trip.Legs[Leg].Kind == 4;
         if (MapLevel != (bGalaxy ? 1 : 2) || MapCam.m_pCenterObject == None || !bMapSettled)
@@ -1892,7 +1903,18 @@ public function bool MapPose(out Vector Offset, out int NoseYaw, out Vector Fram
         }
     }
     Offset.Z = 0.0;
-    Frame = bExit && Leg + 1 < Trip.Legs.Length ? Trip.Legs[Leg + 1].Centre : CurrentFrame();
+    if (bLaunch)
+    {
+        C = GalaxyMapNormandyCourse(Trip);
+        // Keep the crossing's frame as the launch starts, then ease
+        // toward the ring. The next frame is in galaxy coordinates.
+        Frame = Trip.Legs[Leg - 1].Centre;
+        Frame += (C.Spans[Leg].Relay - Frame) * Smooth(LegTime / C.LaunchSeconds);
+    }
+    else
+    {
+        Frame = bExit && Leg + 1 < Trip.Legs.Length ? Trip.Legs[Leg + 1].Centre : CurrentFrame();
+    }
     Frame.Z = 0.0;
     if (GalaxyMapNormandyCourse(Trip) != None && CourseFrameRadius > 0.0)
     {
@@ -2648,6 +2670,7 @@ public function UpdateRelayMarker()
     local float Share;
     local Vector P;
     local bool bRead;
+    local GalaxyMapNormandyCourse C;
 
     Code = GetI(13) / 100 * 100;
     if (Code <= 0 || !bCockpitJumps)
@@ -2705,6 +2728,15 @@ public function UpdateRelayMarker()
     {
         RelayMarker.SetLocation(ChartSpot);
     }
+    // A nonzero vector points from the rings to the tips, with the
+    // length of the map size setting. Older cockpit builds ignore it.
+    C = GalaxyMapNormandyCourse(Trip);
+    RelayMarker.Acceleration = vect(0,0,0);
+    if (C != None && Flying() && Leg >= 0 && Leg < C.Spans.Length
+        && (C.Spans[Leg].Grab > 0.0 || (C.IsJump(Leg) && Code == C.Legs[Leg].FromCode)))
+    {
+        RelayMarker.Acceleration = C.RunAxis;
+    }
     RelayMarker.Velocity.X = float(Code);
     RelayMarker.Velocity.Y = bChartSpot ? 1.0 : 0.0;
     RelayMarker.Velocity.Z = Now();
@@ -2727,6 +2759,17 @@ public function GalaxyMapNormandyRoute NewRoute(int FromWorld, int ToWorld, bool
 public function bool InTransit()
 {
     return Flying() && Trip != None && Trip.Legs.Length > Leg && Trip.Legs[Leg].FromCode != Trip.Legs[Leg].ToCode;
+}
+
+// Keep the local view through the straight pass. The zoom away starts
+// when the cockpit enters the corridor, with the usual midpoint check.
+public function bool ShowingLaunch()
+{
+    local GalaxyMapNormandyCourse C;
+
+    C = GalaxyMapNormandyCourse(Trip);
+    return InTransit() && C != None && Leg > 0 && C.IsJump(Leg) && TripSys == Trip.Legs[Leg].FromCode
+        && LegTime < C.LaunchSeconds;
 }
 
 // Both the camera and the ship switch back to local coordinates on the same

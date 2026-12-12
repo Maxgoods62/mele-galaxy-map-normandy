@@ -58,6 +58,11 @@ flies to the local relay system if necessary. Between consecutive jumps it makes
 system and flies back to its relay. The final flight takes you to the chosen orbit or spot. The map uses the
 relay links installed with your game, so two players can get different routes.
 
+Before a jump the pilot aims past the tips of the relay. The rings come into view through
+the left window. The ship turns gently and flies beside the arms. The last turn and launch
+take five seconds. The map follows the ship to the tips. Close it to watch the same pass
+through the cockpit windows.
+
 During a jump or flight between systems, two amber arcs show where the Normandy is on the map.
 The small point between the arcs shows where the ship is heading.
 
