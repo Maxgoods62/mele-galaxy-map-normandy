@@ -185,8 +185,8 @@ Your choices apply the next time you open the galaxy map.
   highlight can change a moment before the ship gets there.
 - The mod was run with two clusters of the Spectre Expansion Mod. Galaxy Map Trackers (LE1) worked before v1.5. With
   the jump, v1.5 could show one of its mission names over the Normandy's system, such as "UNC: Hostile Takeover" over
-  Pax. v1.5.1 hides that wrong label. This was tested in the game, but not with Galaxy Map Trackers installed. Other
-  galaxy map mods have not been tested.
+  Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. Other galaxy map mods have not
+  been tested.
 
 ## If something is wrong
 

@@ -16,11 +16,12 @@ After a jump, the Normandy's system shows its own label again.
   cluster while the map is still at galaxy level, so one label kept its galaxy-level text. The mod now hides a label the
   game skipped, and the game shows it again when it writes it next.
 - So where labels lay on top of each other on one planet, system or cluster, one label shows now: the one the game
-  writes for that place. With Galaxy Map Trackers and the Normandy in the Horse Head Nebula, the galaxy level should
-  show only "UNC: Hostile Takeover" over the Horse Head Nebula (read in the game's code, not seen in game).
-- Tested in game without Galaxy Map Trackers: the test writes its own words into the Horse Head Nebula's label at
-  galaxy level, jumps there and checks that the words no longer show at Pax. v1.5 left them switched on there (Pax was
-  outside the test's pictures). Galaxy Map Trackers itself was not run.
+  writes for that place. With Galaxy Map Trackers and the Normandy in the Horse Head Nebula, the galaxy level shows
+  only "UNC: Hostile Takeover" over the Horse Head Nebula, as a game test showed.
+- Tested in game with Galaxy Map Trackers 1.3, its missions set as in the player's save: after the jump, v1.5 showed
+  "UNC: Hostile Takeover" over Pax, and v1.5.1 shows Noveria there, with the cursor away, on Pax and away again. A
+  second test, without Galaxy Map Trackers, writes its own words into the Horse Head Nebula's label at galaxy level and
+  jumps there: v1.5 left the words switched on over Pax, v1.5.1 hides them.
 - No new or changed text: translation mods made for v1.5 work as they are. The translators' page now says which file
   each language code reads (RA for Russian voices, RU for English ones) and what to check when a translation does not
   show.
