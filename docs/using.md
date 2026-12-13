@@ -48,6 +48,10 @@ You can start at the usual map in the CIC or at the cockpit console added by Bet
    and the flight continues. With Better Normandy Cockpit, look through the windows. The cockpit console returns
    you to the aisle behind the pilot. If you started at the CIC, walk forward to the cockpit.
 
+With the matching **cockpit-navigation** build of Better Normandy Cockpit, press **N** while
+looking through the cockpit windows to identify planets. The grid and names follow your view.
+Press **N** again to hide them. If you already bound **N** to a game action, it keeps that action.
+
 **P**, **Y** or **Close Planning** cancels a preview. **Esc** or **B** at the top also returns to the ship.
 A preview cannot start an arrival or open a travel prompt. When the game has locked the Normandy down, planning
 is unavailable. Once the ship sets off, the next course can be chosen when it parks.

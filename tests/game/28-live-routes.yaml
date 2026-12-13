@@ -43,6 +43,25 @@ macros:
       say: The planet becomes the destination.
     - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 40, poll: 0.2}
       say: The travel time is on the map and the player can set the course.
+  # Read both ends from the frozen plan before confirming. Frame polling
+  # cannot catch the exact boundary. Use assert.distance for full precision.
+  FLIGHT_JOIN:
+    - live_call: {object: '${live}', function: PlanLegSeconds, args: ['${before}'], expect: {gt: 0}}
+      save_as: leg_time
+      say: The test finds the exact instant the ship changes legs.
+    - live_call: {object: '${live}>Plan', function: MarkerAt, args: ['${before}', '${leg_time.return}'], expect: true}
+      save_as: leaving
+      say: The test reads what the cockpit sees as this leg ends.
+    - live_call: {object: '${live}>Plan', function: MarkerAt, args: ['${after}', 0.0], expect: true}
+      save_as: entering
+      say: The test reads the first instant of the next leg.
+    - assert:
+        all:
+          - {distance: {a: '${leaving.out.P}', b: '${entering.out.P}'}, expect: {max: 0.001}}
+          - {distance: {a: '${leaving.out.Heading}', b: '${entering.out.Heading}'}, expect: {max: 0.001}}
+          - {distance: {a: ['${leaving.out.Speed}', 0, 0], b: ['${entering.out.Speed}', 0, 0]}, expect: {max: 0.001}}
+          - {distance: {a: ['${entering.out.Speed}', 0, 0], b: [0, 0, 0]}, expect: {gt: 0.01}}
+      say: The ship keeps moving through the join with no jump in position, bow direction or speed.
   MOVIES_UNCHANGED:
     - compare: {snapshot: movies_before}
       say: The game has not played the relay movie.
@@ -78,6 +97,8 @@ checks:
         say: The second leg is a flight between star systems.
       - live_get: {object: '${live}>Plan', property: JumpCount, expect: 0}
         say: Two systems of one cluster need no relay jump.
+      - use: {macro: FLIGHT_JOIN, with: {before: 0, after: 1}}
+      - use: {macro: FLIGHT_JOIN, with: {before: 1, after: 2}}
       - use: STILL_HERE
       - use: {macro: UP, with: {to: 2}}
       - use: {macro: UP, with: {to: 1}}
@@ -147,6 +168,9 @@ checks:
         say: The first jump includes its full eight seconds in the tunnel.
       - live_call: {object: '${live}', function: PlanLegKind, args: [2], expect: 5}
         say: The middle system has a crossing between the two jumps.
+      - use: {macro: FLIGHT_JOIN, with: {before: 0, after: 1}}
+      - use: {macro: FLIGHT_JOIN, with: {before: 1, after: 2}}
+      - use: {macro: FLIGHT_JOIN, with: {before: 2, after: 3}}
       - use: STILL_HERE
       - mark: course
         say: The test notes the start of this one flight.
@@ -166,9 +190,13 @@ checks:
             - {plot: {int: 13}, expect: 70100}
             - {plot: {int: 773}, expect: 5}
             - {get: {object: '${dir}', property: bLiveWatched}, expect: true}
+            - {get: {object: '${live}>PoseMarker', property: 'Velocity.X'}, expect: 70100}
+            - {get: {object: '${live}>PoseMarker', property: 'Velocity.Z'}, expect: {gt: 0.01}}
+            - {get: {object: '${live}>PoseMarker', property: 'Acceleration.Y'}, expect: 5}
+            - {get: {object: '${live}>SubjectMarker', property: 'Acceleration.Y'}, expect: {gt: 0, lt: 1}}
           timeout: 70
           poll: 0.25
-        say: The Normandy is flying across Utopia on the map.
+        say: The map shows the Normandy crossing Utopia. The cockpit gets the same system, a moving ship and a time for the next relay to take hold.
       - assert_plot: {int: {45: 80100, 769: 1, 771: 90701}}
         say: Utopia did not count as a final arrival.
       - compare: {snapshot: system_before}

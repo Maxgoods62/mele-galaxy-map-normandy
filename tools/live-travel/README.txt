@@ -7,6 +7,8 @@ Run from this directory with Python and NumPy:
 
   python3 -I -B check_routes.py
   python3 -I -B check_routes.py --arrivals
+  python3 -I -B check_motion.py --orbits --cockpit <path to Better Normandy Cockpit's src directory>
+  python3 -I -B check_motion.py --arrivals --all-paces
   python3 -I -B check_routes.py --cockpit <path to Better Normandy Cockpit's src directory>
 
 The check reads both layouts in data/, the map settings, the approach curves and the
@@ -14,8 +16,15 @@ in-game trip lengths. It checks every pair of relay hosts, then tests the seven 
 It checks each crossing against the host's star and planets and projects it onto the standard
 16:9 system camera. It checks the direction at entry, the bow heading, the parallel stretch and
 the position at the tips just before full warp. It tests the view from the cockpit too.
-Both the rings and the end of the long arms must stay to the left of the bow. The third command checks the cockpit locations
+Both the rings and the end of the long arms must stay to the left of the bow. The last command checks the cockpit locations
 and timing too. The check writes no files.
+
+The motion check follows the two markers the cockpit reads. It compares speed and
+heading on the two sides of a sample boundary. It checks the bow as the ship closes on
+the relay, including slow turns, the approach lane and the handover to the charge.
+The ship on the map still follows the original route clock. The cockpit gets a smooth
+position and velocity from the same curve and a separate heading. The game checks in
+28-live-routes.yaml read both sides of actual planned transfers before launch.
 
 The current game builds the curve in the system as it plans the trip. The older crossing
 study below still produces reference paths into the ring. The game no longer loads its

@@ -216,6 +216,21 @@ struct LTLeg
     var Vector Centre;
 };
 
+// On the map the ship can point down the launch lane while still moving
+// across it. Keep the actual velocity and the bow separate for the cockpit.
+// Times are seconds into the leg. Yaw and rate are in radians and radians/s.
+struct MarkerKnot
+{
+    var Vector P;
+    var Vector V;
+    var float T;
+    var float Yaw;
+    var float Rate;
+};
+
+var transient array<MarkerKnot> KnotsForView;
+var float MarkerTurnAccel;
+
 // A swing (openleg.py swing_shortlist, _csc): the shortest way of radius R from a start pose (A, HA) to the approach
 // spiral's first point W (or Lead units before it on W's heading): a turn D1 (+1 starboard, -1 port) of A1 radians round
 // C1 to the tangent point T1, the straight to T2, a turn D2 of A2 radians round C2. B, HB: the orbit point the spiral
@@ -822,6 +837,7 @@ public function Clear(string Why)
 
 public function FreeAll()
 {
+    KnotsForView.Length = 0;
     Bodies.Length = 0;
     Options.Length = 0;
     Pts.Length = 0;
@@ -4926,6 +4942,7 @@ public function Finish()
     }
     PlanTime = BestTm[BestTm.Length - 1] + Tau;
     PlanLength = BestPS[BestPS.Length - 1];
+    PrepareMarkerTurns();
     AddLine("plan ready: candidate " $ BestCand $ " (" $ BestName $ ")" $ (BestFails >= OutFails
         ? " (out of the race as slow, as every other candidate was)" : (BestFails > 0 ? (" (fails " $ BestFails
         $ ", the fewest)") : " (passes)")) $ ", " $ Legs.Length $ " legs, " $ Tenth(PlanTime) $ " s, "
@@ -5271,6 +5288,210 @@ public function bool PoseAt(int Leg, float T, out Vector P, out Vector Heading, 
     return TRUE;
 }
 
+// The map limits its turn over each interval, then interpolates the bow
+// by distance. At a slow corner that can swing the sky almost in place,
+// or spend the entire turn in the faster half of the interval. Work in
+// seconds instead. First find the rates reachable from a straight entry,
+// respecting the chosen turn radius even at a crawl. Then work backwards
+// from the required final heading and rate, allowing room to brake.
+public function bool SteerMarker(int First, int Last, float EndRate, float Radius, float TurnAccel,
+    optional float MinForward)
+{
+    local int I;
+    local float Dt;
+    local float Limit;
+    local float Change;
+    local float Want;
+    local float Ahead;
+    local bool bSideways;
+
+    KnotsForView[First].Rate = 0.0;
+    for (I = First + 1; I < Last; I++)
+    {
+        Dt = KnotsForView[I].T - KnotsForView[I - 1].T;
+        Limit = FMin(YawCapDeg * DegToRad, VSize(KnotsForView[I].V) / FMax(0.01, Radius));
+        KnotsForView[I].Rate = FMin(Limit, KnotsForView[I - 1].Rate + TurnAccel * DegToRad * Dt);
+    }
+    KnotsForView[Last].Rate = EndRate;
+    for (I = Last - 1; I >= First; I--)
+    {
+        Dt = FMax(0.00001, KnotsForView[I + 1].T - KnotsForView[I].T);
+        Ahead = KnotsForView[I + 1].Rate;
+        Limit = KnotsForView[I].Rate;
+        Change = TurnAccel * DegToRad * Dt;
+        Want = WrapPi(KnotsForView[I + 1].Yaw - KnotsForView[I].Yaw) / Dt;
+        KnotsForView[I].Rate = FClamp(FClamp(Want, Ahead - Change, Ahead + Change), -Limit, Limit);
+        KnotsForView[I].Yaw = KnotsForView[I + 1].Yaw - 0.5 * (KnotsForView[I].Rate + Ahead) * Dt;
+        if (MinForward > 0.0 && !bSideways
+            && Dot2(KnotsForView[I].V, DirOf(KnotsForView[I].Yaw)) < MinForward * VSize(KnotsForView[I].V))
+        {
+            bSideways = TRUE;
+        }
+    }
+    return !bSideways;
+}
+
+public function Vector MarkerNose(MarkerKnot A, MarkerKnot B, float U)
+{
+    return DirOf(A.Yaw + (B.T - A.T) * U * (A.Rate + 0.5 * U * (B.Rate - A.Rate)));
+}
+
+// Only when no local candidate met the minimum radius. Let the pilot
+// lead the tight corner while the ship follows the original spline.
+// The extra samples are bounded even for a slow or very long route.
+public function PrepareMarkerTurns()
+{
+    local MarkerKnot K;
+    local Vector H;
+    local float S;
+    local int N;
+    local int I;
+    local int L;
+
+    KnotsForView.Length = 0;
+    if (BestMinRadius < 0.0 || BestMinRadius >= MinTurnRadius || PlanTime <= 0.0)
+    {
+        return;
+    }
+    N = Clamp(FCeil(2.0 * PlanTime), 16, 192);
+    for (I = 0; I <= N; I++)
+    {
+        K.T = PlanTime * float(I) / float(N);
+        while (L + 1 < Legs.Length && K.T >= Legs[L + 1].T0)
+        {
+            L++;
+        }
+        PoseAt(L, K.T - Legs[L].T0, K.P, H, S);
+        K.Yaw = Ang(H);
+        K.V = H * (I == 0 || I == N ? 0.0 : S);
+        KnotsForView.AddItem(K);
+    }
+    SteerMarker(0, N, 0.0, MinTurnRadius, MarkerTurnAccel);
+}
+
+// The cockpit sees the change of speed between frames. The map's straight table reads
+// give one speed per cell, even at a stop. Give each knot one slope, shared by both
+// cells, including the split between cruise and arrival. A harmonic mean stays within
+// twice the slower slope, so the cubic cannot send the ship backwards at a flat spot.
+public function float MarkerSlope(const out array<float> Table, int Leg, int I, bool bTime)
+{
+    local int B;
+    local int L;
+    local int R;
+    local int K;
+    local float Left;
+    local float Right;
+
+    B = Leg * 256 + I;
+    L = I == 0 ? Leg - 1 : Leg;
+    R = I == 255 ? Leg + 1 : Leg;
+    if (L >= 0)
+    {
+        // The last sample of one leg is repeated as the next leg's first.
+        K = L == Leg ? B : B - 1;
+        Left = (Table[K] - Table[K - 1]) * 255.0
+            / FMax(0.00001, bTime ? Legs[L].T : Legs[L].Length);
+    }
+    if (R < Legs.Length)
+    {
+        K = R == Leg ? B : B + 1;
+        Right = (Table[K + 1] - Table[K]) * 255.0
+            / FMax(0.00001, bTime ? Legs[R].T : Legs[R].Length);
+    }
+    if (L < 0 || R >= Legs.Length)
+    {
+        return bTime ? 0.0 : FMax(Left, Right);
+    }
+    return Left > 0.0 && Right > 0.0 ? 2.0 * Left * Right / (Left + Right) : 0.0;
+}
+
+// Cubic Hermite interpolation and its derivative in the table's input units.
+// On exit from a tunnel the local planner starts from rest. Carry some speed
+// through that point and meet the original curve and speed about 1.5 seconds later.
+public function float MarkerTable(const out array<float> Table, int Leg, float X, bool bTime,
+    bool bEntering, out float Slope)
+{
+    local int I;
+    local int J;
+    local int B;
+    local int JoinKnot;
+    local float Step;
+    local float Dt;
+    local float U;
+    local float D;
+    local float A;
+    local float C;
+    local float Ramp;
+
+    Step = (bTime ? Legs[Leg].T : Legs[Leg].Length) / 255.0;
+    X = FClamp(X / FMax(0.00001, Step), 0.0, 255.0);
+    I = Min(int(X), 254);
+    J = I + 1;
+    if (bEntering && bTime && Leg == 0)
+    {
+        JoinKnot = Clamp(Round(1.5 / FMax(0.00001, Step)), 1, 85);
+        if (I < JoinKnot)
+        {
+            I = 0;
+            J = JoinKnot;
+        }
+    }
+    B = Leg * 256;
+    Dt = FMax(0.00001, Step * float(J - I));
+    U = (X - float(I)) / float(J - I);
+    D = (Table[B + J] - Table[B + I]) / Dt;
+    A = MarkerSlope(Table, Leg, I, bTime);
+    C = MarkerSlope(Table, Leg, J, bTime);
+    if (bEntering && bTime && Leg == 0 && I == 0)
+    {
+        A = 0.5 * D;
+        if (C > 2.0 * D && D > 0.0)
+        {
+            // A steep acceleration at the join can force a single cubic
+            // to brake or reverse. Coast at half the mean speed first.
+            // The final ramp covers the other half of the distance.
+            Ramp = FMax(0.0, 1.0 - (1.0 - U) * (C - A) / (3.0 * A));
+            Slope = A + (C - A) * Ramp * Ramp;
+            return Table[B] + Dt * A * (U + Ramp * Ramp * Ramp);
+        }
+    }
+    Slope = A + U * (2.0 * (3.0 * D - 2.0 * A - C) + 3.0 * U * (A + C - 2.0 * D));
+    return Table[B + I] + Dt * U * (A + U * (3.0 * D - 2.0 * A - C + U * (A + C - 2.0 * D)));
+}
+
+// Only the two live markers use this sample. The ship, preview, clock and save
+// continue to use PoseAt. Both reads follow the same spline, in the same time.
+public function bool MarkerAt(int Leg, float T, out Vector P, out Vector Heading, out float Speed,
+    optional bool bEntering)
+{
+    local int I;
+    local float X;
+    local Vector D1;
+    local Vector D2;
+    local float S;
+    local float U;
+    local float Ds;
+    local float Du;
+
+    if (Leg < 0 || Leg >= Legs.Length || PlanSegs.Length == 0)
+    {
+        return FALSE;
+    }
+    S = MarkerTable(LegArcs, Leg, T, TRUE, bEntering, Ds);
+    U = MarkerTable(LegParams, Leg, S - Legs[Leg].S0, FALSE, FALSE, Du);
+    EvalAt(PlanSegs, U, P, D1, D2);
+    P.Z = 0.0;
+    Heading = Unit2(D1);
+    Speed = FMax(0.0, Ds * Du * Len2(D1));
+    if (KnotsForView.Length > 1)
+    {
+        X = (Legs[Leg].T0 + FClamp(T, 0.0, Legs[Leg].T)) / PlanTime * float(KnotsForView.Length - 1);
+        I = Clamp(int(X), 0, KnotsForView.Length - 2);
+        Heading = MarkerNose(KnotsForView[I], KnotsForView[I + 1], FClamp(X - float(I), 0.0, 1.0));
+    }
+    return TRUE;
+}
+
 // The point at arc length S along the whole plan (0 to PlanLength), for plan mode's route preview (design 4.6): the leg
 // that holds S, its arc table, and the spline. FALSE with no plan.
 public function bool ArcPoint(float S, out Vector P)
@@ -5343,6 +5564,9 @@ public function float LegStart(int Leg)
 defaultproperties
 {
     YawCapDeg = 12.0
+    // Stay close to the cockpit's 3 degrees/s² response so it can line up
+    // for the launch without a sudden catch-up just before capture.
+    MarkerTurnAccel = 3.1
     YawAccCapDeg = 2.0
     BodyCapDeg = 12.0
     MinAlphaDeg = 1.5

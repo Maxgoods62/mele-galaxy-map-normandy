@@ -20,6 +20,8 @@ struct FlightSpan
     var int FirstPoint;
     var int LastPoint;
     var float TurnAt;
+    var int FirstKnot;
+    var int LastKnot;
 };
 
 struct RunPoint
@@ -31,6 +33,8 @@ struct RunPoint
     var float T;
 };
 
+var float CrossingTurnAccel;
+var array<float> MarkerRadiusShares;
 var transient array<RunPoint> Run;
 var transient Vector RunAxis;
 var transient float RunSize;
@@ -628,11 +632,16 @@ public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind)
     local Vector Hi;
     local Vector PrevDir;
     local Vector H;
+    local Vector Side;
+    local MarkerKnot Q;
+    local float BerthYaw;
 
     F.FirstPoint = Points.Length;
+    F.FirstKnot = KnotsForView.Length;
     F.Start = A;
     F.Finish = B;
     F.Curve = ChooseBend(R, A, B);
+    Side = Rot2(Unit2(B - A), 90.0) * (4.0 * F.Curve);
     L.FromCode = R.SysCode;
     L.ToCode = R.SysCode;
     L.Kind = Kind;
@@ -675,6 +684,14 @@ public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind)
         }
         Distances[K] = Total;
         Times[K] = T;
+        // The chord is used for map timing. The window view can use the
+        // exact tangent, even where this curve meets a straight transit.
+        Q.P = P;
+        Q.T = T;
+        Q.V = Unit2(B - A + Side * (1.0 - 2.0 * U));
+        Q.Yaw = Ang(Q.V);
+        Q.V *= V0;
+        KnotsForView.AddItem(Q);
     }
     F.FinishDir = H;
     L.T = FMax(T, 5.5);
@@ -683,7 +700,29 @@ public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind)
         // Preserve the bend that avoided the other worlds. Allow time to face the hub
         // without changing the route under the ship at the very end.
         L.T = FMax(L.T, 2.0 * TurnDeg(H, Rot2(Unit2(B - A), 18.5)) / YawCapDeg);
+        BerthYaw = Ang(B - A) + 18.5 * DegToRad;
+        KnotsForView[KnotsForView.Length - 1].V = vect(0,0,0);
     }
+    F.LastKnot = KnotsForView.Length - 1;
+    for (I = F.FirstKnot; I <= F.LastKnot; I++)
+    {
+        KnotsForView[I].T *= L.T / FMax(0.00001, T);
+        KnotsForView[I].V *= T / L.T;
+        if (Kind == 6)
+        {
+            U = FClamp((KnotsForView[I].T / L.T - 0.20) / 0.80, 0.0, 1.0);
+            KnotsForView[I].Yaw += WrapPi(BerthYaw - KnotsForView[I].Yaw)
+                * (U * U * (3.0 - 2.0 * U));
+        }
+    }
+    // At a receiving relay there is no stop. Start at one quarter of
+    // the next knot's speed and meet it at the original place and time.
+    if (Legs.Length > 0)
+    {
+        KnotsForView[F.FirstKnot].V = DirOf(KnotsForView[F.FirstKnot].Yaw)
+            * (0.25 * VSize(KnotsForView[F.FirstKnot + 1].V));
+    }
+    SteerMarker(F.FirstKnot, F.LastKnot, 0.0, MinTurnRadius, MarkerTurnAccel);
     L.Length = Total;
     L.Centre = (Lo + Hi) * 0.5;
     if (Legs.Length == 0)
@@ -1089,6 +1128,7 @@ public function AddRun(GalaxyMapNormandyRoute R, Vector A, Vector Relay, int Kin
     local Vector Prev;
     local RunPoint Q;
     local float EntrySpeed;
+    local MarkerKnot K;
 
     L.FromCode = R.SysCode;
     L.ToCode = R.SysCode;
@@ -1121,7 +1161,19 @@ public function AddRun(GalaxyMapNormandyRoute R, Vector A, Vector Relay, int Kin
             Run.AddItem(Q);
         }
         TimeRun(F, L);
+        // SteerRun replaces the travel tangents with bow headings. Keep
+        // the velocities first, after both speed passes and the loop ease.
+        F.FirstKnot = KnotsForView.Length;
+        for (I = F.FirstPoint; I <= F.LastPoint; I++)
+        {
+            K.P = Run[I].P;
+            K.T = Run[I].T;
+            K.V = Run[I].H * Run[I].Limit;
+            KnotsForView.AddItem(K);
+        }
+        F.LastKnot = KnotsForView.Length - 1;
         SteerRun(F);
+        AimMarker(F, VSize(A - Gate) < 14.0 * RunSize, Kind == 5 ? CrossingTurnAccel : MarkerTurnAccel);
     }
     F.TurnAt = L.T;
     L.T += TurnSeconds + StraightSeconds;
@@ -1260,6 +1312,192 @@ public function bool PoseAt(int Leg, float T, out Vector P, out Vector Heading, 
     return TRUE;
 }
 
+// A very short bend can leave too little room for TimeRun to reach the
+// speed of RunPose. Ease the missing velocity in over the final half
+// second. The position correction and its derivative start at zero,
+// and the position correction vanishes again at the gate.
+public function bool MatchGate(FlightSpan F)
+{
+    local Vector V;
+    local Vector Extra;
+    local float Left;
+    local float Window;
+    local float U;
+    local int I;
+
+    V = Rot2(RunAxis, GateAngle) * (5.0 * GateHandle / TurnSeconds);
+    Extra = V - KnotsForView[F.LastKnot].V;
+    Window = FMin(0.5, KnotsForView[F.LastKnot].T);
+    if (VSize(Extra) > 0.001)
+    {
+        for (I = F.LastKnot - 1; I > F.FirstKnot; I--)
+        {
+            Left = KnotsForView[F.LastKnot].T - KnotsForView[I].T;
+            if (Left >= Window)
+            {
+                break;
+            }
+            U = 1.0 - Left / Window;
+            KnotsForView[I].P -= Extra * (Left * U * U);
+            KnotsForView[I].V += Extra * (U * (3.0 * U - 2.0));
+        }
+    }
+    KnotsForView[F.LastKnot].V = V;
+    return VSize(Extra) > 0.001;
+}
+
+// Very close to the gate, the ship needs to back away to line up. Keep
+// looking down the lane instead of spinning around with the tight curve.
+// Else prefer the normal radius. If that would leave the ship flying
+// practically sideways, try a tighter turn, still slowing to zero at rest.
+public function AimMarker(FlightSpan F, bool bBackOff, float TurnAccel)
+{
+    local Vector Target;
+    local Vector Aim;
+    local MarkerKnot Start;
+    local float EndRate;
+    local float Radius;
+    local int I;
+    local int Trial;
+
+    if (MatchGate(F) && VSize(F.Start - GateAt(F.Relay)) < 25.0 * RunSize)
+    {
+        bBackOff = TRUE;
+    }
+    Target = AimAt(F.Relay);
+    Aim = Target - KnotsForView[F.LastKnot].P;
+    // At capture, match the angular velocity of the fixed sightline in RunPose.
+    EndRate = Cross2(KnotsForView[F.LastKnot].V, Aim) / FMax(0.00001, Dot2(Aim, Aim));
+    for (Trial = 0; Trial < MarkerRadiusShares.Length; Trial++)
+    {
+        Radius = MinTurnRadius * MarkerRadiusShares[Trial];
+        if (Trial == MarkerRadiusShares.Length - 1)
+        {
+            // A free start can point almost backwards even after the
+            // tighter turns. Give it the same turn-in as a crossing.
+            Start = KnotsForView[F.FirstKnot + 1];
+            if (Dot2(Start.V, DirOf(Start.Yaw)) < 0.02 * VSize(Start.V))
+            {
+                TurnAccel = CrossingTurnAccel;
+            }
+        }
+        for (I = F.FirstKnot; I <= F.LastKnot; I++)
+        {
+            KnotsForView[I].Yaw = bBackOff ? Ang(Target - KnotsForView[I].P) : Ang(Run[F.FirstPoint + I - F.FirstKnot].H);
+        }
+        // Prefer at least a quarter of the speed along the nose. On
+        // the tightest bends require only a positive forward component.
+        if (SteerMarker(F.FirstKnot, F.LastKnot, EndRate, Radius, TurnAccel, Trial < 2 ? 0.25 : 0.02) || bBackOff)
+        {
+            return;
+        }
+    }
+}
+
+// Cubic Hermite position with the actual velocity at both ends. Report
+// the length of its derivative, not a velocity inferred from bow yaw.
+// The bow integrates the bounded turn rates over the same seconds.
+public function SampleMarker(FlightSpan F, float T, out Vector P, out Vector H, out float Speed)
+{
+    local int I;
+    local int J;
+    local int M;
+    local MarkerKnot A;
+    local MarkerKnot B;
+    local float Dt;
+    local float U;
+    local Vector D;
+    local Vector C;
+
+    I = F.FirstKnot;
+    J = F.LastKnot;
+    while (I + 1 < J)
+    {
+        M = (I + J) / 2;
+        if (KnotsForView[M].T > T)
+        {
+            J = M;
+        }
+        else
+        {
+            I = M;
+        }
+    }
+    A = KnotsForView[I];
+    B = KnotsForView[J];
+    Dt = FMax(0.00001, B.T - A.T);
+    U = FClamp((T - A.T) / Dt, 0.0, 1.0);
+    D = (B.P - A.P) / Dt;
+    C = A.V + B.V - 2.0 * D;
+    D = 3.0 * D - 2.0 * A.V - B.V;
+    P = A.P + (Dt * U) * (A.V + U * (D + U * C));
+    Speed = VSize(A.V + U * (2.0 * D + (3.0 * U) * C));
+    H = MarkerNose(A, B, U);
+}
+
+// The outside view stays in the local system even when the map draws
+// the ship at galaxy or cluster level. Match the adjacent curve's actual
+// speed and tangent at each end. Only a covered midpoint changes systems.
+public function bool MarkerAt(int Leg, float T, out Vector P, out Vector Heading, out float Speed,
+    optional bool bEntering)
+{
+    local FlightSpan F;
+    local MarkerKnot K;
+    local Vector Track;
+    local float U;
+    local bool bAfter;
+
+    if (Leg < 0 || Leg >= Legs.Length)
+    {
+        return FALSE;
+    }
+    F = Spans[Leg];
+    T = FClamp(T, 0.0, Legs[Leg].T);
+    if (!IsTransit(Leg))
+    {
+        if (F.LocalRoute != None)
+        {
+            return F.LocalRoute.MarkerAt(F.LocalLeg, T, P, Heading, Speed, TRUE);
+        }
+        if (F.Grab > 0.0 && T >= F.TurnAt)
+        {
+            // From capture to release the existing pass is already analytic.
+            RunPose(F.Relay, T - F.TurnAt, P, Heading, Speed);
+        }
+        else
+        {
+            SampleMarker(F, T, P, Heading, Speed);
+        }
+        return TRUE;
+    }
+    bAfter = T >= Legs[Leg].T * 0.5;
+    if (!bAfter && IsJump(Leg))
+    {
+        return PoseAt(Leg, T, P, Heading, Speed);
+    }
+    F = Spans[bAfter ? Leg + 1 : Leg - 1];
+    if (F.LocalRoute != None)
+    {
+        if (!F.LocalRoute.MarkerAt(F.LocalLeg, 0.0, P, Heading, Speed, TRUE))
+        {
+            return FALSE;
+        }
+        Track = F.StartDir;
+    }
+    else
+    {
+        K = KnotsForView[bAfter ? F.FirstKnot : F.LastKnot];
+        P = K.P;
+        Heading = DirOf(K.Yaw);
+        Speed = VSize(K.V);
+        Track = Speed > 0.00001 ? K.V / Speed : Heading;
+    }
+    U = bAfter ? Legs[Leg].T - T : T;
+    P += Track * ((bAfter ? -U : U) * (Speed + 4.0 * U + U * U * U));
+    Speed += 8.0 * U + 4.0 * U * U * U;
+    return TRUE;
+}
+
 // The local dotted line is the destination's spiral. Other map levels draw their own arcs.
 public function bool ArcPoint(float S, out Vector P)
 {
@@ -1313,6 +1551,10 @@ public function bool RelaySubject(int I, int World, float Fraction, out Vector P
 
 defaultproperties
 {
+    // A crossing has a short turn-in from the receiving relay. Allow just
+    // enough extra acceleration to keep the ship moving forward on entry.
+    CrossingTurnAccel = 3.4
+    MarkerRadiusShares = (1.0, 0.6, 0.25, 0.166667)
     // Map mesh yaw -12800 plus a half turn. The arm is 1048 mesh
     // units long at 0.032 map units each. Keep the hub at map zero.
     RunYaw = 19968

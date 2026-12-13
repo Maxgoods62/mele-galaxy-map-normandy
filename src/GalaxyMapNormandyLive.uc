@@ -697,6 +697,9 @@ public function TickRelayAudio()
 
 public function TickFlying(float DeltaTime)
 {
+    local int OldLeg;
+    local float OldTime;
+
     if (Trip == None || Trip.Legs.Length == 0)
     {
         SetLiveTrip(ELiveTrip.LT_None, "the trip has no legs");
@@ -707,6 +710,8 @@ public function TickFlying(float DeltaTime)
         SetLiveTrip(ELiveTrip.LT_None, "another writer moved the ship or changed its course");
         return;
     }
+    OldLeg = Leg;
+    OldTime = LegTime;
     if (!Arrival.Holding())
     {
         AdvanceClock(DeltaTime);
@@ -740,7 +745,9 @@ public function TickFlying(float DeltaTime)
     {
         WriteTrip("checkpoint");
     }
-    WriteMarkers();
+    // The map can hold the ship at a tunnel boundary even with its clock
+    // at full rate. Do not send movement to a stationary cockpit.
+    WriteMarkers(Leg == OldLeg && LegTime == OldTime);
     PoseLogAge += DeltaTime;
     if (bPoseLog && PoseLogAge >= 1.0)
     {
@@ -921,9 +928,10 @@ public function UpdatePose()
     PoseSpeed = S * ClockRate;
 }
 
-// The nose yaw TripAhead seconds of trip time ahead on the path (the next legs too), unwrapped to within 32768 of the
-// pose's (marker S, Acceleration.Z).
-public function int YawAhead(float Ahead)
+// Look along the same curve as the cockpit, even across a leg boundary.
+// The far side of a tunnel is in another coordinate frame. Do not start
+// steering for its heading before the actual change of system.
+public function int MarkerAhead(float Ahead, int Nose)
 {
     local Vector P;
     local Vector H;
@@ -938,11 +946,17 @@ public function int YawAhead(float Ahead)
         T -= Trip.Legs[L].T;
         L++;
     }
-    if (!Trip.PoseAt(L, T, P, H, S))
+    if ((Trip.Legs[L].FromCode != Trip.Legs[L].ToCode && T >= Trip.Legs[L].T * 0.5
+        && TripSys != Trip.Legs[L].ToCode) || !Trip.MarkerAt(L, T, P, H, S))
     {
-        return PoseYaw;
+        return Nose;
     }
-    return PoseYaw + WrapYaw(Trip.YawOf(H) - PoseYaw);
+    return Nose + WrapYaw(Trip.YawOf(H) - Nose);
+}
+
+public function int YawAhead(float Ahead)
+{
+    return MarkerAhead(Ahead, PoseYaw);
 }
 
 public function float LegFraction()
@@ -1397,7 +1411,10 @@ public function DestroyMarkers(string Why)
 }
 
 // Both markers each flying tick, after any contract write of the tick (their serial is 768's).
-public function WriteMarkers()
+// The position and speed describe travel. Yaw is where the bow points.
+// A reader that needs the direction of drift can difference positions
+// within one system, resetting after a cut or a lost marker.
+public function WriteMarkers(optional bool bStill)
 {
     local LTLeg L;
     local Vector V;
@@ -1405,6 +1422,8 @@ public function WriteMarkers()
     local GalaxyMapNormandyCourse C;
     local Vector H;
     local float Grab;
+    local float Speed;
+    local int Nose;
     local int Row;
     local int Role;
 
@@ -1413,16 +1432,20 @@ public function WriteMarkers()
         return;
     }
     L = Trip.Legs[Leg];
+    if (!Trip.MarkerAt(Leg, LegTime, V, H, Speed))
+    {
+        return;
+    }
+    Nose = Trip.YawOf(H);
     if (PoseMarker != None && !PoseMarker.bDeleteMe)
     {
-        V = PoseOffset;
         V.Z = 0.0;
         PoseMarker.SetLocation(V);
-        R.Yaw = PoseYaw & 65535;
+        R.Yaw = Nose & 65535;
         PoseMarker.SetRotation(R);
         PoseMarker.Velocity.X = float(TripSys);
         PoseMarker.Velocity.Y = LegFraction();
-        PoseMarker.Velocity.Z = PoseSpeed;
+        PoseMarker.Velocity.Z = bStill || Arrival.Holding() || LegTime >= L.T ? 0.0 : Speed * ClockRate;
         PoseMarker.Acceleration.X = float(Leg);
         PoseMarker.Acceleration.Y = float(L.Kind);
         PoseMarker.Acceleration.Z = float(Serial);
@@ -1458,7 +1481,7 @@ public function WriteMarkers()
         SubjectMarker.Velocity.Z = float(L.FromCode == L.ToCode ? 0 : L.ToCode);
         SubjectMarker.Acceleration.X = Now();
         SubjectMarker.Acceleration.Y = Grab;
-        SubjectMarker.Acceleration.Z = float(YawAhead(1.0));
+        SubjectMarker.Acceleration.Z = float(MarkerAhead(1.0, Nose));
     }
 }
 

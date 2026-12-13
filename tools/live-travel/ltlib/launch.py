@@ -74,7 +74,7 @@ def check_sightline(config, turn, run):
     return hub[0], tip.max(), rate.max()
 
 
-def join(system, origin, core, axis, config, crossing=False):
+def join(system, origin, core, axis, config, crossing=False, free_start=False):
     """Sample the cubic candidates and check the winning curve at higher resolution."""
     size = abs(axis)
     forward = axis / size
@@ -128,13 +128,20 @@ def join(system, origin, core, axis, config, crossing=False):
     i = score.argmin()
     chosen = np.array([origin, first[i], second[i], end])
     curve = bezier(chosen, np.linspace(0., 1., 1025))
-    if not crossing and np.min(transfer.arm_gap(curve, core, axis)) < 4.*size:
-        raise ValueError(f'{system.name} entry clips the relay from {origin}')
+    # A player can park inside the normal margin. Even then the ship
+    # must leave without moving closer to the arm.
+    if not crossing:
+        # Use the same vector calculation for the start and the minimum.
+        # A separate scalar norm can round one bit higher at the same point.
+        gaps = transfer.arm_gap(curve, core, axis)
+        clearance = min(4.*size, gaps[0]) if free_start else 4.*size
+        if np.min(gaps) < clearance:
+            raise ValueError(f'{system.name} entry clips the relay from {origin}')
     return curve
 
 
-def approach_time(points, size, config, crossing=False, from_orbit=False):
-    """Check the turn radius, then integrate the normal-pace trip clock.
+def approach_profile(points, size, config, crossing=False, from_orbit=False, pace=1.):
+    """The actual approach knots, travel velocities, clock and bow headings.
 
     The acceleration bound is a bound on the slope of squared speed
     against distance. Take its lower envelope forward and backward.
@@ -150,26 +157,34 @@ def approach_time(points, size, config, crossing=False, from_orbit=False):
     cap = np.radians(.98 * config['YawCapDeg']) * radius
     gate_speed = size * 5. * config['GateHandle'] / config['TurnSeconds']
     velocity = np.minimum(np.r_[0. if from_orbit else 14., cap], np.r_[cap, gate_speed])
+    cruise = 22. * (min(1.25, pace) if crossing else pace)
     velocity[1:-1] = np.minimum(velocity[1:-1],
-                                 np.minimum(22., max(6., gate_speed) + .45*abs(sampled[1:-1]-sampled[-1])))
+                               np.minimum(cruise, max(6., gate_speed) + .45*abs(sampled[1:-1]-sampled[-1])))
     slope = 2.*config['AMax'] * np.r_[0., np.cumsum(ds)]
     backward = np.minimum.accumulate((velocity**2+slope)[::-1])[::-1]-slope
     speed = np.sqrt(np.maximum(0., np.minimum.accumulate(backward-slope)+slope))
-    if not np.isclose(speed[-1], gate_speed, atol=.001):
-        raise ValueError('speed mismatch at the final turn')
     clock = 2.*ds/(speed[1:] + speed[:-1])
     if not np.isfinite(clock).all() or clock.min() <= 0.:
         raise ValueError('invalid relay approach time')
     capture = config['TurnSeconds'] + config['StraightSeconds']
     if crossing:
         # The eased clock preserves the speed at both ends of a short crossing.
-        extra = max(0., 30. - capture - clock.sum())
+        extra = max(0., (30. - capture) / pace - clock.sum())
         u = np.r_[0., np.cumsum(clock)] / clock.sum()
+        speed /= 1. + 6. * u * (1.-u) * extra / clock.sum()
         clock += extra * np.diff(u**2 * (3.-2.*u))
         if clock.min() <= 0.:
             raise ValueError('non-monotone crossing clock')
-    check_entry(sampled, heading, clock, size, config)
-    return clock.sum() + capture
+    yaw = check_entry(sampled, heading, clock, size, config)
+    return sampled, heading / abs(heading) * speed, clock, yaw
+
+
+def approach_time(points, size, config, crossing=False, from_orbit=False):
+    """Normal-pace duration, including the final turn and the straight run."""
+    _, velocity, clock, _ = approach_profile(points, size, config, crossing, from_orbit)
+    if not np.isclose(abs(velocity[-1]), size * 5. * config['GateHandle'] / config['TurnSeconds'], atol=.001):
+        raise ValueError('speed mismatch at the final turn')
+    return clock.sum() + config['TurnSeconds'] + config['StraightSeconds']
 
 
 def check_entry(points, heading, clock, size, config):
@@ -207,6 +222,7 @@ def check_entry(points, heading, clock, size, config):
         bearing = np.angle((p - points[close]) * np.exp(-1j*yaw[close]), deg=True)
         if bearing.max() > -9.:
             raise ValueError(f'relay crosses the centre line before capture ({bearing.max():.1f} degrees)')
+    return yaw
 
 
 def check(galaxy, config, size, camera):
