@@ -3,7 +3,9 @@
 The builds under "Development builds" were made for testing between 2026-10-28 and 2026-11-06. The last of them, v0.27,
 became v1.0 with the changes marked v1.0 in that list. The version number is `modver` in `mod/moddesc.ini`.
 
-## Unreleased
+## v1.5.1 (2026-12-13)
+
+After a jump, the Normandy's system shows its own label again.
 
 - After a jump to another cluster, a label on the Normandy's system could show a name from somewhere else, on top of
   the right one. With Galaxy Map Trackers (LE1), a jump into the Horse Head Nebula showed "UNC: Hostile Takeover", a
