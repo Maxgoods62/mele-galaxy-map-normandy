@@ -3,6 +3,28 @@
 The builds under "Development builds" were made for testing between 2026-10-28 and 2026-11-06. The last of them, v0.27,
 became v1.0 with the changes marked v1.0 in that list. The version number is `modver` in `mod/moddesc.ini`.
 
+## Unreleased
+
+- After a jump to another cluster, a label on the Normandy's system could show a name from somewhere else, on top of
+  the right one. With Galaxy Map Trackers (LE1), a jump into the Horse Head Nebula showed "UNC: Hostile Takeover", a
+  mission at Fortuna, over Pax, where Noveria belongs. Closing and opening the map again set it right. Reported by a
+  player.
+- The cause is a rule in the map's own code that the jump sets off. The map skips a label when a lower label already
+  sits on the same planet or system, and the skipped label keeps its old text. The jump moves the Normandy into the new
+  cluster while the map is still at galaxy level, so one label kept its galaxy-level text. The mod now hides a label the
+  game skipped, and the game shows it again when it writes it next.
+- So where labels lay on top of each other on one planet, system or cluster, one label shows now: the one the game
+  writes for that place. With Galaxy Map Trackers and the Normandy in the Horse Head Nebula, the galaxy level should
+  show only "UNC: Hostile Takeover" over the Horse Head Nebula (read in the game's code, not seen in game).
+- Tested in game without Galaxy Map Trackers: the test writes its own words into the Horse Head Nebula's label at
+  galaxy level, jumps there and checks that the words no longer show at Pax. v1.5 left them switched on there (Pax was
+  outside the test's pictures). Galaxy Map Trackers itself was not run.
+- No new or changed text: translation mods made for v1.5 work as they are. The translators' page now says which file
+  each language code reads (RA for Russian voices, RU for English ones) and what to check when a translation does not
+  show.
+- Building the mod needs the toolkit at commit de75f13 or later. The build now checks, for every language and both
+  genders, that each of the mod's strings shows the text of its language file, and it runs faster.
+
 ## v1.5 (2026-11-10)
 
 Picking another cluster is now the jump, and the ship takes far less memory.

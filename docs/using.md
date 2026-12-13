@@ -183,8 +183,10 @@ Your choices apply the next time you open the galaxy map.
   moves under it. Mass Effect 2 keeps that view still.
 - What is selected follows the map cursor, which the mod hides. The ship eases after the cursor, so on a fast move the
   highlight can change a moment before the ship gets there.
-- The mod was run with two clusters of the Spectre Expansion Mod. Galaxy Map Trackers (LE1) worked before v1.5 and was
-  not run again with the jump. Other galaxy map mods have not been tested.
+- The mod was run with two clusters of the Spectre Expansion Mod. Galaxy Map Trackers (LE1) worked before v1.5. With
+  the jump, v1.5 could show one of its mission names over the Normandy's system, such as "UNC: Hostile Takeover" over
+  Pax. v1.5.1 hides that wrong label. This was tested in the game, but not with Galaxy Map Trackers installed. Other
+  galaxy map mods have not been tested.
 
 ## If something is wrong
 

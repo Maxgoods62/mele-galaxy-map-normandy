@@ -64,7 +64,8 @@ happens, with no movie. Your choices hold for every save and apply the next time
 
 - The mod adds the DLC folder `DLC_MOD_GalaxyMapNormandy`, with mount priority 7422.
 - It leaves alone the galaxy map files that the Community Patch changes, such as `BIOA_NOR10_03_GM_LAY`.
-- It worked with Galaxy Map Trackers (LE1) before v1.5. That mod was not run again with the jump.
+- With Galaxy Map Trackers (LE1), v1.5 could show a wrong mission name over the Normandy's system after a jump. v1.5.1
+  hides that wrong label. This was tested in the game, but not with Galaxy Map Trackers installed.
 - The DLC folder name and the mount priority are not registered with ME3Tweaks yet.
 
 ## Known issues

@@ -54,6 +54,21 @@ planet view it is set back to 100, the value of a new movie. The map's interface
 clip is the 2D "you are here" marker. The movie keeps setting the clip's visibility, but never its alpha. The name
 labels are another clip, so they stay.
 
+The movie has one name label, `_root.PlanetName<i>`, for each of the first `_root.nTagCount` entries of the camera's
+`m_pScaleformObjects`: 0 the selected object, 1 the Normandy's place, 2 the highlighted object, and 3 + k the object
+that shows the row at index k of the `GalaxyMap_PlotPlanet` table as the game merged it (a mission name). At each
+change of level the game fills entries 1 and up and sends each label its text, but it skips a label whose object
+already holds a lower entry. A skipped label keeps its old text, and the game still moves it onto its object every
+frame, drawn over the lower ones. The jump puts the Normandy in the new cluster while the map is still at galaxy level,
+so after it the label of a mission row on the Normandy's system kept its galaxy-level text: the last mission row of the
+cluster. With Galaxy Map Trackers that put "UNC: Hostile Takeover" over Pax (a player's report, v1.5). Every frame the
+director hides a label from entry 3 on whose object holds a lower entry from 1 on, as every label is in a new movie;
+the game shows it again when it sends it text at a later change of level. Entry 0 does not count: the game does not
+send the row labels again when the selection moves. Only `_visible` is changed, and it holds: the movie sets a label's
+visibility only when the game sends it text, and its per-frame `updateSystemSelectors` only moves labels. The movie's
+`setSelectorState` would also turn off the controller's A and Y prompts (read in the movie's code, not seen in game).
+The director logs each label it hides.
+
 ### The jump to another cluster
 
 In the normal game, a pick at galaxy level only zooms in, and the travel to another cluster starts at the system pick,

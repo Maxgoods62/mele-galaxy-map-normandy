@@ -319,6 +319,7 @@ public event function Tick(float DeltaTime)
         ReadSettings();
     }
     UpdateLocationMarker(GalaxyCam.m_nCurrentState);
+    HideStaleLabels();
     if (GalaxyCam.m_nCurrentState == 1)
     {
         SelectCurrentSystem();
@@ -1825,6 +1826,66 @@ public function ReleasePointer()
     HideEnterButton(TRUE);
 }
 
+// Hides the label clips the map's own code stopped writing. The movie has a clip _root.PlanetName<i> for each slot i
+// of m_pScaleformObjects, its first nTagCount entries: 0 the selected object, 1 the Normandy's place, 2 the highlighted
+// object, 3 + k the object that shows row k of GalaxyMap_PlotPlanet (a mission name). At each change of level the game
+// fills the slots and sends each clip its text, but it skips a clip whose object already holds a lower slot. A skipped
+// clip keeps its old text, and the game still moves it onto its object every frame, on top of the lower clips. A
+// cluster jump moves Active_World into the new cluster at galaxy level, so after it the Noveria row's clip still held
+// its galaxy-level text, the last mission row of Horse Head Nebula: with Galaxy Map Trackers, "UNC: Hostile Takeover"
+// from Fortuna, drawn over Pax (a player's report, 2026-12-13; a fresh map showed it right). Such a clip, 3 or more,
+// shows nothing that the lower clip of its object does not, so it is hidden, as every clip is in a new movie. The game
+// sends it again itself, and shows it, at a later change of level where no lower slot holds its object, slot 0
+// included (into and out of planet view slot 0 still holds the planet, so that planet's clips wait for the change
+// after). Slot 0 does not count here: the game does not send the row clips again when the selection moves, so a clip
+// hidden for it would stay hidden. Clips 0 to 2 are left alone, and only _visible is touched: the movie's
+// setSelectorState would also turn off the A and Y prompts. The slot array grows at each resume of the map, so it is
+// read up to nTagCount (12 until the movie's Initialize, then the number of clips). A panel on its way out is left.
+public function HideStaleLabels()
+{
+    local BioSFPanel Panel;
+    local array<int> Firsts;
+    local Actor Item;
+    local string Path;
+    local int Count;
+    local int I;
+    local int J;
+
+    if (Handler == None || Handler.oPanel == None || Handler.oPanel.bToBeRemoved || GalaxyCam == None)
+    {
+        return;
+    }
+    Panel = Handler.oPanel;
+    Count = Min(GalaxyCam.m_pScaleformObjects.Length, Panel.GetVariableInt("_root.nTagCount"));
+    for (I = 1; I < Count; I++)
+    {
+        Item = GalaxyCam.m_pScaleformObjects[I];
+        if (Item == None)
+        {
+            continue;
+        }
+        for (J = 0; J < Firsts.Length; J++)
+        {
+            if (GalaxyCam.m_pScaleformObjects[Firsts[J]] == Item)
+            {
+                break;
+            }
+        }
+        if (J == Firsts.Length)
+        {
+            Firsts.AddItem(I);
+            continue;
+        }
+        Path = "_root.PlanetName" $ I;
+        if (I >= 3 && Panel.IsAvailable(Path) && Panel.GetVariableBool(Path $ "._visible"))
+        {
+            Panel.SetClipVisibility(Path, FALSE);
+            LogInternal("Labels: hid " $ Path $ " ('" $ Panel.GetVariableString(Path $ ".PlanetTextSub.text")
+                $ "'), a copy of PlanetName" $ Firsts[J] $ " on " $ Item.Tag, 'GalaxyMapNormandy');
+        }
+    }
+}
+
 // The movie's "you are here" marker (ship outline and ring, one clip) makes no sense next to a ship that flies, so it is
 // hidden at cluster and system level (MapState 2 and 3) and shown at galaxy level and in planet view, as in the normal
 // game. The movie keeps rewriting the clip's _visible and position but never touches its _alpha (100 in a new movie). The
@@ -2090,6 +2151,7 @@ public function bool EndGalaxyZoom(float DeltaTime)
         return FALSE;
     }
     UpdateLocationMarker(2);
+    HideStaleLabels();
     return TRUE;
 }
 
