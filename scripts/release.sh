@@ -13,7 +13,7 @@
 # step here, because this repo has no workflow. The toolkit repo must be public too, because the GPL needs the tools
 # that build the mod to be public: publish refuses otherwise.
 #
-# The steps for a version. The tag is v and modver from mod/moddesc.ini, as in v1.0.
+# The steps for a version. The tag is v and modver from mod/moddesc.ini, as in v1.0 or v1.5.1.
 #  1. Set modver in mod/moddesc.ini to the new version. For the first release, create the Nexus page, set modsite in
 #     mod/moddesc.ini to its URL, and put that URL in place of NEXUS_PAGE_URL in README.md. Date the version's heading in CHANGELOG.md with the day you publish: ## v<modver> (YYYY-MM-DD). Set
 #     TOOLKIT_COMMIT in build.sh to the toolkit commit you build with, which must be on the toolkit's main on GitHub.
@@ -760,7 +760,8 @@ main() {
     esac
     tag="$2"
     # The tag goes into jq filters and regular expressions, so its form is checked before anything else.
-    [[ "$tag" =~ ^v[0-9]+\.[0-9]+$ ]] || die "the tag '$tag' is not v<major>.<minor>: use v and modver from mod/moddesc.ini"
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] \
+        || die "the tag '$tag' is not v<major>.<minor>[.<patch>]: use v and modver from mod/moddesc.ini"
     for t in git sha256sum cmp; do command -v "$t" > /dev/null || die "$t not found: install it"; done
     if [[ "$cmd" != archive ]]; then command -v gh > /dev/null || die "gh not found: install the GitHub CLI"; fi
     if [[ "$cmd" != check ]]; then command -v python3 > /dev/null || die "python3 not found: install it"; fi
