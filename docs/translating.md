@@ -21,7 +21,7 @@ A new version can add ids or change their English text, and since v1.4 its entry
 lists them. Your files replace this mod's files whole, so an id they lack should lose its text (not tested): build
 them again from the new version's files. Files made from v1.1 or earlier lack 74220023 and 74220024 (Flight sound
 volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
-74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5 or
+74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5.1 or
 earlier also 74220034 to 74220037 (the mass relay) and 74220070 to 74220072 (the mission lines).
 
 ## The files

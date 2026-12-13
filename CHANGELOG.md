@@ -145,7 +145,7 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   Better Normandy Cockpit's seat, a dock at Noveria (no save of the mod's, the game's own on arrival), and Enter, A and
   the mouse while the saving box showed. Not run: the box showing while the ship already flies with the mouse.
 - Saves keep where you left the ship on the map. The mod writes the spot into the game's story values (plot ints 752 to
-  756) each time the map closes, and a load takes it back while the ship has not travelled since. A save from v1.5 or
+  756) each time the map closes, and a load takes it back while the ship has not travelled since. A save from v1.5.1 or
   before holds no spot. Tested on 2026-12-09 by loading the mod's autosaves in a career game, in the running game and
   after a fresh start: the map opened on the saved spot each time. A dock, an older save of the same career and a save
   of another career gave the game's normal opening.

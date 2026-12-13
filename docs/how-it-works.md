@@ -76,18 +76,20 @@ labels are another clip, so they stay.
 
 The movie has one name label, `_root.PlanetName<i>`, for each of the first `_root.nTagCount` entries of the camera's
 `m_pScaleformObjects`: 0 the selected object, 1 the Normandy's place, 2 the highlighted object, and 3 + k the object
-that shows the row at index k of the `GalaxyMap_PlotPlanet` table as the game merged it (a mission name). At each
-change of level the game fills entries 1 and up and sends each label its text, but it skips a label whose object
-already holds a lower entry. A skipped label keeps its old text, and the game still moves it onto its object every
-frame, drawn over the lower ones. The jump puts the Normandy in the new cluster while the map is still at galaxy level,
-so after it the label of a mission row on the Normandy's system kept its galaxy-level text: the last mission row of the
-cluster. With Galaxy Map Trackers that put "UNC: Hostile Takeover" over Pax (a player's report, v1.5). Every frame the
-director hides a label from entry 3 on whose object holds a lower entry from 1 on, as every label is in a new movie;
-the game shows it again when it sends it text at a later change of level. Entry 0 does not count: the game does not
-send the row labels again when the selection moves. Only `_visible` is changed, and it holds: the movie sets a label's
-visibility only when the game sends it text, and its per-frame `updateSystemSelectors` only moves labels. The movie's
-`setSelectorState` would also turn off the controller's A and Y prompts (read in the movie's code, not seen in game).
-The director logs each label it hides.
+that shows the row at index k of the `GalaxyMap_PlotPlanet` table as the game merged it (a mission name). At each change
+of level the game fills entries 1 and up and sends each label its text, but it skips a label whose object already holds
+a lower entry. A skipped label keeps its old text, and the game still moves it onto its object every frame, drawn over
+the lower ones. The jump puts the Normandy in the new cluster while the map is still at galaxy level ([The
+jump](#the-jump)). In v1.5 the jump then arrived at cluster level, and the label of a mission row on the Normandy's
+system kept its galaxy-level text: the last mission row of the cluster. With Galaxy Map Trackers that put "UNC: Hostile
+Takeover" over Pax (a player's report, v1.5). The dive after a jump through the mass relays steps through cluster level
+too, on its way into system view ([The dive](#the-dive)); the hide below was tested in game only in v1.5.1, whose jump
+is v1.5's. Every frame the director hides a label from entry 3 on whose object holds a lower entry from 1 on, as every
+label is in a new movie; the game shows it again when it sends it text at a later change of level. Entry 0 does not
+count: the game does not send the row labels again when the selection moves. Only `_visible` is changed, and it holds:
+the movie sets a label's visibility only when the game sends it text, and its per-frame `updateSystemSelectors` only
+moves labels. The movie's `setSelectorState` would also turn off the controller's A and Y prompts (read in the movie's
+code, not seen in game). The director logs each label it hides.
 
 ### Mass relays
 
@@ -976,7 +978,7 @@ A new director reads the save once (`TakeSavedState`, below): it waits for int 1
 end of cinematic mode. Then `TakeStoredSpot` takes the spot as `KS_Noted` when 752 is 2 or 3, 753 equals int 13 and
 `bRememberSpot` is on, with the line `Spot: KS_None -> KS_Noted (from the save: ...)`. Otherwise the ship has travelled
 since, the line says `the save's spot ... is not kept: int 13 is <n>`, and the block is cleared. From there the spot is
-the session's kept spot, and the next opening puts it back as above. A save from v1.5 or before holds 0 in 752.
+the session's kept spot, and the next opening puts it back as above. A save from v1.5.1 or before holds 0 in 752.
 
 A second landing on the planet int 13 already names keeps the spot from the first, so the map opens beside that planet
 in system view. That gap is accepted.

@@ -312,7 +312,7 @@ After a travel the map opens where the game puts it. A travel is a move to anoth
 
 Your saves keep the spot. The mod writes it into the game's story values each time the map closes, so a save made after
 that holds it, the mod's own autosaves included ([Autosaves](#autosaves)). Load such a save, and the map opens on that
-spot, as long as the ship has not travelled since the spot was taken. A save from v1.5 or before holds no spot.
+spot, as long as the ship has not travelled since the spot was taken. A save from v1.5.1 or before holds no spot.
 
 This was tested in LE1 on 2026-12-09, in a career game in English, by loading the mod's own autosaves, both in the
 running game and after a fresh start of the game. The saves came from a close in system view and in cluster view, a
@@ -664,8 +664,8 @@ could not. This case was not tested.
 
 ### The map opens where the game puts it
 
-The map opens where the game puts it after any travel, and after you load a save made before the ship last travelled,
-or made with v1.5 or before. Otherwise, with a logger ASI, the game log has a line that contains `Spot:` and `fail open`
+The map opens where the game puts it after any travel, and after you load a save made before the ship last travelled, or
+made with v1.5.1 or before. Otherwise, with a logger ASI, the game log has a line that contains `Spot:` and `fail open`
 that says why the spot was not put back. A test saw that line when the mod's wait for the map was set to 0 seconds.
 After a load, a line that starts with `Spot: the save's spot` says why the spot in the save was not taken.
 
