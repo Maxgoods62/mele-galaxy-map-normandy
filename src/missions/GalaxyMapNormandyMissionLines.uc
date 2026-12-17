@@ -1,6 +1,6 @@
 Class GalaxyMapNormandyMissionLines extends GalaxyMapNormandyLinesBase;
 
-// Galaxy Map Normandy's mission lines (docs/how-it-works.md, "Mission lines"; the plan's F3, ai-docs/65 G06 and G59). As
+// Galaxy Map Normandy's mission lines (docs/how-it-works.md, "Mission lines"). As
 // in Mass Effect 2 and 3, small blue boxes under the names on the galaxy map list the missions and assignments that
 // wait there, in the journal's own words (so every language shows its own text, with no translation work):
 // - galaxy view: under each cluster's name; cluster view: under each system's; system view: under the banner of each

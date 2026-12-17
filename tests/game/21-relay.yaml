@@ -120,7 +120,7 @@ checks:
       - live_get: {object: '${dir}', property: RelayText}
         save_as: pa_relay_text
         say: The test reads the relay's label in the game's language.
-      # ReadBackPadA reads this field after each write (the plan's A7); the live-travel plan view reads the same path.
+      # ReadBackPadA reads this field after each write.
       - live_call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text], expect: '${pa_relay_text}'}
         say: The A button reads Plot Mass Relay Jump.
       - live_get: {object: '${dir}', property: PadARepairs, expect: {max: 4}, warn: {min: 1}}
@@ -138,7 +138,7 @@ checks:
         say: The map opened on the relay again.
       - sleep: 1.5
         say: The test waits a second and a half.
-      # inferred: the game blanks A after the mod's single write in every reopen seen before the fix (G28); a run where
+      # inferred: the game blanks A after the mod's single write in every reopen seen before the fix; a run where
       # it does not only proves less, hence a warning.
       - live_call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible], expect: false}
         optional: true

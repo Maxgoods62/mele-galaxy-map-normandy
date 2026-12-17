@@ -11,7 +11,7 @@ at cluster view, with the game's frame rate cap (bSmoothFrameRate) off. For each
 (rt at its end - rt at its start) / (ticks at its end - ticks at its start); the lines' cost is the median frame time
 with the lines on minus the median with them off.
 
-Bars (the plan's section 1, A3): above 1.0 ms a frame FAILs, above 0.3 ms WARNs. When both medians sit on a common
+Bars: above 1.0 ms a frame FAILs, above 0.3 ms WARNs. When both medians sit on a common
 refresh rate (vsync or a driver's limiter still caps the game), a cost under the bars may be hidden by the cap: that is
 INCONCLUSIVE, not PASS. A cost above a bar shows through any cap, so it still FAILs or WARNs.
 

@@ -643,7 +643,7 @@ checks:
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:read', errors: false, regex: 'Spot: KS_None -> KS_Noted ', expect: 0}
         say: The mod took no spot.
-      # inferred: the line's words are from the plan's sketch (StoreKeptSpot's clear).
+      # inferred: the line's words are from StoreKeptSpot's clear.
       - assert_log: {since: 'mark:read', errors: false, regex: 'Spot: none in the save \(', expect: 1}
         optional: true
         say: The mod cleared the spot in the story values, once.

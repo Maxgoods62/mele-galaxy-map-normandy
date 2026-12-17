@@ -1,4 +1,4 @@
-# The mission lines (the plan's F3), from the state 22-pax-flight left (plot ints 13 and 45 = 80100, the map closed, a
+# The mission lines, from the state 22-pax-flight left (plot ints 13 and 45 = 80100, the map closed, a
 # spot kept in Pax's system view). It runs in the noveria start between 22-pax-flight and 21-relay, and leaves the same
 # state for 21-relay: the map closed, a spot kept at level 3 in Pax (a close at the galaxy view keeps the relay spot;
 # the checks that fly out to the cluster view pick Pax again before they close; a check that fails before that makes the
@@ -36,7 +36,7 @@
 # ML-08 records numbers in named steps (the runner has no arithmetic): the director's frame count and the game's
 # real-time clock before and after each sample, two samples with the lines on and two with them off, while the ship
 # flies between Pax and Strenuus at cluster view (every container moves every frame then), with the frame rate cap off.
-# tests/game/ml08_cost.py, beside this file, applies the plan's bars to a run's results.json: the lines' extra frame time
+# tests/game/ml08_cost.py, beside this file, applies the cost bars to a run's results.json: the lines' extra frame time
 # above 1.0 ms FAILs, above 0.3 ms WARNs (README.md, "The mission lines' cost"). Run it after every run of this file.
 suite: gmn
 id: 25-mission-lines
