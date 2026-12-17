@@ -382,7 +382,8 @@ The mod makes the game's own autosave at three moments, as Mass Effect 2 does:
 - When the map closes, about half a second after the close, once Shepard can move again.
 
 The game's small saving box shows for about a third of a second with each one. The game keeps one autosave for each
-career, so each of these replaces the last autosave, the game's own included.
+career, so each of these replaces the last autosave, the game's own included. While you hold the mouse button to fly,
+the save waits until you let go: a save that came during a mouse flight stopped the ship until the next press.
 
 No save is made:
 

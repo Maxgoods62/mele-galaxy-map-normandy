@@ -1305,11 +1305,14 @@ itself, so no state has anything to undo.
 | `AS_Close` | on the first closed tick, when the opening's panel left the game's list within `AutoSaveCloseLag` (0.5 s) of the galaxy mode's end | `AutoSaveCloseDelay` (0.5 s) after the close, once `SaveBlocked` gives no reason; dropped after `AutoSaveCloseTimeout` (6 s) |
 
 A settled tick (`MapSettled`) has no pause, no zoom, no message box, no relay trip, no departure sent or under way, no
-edge being built, left, entered or landed on, and no kept spot waiting or being placed. An unsettled tick starts the
-wait again. So an arrival's save comes after the landing, after the relay movie, and after the system's own Kismet,
-such as a call, which pauses the map. It never comes during the movie: the jump writes int 13 before the movie, and in
-the study a save made then loaded with no music. A move out past the edge and back into the same system keeps int 13,
-and a departure from a dock keeps the system, so neither is an arrival.
+edge being built, left, entered or landed on, no kept spot waiting or being placed, and the mouse's left button up
+(`LeftButtonDown`, read from `PressedKeys` in the same frame). An unsettled tick starts the wait again. So an arrival's
+save comes after the landing, after the relay movie, and after the system's own Kismet, such as a call, which pauses the
+map. It never comes during the movie: the jump writes int 13 before the movie, and in the study a save made then loaded
+with no music. A move out past the edge and back into the same system keeps int 13, and a departure from a dock keeps
+the system, so neither is an arrival. The button counts because a save made while the ship flew with the mouse stopped
+it until a new press (2026-12-18, by hand): the held press was lost when the saving box came up, most likely as the box
+took the interface's focus (inferred). The pad's stick is read again every frame, so a pad flight went on.
 
 A Kismet pause keeps the map's panel, so a departure, a landing's travel or a call arms no close save. A panel that
 leaves later than `AutoSaveCloseLag` after the mode's end left after such a pause, and logs `the map closed during a

@@ -6456,13 +6456,28 @@ public function SetAutoSave(EAutoSave NewSave, string Why)
 
 // A settled map for a save: no pause (a Kismet pause, the opening's own until the movie's Initialize), no zoom, no
 // message box (a travel prompt, the Land box), no relay trip, no departure running, the edge not being built, left,
-// entered or landed, no kept spot being put back.
+// entered or landed, no kept spot being put back, and the mouse's left button up (LeftButtonDown).
 public function bool MapSettled()
 {
     return !GalaxyCam.m_bPaused && GalaxyCam.m_fZoomTime == 0.0 && !Handler.m_bWaitingForMsgBox
         && Trip == ERelayTrip.RT_None && Undock != EUndock.UD_Sent && Undock != EUndock.UD_Away
         && Edge != EEdge.EG_Building && Edge != EEdge.EG_Leaving && Edge != EEdge.EG_Entering
-        && Edge != EEdge.EG_Landing && KeptSpot != EKeptSpot.KS_Waiting && KeptSpot != EKeptSpot.KS_Placed;
+        && Edge != EEdge.EG_Landing && KeptSpot != EKeptSpot.KS_Waiting && KeptSpot != EKeptSpot.KS_Placed
+        && !LeftButtonDown();
+}
+
+// The mouse's left button is down this frame: held, it flies the ship (UpdatePointer), and a short press selects. An
+// arrival save made while the ship flew with the button held stopped the ship until a new press (2026-12-18, by hand):
+// the held press was lost when the saving box came up, most likely as the box took the interface's focus (inferred; the
+// pad's stick, read again every frame, kept flying). So a save waits for the release. PressedKeys is read here rather
+// than bLeftHeld: UpdateAutoSave runs before UpdatePointer in Tick, and the player controller has already read this
+// frame's input (TG_PostAsyncWork), so a press in this very frame holds the save back too.
+public function bool LeftButtonDown()
+{
+    local PlayerController PC;
+
+    PC = GetALocalPlayerController();
+    return PC != None && PC.PlayerInput != None && PC.PlayerInput.PressedKeys.Find('LeftMouseButton') != -1;
 }
 
 // Why the game would not take a save now, or "". The AutoSave call checks none of this itself: it wrote during the relay

@@ -143,7 +143,10 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   On 2026-12-09 the saves were loaded in the running game and after a fresh start: a save made with the map open came
   back with the ship's music and its lower decks, and the elevator and comm room worked. Also passed: a close from
   Better Normandy Cockpit's seat, a dock at Noveria (no save of the mod's, the game's own on arrival), and Enter, A and
-  the mouse while the saving box showed. Not run: the box showing while the ship already flies with the mouse.
+  the mouse while the saving box showed. A save now waits while the mouse's left button is down: one that came while
+  the ship flew with the mouse stopped the ship until the next press (found by hand on 2026-12-18; the pad kept
+  flying). Tested by hand in LE1 on 2026-12-18 after the change, over six arrivals in four systems: the ship kept
+  flying with the mouse held, and in the mod's log one arrival's save waited about 1.2 s past its usual half second.
 - Saves keep where you left the ship on the map. The mod writes the spot into the game's story values (plot ints 752 to
   756) each time the map closes, and a load takes it back while the ship has not travelled since. A save from v1.5.1 or
   before holds no spot. Tested on 2026-12-09 by loading the mod's autosaves in a career game, in the running game and
