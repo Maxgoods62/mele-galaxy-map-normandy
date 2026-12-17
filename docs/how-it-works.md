@@ -575,8 +575,9 @@ too.
 
 Conditional 791 (`Normandy_Locked_Down`, `!b3214 || (b3214 && b4388 && !b4392)`) is true before the first Citadel story
 is over and from the grounding after Virmire to the escape from the Citadel. The game keeps its lockdown off the map
-itself (the airlock, the mechanic and, before the first departure, the CIC console: seen below), and its map has no such
-check. The mod's travel does not go through the game's checks, so a map reached anyway would carry the ship away.
+itself (the airlock, the mechanic and, before the first departure, the CIC console: seen below; after Virmire a real
+save on the Citadel could not reach the Normandy, 2026-12-18), and its map has no such check. The mod's travel does
+not go through the game's checks, so a map reached anyway would carry the ship away.
 `TravelLockWhy` asks the conditional each time it is needed (`LockdownConditional`; 0 turns the check off) and keeps no
 state. While it holds:
 

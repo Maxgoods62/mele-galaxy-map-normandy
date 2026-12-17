@@ -158,8 +158,9 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   cluster pick as the game's own zoom. Before, only the departure from a dock checked the lockdown, and a relay jump
   left the Citadel anyway. Tested on 2026-12-08 and 2026-12-09 in English, with the lockdown's flag set by script. The
   error sound started but was not heard, as the game was muted. A real save from before the first departure was loaded
-  on 2026-12-09: the game's own console refused the map, so the mod's refusal was not reached. Not run: a real save
-  from after Virmire.
+  on 2026-12-09: the game's own console refused the map, so the mod's refusal was not reached. A real save from the
+  lockdown after Virmire, on the Citadel with the Normandy grounded, was loaded on 2026-12-18: the game kept Shepard
+  from reaching the Normandy, so the mod's refusal was not reached there either.
 - The controller's A prompt on the relay now reads Plot Mass Relay Jump right after the map opens again with the cursor
   on the relay. Before, it showed no word until the cursor left the relay and came back. Tested on 2026-12-08 and
   2026-12-09 in English, at Pax and Widow, and on 2026-12-09 in French. Not run: a real controller.

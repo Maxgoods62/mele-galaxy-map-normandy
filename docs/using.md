@@ -128,9 +128,9 @@ Out did not leave the dock does the move play the scene of the Normandy leaving.
 
 The game counts the Normandy as locked down at two times in the story: before the first Citadel story is over, and
 from the grounding after Virmire to the escape from the Citadel. The game keeps you away from the map then: with a
-real save from before the first Citadel story was over, the CIC console refused to open the map (2026-12-09). A save
-from the lockdown after Virmire was not tried. If the map is open anyway, the mod takes the ship nowhere while the
-lockdown lasts:
+real save from before the first Citadel story was over, the CIC console refused to open the map (2026-12-09), and
+with a real save from the lockdown after Virmire Shepard could not reach the Normandy (2026-12-18). If the map is open
+anyway, the mod takes the ship nowhere while the lockdown lasts:
 
 - On the relay, the Enter Orbit button does not read Plot Mass Relay Jump, and the controller's A shows no jump. A
   click, Enter or A on the relay plays the map's error sound, and nothing moves.
@@ -287,8 +287,9 @@ by script, and the game's own travel question, answered No), and with the lockdo
 career game, where a pick of a cluster only zoomed in and the travel question never showed. Each time the ship stayed
 where it was. The error sound started each time, but the game was muted, so nobody heard it. On 2026-12-09 a real
 save from the first lockdown, before the first departure, was loaded: the game's own console refused the map, so the
-mod had nothing to refuse. No save on the test PC was from the lockdown after Virmire. Not run: the mod's refusal with
-a real save, the error sound heard, a real mouse click and a real controller.
+mod had nothing to refuse. On 2026-12-18 a real save from the lockdown after Virmire was loaded on the Citadel: the
+game kept Shepard from reaching the Normandy, so again the mod had nothing to refuse. Not run: the mod's refusal with a
+real save, the error sound heard, a real mouse click and a real controller.
 
 The A prompt after the map opens again on the relay was tested in LE1 on the same days, in English: in the in-game
 tests and in a career game at Pax and Widow, A read Plot Mass Relay Jump from the first frame the test read it. On
