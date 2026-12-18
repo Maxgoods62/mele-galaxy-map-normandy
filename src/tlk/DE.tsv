@@ -20,7 +20,7 @@
 74220018	Setzt alle Einstellungen dieser Seite auf ihren Standardwert zurück.
 74220019	Gilt ab dem nächsten Öffnen der Karte.
 74220021	Aktuell
-74220022	Fluggeschwindigkeit, Drehgeschwindigkeit, Reaktion und Größe des Schiffs auf der Galaxie-Karte, auf Cluster- und System-Ebene, die Lautstärke seines Fluggeräuschs und das Massenportal-Video. Gilt für alle Spielstände.
+74220022	Fluggeschwindigkeit, Drehgeschwindigkeit, Reaktion und Größe des Schiffs auf der Galaxie-Karte, auf Cluster- und System-Ebene, die Lautstärke seines Fluggeräuschs sowie Video und Größe des Massenportals. Gilt für alle Spielstände.
 74220023	Fluggeräusch: Lautstärke
 74220024	Legt fest, wie laut das Fluggeräusch des Schiffs auf der Galaxie-Karte ist, auf beiden Ebenen: das Zischen beim Start, das Triebwerk und der Antrieb. Bei 0% ist es aus.
 74220025	System anfliegen
@@ -33,3 +33,12 @@
 74220031	Spielt das Massenportal-Video ab, wenn auf der Galaxie-Karte ein anderer Cluster gewählt wird. Bei Aus springt das Schiff ohne Video dorthin.
 74220032	Ein
 74220033	Aus
+74220034	Massenportal
+74220035	Massenportal-Sprung
+74220036	Massenportal: Größe
+74220037	Größe des Massenportals auf System-Ebene.
+# Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
+# many more, digits only). Nobody has translated them yet: they hold the English text.
+74220070	Mission lines
+74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
+74220072	+{0} more

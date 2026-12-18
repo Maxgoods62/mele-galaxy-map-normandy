@@ -1,9 +1,10 @@
 # Game assets
 
-Galaxy Map Normandy uses content from LE1 and LE3, words from LE2, and one class of the LE1 Community Patch. None of it
-is in this repository, apart from Mass Effect 2's words for the Enter Orbit button in `src/tlk`. `.gitignore` keeps out
-game files, sound files, archives and programs (`*.pcc`, `*.tfc`, `*.bik`, `*.isb`, `*.afc`, `*.tlk`, `*.sav`, `*.wav`,
-`*.ogg`, `*.wem`, `*.dll`, `*.asi`, `*.exe`, `*.7z`, `*.zip`) and the `build/` and `dist/` folders. Only the files of
+Galaxy Map Normandy uses content from LE1, LE2 and LE3, words from LE2, and one class of the LE1 Community Patch. None
+of it is in this repository, apart from Mass Effect 2's words for the Enter Orbit button and the mass relay in
+`src/tlk`. `.gitignore` keeps out game files, sound files, archives and programs (`*.pcc`, `*.tfc`, `*.bik`, `*.isb`,
+`*.afc`, `*.tlk`, `*.sav`, `*.wav`, `*.ogg`, `*.wem`, `*.dll`, `*.asi`, `*.exe`, `*.7z`, `*.zip`) and the `build/` and
+`dist/` folders. Only the files of
 `mod/` that git sees go into the mod folder, so a stray `.pcc` there never ships.
 
 [build.sh](../build.sh) reads the content from your installed game and builds it into the mod's packages. It only reads
@@ -18,6 +19,7 @@ folders:
 | Game | Folder |
 |---|---|
 | LE1 | `<Legendary Edition folder>\Game\ME1\BioGame\CookedPCConsole` |
+| LE2, its patch DLC | `<Legendary Edition folder>\Game\ME2\BioGame\DLC\DLC_METR_Patch01\CookedPCConsole` |
 | LE3 | `<Legendary Edition folder>\Game\ME3\BioGame\CookedPCConsole` |
 | LE1 Community Patch | `<Legendary Edition folder>\Game\ME1\BioGame\DLC\DLC_MOD_LE1CP` |
 
@@ -28,6 +30,11 @@ folders:
 | LE1 | `BIOA_ICE20_11_LAY.pcc` | export 31, a static mesh | the ship |
 | LE3 | `BioA_Nor_203aGalaxyMap.pcc` | export 757, a particle system | the engine trail |
 | LE3 | `SFXGame.pcc`, `Startup.pcc` | one material and four textures that the trail uses | the engine trail |
+| LE1 | `NOR10_01_DS2_Flyby_CIN.pcc` | export 86, a skeletal mesh | the mass relay's model |
+| LE1 | `BIOA_LOS50_06_LAY.pcc` | export 402, a particle system | the mass relay's glow |
+| LE2, its patch DLC | `BioA_Nor_103aGalaxyMap.pcc` | the pixels of two textures | the mass relay's flare |
+| LE3 | `BioA_Nor_203aGalaxyMap.pcc` | export 825, a static mesh, with its material | the arrows on a system's edge |
+| LE3 | `SFXGame.pcc` | the pixels of one texture | the arrows' material |
 | LE1 Community Patch | `CookedPCConsole\ModSettingsMenu.pcc` | the class `ModSettingsSubmenu` | base class of the settings pages |
 | LE1 Community Patch | `_metacmm.txt` | line 2, the patch version | `dist/build.stamp` |
 
@@ -38,7 +45,7 @@ LE3. The build takes the sounds 256246750, 191335730 and 634254545 from this ban
 The two LE1 cues are `c_snd_guiswish` and `c_galaxymap_enter`. Export 31 of `BIOA_ICE20_11_LAY.pcc` is the static mesh
 `ice20_normandy`, the SR-1 Normandy. Export 757 of LE3's `BioA_Nor_203aGalaxyMap.pcc` is the particle system
 `BioVFX_Env_Galaxymap.Particles.Normandy_Engine_Trails`, the engine trail of the Normandy on the Mass Effect 3 galaxy
-map.
+map. The mass relay's three parts are described [below](#the-mass-relay).
 
 From `_metacmm.txt`, the build only copies the version line into `dist/build.stamp`, the record of what a build was
 made from.
@@ -293,7 +300,9 @@ there. The star cube map that comes with the materials, `StarsCube01_Tex`, is co
 
 The ship's materials and textures keep the game's own paths, such as `BIOG_NOR.Base.VEH_NOR_Diff_Stack`: after
 `portfx`, `build.sh` runs `lectool forcepackage` on `BIOG_NOR`, which marks them as forced exports, the way the game's
-levels store them. When the game already has its own copy in memory, it uses that one. At a dock (Citadel, Feros,
+levels store them. `portfx` and the relay's ports clear that mark on every export of the file, so they all run
+before `forcepackage`, and the build then reads the saved file back with `lectool pkglist` and stops if an export under
+`BIOG_NOR` is not forced. When the game already has its own copy in memory, it uses that one. At a dock (Citadel, Feros,
 Noveria), opening the map loads the departure scene, which brings the game's copy first. A Normandy retexture that
 works by M3 texture override (a `.m3to` file, such as Alliance Vehicle Consistency's blue decals) matches textures by
 their full path, so it reaches this ship too. Tested in LE1 with Alliance Vehicle Consistency 1.1, Normandy module, at
@@ -319,6 +328,94 @@ material or anything LE1 can't load.
 Mass Effect 2's galaxy map has the same kind of trail. Legendary Explorer Core converts shaders only between LE1 and
 LE3, so the build takes LE3's copy.
 
+## The mass relay
+
+The relay in system view has its model, growing rings with their material, and two flare sprites from the games, all
+in `GalaxyMapNormandy_SFX.pcc`, and a steady core copied from the ship's engine trail. The director loads them by path
+when the relay first shows ([how-it-works.md](how-it-works.md#the-relays-look)). Together they add about 1.8 MB to the
+package once loaded, 1.5 MB of it the rings' material (DataSize, measured 2026-11-13). They load only with the
+galaxy map, never at game start.
+
+### The model: `MassRelay_VEH`
+
+`lectool portmesh` copies export 86 of LE1's `NOR10_01_DS2_Flyby_CIN.pcc` into `GalaxyMapNormandy_SFX.pcc` as
+`MassRelay_VEH`, with its materials and their textures. Export 86 is `BIOG_VEH_MassRelay.VEH_MassRelay_MDL`, the relay
+the Normandy passes in its flyby scene. Its textures name LE1's texture cache files, as most of the ship's do. The
+build stops if lectool reports a broken material, or if the port brought no `BIOG_VEH_MassRelay` package: the new name
+says nothing about the source, so that package is the check that export 86 is still the relay.
+
+### The core: `RelayCore`
+
+The steady core in the relay's hub, over the growing rings, is a copy of `EngineTrail`, made by the build in
+`GalaxyMapNormandy_SFX.pcc` with mele-mcp's `export_clone`, then renamed `RelayCore`. Nothing new is ported: it draws
+with the trail's own material and textures. `export_set_batch` then turns off its third emitter, the beam (`bEnabled`
+false on its `RequiredModule`, which LE1 copies into the emitter's LOD levels when the file loads), and recolours the other two, the wide halo and the bright hot core, from the engines' deep blue to a paler
+cyan-white. It takes about 7 KB once loaded (DataSize). mele-mcp keeps a copy of the file before each edit, in
+`build/mcp-backups`.
+
+### The growing rings: `RelayGlow_PS` and `RelayRings_Mat`
+
+`lectool portmesh` copies export 402 of LE1's `BIOA_LOS50_06_LAY.pcc` as `RelayGlow_PS`, with the same checks, here on
+the package `BIOG_V_Cin_MassRelay`. Export 402 is `BIOG_V_Cin_MassRelay.Particles.RingActivation`, the glow on the hub
+of the relay on Ilos. LE2's galaxy map draws its relay's core with `Mass_Relay_Mini` (in LE2's
+`BioA_Nor_103aGalaxyMap.pcc`, and in LE3's), whose two sprite emitters are this glow's first and third, rescaled.
+The build then turns Ilos's glow into LE2's rings, with mele-mcp's `export_set_batch`:
+
+- The soft glow, its first emitter, is off. LE2 draws it too, but LE1 draws LE2's material white whatever the
+  particles' colour, and the hub read as a white disc. It is turned off by `bEnabled` false on its `RequiredModule`:
+  when the file loads, LE1 copies that flag into the emitter's LOD levels, so their own `bEnabled` in the file counts
+  for nothing. The build reads the flag back and stops if it is not there.
+- The second ring flipbook and the sparks stay on, as Ilos has them. Every look of the relay tested had them; off, they
+  make the hub whiter.
+- The rings take LE2's values where Ilos's differ: sprites 200 to 400 units wide at birth, five a second instead of
+  eight, and LE2's overbright blue. The rest (lifetime, growth, fade) is already LE2's. The values were read module by
+  module from both games.
+- The rings draw with LE2's own material. LE1 can't load LE2's shaders, so `lectool portfx` copies it from LE3's
+  `BioA_Nor_203aGalaxyMap.pcc`, which holds the same one: export 293, `02_rings_INST`, as `RelayRings_Mat`, with its
+  parent (`BioVFX_Cin_MassRelay.Materials.02_rings`), textures and shaders. Its `Depth` is set to -1, as LE2's map sets
+  it. Ilos's own material fades a sprite wherever something solid stands within some tens of units behind it, which at
+  the map's scale is the whole hub, so the rings showed only round the model's outline. The build stops if the copy is
+  not the expected material, or if the `Depth` of -1 does not read back.
+
+The material brings about 1.5 MB of DataSize: the flipbook `DistortFB02_SLOW` (700 KB), `AlphaRing_CLAMPED_Relay`
+(700 KB) and its shaders (about 80 KB), with the textures' mips in the package. Ilos's own materials for the soft glow and the rings stay in
+the file, about 1 KB; the soft glow's still loads with the effect, its textures references to the game's own in
+`BIOG_V_Z_TEXTURES_A_Z`, which LE1 keeps loaded.
+
+### The flare sprites: `RelayFlare_Rays` and `RelayFlare_Ring`
+
+The relay's flare is a copy of the map's own star flare, made at run time. Four of its six rows use LE1 sprites from
+`EffectsLensFlares`, loaded by name. The other two use the star rays and the soft ring of Mass Effect 2's relay flare.
+The ring row is off, so `RelayFlare_Ring` is in the package but never loads.
+LE1 cannot use LE2's materials, so the build takes only the pixels. LE2 loads its galaxy map from its patch DLC,
+`DLC_METR_Patch01`, over the base game's copy, so the build reads that copy of `BioA_Nor_103aGalaxyMap.pcc`. For
+`EffectsLensFlares.ME_Flare_Rays` and `EffectsLensFlares.FX_ME2_Flare_SoftHalo_METR`, it:
+
+1. writes the texture's top mip as a PNG with `lectool texpng`, run with `LECGAME=LE2`;
+2. makes it grey with ffmpeg, so that the flare row's tint gives the colour, scales it to 256 by 256 and darkens it
+   with a gamma of 2.2;
+3. adds it to `GalaxyMapNormandy_SFX.pcc` with `lectool addtexture`, as `RelayFlare_Rays` or `RelayFlare_Ring`.
+
+addtexture stores DXT5, one byte a pixel, and not sRGB, as LE1 draws its own flare sprites. The gamma step makes up
+for that. Each texture is 64 KB once loaded. Uncompressed art (`--argb`) would take four times as much.
+
+## The edge's arrow: `GMN_ExitArrow`
+
+The arrows on the green circle round a system ([how-it-works.md](how-it-works.md)) are Mass Effect 3's galaxy map arrow,
+the same one Mass Effect 2 draws. `lectool portfx` copies export 825 of LE3's `BioA_Nor_203aGalaxyMap.pcc`,
+`BioVFX_Env_Galaxymap.Meshes.Galaxy_Arrow`, into `GalaxyMapNormandy_SFX.pcc` as `GMN_ExitArrow`, with its material,
+`BioVFX_Env_Galaxymap.Materials.Galaxy_Arrow_mat`, and its shaders. The material's one texture,
+`BioVFX_Z_TEXTURES.Gradients.Gradient` in LE3's `SFXGame.pcc`, is 64x64 uncompressed there (4 bytes a pixel). So the
+build first takes its pixels (`lectool texpng`), darkens them by gamma 2.2 as for the flare sprites, makes a DXT5 copy
+with `lectool addtexture`, and puts it at the same path in the package with mele-mcp's `export_import`. The port then
+links the material to that copy and copies no texture. The build stops if the port copied anything of its own, if the
+copy does not read back as DXT5, or if the material does not use it. The arrow adds about 89 KB of DataSize, 82 KB of
+it shaders (measured 2026-11-13). The director loads it by path when it builds the edge, with the package already
+held by the ship.
+
+The circle itself is no asset: the director copies the map's own orbit line (the level's actor tagged
+`PlanetCircleTemplate`) at run time.
+
 ## The Enter Orbit button
 
 The button is not in the mod's packages. It is LE1's own Back button from the galaxy map's Scaleform movie
@@ -327,8 +424,10 @@ movie, in memory, for a copy of the button's symbol, `backAnim`. The copy has LE
 read or changed for it, by the build or by the game.
 
 Its words are Mass Effect 2's own, read once from LE2's talk files (strings 136218 Enter System, 260735 Enter Orbit and
-136916 Scan) and kept in `src/tlk` as strings 74220025 to 74220027, in each language. The build puts them in the mod's
-talk table packages with its other strings. They are game text, so they are not under the GPL either.
+136916 Scan) and kept in `src/tlk` as strings 74220025 to 74220027, in each language. The mass relay's words come from
+LE2's talk files the same way: 314183 Mass Relay and 260724 Plot Mass Relay Jump, kept as 74220034 and 74220035. The
+build puts them in the mod's talk table packages with its other strings. They are game text, so they are not under the
+GPL either.
 
 ## The Community Patch settings page class
 
@@ -360,7 +459,11 @@ other packages hold only the mod's own work, and [how-it-works.md](how-it-works.
 - the cues of the variant that `FlightSound` picks, such as `c_flight5_whoosh`, `c_flight5_engine`, `c_flight5_drive`
   and `c_flight5_drive_system`;
 - `SR1_Normandy`, with its materials and textures;
-- `EngineTrail`, with its materials, the beam mesh and textures.
+- `EngineTrail`, with its materials, the beam mesh and textures;
+- `MassRelay_VEH` and `RelayGlow_PS`, with their materials and textures, `RelayRings_Mat` from LE3's galaxy map, with
+  its own, the textures `RelayFlare_Rays` and `RelayFlare_Ring`, and `RelayCore`, the copy of
+  `EngineTrail`: the mass relay;
+- `GMN_ExitArrow`, with its material and the DXT5 `BioVFX_Z_TEXTURES.Gradients.Gradient`: the edge's arrows.
 
 A build puts all the packages in `dist/Galaxy Map Normandy/DLC_MOD_GalaxyMapNormandy/CookedPCConsole/`. The files made
 on the way stay in `build/sound`. The archive on Nexus Mods holds the same packages, from the

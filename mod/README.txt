@@ -7,9 +7,12 @@ Mass Effect 2 too: hold the left button to fly toward the arrow, and click to
 select. An Enter Orbit button shows when the ship is on something you can
 enter. The controller keeps the normal game's controls.
 
-At galaxy level, picking another cluster is the jump: the mass relay movie
-plays, and the map comes back at cluster level with the ship at that
-cluster's relay.
+The mass relays work as in Mass Effect 2 and 3. Each cluster has one, in
+one of its systems, and it is the only way out of the cluster. Select the
+relay in that system's view, then pick another cluster at galaxy level: the
+relay movie plays, and you arrive beside that cluster's relay. Back at
+cluster level closes the map, and moves inside a cluster have no travel
+prompt and no flyby movie.
 
 You need:
 - Mass Effect Legendary Edition
@@ -29,8 +32,10 @@ list of installed DLC mods.
 
 Settings: pause the game, open Mod Settings and pick Galaxy Map Normandy. You
 can set the ship's flight speed, turn rate, response and size, and the volume
-of its flight sound, and turn the mass relay movie off. Your choices hold for
-every save and apply the next time the map opens.
+of its flight sound, and turn the mass relay movie off. The Mission lines row
+turns on the mission lines: small blue boxes under the names on the map that
+list the missions waiting there. They are off by default. Your choices hold
+for every save and apply the next time the map opens.
 
 Source code and documentation:
 https://github.com/Maxgoods62/mele-galaxy-map-normandy

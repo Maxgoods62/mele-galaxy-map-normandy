@@ -20,7 +20,7 @@
 74220018	Przywraca wszystkie ustawienia na tej stronie do wartości domyślnych.
 74220019	Zmiany widać po ponownym otwarciu mapy.
 74220021	Aktualne
-74220022	Prędkość lotu, szybkość obrotu, reakcja i rozmiar statku na mapie galaktyki, na poziomie gromady i w widoku systemu, głośność dźwięku lotu oraz film przekaźnika masy. Wspólne dla wszystkich zapisów.
+74220022	Prędkość lotu, szybkość obrotu, reakcja i rozmiar statku na mapie galaktyki, na poziomie gromady i w widoku systemu, głośność dźwięku lotu oraz film i rozmiar przekaźnika masy. Wspólne dla wszystkich zapisów.
 74220023	Głośność dźwięku lotu
 74220024	Dostosowuje głośność dźwięku statku na mapie galaktyki, na obu poziomach: świst przy starcie, silnik i napęd. Przy 0% dźwięk jest wyłączony.
 74220025	Przejdź do układu
@@ -33,3 +33,12 @@
 74220031	Odtwarza film przekaźnika masy po wybraniu innej gromady na mapie galaktyki. Przy Wył. statek przelatuje tam bez filmu.
 74220032	Wł.
 74220033	Wył.
+74220034	Przekaźnik masy
+74220035	Skok przez przekaźnik
+74220036	Rozmiar przekaźnika masy
+74220037	Dostosowuje rozmiar przekaźnika masy w widoku systemu.
+# Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
+# many more, digits only). Nobody has translated them yet: they hold the English text.
+74220070	Mission lines
+74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
+74220072	+{0} more

@@ -3,6 +3,198 @@
 The builds under "Development builds" were made for testing between 2026-10-28 and 2026-11-06. The last of them, v0.27,
 became v1.0 with the changes marked v1.0 in that list. The version number is `modver` in `mod/moddesc.ini`.
 
+## Unreleased
+
+The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.
+
+- Each cluster has one mass relay, in one of its systems. In that system's view, the relay is LE1's relay model, with
+  its two rings turning through a blue glow in its hub and a faint long streak, under a Mass Relay banner. With the
+  cursor on it, the banner turns orange and the Enter Orbit button reads Plot Mass Relay Jump. Select it, and the map
+  pulls out to galaxy level in half a second. Pick another cluster to jump there: the relay movie plays, and the map
+  comes back in system view, with the ship parked beside that cluster's relay. In v1.5 galaxy level was open from
+  anywhere, and the jump arrived at cluster level.
+- The relay sits where Mass Effect 2 and 3 put it: right of the star on the screen, a little past the outermost planet
+  (1.15 times the widest orbit; in nine systems that Mass Effect 3 also has, about as many widest orbits out as there).
+  Widow's relay now sits a little past the Citadel, instead of twice as far out. Where a planet would be in the way, the
+  relay turns off it. Tested in LE1 on 2026-11-23 in the relay system of every cluster at 75%, in eight of them at 100%
+  and in ten at 200%, and in Hong and Utopia at 150% and 175% too.
+- The relay sits on its own orbit line, as in Mass Effect 2: a line round the star through the relay, in the colour
+  and width of the map's own orbit lines, lit while the cursor is on the relay as a planet's line is. Widow has none, as
+  in Mass Effect 2, which draws none in a system with a nebula. Mass Effect 3 shows no such line.
+- At galaxy level after the relay, Back or a pick of your own cluster takes you back down to your relay, with no movie.
+- The way down to a relay works as in Mass Effect 2. After Back at galaxy level, a pick of your own cluster, or a jump
+  with the relay movie off, the map zooms toward the cluster for half a second, then cuts straight into the relay
+  system's view, about a second in all; after the relay movie it cuts at once. The view zooms straight in toward the
+  relay with the ship already parked beside it, the star stays off the middle of the screen, and the view then stays
+  still. Before, the map showed cluster view for about 0.3 s, then a system view
+  centred on the star, then moved the camera and the ship to the relay at once. The first visit to the Armstrong
+  Nebula still stops at cluster level for Hackett's call, as in the normal game. Tested in LE1 on 2026-11-25 with Back,
+  picks of your own cluster and jumps, from Noveria's dock and in space, in six systems and at relay sizes of 50% and
+  200%. The sounds were checked by ear in game the same day. On 2026-12-18, by hand with an Xbox controller, B at
+  galaxy level read Cancel and went back to the relay.
+- Esc at cluster level closes the map. Before, it went up to galaxy level.
+- A system's edge, as in Mass Effect 2: a thin green circle round the system, half as far again as the widest orbit the
+  map shows, with a green arrow on it toward each other system of the cluster that cluster view shows, under a blue
+  banner with that system's name (and Mass Relay under the relay system's name). Fly the ship past the circle and the
+  map zooms out to cluster view, the ship on the system it left. A system entered from cluster view starts with the ship
+  just inside the circle, on the side of the system it came from. Esc in system view closes the map; Back in planet
+  view still goes up to system view.
+- In Widow the circle, the start spot and the relay measure from the Citadel's orbit, the widest the map shows. The
+  map's own widest orbit there comes from a placeholder row it never draws, twice as far out. After a jump the ship
+  parks inside the circle at every relay size, from 150% a little round the relay on the star's side.
+- A system entered from cluster view starts with the ship clear of the whole relay, not only of the area where the
+  cursor takes it, so the ship no longer touches the foot of a big relay.
+- A system picked at cluster level opens as in Mass Effect 2: the view zooms straight in on the ship, already at its
+  start spot by the green circle, with the star off the middle of the screen and the circle and arrows there from the
+  start, then stays still. Before, the system showed centred on the star for about 0.2 s, then the ship and the view
+  jumped to the edge and the camera eased there. Tested in LE1 on 2026-11-25 in Pax, Strenuus and Widow, from
+  Noveria's dock and in space, after a planet view, with a pick of the system the ship was in, and played by hand
+  through a travel that starts a plot conversation. In Widow, a small system, the zoom is short. On 2026-12-18 a system
+  picked by hand with A on an Xbox controller zoomed in smoothly, with no camera jump. The in-game tests of
+  that day paused the game for 3 seconds in each half of this zoom and of the way down to a relay, as the Steam overlay
+  does, through the game's own event for it (no real overlay was opened): each zoom stood still, then ended as usual,
+  with no cut. Esc during both zooms did not pause the game or close the map in the middle of the zoom, and taking the
+  focus away from the game window during them did not pause the map. Not run: a real Steam overlay.
+- Inside a cluster, a move to another system has no travel prompt and no flyby movie, docked or not. A docked
+  Normandy still plays the scene of it leaving dock when Zoom Out did not leave the dock (below).
+- At cluster level, the relay system's banner reads its name, Mass Relay, then its notable planet, selected or not.
+- A cluster that another mod adds gets its relay in its first system.
+- A new setting, Mass relay size, makes the relay smaller or bigger in system view, from 50% to 200% in steps of 25%.
+  At 100% the relay is a little smaller next to the ship than Mass Effect 2 draws it; 125% is about its size. The
+  area where the cursor is on the relay and the distance at which the ship parks beside it follow the size. It is
+  kept in slot 110 of the gamer profile's `IntStats` list, where only those steps count: any other value reads as
+  100%. Restore defaults puts it back to 100%.
+- Tested in LE1 on 2026-11-12, in English and French: jumps from Noveria's dock and in space to the game's clusters
+  that the test save had open and to a Spectre Expansion Mod cluster, Back at each level, and moves inside a cluster.
+  The controller's buttons were sent as input events. Not run: the Citadel and Feros docks and the Mass relay movie row
+  of this build (the movie was turned off only by a live test edit). The Mass relay size row was run at 50%, 100% and
+  200% in Pax, Sol and Knossos, with the cursor on the relay, jumps and the parking at each size, Restore defaults, a
+  stray value in slot 110 and the French page. Shots with the hub's glow on and off, the rings held still, differ only
+  round the relay.
+- Tested in LE1 on 2026-12-18. By hand with an Xbox controller: on the relay the A prompt read Plot Mass Relay Jump and
+  A pulled out to galaxy level; at cluster level and in system view no B prompt showed; X read Exit and closed the map.
+  The in-game tests ran the Enter key, sent to the game window as key messages: on the relay it pulls out to galaxy
+  level as A does, in the same time (0.51 s against 0.50 s, from the press's first log line to galaxy level); on empty
+  space it does nothing; at galaxy level it goes back down to the relay on your own cluster and jumps on another. They
+  also ran the five clusters the test save has not opened: none shows at galaxy level, Enter, A and a click where one
+  would be start nothing, and Enter on an open cluster in the same opening then jumps there, with the relay movie.
+- The relay's hub pulses as Mass Effect 2's does: blue rings grow out of a steady blue core, five a second, each
+  fading in and out in one to two seconds. They are the rings Mass Effect 2's galaxy map draws there, with its values
+  and its material (taken from LE3, which has the same one), built from the glow of the relay on Ilos. Mass Effect 2
+  also draws a soft glow there, but LE1 draws its material white and the hub read as a white disc, so it is off. The
+  rings follow the Mass relay size, stop with a game pause, and go with the relay when the map closes or the ship
+  jumps.
+- Tested in LE1 on 2026-11-12 for the breathing glow (the soft glow and the rings, before the soft glow was removed):
+  Pax and Knossos at 50%, 100% and 200%, a jump, closing and reopening the map, a game pause, and shots with the glow on
+  and off with the rings held still (with the glow off the hub does not move at all). Measured in Pax against a Mass
+  Effect 2 capture at the same ring size, with the rings held still: the glow's edge moves about as much as Mass Effect
+  2's, its white centre less, and its bright part reaches about 80 pixels out against 100. With the rings turning, their
+  dark outlines through the glow move more than Mass Effect 2's do. Tested again on 2026-11-13 for a white centre that
+  went out for a few frames at a time: with the core at the same spot as the glow, the game sometimes drew the core
+  first and the white went out, rings moving or not. With the core one unit in front, Pax at 100% kept a white centre in
+  every frame of 5 seconds, and 200% in every frame of 4; at 50% and 75% a ring's near edge dims it for one to four
+  frames each half turn. Knossos, a game pause, and closing and reopening the map were run again. On 2026-11-13 the soft
+  glow was turned off live in Pax and Antaeus: the hub stayed blue in every shot.
+- For translators: new ids 74220034 (Mass Relay) and 74220035 (Plot Mass Relay Jump), Mass Effect 2's words for the
+  relay, 74220036 and 74220037 (the Mass relay size row), 74220070 and 74220071 (the Mission lines row) and 74220072
+  (the "+{0} more" box of the mission lines), and new English text in 74220022 (the description of the mod's row in
+  Mod Settings). 74220070 to 74220072 hold the English text in every language for now. A translation mod made from an
+  earlier version lacks the new ids: build its files again from this version's.
+- What the mod loads at game start, its classes and its English strings, takes about 284 KB instead of 72 KB (measured
+  on 2026-12-09: 279,064 bytes of classes and 4,698 of English strings; the relay work alone took about 257 KB, and the
+  mission lines, autosaves, lockdown and A prompt below add the rest). The relay adds about 1.8 MB to what loads with
+  the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The mod lets go of it with the rest when
+  the map closes: 75 seconds after the map closed, a test found the package, the relay's model, its core and its rings
+  gone from memory.
+- Building the mod needs LE2 installed beside LE1 and LE3: the relay's flare uses two sprites of LE2's galaxy map.
+- The map opens where you left it, as in Mass Effect 2. Close it in system or cluster view, and it opens there again,
+  with the ship on the same spot and facing the same way. After a landing, the map leaves the planet view the game opens
+  it in, and removes the planet's panel that the game shows a moment later. Docked, the map stays in the planet's view,
+  where Zoom Out leaves the dock (below). A travel or a jump forgets the spot; a save keeps it (below). Close
+  the map in the view of a planet you picked (the controller's X), and it opens in system view with the ship at that
+  planet. Tested in LE1 on 2026-11-25, docked at the Citadel and Noveria and in space, the removal of the late planet
+  panel included, and on 2026-12-02 for the close in a planet's view, but not the zoom sounds or a real controller.
+- The controller's B works as in Mass Effect 2. Where Esc closes the map (cluster level, system view with the green
+  circle, the cursor on the relay), B does nothing and the bar shows no B: close the map with X. At galaxy level after
+  the relay, B reads Cancel and goes back to your relay, and X reads Exit. Planet view keeps B's Zoom Out. Esc and the
+  mouse work as before. Cancel is the game's own string 168246, so translators need no new id. Tested in LE1 on
+  2026-11-25 in English and French, with the controller's buttons sent by script, then by hand with an Xbox controller,
+  and again by hand on 2026-12-18.
+- Docked at the Citadel, Noveria or Feros, zooming out of the planet's view (Esc, B or the Zoom Out button) now leaves
+  the dock. The game's departure scene plays, and the map comes back in the system's view with the Normandy beside the
+  planet, no longer docked. Before, the ship stayed docked until the next jump, which then played the departure before
+  the relay movie. Land docks again, as in the game. The controller's X still closes the map with the ship docked, and
+  nothing changes while the Normandy is locked down.
+- Tested in LE1 on 2026-12-04 and 2026-12-05 at the three docks, in English, French and Russian, with B and the Zoom
+  Out button sent by script, and with the Mass relay movie setting off. On 2026-12-18 at Noveria's dock, by hand: B on
+  an Xbox controller and a mouse click on the Zoom Out button each left the dock, and X closed the map with the ship
+  still docked. The in-game tests of that day took the focus from the game window twice during the scene, as an
+  Alt+Tab does: once coming back while the scene still played, once coming back about 2.6 s after the map had returned.
+  The scene played to its end, and the map came back on time with the ship undocked. The game ran in a window, which a
+  helper of the test minimized and restored; no key was pressed. Not run: a real Alt+Tab key press, and a full-screen
+  game.
+- Mission lines, as in Mass Effect 2 and 3: small blue boxes under the names on the map list the missions that wait
+  there, in the journal's own words, so they show in every language. At galaxy level under each cluster, at cluster
+  level under each system (under the relay system, after Mass Relay and its planet), and in system view on each arrow
+  at the edge, for the system it points to. At most three boxes a place, six under the cursor and two on an arrow; past
+  that the last box reads +2 more, +3 more and so on. A place whose name the map does not show gets a name banner of
+  the mod's own. The mod knows where 76 quests wait: the game's, Bring Down the Sky's, the LE1 Community Patch's and
+  Pinnacle Station's. The lines are off by default: a new setting, Mission lines, right under Mass relay movie on the
+  mod's page in Mod Settings, turns them on. It is kept in slot 111 of the gamer profile's `IntStats` list, where only
+  exactly 1 turns the lines on and any other value reads as off. Restore defaults turns them off again. The lines'
+  code and table, 89 KB, load with the Normandy's levels, not at game start. Tested in LE1 on 2026-12-08 and 2026-12-09
+  in English, in the in-game tests and in a career game, with no measurable cost per frame (5.723 ms a frame on,
+  5.724 ms off). On 2026-12-09 pictures showed the boxes at every level, on an edge arrow and as +2 more, the Mission
+  lines row turned them off and on again, and Russian and Japanese games drew the journal's titles in their own letters.
+  Not run: the other languages and a +N more box on an arrow.
+- Tested in LE1 on 2026-12-18 with Galaxy Map Trackers 1.3, by an in-game test, with the mission lines on and three
+  missions in the Horse Head Nebula: Noveria: Quarantine, and Missing Person and UNC: Hostile Takeover, which Galaxy Map
+  Trackers names too. The ship jumped through the relays to Attican Beta and back. At galaxy level, and at cluster
+  level with the cursor at five spots, each mission was named once, and no name had another place's name or mission
+  under it (the test read the words under each name and the mod's boxes, not the names themselves). After the jump back
+  into the Pax system, UNC: Hostile Takeover hung only under the arrow to Fortuna, not over Pax as in v1.5 (read from
+  the map's labels; the picture shows only part of the view). Neither mod logged a script error. The test used a build
+  made a few hours before the full test run's, with the same scripts.
+- Autosaves, as in Mass Effect 2: the game's own autosave about half a second after the map opens and stands still,
+  after the ship reaches another system with the map open (after the landing and any call, never during the relay movie,
+  whose save loaded with no music in a test), and about half a second after the map closes. None with the game's
+  Autosave option off, in a game from a developer save or for a landing, and none while a conversation or cutscene runs:
+  the save waits for its end. The game shows its saving box with each one, and they share the career's single autosave
+  with the game's own. A save made with the map open holds the map's music and leaves some rooms of the ship unloaded:
+  after a load the mod puts the ship's music back and runs the map's own close step. The mod's answer to the travel
+  question now passes the saving box by: in a study, a save made right at a pick left the question on the screen and
+  stopped every later autosave. Tested in LE1 on 2026-12-08 and 2026-12-09 in a career game in English: open, arrival,
+  jump and close saves, none with the option off, and ten rounds of picks right as a save was written, all travelling.
+  On 2026-12-09 the saves were loaded in the running game and after a fresh start: a save made with the map open came
+  back with the ship's music and its lower decks, and the elevator and comm room worked. Also passed: a close from
+  Better Normandy Cockpit's seat, a dock at Noveria (no save of the mod's, the game's own on arrival), and Enter, A and
+  the mouse while the saving box showed. A save now waits while the mouse's left button is down: one that came while
+  the ship flew with the mouse stopped the ship until the next press (found by hand on 2026-12-18; the pad kept
+  flying). Tested by hand in LE1 on 2026-12-18 after the change, over six arrivals in four systems: the ship kept
+  flying with the mouse held, and in the mod's log one arrival's save waited about 1.2 s past its usual half second.
+- Saves keep where you left the ship on the map. The mod writes the spot into the game's story values (plot ints 752 to
+  756) each time the map closes, and a load takes it back while the ship has not travelled since. A save from v1.5.1 or
+  before holds no spot. Tested on 2026-12-09 by loading the mod's autosaves in a career game, in the running game and
+  after a fresh start: the map opened on the saved spot each time. A dock, an older save of the same career and a save
+  of another career gave the game's normal opening.
+- While the game has the Normandy locked down (before the first Citadel story is over, and after Virmire until the
+  escape), the map takes the ship nowhere: the relay offers no jump, a press on it or a pick of another system plays
+  the map's error sound, the game's travel question is answered No, and a lockdown that starts at galaxy level leaves a
+  cluster pick as the game's own zoom. Before, only the departure from a dock checked the lockdown, and a relay jump
+  left the Citadel anyway. Tested on 2026-12-08 and 2026-12-09 in English, with the lockdown's flag set by script. The
+  error sound started but was not heard, as the game was muted. A real save from before the first departure was loaded
+  on 2026-12-09: the game's own console refused the map, so the mod's refusal was not reached. A real save from the
+  lockdown after Virmire, on the Citadel with the Normandy grounded, was loaded on 2026-12-18: the game kept Shepard
+  from reaching the Normandy, so the mod's refusal was not reached there either.
+- The controller's A prompt on the relay now reads Plot Mass Relay Jump right after the map opens again with the cursor
+  on the relay. Before, it showed no word until the cursor left the relay and came back. Tested on 2026-12-08 and
+  2026-12-09 in English, at Pax and Widow, and on 2026-12-09 in French. On 2026-12-18 a real Xbox controller showed the
+  prompt on the relay, by hand. Not run: a reopen on the relay with a real controller.
+- The in-game tests in `tests/game` ran in full on 2026-12-18: 120 checks in nine game starts, in 46 minutes. 118
+  passed at once. The other two passed when their starts ran again: one after a fix to the test itself (it counted its
+  own close of the map as a travel), the other once the game window really lost the focus. The focus checks were then
+  rebuilt so that a helper outside the game moves the window's focus for real, and their two starts passed 14 of 14.
+
 ## v1.5.1 (2026-12-13)
 
 After a jump, the Normandy's system shows its own label again.

@@ -1,0 +1,31 @@
+# The in-game test run of Galaxy Map Normandy for the toolkit's e2e.py (README.md says how to run it). The build
+# command runs in the repo's root folder, with MELE_BUILD set to a build folder of e2e.py's own; the dist folder is
+# looked for in that build folder first, then in the repo's root. Suite files are named relative to this folder. Each
+# run starts the game straight into its developer save slot, then runs its suite files in this order in that one game.
+# This file is not a suite: run the folder through e2e.py, which splits it into its game starts.
+mod: Galaxy Map Normandy
+dlc: DLC_MOD_GalaxyMapNormandy
+build: {command: ./build.sh, dist: dist/Galaxy Map Normandy}
+runs:
+  - {name: noveria, slot: 99, map: BIOA_ICE00, suites: [00-smoke.yaml, 10-noveria-dock.yaml, 20-pax-system.yaml, 22-pax-flight.yaml, 25-mission-lines.yaml, 21-relay.yaml]}
+  - {name: noveria-travel, slot: 99, map: BIOA_ICE00, suites: [10-noveria-dock.yaml, 23-cluster-travel.yaml]}
+  - {name: robust, slot: 99, map: BIOA_ICE00, suites: [24-robust.yaml]}
+  - {name: citadel, slot: 98, map: BIOA_STA00, suites: [29-citadel-refusals.yaml, 30-citadel-dock.yaml]}
+  # Mod Settings' Galaxy Map Normandy page alone, so a menu left open, or a crash in the settings code, harms no other
+  # file.
+  - {name: settings, slot: 99, map: BIOA_ICE00, suites: [27-settings-page.yaml]}
+  # A game pause (the Steam overlay's, by a direct call), Esc and a real loss of the window's focus in the middle of the
+  # zoom into Pax and of the dive back to the relay. After the Noveria departure, alone, so a pause or a slowed game
+  # clock left behind harms no other file. Its focus check needs the focus helper (next entry).
+  - {name: pause-zoom, slot: 99, map: BIOA_ICE00, suites: [10-noveria-dock.yaml, 26-pause-zoom.yaml]}
+  # Alt+Tab during the Noveria departure. It needs the Normandy still docked, so 10-noveria-dock does not run first. Its
+  # Alt+Tabs are real, made by a focus helper outside the runner: on the steps named focus-away and focus-back it
+  # minimizes the game window, then restores it and brings it to the front. Nothing else moves the focus (an unattended
+  # run usually has the game in front), so without that helper these checks fail at their first focus-away.
+  - {name: focus, slot: 99, map: BIOA_ICE00, suites: [28-focus-departure.yaml]}
+  # The Enter key on and around the relay over Pax, after the Noveria departure. Its last check jumps out of the Pax
+  # cluster with the relay movie off, so no Pax file can follow it in this start.
+  - {name: enter-key, slot: 99, map: BIOA_ICE00, suites: [10-noveria-dock.yaml, 31-enter-key-relay.yaml]}
+  # The clusters the test save has not opened, at the galaxy view, after the Noveria departure. Its last check jumps out
+  # of the Pax cluster with the relay movie on, so no Pax file can follow it in this start.
+  - {name: locked-clusters, slot: 99, map: BIOA_ICE00, suites: [10-noveria-dock.yaml, 32-locked-clusters.yaml]}

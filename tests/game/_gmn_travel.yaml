@@ -1,0 +1,132 @@
+# Galaxy Map Normandy: what the files 20 to 24 add to _gmn.yaml for flying the map in space (variables and macros, no
+# checks). Include it after _gmn.yaml: include: [_gmn.yaml, _gmn_travel.yaml].
+#
+# The tests steer the map by moving its cursor (the camera's crosshair actor) with SetLocation, as earlier test runs
+# did; the mod's ship follows it in about a second. No stick or mouse input. The actor and Kismet paths below were read
+# in earlier test runs; the mod's code finds none of them by these paths.
+
+vars:
+  # The map's cursor (the ring under the ship), the star or cluster centre the view turns around, the mod's ship model,
+  # its mass relay helper and the map's movie panel. All need the map open.
+  ring: '${cam}>m_pCrossHairObject'
+  centre: '${cam}>m_pCenterObject'
+  ship: '${dir}>Ship'
+  relay: '${dir}>Relay'
+  panel: '${dir}>Handler>oPanel'
+  # Map actors, named by a string id: the Pax system (the Normandy's after the Noveria departure), its cluster the
+  # Horse Head Nebula, and the Attican Traverse, the cluster 21-relay jumps to (its relay system is 110300).
+  own_system: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135809
+  own_cluster: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135727
+  jump_cluster: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135724
+  # The map's ClusterTransition (_1) and SystemTransition (_2) events.
+  cluster_event: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.BioSeqEvt_GalaxyMap_1
+  system_event: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.BioSeqEvt_GalaxyMap_2
+  # The travel scene's two rows the mod sets at each opening and puts back at each close (UpdateTravelLinks): the relay
+  # movie row (outputs 1 and 3 start the movie at BioToggleCinematicMode_1) and the flyby row (outputs 1 and 3 at
+  # BioToggleCinematicMode_4). The scene's other movie, and BlackScreen_2, where the movie row goes with the movie off.
+  movie_row: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene.SeqCond_CompareInt_1
+  flyby_row: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene.SeqCond_CompareInt_0
+  relay_movie_0: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene.BioSeqAct_MovieBink_0
+  black_off: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene.BioSeqAct_BlackScreen_2
+  # Lines that mean the map started a travel (from src/*.uc): the mod answered the game's travel box, sent a jump, or
+  # the map paused (a close also logs the last one, so use it only while the map stays open).
+  travel_signs: 'GalaxyMapNormandy\w* \S+: (Travel prompt \(|Jump( to|:) |Trip: RT_\w+ -> RT_Sent |Gate: G_\w+ -> G_Vanilla \(map paused or closed\))'
+
+macros:
+  # Moves the cursor to the centre of the view plus (dx, dy), in the star's plane. Use with: {dx: -100, dy: 60}.
+  RING_AT:
+    - teleport: {object: '${ring}', near: '${centre}', offset: ['${dx}', '${dy}', 0]}
+      say: The test moves the map's cursor to a spot near the centre of the view, as the stick would.
+
+  # Waits until the ship has flown to the cursor and stands still on it.
+  SHIP_ON_RING:
+    - wait_until: {distance: {a: '${ship}', b: '${ring}', axis: xy}, expect: {max: 1}, stable: 1, poll: 0.1, timeout: 15}
+      say: The ship flies to the cursor and stops there.
+
+  # In a settled system view: moves the cursor onto the mass relay and waits for the relay's hover. Keeps the relay's
+  # spot in ${relay_spot}.
+  HOVER_RELAY:
+    - wait_until:
+        all:
+          - {get: {object: '${relay}', property: View}, expect: RV_System}
+          - {get: {object: '${relay}', property: RelayState}, expect: RS_Shown}
+        timeout: 10
+        poll: 0.1
+      say: The mass relay is drawn in this star system.
+    - live_get: {object: '${relay}', property: RelaySpot}
+      save_as: relay_spot
+      say: The test reads where the mod draws the relay.
+    - teleport: {object: '${ring}', near: '${relay_spot}', offset: [2, -2, 0]}
+      say: The test moves the map's cursor onto the relay.
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: bRelayHovered}, expect: true}
+          - {get: {object: '${dir}', property: Gate}, expect: G_RelayHover}
+        timeout: 6
+        poll: 0.05
+      say: The cursor is on the relay, and the relay's own rules for Back and Esc apply.
+
+  # In a settled system view after a trip through the relay: the ship waits beside the relay.
+  SHIP_BY_RELAY:
+    - live_get: {object: '${relay}', property: RelaySpot}
+      save_as: landed_spot
+      say: The test reads where the mod draws the relay now.
+    - wait_until: {distance: {a: '${ship}', b: '${landed_spot}', axis: xy}, expect: {max: 120}, timeout: 5, poll: 0.1}
+      say: The ship waits beside the relay (seen about 38 map units from it at the default relay size).
+
+  # In a settled cluster view of the Normandy's cluster: picks Pax, as a mouse click does, and waits for its system view.
+  # Pax is the Normandy's own system once it left the dock (int 13 = 80100), so the game should ask nothing, and nobody
+  # should travel. From the dock (80101) the same pick travelled and started a crew message in earlier runs: hence the
+  # checks around the pick, so an unwanted travel fails here at once instead of breaking the checks after it.
+  PICK_OWN_SYSTEM:
+    - assert_plot: {int: {13: 80100}}
+      say: The Normandy is out in the Pax system, so picking Pax should only show its system again.
+    - teleport: {object: '${ring}', near: '${own_system}'}
+      say: The test moves the map's cursor onto the Pax system.
+    - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${own_system}'}, stable: 0.3, timeout: 6, poll: 0.1}
+      say: The map highlights the Pax system under the cursor.
+    - mark: pick
+      say: The test notes where the game's logs are now, just before the pick.
+    - live_call: {object: '${panel}', function: InvokeMethod, args: [selectHighlightedGalaxy]}
+      say: The test picks the highlighted system, as a mouse click does.
+    - wait_until:
+        any:
+          - {log: {regex: '${travel_signs}', since: 'mark:pick'}, expect: {min: 1}}
+          - all:
+              - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+              - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+        timeout: 20
+        poll: 0.25
+      say: The map zooms into the Pax system, unless the pick started a travel.
+    - assert_log: {since: 'mark:pick', errors: false, regex: '${travel_signs}', expect: 0}
+      say: 'Nobody travelled: the map asked nothing, did not pause for a travel and sent no jump.'
+    - use: {macro: SETTLED, with: {level: 3}}
+    - wait_until: {get: {object: '${dir}', property: KeptLevel}, expect: 3, timeout: 10, poll: 0.1}
+      say: The mod now remembers a spot in the Pax system again, so the next opening is in system view.
+
+  # Right after a close: the mod's states are at rest and the travel scene's links are the game's own again.
+  MAP_STATE_BACK:
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+          - {get: {object: '${dir}', property: Edge}, expect: EG_Off}
+          - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+          - {get: {object: '${dir}', property: Gate}, expect: G_Vanilla}
+          - {get: {object: '${dir}', property: PadB}, expect: PB_Vanilla}
+        timeout: 5
+        poll: 0.1
+      say: Everything the mod was doing on the map is at rest again.
+    # The movie row: the mod changes it only while the relay movie is off (UpdateTravelLinks). The checks that use this
+    # macro run with the movie on, so these two reads hold anyway; JUMP-02, which turns the movie off, reads the same
+    # links itself after its close. Kept so a check with the movie off can reuse the macro.
+    - live_get: {object: '${movie_row}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
+      say: The travel scene starts the relay movie again on its first route, as in the game without the mod.
+    - live_get: {object: '${movie_row}', property: 'OutputLinks[3].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
+      say: The same on the relay movie's second route.
+    - live_get: {object: '${flyby_row}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_4}}
+      say: The travel scene starts its fly-by movie again on its first route, as in the game without the mod.
+    - live_get: {object: '${flyby_row}', property: 'OutputLinks[3].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_4}}
+      say: The same on the fly-by movie's second route.
+    # proven in game 2026-12-07 (was inferred): the event's path was read in earlier runs; that the mod leaves it enabled after a close is from the code.
+    - live_get: {object: '${cluster_event}', property: bEnabled, expect: true}
+      say: The map's event for entering a cluster is switched on, as the game left it.

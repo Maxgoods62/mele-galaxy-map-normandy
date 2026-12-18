@@ -1,0 +1,772 @@
+# Docked at the Citadel, before the departure (developer save 98, loaded by e2e.py at the game's start: a Citadel save
+# is never loaded again in the same game, since an in-session reload of the Citadel crashed about 4 times in 10). Runs
+# in the citadel game start BEFORE 30-citadel-dock, which plays the one real departure of that start: this file must
+# never leave the dock. It ends as 30's setup expects: plot ints 13, 45 and 105 = 10101, bools 3214/4388/4392 =
+# true/false/false, the map closed, the mod's option on, no kept spot, every departure link the game's own, Shepard by
+# the map console.
+#
+# Use cases: OPEN-02 (two openings in a row), UNDOCK-06 (inputs that must not leave the dock: a long wait, the
+# controller's X, Esc with the option off, Enter, A, E and Y), SPOT-07 (a docked opening drops a kept spot, in memory
+# and in plot int 752), UNDOCK-07 (each refusal of the departure: one "not made" line at the zoom out, the game's own
+# zoom to the star system, still docked, nothing touched), RELAY-11 (the Widow relay refuses Enter and A during the
+# lockdown). Every refusal here was forced the same way in the undock test rounds of 2026-12-04/05 and gave the lines
+# quoted below.
+#
+# Safety: Esc or the controller's B in the Citadel's close-up plays the departure whenever the mod is ready for it
+# (Undock UD_Watching). So this file presses Esc there only after a step has proven that the mod will not leave: the
+# option is off (its "bUndockOnZoomOut is off" line), or a refusal is in place (UndockRefusal holds the reason, or
+# int 45 differs) and Undock stayed UD_None for a second. B is never pressed in the close-up. Closes use the controller's
+# X, the map's Exit (CLOSE_MAP), or Esc over the star system (G_SystemClose).
+#
+# Changes are in memory only and are put back in the same check (and again in its cleanup): the mod's option and its
+# Docks table on the director, the travel event's bEnabled and two UndockingScene links in the map's Kismet, and plot
+# int 45 and bool 4388 (the file's restore puts those two back once more at its end). No save, no profile write.
+#
+# Left out (README.md lists the rest): from UNDOCK-06, Esc then X within 0.2 s (a key takes about 0.5 s to send; a late
+# X lets the departure start), and Esc in the Citadel's close-up after a departure (needs the departure of 30); from
+# UNDOCK-07, R3 changed (the departure still runs); UNDOCK-11 (it is a departure).
+suite: gmn
+id: 29-citadel-refusals
+title: At the Citadel dock, what must not leave it
+say: What does not make the Normandy leave the Citadel dock. Opening the map twice, waiting, the controller's X, Enter, A, E and Y leave it docked. With the departure option off, Esc only zooms out, and the next opening forgets the spot it kept. And each time something stops the departure, Esc only zooms out, the ship stays docked, and nothing is changed.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+restore: {int: [45], bool: [4388]}
+
+vars:
+  # The map's travel event (sEvent SystemTransition, read in the undock test rounds), UndockingScene with the departure's
+  # compare (undock_r1 in _gmn.yaml), its two targets, the op a test round pointed R1 at, and the travel chain's pause
+  # op (the director's marker 0: the departure chain passed Gate_5).
+  cr_travel_event: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.BioSeqEvt_GalaxyMap_2
+  cr_scene: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.UndockingScene
+  cr_finish: '${cr_scene}.SeqAct_FinishSequence_0'
+  cr_leave: '${cr_scene}.BioSeqAct_SetStreamingState_4'
+  cr_other_op: '${cr_scene}.BioSeqAct_SetStreamingState_3'
+  cr_travel_pause: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.BioSeqAct_PauseGalaxyMap_0
+
+macros:
+  # The map is open and settled in the Citadel's close-up with a refusal in place (proven by the check before it uses
+  # this). Esc: the game's own zoom to the star system, one "not made" line with the reason ${cr_why} (a regex), and
+  # nothing else. Ends with the map open over the star system, still docked. Use with: {cr_why: '<reason regex>'}.
+  # LogUndockRefused (src) logs "Undock: not made at Active_World <13>: <why>; the game zooms out and the Normandy
+  # stays docked", once per opening and reason.
+  CR_REFUSED_ZOOM:
+    - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_None, stable: 1, timeout: 5, poll: 0.1}
+      say: The mod does not get ready to leave the dock in this opening.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:open', errors: false, regex: 'Undock: UD_None -> UD_Watching', expect: 0}
+      say: Since the map opened, the mod never got ready to leave the dock.
+    # proven in game 2026-12-07 (was inferred): the marker ops' paths and counts were read by the old test tools only (undock rounds 2026-12-04/05).
+    - snapshot: {name: cr_leave_count, object: '${cr_leave}', props: [ActivateCount]}
+      say: The test notes how many times the departure has started.
+    # proven in game 2026-12-07 (was inferred): see above.
+    - snapshot: {name: cr_pause_count, object: '${cr_travel_pause}', props: [ActivateCount]}
+      say: The test notes how many times the map has paused for a travel.
+    - mark: press
+      say: The test notes where the game's logs are now, just before the key.
+    - use: {macro: PRESS, with: {key: esc}}
+    - use: {macro: SETTLED, with: {level: 3}}
+    - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+      say: Esc now closes the map, as it does over any star system.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log:
+        since: 'mark:press'
+        errors: false
+        regex: 'Undock: not made at Active_World 10101: ${cr_why}; the game zooms out and the Normandy stays docked'
+        expect: 1
+      say: At the zoom out the mod said once that it did not leave the dock, and why.
+    - assert_log:
+        since: 'mark:open'
+        errors: false
+        order: ['Undock: not made at Active_World 10101: ']
+        only: 'Undock: '
+      say: That was the mod's only line about the dock in this opening, so no departure started.
+    - assert_plot: {int: {13: 10101, 105: 10101}}
+      say: The game still places the Normandy docked at the Citadel.
+    - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 10101}
+      say: The map shows the Citadel's star system from the dock, as the game's own zoom out does.
+    - live_get: {object: '${dir}', property: Undock, expect: UD_None}
+      say: The mod is not leaving the dock.
+    - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+      say: The mod keeps no spot while the ship is docked, so the next opening shows the Citadel up close again.
+    - live_get: {object: '${undock_r2}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: TravelScene.SeqAct_FinishSequence_0}}
+      say: The second game link the departure would borrow is still the game's own.
+    - live_get: {object: '${undock_r3}', property: 'OutputLinks[0].Links[0].LinkedOp', expect: {contains: GalaxyMap.TransitionEvents}}
+      say: The third game link the departure would borrow is still the game's own.
+    # proven in game 2026-12-07 (was inferred): see the snapshots above.
+    - compare: {snapshot: cr_leave_count}
+      say: The departure did not start.
+    # proven in game 2026-12-07 (was inferred): see the snapshots above.
+    - compare: {snapshot: cr_pause_count}
+      say: The map did not pause for a travel.
+
+  # The map is open over the Citadel's star system, docked, with everything back as the game had it. Esc closes it
+  # (G_SystemClose, as in the undock test rounds), and the airlock opens again: the ship is still docked.
+  CR_CLOSE_DOCKED:
+    - mark: close
+      say: The test notes where the game's logs are now, just before the key.
+    - use: {macro: PRESS, with: {key: esc}}
+    - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+      say: Esc closes the map.
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:close', errors: false, regex: 'Back \(BS_Other\) at G_SystemClose: the map closed', expect: 1}
+      say: The mod closed the map because of Esc, once.
+    - wait_until: {kismet: {contains: '${airlock_open}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+      say: The Normandy's airlock opens again, because the ship is still docked.
+    - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+      say: After the close the game still places the Normandy docked at the Citadel.
+
+  # The map is open in the Citadel's close-up and a key or button was just pressed: after a second and a half nothing has
+  # moved and the mod is still ready to leave the dock (the undock test rounds of 2026-12-04 saw the same).
+  CR_STILL_AT_DOCK:
+    - sleep: 1.5
+      say: The test waits a second and a half.
+    - assert:
+        all:
+          - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: false}}
+          - {get: {object: '${cam}', property: m_nCurrentState}, expect: 4}
+          - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+          - {get: {object: '${dir}', property: Undock}, expect: UD_Watching}
+      say: Nothing happened. The map still shows the Citadel up close, and the mod is still ready to leave the dock.
+
+setup:
+  - assert: {status: map, expect: BIOA_STA00}
+    say: The game is at the Citadel, where test save 98 starts.
+  - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+    say: The game places the Normandy docked at the Citadel, as test save 98 does.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The Normandy is not locked down, so it is free to leave the dock.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
+    say: The option to leave the dock with a zoom out is on, as it is by default.
+  - live_get: {object: '${dir}', property: Undock, expect: UD_None}
+    say: The mod is not leaving any dock.
+  - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+    say: The mod keeps no spot on the map yet.
+  - use: GMN_NO_SAVE
+  - live_call: {object: player, function: SetPhysics, args: [PHYS_None]}
+    say: Shepard is held still for the move.
+  - teleport: {to: '${airlock_exit}'}
+    say: Test save 98 starts in the Normandy's airlock, so Shepard is moved into the command deck.
+  - live_call: {object: player, function: SetPhysics, args: [PHYS_Falling]}
+    say: Shepard can move again.
+  - sleep: 6
+    say: The test gives the command deck six seconds to load around Shepard.
+  # The originals the checks put back, read once here (the same values as in the undock test rounds).
+  - wait_until: {get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp'}, expect: {contains: UndockingScene.SeqAct_FinishSequence_0}, timeout: 20, poll: 0.5}
+    say: The first game link the departure would borrow is the game's own.
+  - live_get: {object: '${undock_r2}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: TravelScene.SeqAct_FinishSequence_0}}
+    say: The second one is the game's own.
+  - live_get: {object: '${undock_r3}', property: 'OutputLinks[0].Links[0].LinkedOp', expect: {contains: GalaxyMap.TransitionEvents}}
+    say: The third one is the game's own.
+  - live_get: {object: '${undock_r1}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: UndockingScene.BioSeqAct_SetStreamingState_4}}
+    say: The game's own route into the departure is in place.
+  - live_get: {object: '${undock_r1}', property: 'OutputLinks[3].Links[0].LinkedOp', expect: {contains: UndockingScene.BioSeqAct_SetStreamingState_4}}
+    say: The game's other route into the departure is in place too.
+  - live_get: {object: '${cr_travel_event}', property: sEvent, expect: SystemTransition}
+    say: The test has found the map's travel event.
+  - live_get: {object: '${cr_travel_event}', property: bEnabled, expect: true}
+    say: The map's travel event is switched on.
+  - live_get: {object: '${dir}', property: 'Docks[0].World', expect: 10101}
+    say: The first dock in the mod's table is the Citadel.
+  - live_get: {object: '${dir}', property: 'Docks[0].MapName', expect: BIOA_STA00}
+    say: The mod knows the Citadel dock by the Citadel's own level.
+  # proven in game 2026-12-07 (was inferred): the marker ops' paths and counts were read by the old test tools only (undock rounds 2026-12-04/05).
+  - snapshot: {name: cr_leave_at_start, object: '${cr_leave}', props: [ActivateCount]}
+    say: The test notes how many times the departure has started in this game.
+  # proven in game 2026-12-07 (was inferred): see above.
+  - snapshot: {name: cr_pause_at_start, object: '${cr_travel_pause}', props: [ActivateCount]}
+    say: The test notes how many times the map has paused for a travel in this game.
+
+checks:
+  - id: open-twice-at-dock
+    row: OPEN-02, UNDOCK-06
+    title: Opened twice in a row at the Citadel dock, the map shows the Citadel up close each time; a long wait and the controller's X never leave the dock
+    say: You open the galaxy map at the Citadel dock and leave it alone for half a minute. Nothing happens on its own. The controller's X closes it with the Normandy still docked, and when you open it again it shows the Citadel up close, ready to leave the dock, just as the first time.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod gets ready to leave the dock if the player zooms out.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 4, Active_World 10101$'
+            - 'Undock: UD_None -> UD_Watching \(docked at Active_World 10101 in the dock planet''s view: Zoom Out leaves the dock\)'
+        say: The map opened on the Citadel up close, then the mod got ready to leave the dock.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+        say: No remembered spot pulls the map away from the dock.
+      - mark: wait
+        say: The test notes where the game's logs are now, before it waits.
+      - sleep: 27
+        say: The test leaves the map alone for 27 seconds.
+      - use: {macro: SETTLED, with: {level: 4}}
+      - live_get: {object: '${dir}', property: Undock, expect: UD_Watching}
+        say: The mod is still only ready to leave the dock.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:wait', errors: false, regex: 'Undock: ', expect: 0}
+        say: In that half minute the mod changed nothing about the dock. No departure started on its own.
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The game still places the Normandy docked at the Citadel.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the button.
+      - use: PAD_X
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 2, poll: 0.05}
+        say: The map closes at once.
+      - wait_until:
+          log: {regex: 'Undock: UD_Watching -> UD_None \(the map paused or closed\)', since: 'mark:close'}
+          expect: 1
+          timeout: 10
+          poll: 0.25
+        say: The mod stops waiting for a zoom out, since the map closed.
+      - wait_until: {kismet: {contains: '${airlock_open}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+        say: The Normandy's airlock opens again, because the ship is still docked.
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The Normandy is still docked at the Citadel after the close.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: ', expect: 0}
+        say: Closing the map in the Citadel's close-up kept no spot for the next opening.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod gets ready to leave the dock again.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 4, Active_World 10101$'
+            - 'Undock: UD_None -> UD_Watching \(docked at Active_World 10101 in the dock planet''s view: Zoom Out leaves the dock\)'
+        say: The second opening is like the first, the Citadel up close, then the mod ready to leave the dock.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Map opened at level \d, Active_World \d+(: vanilla map in this opening)?$', expect: 1}
+        say: The map opened once, not twice.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Sink: id \d+ at index \d+ of \d+, self-test passed', expect: 1}
+        say: The mod's listener for the Back button passed its own test again.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Spot: ', expect: 0}
+        say: The mod put no spot back in the second opening.
+      - assert_log: {since: check, errors: false, regex: 'Undock: link R\d', expect: 0}
+        say: In both openings the mod left the game links it borrows for a departure alone.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 10101}
+        say: The map's camera is on the Citadel.
+      - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableString, args: [_root.guiLevel], expect: planet}
+        say: The map's screen is in its planet view.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+        say: No remembered spot pulls the map away from the dock.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # An undock test round ran this on 2026-12-05 with these lines. The option lives on the director only
+  # (defaultproperties, no profile row), so the live_set changes nothing on disk.
+  - id: zoom-out-option-off-stays-docked
+    row: UNDOCK-06, SPOT-07
+    title: With the departure option off, Esc in the Citadel's close-up only zooms out; with it on again, the next opening forgets the spot and stays up close
+    say: The test turns the departure option off, in memory only. Esc in the Citadel's close-up then zooms out to the star system like the game without the mod, the Normandy stays docked, and the map remembers where the ship was. With the option on again, the next opening forgets that spot and shows the Citadel up close, ready to leave the dock.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod is ready to leave the dock if the player zooms out.
+      - mark: option
+        say: The test notes where the game's logs are now, before it turns the option off.
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: false}
+        say: The test turns the option to leave the dock with a zoom out off, in memory only. The cleanup turns it on again.
+      - wait_until:
+          log: {regex: 'Undock: UD_Watching -> UD_None \(bUndockOnZoomOut is off\)', since: 'mark:option'}
+          expect: 1
+          timeout: 5
+          poll: 0.1
+        say: The mod stops waiting for a zoom out, since the option is off.
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_None, stable: 1, timeout: 5, poll: 0.1}
+        say: The mod stays that way.
+      - mark: press
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc now closes the map, as it does over any star system.
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: With the option off, the map remembers where the ship is in this star system.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'Undock: ', expect: 0}
+        say: The mod did nothing about the dock at the zoom out, not even a refusal, since the option is off.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'Spot: KS_None -> KS_Noted \(level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 10101\)', expect: 1}
+        say: The mod noted a spot in the Citadel's star system, with the ship still docked.
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The game still places the Normandy docked at the Citadel.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 10101}
+        say: The map shows the Citadel's star system from the dock, as the game's own zoom out does.
+      - screenshot: docked-system-view-option-off
+        say: A picture of the Citadel's star system, with the Normandy still docked.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: Esc closes the map.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Back \(BS_Other\) at G_SystemClose: the map closed', expect: 1}
+        say: The mod closed the map because of Esc, once.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: kept level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 10101', expect: 1}
+        say: The mod keeps that spot for the next opening.
+      - wait_until: {kismet: {contains: '${airlock_open}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+        say: The Normandy's airlock opens again, because the ship is still docked.
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The Normandy is still docked at the Citadel after the close.
+      - assert_plot: {int: {752: 3, 753: 10101}}
+        say: The story values hold that spot too, so a save made now would carry it.
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
+        say: The test turns the option on again, as it is by default.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod is ready to leave the dock again.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 4, Active_World 10101$'
+            - 'Spot: KS_Noted -> KS_None \(docked at Active_World 10101: Zoom Out leaves from the planet view\)'
+            - 'Undock: UD_None -> UD_Watching \(docked at Active_World 10101 in the dock planet''s view: Zoom Out leaves the dock\)'
+        say: The map opened on the Citadel up close, the mod forgot the spot because the ship is docked, then it got ready to leave the dock.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Spot: KS_\w+ -> KS_Waiting', expect: 0}
+        say: The mod did not try to put the spot back.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+        say: The mod keeps no spot now.
+      - live_get: {object: '${dir}', property: KeptWorld, expect: 0}
+        say: Nothing of the old spot is left.
+      - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableString, args: [_root.guiLevel], expect: planet}
+        say: The map's screen is in its planet view.
+      # SPOT-07: the docked opening's drop changes only the memory; the next StoreKeptSpot (the opening's autosave
+      # decision, or the close at the latest) clears the plot's spot. The map's Exit never leaves the dock.
+      - use: CLOSE_MAP
+      - assert_plot: {int: {752: 0}}
+        say: After the close the story values hold no spot either, so a save made now would open the map on the Citadel up close.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: bUndockOnZoomOut, value: true}
+        say: The test makes sure the option to leave the dock with a zoom out is on again.
+
+  # The reason is not a fixed one: UndockWhy asks again every 0.1 s, and refuses each time.
+  - id: refused-travel-event-off
+    row: UNDOCK-07
+    title: With the map's travel event switched off, Esc in the Citadel's close-up only zooms out and the Normandy stays docked
+    say: The test switches off the galaxy map's travel event, in memory only, as a broken game state or another mod could. You press Esc in the Citadel's close-up. The mod does not try to leave the dock, says why, and the map just zooms out to the star system. Nothing is changed and the ship is still docked.
+    steps:
+      - live_get: {object: '${cr_travel_event}', property: bEnabled, expect: true}
+        say: The map's travel event is switched on before the test.
+      - live_set: {object: '${cr_travel_event}', property: bEnabled, value: false}
+        say: The test switches the map's travel event off, in memory only. The test switches it on again before the map closes.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: UndockRefusal}, expect: 'the SystemTransition event is disabled', timeout: 5, poll: 0.1}
+        say: The mod sees that the travel event is off and will not leave the dock.
+      - use: {macro: CR_REFUSED_ZOOM, with: {cr_why: 'the SystemTransition event is disabled'}}
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The first game link the departure would borrow is still the game's own.
+      - live_get: {object: '${cr_travel_event}', property: bEnabled, expect: false}
+        say: The mod did not switch the travel event on by itself.
+      - assert_plot: {int: {45: 10101}}
+        say: The game's record of the Normandy's last place is unchanged.
+      - screenshot: docked-system-view-refused
+        say: A picture of the Citadel's star system after the refused departure.
+      - live_set: {object: '${cr_travel_event}', property: bEnabled, value: true}
+        say: The test switches the map's travel event on again.
+      - use: CR_CLOSE_DOCKED
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${cr_travel_event}', property: bEnabled, value: true}
+        say: The test makes sure the map's travel event is switched on.
+
+  # R1 pointed at another op of UndockingScene, as another mod could. A fixed reason (bFixed): the mod
+  # does not ask again in this opening. RepairUndockLinks leaves a link that is neither the game's nor ours alone.
+  - id: refused-departure-link-changed
+    row: UNDOCK-07
+    title: When another mod changed the game link that starts the departure, Esc in the Citadel's close-up only zooms out and that link is left alone
+    say: The test points one of the game's departure steps somewhere else, in memory only, as another mod could. You press Esc in the Citadel's close-up. The mod sees the change, does not leave the dock, and leaves the other mod's change as it is. The map just zooms out and the ship is still docked.
+    steps:
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The game link that the departure would borrow is the game's own before the test.
+      - live_set: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', value: '${cr_other_op}'}
+        say: The test points that link at another step of the game's departure scene, in memory only. The test puts it back before the map closes.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: UndockRefusal}, expect: 'another mod changed the departure (UndockingScene.SeqCond_CompareInt_0 output 2)', timeout: 5, poll: 0.1}
+        say: The mod sees that another mod changed the departure and will not leave the dock.
+      - use: {macro: CR_REFUSED_ZOOM, with: {cr_why: 'another mod changed the departure \(UndockingScene\.SeqCond_CompareInt_0 output 2\)'}}
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.BioSeqAct_SetStreamingState_3}}
+        say: The mod left the other mod's change as it was.
+      - assert_plot: {int: {45: 10101}}
+        say: The game's record of the Normandy's last place is unchanged.
+      - live_set: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', value: '${cr_finish}'}
+        say: The test puts the game's link back.
+      - use: CR_CLOSE_DOCKED
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', value: '${cr_finish}'}
+        say: The test makes sure the game's link is back.
+
+  # The compare's output 1 (one of the two routes into the departure) sent elsewhere. A fixed reason.
+  - id: refused-departure-route-changed
+    row: UNDOCK-07
+    title: When another mod sent the game's route into the departure elsewhere, Esc in the Citadel's close-up only zooms out
+    say: The test sends one of the game's two routes into the departure scene somewhere else, in memory only, as a mod that removes the departure would. You press Esc in the Citadel's close-up. The mod respects that, does not leave the dock, and the map just zooms out.
+    steps:
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: UndockingScene.BioSeqAct_SetStreamingState_4}}
+        say: The game's route into the departure is in place before the test.
+      - live_set: {object: '${undock_r1}', property: 'OutputLinks[1].Links[0].LinkedOp', value: '${cr_finish}'}
+        say: The test sends that route to the end of the scene instead, in memory only. The test puts it back before the map closes.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: UndockRefusal}, expect: 'another mod changed the departure (UndockingScene.SeqCond_CompareInt_0 output 1)', timeout: 5, poll: 0.1}
+        say: The mod sees that another mod changed the departure and will not leave the dock.
+      - use: {macro: CR_REFUSED_ZOOM, with: {cr_why: 'another mod changed the departure \(UndockingScene\.SeqCond_CompareInt_0 output 1\)'}}
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The mod left the other mod's change as it was.
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The game link the departure would borrow is still the game's own.
+      - assert_plot: {int: {45: 10101}}
+        say: The game's record of the Normandy's last place is unchanged.
+      - live_set: {object: '${undock_r1}', property: 'OutputLinks[1].Links[0].LinkedOp', value: '${cr_leave}'}
+        say: The test puts the game's route back.
+      - use: CR_CLOSE_DOCKED
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${undock_r1}', property: 'OutputLinks[1].Links[0].LinkedOp', value: '${cr_leave}'}
+        say: The test makes sure the game's route is back.
+
+  # The mod's own table names another level for the Citadel dock (in memory, on the director). A fixed reason. This is
+  # the guard against docked plot values while the Normandy is on another map.
+  - id: refused-wrong-dock-level
+    row: UNDOCK-07
+    title: When the game is not in the dock's own level, Esc in the Citadel's close-up only zooms out
+    say: The test makes the mod believe the Citadel dock belongs to another level, in memory only, as when the game shows a dock while the Normandy is somewhere else. You press Esc in the Citadel's close-up. The mod does not start a departure that could not play, says why, and the map just zooms out.
+    steps:
+      - live_get: {object: '${dir}', property: 'Docks[0].MapName', expect: BIOA_STA00}
+        say: The mod knows the Citadel dock by the Citadel's own level before the test.
+      - live_set: {object: '${dir}', property: 'Docks[0].MapName', value: BIOA_NOR00}
+        say: The test makes the mod's table name the Normandy's own level for the Citadel dock, in memory only. The test puts it back before the map closes.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: UndockRefusal}, expect: 'the persistent map is BIOA_STA00, the dock''s is BIOA_NOR00', timeout: 5, poll: 0.1}
+        say: The mod sees that the game is not in the dock's level and will not leave the dock.
+      - use: {macro: CR_REFUSED_ZOOM, with: {cr_why: 'the persistent map is BIOA_STA00, the dock''s is BIOA_NOR00'}}
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The first game link the departure would borrow is still the game's own.
+      - assert_plot: {int: {45: 10101}}
+        say: The game's record of the Normandy's last place is unchanged.
+      - live_set: {object: '${dir}', property: 'Docks[0].MapName', value: BIOA_STA00}
+        say: The test puts the mod's table back.
+      - use: CR_CLOSE_DOCKED
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_set: {object: '${dir}', property: 'Docks[0].MapName', value: BIOA_STA00}
+        say: The test makes sure the mod's table is back.
+
+  # Int 45 (Previous_Active_World) differs from 13, so the map does not show the dock planet's own view
+  # (DockViewWhy): no Watching, and UndockRefusal stays empty. Plot change in memory only, put back before the close
+  # (UndockingScene reads 45 too) and by the file's restore.
+  - id: refused-previous-place-differs
+    row: UNDOCK-07
+    title: When the game's record of the Normandy's last place does not match the dock, Esc in the Citadel's close-up only zooms out
+    say: The test changes, in memory only, the game's record of where the Normandy was before, so it no longer matches the dock. You press Esc in the Citadel's close-up. The mod does not leave the dock, says what does not match, and the map just zooms out. The record is put back before the map closes.
+    steps:
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The game's records all name the Citadel before the test.
+      - plot: {int: {45: 10100}}
+        say: The test sets the record of the Normandy's last place to the Citadel's star system, in memory only. Nothing is saved, and the test puts it back before the map closes.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - assert_plot: {int: {13: 10101, 45: 10100, 105: 10101}}
+        say: The map opened at the Citadel up close, and the changed record is still in place.
+      - use: {macro: CR_REFUSED_ZOOM, with: {cr_why: 'Previous_Active_World 10100, Current_Galaxy_Viewing 10101, camera 10101 \(each must be 10101\)'}}
+      - assert_plot: {int: {45: 10100}}
+        say: The mod wrote nothing into the game's records.
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The first game link the departure would borrow is still the game's own.
+      - plot: {int: {45: 10101}}
+        say: The test puts the record back to the Citadel before the map closes.
+      - use: CR_CLOSE_DOCKED
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - plot: {int: {45: 10101}}
+        say: The test makes sure the record names the Citadel again.
+
+  # Conditional 791 (Normandy_Locked_Down) = !b3214 || (b3214 && b4388 && !b4392). Plot change in memory
+  # only, lifted before the close (so the airlock check sees the game's own state) and again by the file's restore.
+  - id: refused-lockdown
+    row: UNDOCK-07
+    title: While the Normandy is locked down, Esc in the Citadel's close-up only zooms out and the ship stays docked
+    say: The test puts the Normandy in lockdown, in memory only, as the story does at one point. You press Esc in the Citadel's close-up. The mod does not leave the dock, says why, and the map just zooms out. The lockdown is lifted again before the map closes.
+    steps:
+      - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+        say: The Normandy is not locked down before the test.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: false}
+        say: The game reads the Normandy as free to leave.
+      - plot: {bool: {4388: true}}
+        say: The test turns on the story flag that locks the Normandy down, in memory only. Nothing is saved, and the test turns it off again before the map closes.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
+        say: The game now reads the Normandy as locked down.
+      - live_call: {object: '${world}', function: CheckConditional, args: [1042, 0], expect: true}
+        say: The game still reads the Normandy as docked.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: UndockRefusal}, expect: 'conditional 791 (Normandy_Locked_Down) is true', timeout: 5, poll: 0.1}
+        say: The mod sees the lockdown and will not leave the dock.
+      - use: {macro: CR_REFUSED_ZOOM, with: {cr_why: 'conditional 791 \(Normandy_Locked_Down\) is true'}}
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The first game link the departure would borrow is still the game's own.
+      - assert_plot: {int: {45: 10101}}
+        say: The game's record of the Normandy's last place is unchanged.
+      - plot: {bool: {4388: false}}
+        say: The test lifts the lockdown again, before the map closes.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: false}
+        say: The game reads the Normandy as free to leave again.
+      - use: CR_CLOSE_DOCKED
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - plot: {bool: {4388: false}}
+        say: The test makes sure the lockdown is lifted.
+
+  # Right after refused-lockdown, with the same lockdown: the undock is refused (UndockRefusal), so Esc in the close-up
+  # only zooms out to the Widow system. Nothing here picks a cluster, so a broken build cannot leave the dock either.
+  - id: relay-refused-lockdown
+    row: RELAY-11
+    title: While the Normandy is locked down, the Widow relay refuses to take it anywhere
+    say: The test puts the Normandy in lockdown, in memory only, as the story does after Virmire. You zoom out of the Citadel, which stays docked, and put the cursor on the mass relay. The controller's A shows no jump. Enter and the controller's A each play the map's error sound, and the map stays in the Widow system, docked. The lockdown is lifted before the map closes.
+    steps:
+      - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+        say: The Normandy is not locked down before the test.
+      - plot: {bool: {4388: true}}
+        say: The test turns on the story flag that locks the Normandy down, in memory only. Nothing is saved.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
+        say: The game now reads the Normandy as locked down.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: UndockRefusal}, expect: 'conditional 791 (Normandy_Locked_Down) is true', timeout: 5, poll: 0.1}
+        say: The mod sees the lockdown and will not leave the dock.
+      - use: {macro: CR_REFUSED_ZOOM, with: {cr_why: 'conditional 791 \(Normandy_Locked_Down\) is true'}}
+      - snapshot: {name: rl_movie, object: '${relay_movie}', props: [ActivateCount]}
+        say: The test notes how many times the relay movie has played.
+      - use: HOVER_RELAY
+      - live_get: {object: '${dir}', property: RelayText, expect: {ne: ''}}
+        save_as: rl_relay_text
+        say: The mod has its words for the relay's button.
+      # UpdateEnterButton gives the relay no label while TravelLockWhy() says no, and UpdatePadPrompt writes no prompt.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_None, EBS_Hidden, EBS_FadingOut]}}
+            - {get: {object: '${dir}', property: ShownLabel}, expect: {ne: '${rl_relay_text}'}}
+            - {get: {object: '${dir}', property: bPadPromptSet}, expect: false}
+          stable: 0.5
+          timeout: 3
+          poll: 0.1
+        say: With the cursor on the relay, the mod's Enter button stays hidden and does not offer Plot Mass Relay Jump, and the controller's A does not read Plot Mass Relay Jump either.
+      - live_call: {object: '${panel}', function: GetVariableString, args: [_root.gmnEnter.backBtn.buttonText.text.text], expect: {ne: '${rl_relay_text}'}}
+        say: The button's text on screen does not hold the relay's words.
+      # The control: the same hover without the lockdown offers the jump, by the button in mouse mode and by the
+      # controller's A prompt in either mode, so the hidden button above came from the lockdown.
+      - plot: {bool: {4388: false}}
+        say: For a moment the test lifts the lockdown, in memory only, with the cursor still on the relay.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bPadPromptSet}, expect: true}
+            - any:
+                - all:
+                    - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_Shown, EBS_Hover]}}
+                    - {get: {object: '${dir}', property: ShownLabel}, expect: '${rl_relay_text}'}
+                - {get: {object: '${panel}', property: bUsingGamepad}, expect: true}
+          timeout: 3
+          poll: 0.05
+        say: Without the lockdown the relay offers its jump at once, on the controller's A and, in mouse mode, on the Enter button.
+      - plot: {bool: {4388: true}}
+        say: The test turns the lockdown on again.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
+        say: The game reads the Normandy as locked down again.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_None, EBS_Hidden, EBS_FadingOut]}}
+            - {get: {object: '${dir}', property: bPadPromptSet}, expect: false}
+          stable: 0.5
+          timeout: 3
+          poll: 0.1
+        say: The offer goes away again with the lockdown, on the button and on the controller's A.
+      - mark: lockpress
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until:
+          log: {regex: 'Travel refused \(relay press, [^)]*\): conditional 791 \(Normandy_Locked_Down\) is true', since: 'mark:lockpress'}
+          expect: 1
+          timeout: 3
+          poll: 0.05
+        say: Enter on the relay is refused because of the lockdown.
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until:
+          log: {regex: 'Travel refused \(relay press, [^)]*\): conditional 791 \(Normandy_Locked_Down\) is true', since: 'mark:lockpress'}
+          expect: 2
+          timeout: 3
+          poll: 0.05
+        say: The controller's A is refused too.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+            - {get: {object: '${dir}', property: Gate}, expect: G_RelayHover}
+          stable: 2
+          timeout: 5
+          poll: 0.1
+        say: For two seconds the map stays over the Widow system with the cursor on the relay, and no relay trip starts.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:lockpress', errors: false, regex: 'Trip: RT_None -> RT_Rising', expect: 0}
+        say: The map never pulled out toward the galaxy.
+      - assert_log: {since: 'mark:lockpress', errors: false, regex: '${travel_signs}', expect: 0}
+        say: Nobody travelled.
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The game still places the Normandy docked at the Citadel.
+      - compare: {snapshot: cr_pause_count}
+        say: The map did not pause for a travel.
+      - compare: {snapshot: cr_leave_count}
+        say: The departure did not start.
+      - compare: {snapshot: rl_movie}
+        say: No relay movie played.
+      - use: {macro: RING_AT, with: {dx: -60, dy: 45}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: bRelayHovered}, expect: false}
+            - {get: {object: '${dir}', property: Gate}, expect: G_SystemClose}
+          timeout: 6
+          poll: 0.1
+        say: The cursor moves off the relay, where Esc closes the map.
+      - plot: {bool: {4388: false}}
+        say: The test lifts the lockdown again, before the map closes.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: false}
+        say: The game reads the Normandy as free to leave again.
+      - use: CR_CLOSE_DOCKED
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - plot: {bool: {4388: false}}
+        say: The test makes sure the lockdown is lifted.
+
+  # In the undock test rounds of 2026-12-04, Enter, the controller's A, a posted E and the controller's Y did nothing in
+  # the docked planet view (the game hides and refuses Land at the dock the ship is in). B is not pressed: B, like Esc,
+  # is the zoom out that leaves the dock.
+  - id: other-inputs-stay-docked
+    row: UNDOCK-06
+    title: Enter, the controller's A, the E key and the controller's Y do nothing in the Citadel's close-up while docked
+    say: You press Enter, then the controller's A, then E, then the controller's Y, while the map shows the Citadel up close at the dock. None of them does anything. The map stays on the Citadel, the Normandy stays docked, and no level loads. B is not pressed, because B, like Esc, is the zoom out that leaves the dock.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod is ready to leave the dock if the player zooms out.
+      - mark: inputs
+        say: The test notes where the game's logs are now, before the first key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - use: CR_STILL_AT_DOCK
+      - use: {macro: PAD, with: {button: A}}
+      - use: CR_STILL_AT_DOCK
+      - use: {macro: PRESS, with: {key: e}}
+      - use: CR_STILL_AT_DOCK
+      - use: {macro: PAD, with: {button: Y}}
+      - use: CR_STILL_AT_DOCK
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:inputs', errors: false, regex: 'Undock: ', expect: 0}
+        say: None of the four changed anything about the dock.
+      - assert_log: {since: 'mark:inputs', errors: false, regex: 'Map opened at level ', expect: 0}
+        say: The map did not close and open again.
+      - assert: {status: map, expect: BIOA_STA00}
+        say: The game is still at the Citadel. No level loaded.
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The game still places the Normandy docked at the Citadel.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 10101}
+        say: The map's camera is still on the Citadel.
+      - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableString, args: [_root.guiLevel], expect: planet}
+        say: The map's screen is still in its planet view.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Reads only. 30-citadel-dock starts from this state and plays the real departure.
+  - id: dock-as-it-was
+    row: UNDOCK-07
+    title: After all these tries the Normandy is still docked at the Citadel, no departure ever started, and everything the tests changed is back
+    say: After all the tries above, the Normandy is still docked at the Citadel, the map is closed, Shepard stands by the map console, no departure ever started, and every game link, story flag and option the tests changed is back as it was. The next file plays the real departure from here.
+    steps:
+      - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+        say: The galaxy map is closed.
+      - assert: {status: map, expect: BIOA_STA00}
+        say: The game is still at the Citadel.
+      - assert_plot: {int: {13: 10101, 45: 10101, 105: 10101}}
+        say: The game places the Normandy docked at the Citadel.
+      - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+        say: The Normandy is not locked down.
+      - live_call: {object: '${world}', function: CheckConditional, args: [1042, 0], expect: true}
+        say: The game reads the Normandy as docked.
+      - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: false}
+        say: The game reads the Normandy as free to leave.
+      - live_get: {object: '${dir}', property: Undock, expect: UD_None}
+        say: The mod is not leaving any dock.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+        say: The mod keeps no spot, so the next opening shows the Citadel up close.
+      - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
+        say: The option to leave the dock with a zoom out is on.
+      - live_get: {object: '${dir}', property: 'Docks[0].MapName', expect: BIOA_STA00}
+        say: The mod's table names the Citadel's own level for the Citadel dock.
+      - live_get: {object: '${cr_travel_event}', property: bEnabled, expect: true}
+        say: The map's travel event is switched on.
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The first game link the departure borrows is the game's own.
+      - live_get: {object: '${undock_r2}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: TravelScene.SeqAct_FinishSequence_0}}
+        say: The second one is the game's own.
+      - live_get: {object: '${undock_r3}', property: 'OutputLinks[0].Links[0].LinkedOp', expect: {contains: GalaxyMap.TransitionEvents}}
+        say: The third one is the game's own.
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: UndockingScene.BioSeqAct_SetStreamingState_4}}
+        say: The game's route into the departure is in place.
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[3].Links[0].LinkedOp', expect: {contains: UndockingScene.BioSeqAct_SetStreamingState_4}}
+        say: The game's other route into the departure is in place too.
+      - assert: {distance: {a: player, b: '${station}', axis: xy}, expect: {max: 300}}
+        say: Shepard stands by the galaxy map's console in the Normandy.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: file, errors: false, regex: 'Undock: UD_\w+ -> UD_Sent ', expect: 0}
+        say: No departure was sent during this whole file.
+      - assert_log: {since: file, errors: false, regex: 'Undock: link R\d', expect: 0}
+        say: The mod never borrowed one of its departure links during this whole file.
+      # proven in game 2026-12-07 (was inferred): see the setup's snapshots.
+      - compare: {snapshot: cr_leave_at_start}
+        say: The game's departure scene never started during this file.
+      # proven in game 2026-12-07 (was inferred): see the setup's snapshots.
+      - compare: {snapshot: cr_pause_at_start}
+        say: The map never paused for a travel during this file.
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

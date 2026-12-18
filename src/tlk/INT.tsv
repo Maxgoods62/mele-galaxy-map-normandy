@@ -25,7 +25,7 @@
 # 74220020 held "(default)" in v1.3 and earlier. 74220029 holds that word now, with its number. The id is retired:
 # no file has it, and no new string may take it.
 74220021	Current
-74220022	Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie. The same for every save.
+74220022	Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie and size. The same for every save.
 74220023	Flight sound volume
 74220024	How loud the ship's flight sound is on the galaxy map, at both levels: the whoosh, the engine and the drive. 0% turns it off.
 # The Enter button on the galaxy map: Mass Effect 2's own words in every language (LE2's strings 136218,
@@ -42,3 +42,19 @@
 74220031	Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it.
 74220032	On
 74220033	Off
+# The mass relay: its banner, in system view and under its system's banner at cluster level, and the Enter
+# button on it. Mass Effect 2's own words in every language (LE2's strings 314183 and 260724).
+74220034	Mass Relay
+74220035	Plot Mass Relay Jump
+# The mass relay size row of the settings page: its name and its description. Its value and steps are 74220028 and
+# 74220029.
+74220036	Mass relay size
+74220037	Size of the mass relay in system view.
+# Mission lines: the settings row's name and its description (its value is 74220032 or 74220033), and the last box
+# of a stack of mission lines on the galaxy map when more missions wait there than the stack shows (74220072: {0} is
+# how many more, digits only, which the code puts in). The lines themselves are the game's own journal titles and
+# names, so they need no strings here. 74220073 to 74220079 are kept free for them. Languages nobody has translated
+# hold the English text.
+74220070	Mission lines
+74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
+74220072	+{0} more

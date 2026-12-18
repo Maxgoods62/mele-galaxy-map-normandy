@@ -1,0 +1,456 @@
+# Alt+Tab during the Normandy's departure from Noveria (developer save 99, loaded by e2e.py at the game's start, in its
+# own game start "focus": this file runs alone there). It starts docked at Noveria with the map closed and ends undocked
+# over the Pax system (plot ints 13 and 45 = 80100) with the map closed and a spot kept in Pax's system view.
+# Use cases: UNDOCK-16 (Alt+Tab during the departure), with UNDOCK-02's end state, then ROBUST-01.
+#
+# How the test makes an Alt+Tab. LE1 holds itself when its window loses the focus: BioWorldInfo.Tick sets bPlayersOnly
+# and m_bPausedByFocusLoss when !HasFocus() and the game mode's CanPause() is true, and takes both back when the focus
+# returns. HasFocus compares the game thread's focus window (user32 GetFocus) with the game window. The runner keeps
+# MeleBridge's keep_ticking on, which stops that hold, so the file turns it off ("keep_ticking: off") around each
+# Alt+Tab, and a focus helper outside the runner moves the focus for real. It follows the run's progress.log: on a step
+# named focus-away it minimizes the game window, as an Alt+Tab out of a full-screen game does (first bringing the window
+# to the front when it is not the foreground one, since a window that never had the focus can read focused while
+# minimized); on a step named focus-back it restores the window and makes it the foreground window, as a click on it
+# does. It logs each change it sees (GetForegroundWindow, IsIconic) with the time on the clock DebugLogger writes.
+# Nothing else in the runner moves the focus, and an unattended run does not either: on 2026-12-18 the game came up in
+# front in 8 of its 9 starts. Each FOCUS_AWAY and FOCUS_BACK waits for the game's own HasFocus (a direct call) to
+# change, so a run without the helper fails at the first one (a control run without it on 2026-12-18 failed both Alt+Tab
+# checks there). The first check proves the hold: on foot (SFXGameModeDefault, whose bAllowPauseMenu makes CanPause()
+# true) the game must take its hold within 5 s of the focus loss, and end it itself when the focus comes back, with
+# keep_ticking still off. What a real Alt+Tab does beyond the focus and the minimize (the keys themselves, the sound) is
+# not covered. Pictures are taken only with the window back: a minimized window cannot be copied, and the runner's
+# fallback, the game's own screenshot, then copies the Kismet Logger's console window instead (seen on 2026-12-18).
+#
+# What the game's code says happens during the departure (SFXGame read 2026-12-18): no hold at all. The departure plays
+# in cinematic mode: GalaxyMap.BioSeqAct_BioToggleCinematicMode_6 and DockingLeave's _1 enable game mode 6, as
+# bCinematicInputMode is true by default, and SFXGameModeBase.CanPause() is false there (SFXGameModeCinematic leaves
+# bAllowPauseMenu false). At the scene's end DockingLeave's toggle _0 turns cinematic mode off and calls
+# BioWorldInfo.StartNoBrowserWheelTimer (1 s of CanPause() false), which covers the 25 ms until the map's Resume
+# (BioSeqAct_PauseGalaxyMap_6), and the galaxy mode refuses the hold too. So the scene should play on with the window
+# away and the map come back on time, while the keep_ticking switch is still off. The steps that say so are optional
+# (# inferred): they all held in the first run with real Alt+Tabs (2026-12-18), and stay optional until a second run
+# agrees. The hard ones are the outcome, whatever the game did: one departure, undocked over Pax, the three
+# borrowed links back (EndUndock, UndockLink), the departure's black taken off, the map usable, no failure line.
+#
+# Two Alt+Tabs in the one departure a game start allows. The early one goes away from a second into the scene and comes
+# back about four seconds later, both while the scene plays. The late one goes away about three seconds before the
+# scene's end and comes back five seconds later, right after the map's return: its loss falls inside the scene, its
+# return just after it. The departure's Matinee times both by its Position: ${fd_scene}, InterpLength 16.3 s (read from
+# BIOA_ICE20_01leave_DSG.pcc with export_get on 2026-12-18; the Kismet logs of every earlier departure name that path).
+# The director's Undock state is the fallback of each wait (UpdateUndock: UD_Away until UndockDone, then UD_None), and
+# hard reads right after each focus change (Undock still UD_Away) and the log marks check that each one fell where it
+# should. keep_ticking stays off from the first loss to the last return, so only the game itself could hold or free it.
+# Seen in the 2026-12-14 noveria run: the fire 13 ms before UD_Away, the scene's Matinee 0.11 s after the map's pause,
+# its end 16.3 s later, the Resume 25 ms after that, UD_None 16.4 s after the fire.
+#
+# Changes: only the departure, and GMN_NO_SAVE's dry run. The mission lines keep the profile's setting (off by default),
+# as in 10-noveria-dock. No save, no profile write, no career load.
+suite: gmn
+id: 28-focus-departure
+title: Alt+Tab during the Normandy's departure from Noveria
+say: What happens when you Alt+Tab out of the game while the Normandy's departure scene plays at Noveria, once early in the scene and once just before the galaxy map comes back. The departure still plays once, the map comes back over the Pax system with the ship out of the dock and no black screen, and the map works as usual afterwards.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  # The departure scene's Matinee in Noveria's departure level (UndockingScene streams it in; Docks' DepartureLevel).
+  fd_scene: BIOA_ICE20_01leave_DSG.TheWorld.PersistentLevel.Main_Sequence.DockingLeave.ANIMCUTSCENE_ICE_20_A_FlyByC.SeqAct_Interp_0
+  # The director's line when the map is back from the departure (UpdateUndock's UndockDone branch).
+  fd_returned: 'Undock: UD_Away -> UD_None \(undocked: Active_World 80100, Previous_Active_World 80100, '
+  # KismetLogger lines of one departure, in this order in every earlier departure (2026-12-14 noveria run): the map's
+  # pause (UndockMark 0), the departure level's streaming (mark 1, the point of no return), the scene's Matinee, the
+  # black that ends the scene, TravelScene's black-off (mark 2, reached through link R2) and the map's Resume (mark 4).
+  fd_k_pause: GalaxyMap.BioSeqAct_PauseGalaxyMap_0 Pause
+  fd_k_leave: UndockingScene.BioSeqAct_SetStreamingState_4
+  fd_k_scene: ANIMCUTSCENE_ICE_20_A_FlyByC.SeqAct_Interp_0 Play
+  fd_k_black_on: DockingLeave.BioSeqAct_BlackScreen_0
+  fd_k_black_off: TravelScene.BioSeqAct_BlackScreen_2
+  fd_k_resume: GalaxyMap.BioSeqAct_PauseGalaxyMap_6 Resume
+  # Lines that would mean the departure went another way than the game's own (EndUndock, RevertUndock, UpdateUndock,
+  # UndockInactive): none shows in a normal departure. The failure lines are in gmn_failed already.
+  fd_odd: 'Undock: (still away |the map is active before the departure|Active_World kept at |the departure did not start|link R\d kept|.*; plot left as it is)'
+
+macros:
+  # A real Alt+Tab, made by the focus helper outside the runner (see the header). The step named focus-away is the
+  # helper's cue; the wait after it asks the game itself, by the same native call its focus hold makes
+  # (BioWorldInfo.HasFocus), so without the helper nothing takes the focus and the check fails there.
+  FOCUS_AWAY:
+    - status: {}
+      name: focus-away
+      say: The test notes the game's state, and its helper outside the game takes the focus from the game window, as an Alt+Tab out of the game does. The helper minimizes the game window.
+    - wait_until: {call: {object: '${world}', function: HasFocus}, expect: false, timeout: 5, poll: 0.05}
+      say: The game itself reports that its window has lost the focus. If no helper ran, nothing took the focus and the check fails here.
+
+  # The click back into the game: the helper restores the window and makes it the foreground window. Harmless when the
+  # window already has the focus.
+  FOCUS_BACK:
+    - status: {}
+      name: focus-back
+      say: The test notes the game's state, and its helper gives the focus back to the game window, as a click on it does. The helper restores the window and brings it to the front.
+    - wait_until: {call: {object: '${world}', function: HasFocus}, expect: true, timeout: 8, poll: 0.05}
+      say: The game itself reports that its window has the focus again.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is at Port Hanshan on Noveria, where test save 99 starts.
+  - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+    say: The game places the Normandy docked at Noveria, as test save 99 does.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The Normandy is not locked down, so it is free to leave the dock.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: Undock, expect: UD_None}
+    say: The mod is not in the middle of a departure.
+  - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
+    say: The option to leave the dock with a zoom out is on, as it is by default.
+  - assert: {status: keepTicking, expect: true}
+    say: As in every test, the game keeps running while its window is in the background.
+  - assert: {status: bPlayersOnly, expect: false}
+    say: No menu holds the game.
+  - assert: {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+    say: Pause Anytime does not hold the game either.
+  - use: GMN_NO_SAVE
+
+checks:
+  # The footing of the checks after it (BioWorldInfo.Tick on foot, CanPause() true in the default game mode). No map,
+  # no mod code involved, apart from the director's tick at the end.
+  - id: alt-tab-holds-the-game-on-foot
+    row: UNDOCK-16
+    title: After a real Alt+Tab the game holds itself on foot, and ends that hold by itself when its window has the focus again
+    say: Before the departure, the test checks that its Alt+Tab is real. On the Normandy it takes the focus from the game window, as an Alt+Tab out of the game does, and the game holds itself, as it always does then. Then it gives the focus back, as a click on the window does, and the game ends its hold by itself, and the game and the mod run on. If the focus never moves, this check fails; that says nothing about the mod.
+    steps:
+      - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+        say: The galaxy map is closed, so Shepard is on foot on the Normandy, where an Alt+Tab holds the game.
+      - assert: {status: bPlayersOnly, expect: false}
+        say: Nothing holds the game now.
+      - keep_ticking: off
+        say: The test stops keeping the game running in the background, so the game behaves as it does for a player.
+      - assert: {status: keepTicking, expect: false}
+        say: The test no longer keeps the game running.
+      - use: FOCUS_AWAY
+      - wait_until: {status: pausedByFocusLoss, expect: true, timeout: 5, poll: 0.1}
+        say: Within five seconds the game holds itself, as it does when you Alt+Tab out.
+      - assert: {status: bPlayersOnly, expect: true}
+        say: Only the player's own updates run, and the rest of the world stands still.
+      - sleep: 2
+        say: The test stays away two seconds.
+      - assert:
+          all:
+            - {status: pausedByFocusLoss, expect: true}
+            - {call: {object: '${world}', function: HasFocus}, expect: false}
+        say: The game still holds itself, its window still away.
+      - use: FOCUS_BACK
+      - wait_until:
+          all:
+            - {status: pausedByFocusLoss, expect: false}
+            - {status: bPlayersOnly, expect: false}
+          stable: 0.5
+          timeout: 5
+          poll: 0.1
+        say: With its window back in front, the game ends its hold by itself.
+      - assert: {status: keepTicking, expect: false}
+        say: The test's aid was still off, so the game itself ended the hold.
+      - keep_ticking: on
+        say: The test keeps the game running in the background again, as in every other check.
+      - live_get: {object: '${dir}', property: TickCount}
+        save_as: fd_ticks
+        say: The test reads how many frames the mod's helper has run so far.
+      - sleep: 1
+        say: The test waits one second.
+      - live_get: {object: '${dir}', property: TickCount, expect: {gt: '${fd_ticks}'}}
+        say: The mod's helper ran more frames in that second, so it runs again too.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: FOCUS_BACK
+
+  # The departure is UNDOCK-02's (10-noveria-dock): Esc in the close-up, FireUndock on the zoom's first tick, the map's
+  # Kismet pause (UD_Away), the scene, the Resume, UD_None. Two real Alt+Tabs land inside it (see the header), with
+  # keep_ticking off from the first focus loss to the last return. A hard read right after each change shows where it
+  # fell (Undock still UD_Away: the scene still plays), and the marks prove it against the log: early_back after the
+  # first return and late_gone after the second loss (the map's return must come after both), late_back before the
+  # second return (the map's return should come before it, inferred). The keys go in with keep_ticking on, as in every
+  # other file.
+  - id: alt-tab-during-departure
+    row: UNDOCK-16, UNDOCK-02
+    title: Alt+Tab twice during the Noveria departure, early and just before the map returns, still gives one departure and the map back over Pax, undocked and usable
+    say: You press Esc in Noveria's close-up and the Normandy's departure scene plays. A second into the scene you Alt+Tab out for about four seconds, and come back while the scene still plays. About three seconds before the scene ends you Alt+Tab out again, and come back only after the map is back. The departure plays once, the map comes back over the Pax system with the ship out of the dock, the black at the end of the scene is taken off, the game links the mod borrowed for the departure are the game's own again, the ship flies where you point, and X closes the map with the airlock locked. The mod reports nothing that failed.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod is ready to leave the dock if the player zooms out.
+      - use: AUTOSAVE_OPEN_DONE
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: The game still places the Normandy docked at Noveria, so a zoom out leaves the dock.
+      - snapshot: {name: fd_relay_movie, object: '${relay_movie}', props: [ActivateCount]}
+        say: The test notes how many times the mass relay movie has played.
+      - mark: press
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until:
+          log: {regex: 'Undock: UD_Sent -> UD_Away \(', since: 'mark:press'}
+          expect: 1
+          timeout: 10
+          poll: 0.1
+        say: The departure starts, and the map hands over to the game's departure scene.
+      # inferred: the scene's Matinee Position was first read live on 2026-12-18, in one run (the path and InterpLength
+      # 16.3 s are from the package and the Kismet logs). If it is not readable, the first Alt+Tab starts about 5 s into
+      # the scene instead.
+      - wait_until:
+          any:
+            - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+            - {get: {object: '${fd_scene}', property: Position}, expect: {min: 1.0}}
+          timeout: 5
+          poll: 0.1
+        optional: true
+        say: The departure scene has played its first second.
+      - keep_ticking: off
+        say: 'First Alt+Tab, early in the scene: the test stops keeping the game running in the background, so the game behaves as it does for a player.'
+      - assert: {status: keepTicking, expect: false}
+        say: The test no longer keeps the game running.
+      - use: FOCUS_AWAY
+      - mark: early_gone
+        say: The test notes where the game's logs are now, with the game window away.
+      - live_get: {object: '${dir}', property: Undock, expect: UD_Away}
+        say: The departure was still playing when the window lost the focus, and the mod waits for its end.
+      # inferred: see the Matinee above.
+      - live_get: {object: '${fd_scene}', property: Position}
+        save_as: fd_pos_early
+        optional: true
+        say: The test reads how far the departure scene has played.
+      - sleep: 3
+        say: The test stays away three more seconds.
+      # inferred: CanPause() is false in cinematic mode (SFXGameModeBase.CanPause, bAllowPauseMenu), so LE1 takes no
+      # hold during the scene; never seen in game.
+      - assert: {status: pausedByFocusLoss, expect: false}
+        optional: true
+        say: The game does not hold itself during the scene, since Alt+Tab never holds the game in a cinematic scene.
+      # inferred: as above.
+      - live_get: {object: '${fd_scene}', property: Position, expect: {gt: '${fd_pos_early}'}}
+        optional: true
+        say: The departure scene went on playing while the game window was away.
+      - status: {}
+        save_as: fd_away_early
+        say: The test records the game's state while its window is away.
+      - assert: {call: {object: '${world}', function: HasFocus}, expect: false}
+        say: The game window was away all that time.
+      - use: FOCUS_BACK
+      - mark: early_back
+        say: The test notes where the game's logs are now, with the game window back.
+      - live_get: {object: '${dir}', property: Undock, expect: UD_Away}
+        say: The departure scene was still playing when the window had the focus again.
+      - assert: {status: pausedByFocusLoss, expect: false}
+        say: Nothing holds the game after the click back.
+      - sleep: 0.5
+        say: The test gives the game window a moment to draw again.
+      - screenshot: departure-scene-after-first-return
+        say: A picture of the departure scene right after the first Alt+Tab, the game window back in front.
+      # The fallback ends the wait when the map is back (UndockDone); the reads and log checks after the second focus
+      # loss then fail, since it no longer fell inside the scene.
+      - wait_until:
+          any:
+            - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+            - {get: {object: '${fd_scene}', property: Position}, expect: {min: 13.3}}
+          timeout: 40
+          poll: 0.1
+        say: The test waits until about three seconds before the departure scene ends (it lasts 16.3 seconds).
+      - use: FOCUS_AWAY
+      - mark: late_gone
+        say: The test notes where the game's logs are now, with the game window away again.
+      - live_get: {object: '${dir}', property: Undock, expect: UD_Away}
+        say: The departure scene was still playing when the window lost the focus the second time, just before the map's return.
+      - sleep: 5
+        say: The test stays away five seconds, past the moment the map should come back (about three seconds after this Alt+Tab).
+      # inferred: the scene's end turns cinematic mode off with StartNoBrowserWheelTimer (1 s of CanPause() false), the
+      # map's Resume comes 25 ms later, and the galaxy mode's CanPause() is false too; never seen in game.
+      - assert: {status: pausedByFocusLoss, expect: false}
+        optional: true
+        say: The game did not hold itself at the end of the scene or when the map came back.
+      - status: {}
+        save_as: fd_away_late
+        say: The test records the game's state while its window is away.
+      - assert: {call: {object: '${world}', function: HasFocus}, expect: false}
+        say: The game window was still away after those five seconds.
+      - mark: late_back
+        say: The test notes where the game's logs are now, just before it comes back.
+      - use: FOCUS_BACK
+      - assert: {status: keepTicking, expect: false}
+        say: The test's aid stayed off from the first Alt+Tab to here, so only the game itself could have held the departure or the map.
+      - assert: {status: pausedByFocusLoss, expect: false}
+        say: Nothing holds the game after the click back.
+      - keep_ticking: on
+        say: The test keeps the game running in the background again for the rest of the check.
+      - wait_until:
+          log: {regex: '${fd_returned}', since: 'mark:press'}
+          expect: 1
+          timeout: 40
+          poll: 0.5
+        say: The departure ends and the map comes back with the ship out of the dock.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:early_back', errors: false, regex: '${fd_returned}', expect: 1}
+        say: The map came back after you returned from the first Alt+Tab, so that one ended inside the scene.
+      - assert_log: {since: 'mark:late_gone', errors: false, regex: '${fd_returned}', expect: 1}
+        say: The map came back after the window lost the focus the second time, so that loss fell just before the map's return.
+      # inferred: no hold at the scene's end (see above); a hold would bring the map back only after the click back.
+      - assert_log: {since: 'mark:late_back', errors: false, regex: '${fd_returned}', expect: 0}
+        optional: true
+        say: The map came back while the game window was still away. The game did not wait for you.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:press'
+          errors: false
+          order:
+            - 'Undock: link R1 UndockingScene\.SeqCond_CompareInt_0 output 2: SeqAct_FinishSequence_0 -> BioSeqAct_SetStreamingState_4 \('
+            - 'Undock: link R2 TravelScene\.SeqCond_CompareInt_0 output 2: SeqAct_FinishSequence_0 -> BioSeqAct_BlackScreen_2 \('
+            - 'Undock: link R3 GalaxyMap\.SeqAct_SetInt_0 output 0: TransitionEvents -> BioSeqAct_BioToggleCinematicMode_7 \('
+            - 'Undock: UD_Watching -> UD_Sent \((the player''s zoom out of the dock planet''s view|the zoom out ended before a tick saw it): Active_World 80101 -> 80100, '
+            - 'Undock: UD_Sent -> UD_Away \('
+            - '${fd_returned}'
+            - 'Undock: link R1 UndockingScene\.SeqCond_CompareInt_0 output 2: BioSeqAct_SetStreamingState_4 -> SeqAct_FinishSequence_0 \(undocked: '
+            - 'Undock: link R3 GalaxyMap\.SeqAct_SetInt_0 output 0: BioSeqAct_BioToggleCinematicMode_7 -> TransitionEvents \(undocked: '
+            - 'Undock: link R2 TravelScene\.SeqCond_CompareInt_0 output 2: BioSeqAct_BlackScreen_2 -> SeqAct_FinishSequence_0 \(undocked: '
+          only: 'Undock: (UD_|link R)'
+        say: 'One departure, the game''s way: the mod borrowed its three game links, the departure went through its three steps, and the mod gave the three links back, in that order, with no other change.'
+      - assert_log: {since: 'mark:press', errors: false, regex: '${fd_odd}', expect: 0}
+        say: The mod never saw the map come back early, never waited past its limit, and kept no borrowed link.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: '${fd_returned}', since: 'mark:press'}
+          expect: {min: 10, max: 45}
+          warn: {min: 15, max: 21}
+        say: The map is back 15 to 21 seconds after the key, as without an Alt+Tab (seen 16.5 to 17.5). Longer means the game waited for you. Outside 10 to 45 seconds is a failure.
+      # Seen in every departure's Kismet log (2026-12-14 noveria run).
+      - assert_kismet: {since: 'mark:press', order: ['${fd_k_pause}', '${fd_k_leave}', '${fd_k_scene}', '${fd_k_black_on}', '${fd_k_black_off}', '${fd_k_resume}']}
+        say: The game paused the map, started the departure, played its scene, put the black on at the scene's end, took it off again and brought the map back, in that order.
+      - assert_kismet: {since: 'mark:press', contains: '${fd_k_leave}', expect: 1}
+        say: The departure started once.
+      - assert_kismet: {since: 'mark:press', contains: '${fd_k_scene}', expect: 1}
+        say: The departure scene played once.
+      - assert_kismet: {since: 'mark:press', contains: '${fd_k_black_off}', expect: 1}
+        say: The black at the end of the scene was taken off once.
+      - assert_kismet: {since: 'mark:press', contains: '${fd_k_resume}', expect: 1}
+        say: The map came back once.
+      # inferred: TravelScene's BlackScreen_2 takes the black off at once (MassEffectGuiManager.RemoveBlackScreen
+      # clears the handler) or at the end of a fade; never read live.
+      - wait_until: {get: {object: '${gui}', property: m_oBlackScreenHandler}, expect: {null: true}, timeout: 5, poll: 0.1}
+        optional: true
+        say: No black screen is left over the map.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The game now places the Normandy in the Pax system, out of the dock.
+      - assert_plot: {int: {105: {in: [80100, 80101]}}}
+        say: The map's last viewed place is Noveria or the Pax system (the game keeps either after a departure).
+      # SAVE-06: 80101 to 80100 is the same system (int 13 / 100), so UpdateAutoSave arms no arrival.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'Autosave: AS_\w+ -> AS_Arrival ', expect: 0}
+        say: Leaving the dock made no arrival autosave, since the ship is still in the same star system.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
+        say: The map's camera is on the Pax system.
+      - live_get: {object: '${undock_r1}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: UndockingScene.SeqAct_FinishSequence_0}}
+        say: The first of the three game links the mod borrowed for the departure is the game's own again.
+      - live_get: {object: '${undock_r2}', property: 'OutputLinks[2].Links[0].LinkedOp', expect: {contains: TravelScene.SeqAct_FinishSequence_0}}
+        say: The second borrowed link is the game's own again.
+      - live_get: {object: '${undock_r3}', property: 'OutputLinks[0].Links[0].LinkedOp', expect: {contains: GalaxyMap.TransitionEvents}}
+        say: The third borrowed link is the game's own again.
+      - compare: {snapshot: fd_relay_movie}
+        say: No mass relay movie played, since leaving a dock is not a relay jump.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Back and Esc now close the map, as they do over any star system.
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}, timeout: 5, poll: 0.1}
+        say: The ring at the edge of the star system is up.
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod remembers where the ship was left on the map.
+      - screenshot: pax-system-after-alt-tabs
+        say: A picture of the Pax system right after the departure and its two Alt+Tabs.
+      - use: {macro: RING_AT, with: {dx: -100, dy: 60}}
+      - use: SHIP_ON_RING
+      - mark: close
+        say: The test notes where the game's logs are now, just before closing the map.
+      - use: PAD_X
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 5, poll: 0.05}
+        say: The map closes.
+      - wait_until: {kismet: {contains: '${airlock_locked}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+        say: The Normandy's airlock locks, because the ship is no longer docked.
+      - assert_kismet: {since: 'mark:press', contains: '${airlock_open}', expect: 0}
+        say: The airlock never opened since the key, so the game never took the ship for docked again.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy stays out in the Pax system after the map closes.
+      - assert_log: {since: check, errors: false, regex: 'Rendering thread exception', expect: 0}
+        say: The game logged no crash of its drawing thread during this check.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: FOCUS_BACK
+      - use: CLOSE_MAP
+
+  - id: map-works-after-alt-tab-departure
+    row: UNDOCK-16, SPOT-01, CLOSE-01
+    title: After the departure with its Alt+Tabs, the map opens again over Pax where the ship was left, offers no second departure, and Esc closes it
+    say: After that departure, you open the galaxy map again. It opens over the Pax system with the ship where you left it, the mod offers no second departure, and Esc closes the map at once. The game keeps running, with nothing left holding it.
+    steps:
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The game places the Normandy out in the Pax system, as the check before left it.
+      - assert: {status: pausedByFocusLoss, expect: false}
+        say: The game is not holding itself as after an Alt+Tab.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the ship back where it was left.
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_None, stable: 2, timeout: 5, poll: 0.1}
+        say: The mod does not offer to leave a dock, since the ship is already out.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Map opened at level 3, Active_World 80100$', expect: 1}
+        say: The map opened once, over the Pax system.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Undock: ', expect: 0}
+        say: The mod did nothing about a dock in this opening.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
+        say: The map's camera is on the Pax system.
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The ship is drawn.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here.
+      - screenshot: pax-system-reopened
+        say: A picture of the map opened again over the Pax system.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes at once.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Back \(BS_Other\) at G_SystemClose: the map closed', expect: 1}
+        say: The mod closed the map because of Esc, once.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: kept level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80100', expect: 1}
+        say: The mod remembers the ship's spot in the Pax system.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+            - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+            - {status: bPlayersOnly, expect: false}
+            - {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+          stable: 1
+          timeout: 5
+          poll: 0.25
+        say: The map is closed and the game runs, with no pause menu and nothing else holding it.
+      - live_get: {object: '${world}', property: TimeSeconds}
+        save_as: fd_time
+        say: The test reads the game's clock.
+      - sleep: 2
+        say: The test waits two seconds.
+      - live_get: {object: '${world}', property: TimeSeconds, expect: {gt: '${fd_time}'}}
+        say: The game's clock went on, so the world is not paused.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

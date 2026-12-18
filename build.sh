@@ -4,8 +4,9 @@
 # with ME3Tweaks Mod Manager, game closed.
 #   ./build.sh            build everything
 # Runs in WSL. The tools are Windows programs: lectool and mele-mcp are built from the toolkit (MELE_TOOLKIT) into
-# build/tools, vgmstream decodes the LE3 travel sound. Settings come from the environment or from build.env (not in
-# git, see build.env.example). Nothing is written outside build/ and dist/; the game files are only read.
+# build/tools, vgmstream decodes the LE3 travel sound. The build reads LE1, LE2 (the mass relay's flare sprites) and LE3.
+# Settings come from the environment or from build.env (not in git, see build.env.example). Nothing is written outside
+# build/ and dist/; the game files are only read.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -25,6 +26,8 @@ VGMSTREAM="${MELE_VGMSTREAM:-vgmstream-cli}"
 LE_DIR="${MELE_LE_DIR:?set MELE_LE_DIR to the Legendary Edition folder, as a Windows path}"
 LE1="$LE_DIR\\Game\\ME1\\BioGame\\CookedPCConsole"
 LE3="$LE_DIR\\Game\\ME3\\BioGame\\CookedPCConsole"
+# LE2's galaxy map, the copy LE2 loads (DLC_METR_Patch01's, mount 2000, over the base game's).
+LE2_MAP="$LE_DIR\\Game\\ME2\\BioGame\\DLC\\DLC_METR_Patch01\\CookedPCConsole\\BioA_Nor_103aGalaxyMap.pcc"
 BUILD="${MELE_BUILD:-build}"
 [[ "$BUILD" == /* ]] || BUILD="$HERE/$BUILD"
 BUILD="$(realpath -m "$BUILD")"
@@ -46,6 +49,19 @@ LOOP_B=634254545
 SR1_UINDEX=31
 # BioVFX_Env_Galaxymap.Particles.Normandy_Engine_Trails in LE3's BioA_Nor_203aGalaxyMap.pcc.
 TRAIL_UINDEX=757
+# The mass relay in system view (docs/ASSETS.md): LE1's relay model as the Normandy's flyby shows it,
+# BIOG_VEH_MassRelay.VEH_MassRelay_MDL in NOR10_01_DS2_Flyby_CIN.pcc; the hub glow of Ilos's relay,
+# BIOG_V_Cin_MassRelay.Particles.RingActivation in BIOA_LOS50_06_LAY.pcc, which becomes the rings that grow out of the
+# relay's core; and the material the galaxy maps of LE2 and LE3 draw those rings with,
+# BioVFX_Env_Galaxymap.Materials.02_rings_INST in LE3's BioA_Nor_203aGalaxyMap.pcc. Its flare's star rays and soft ring
+# are the pixels of two sprites of LE2's relay flare, in LE2_MAP.
+RELAY_BODY_UINDEX=86
+RELAY_GLOW_UINDEX=402
+RELAY_RINGS_MAT_UINDEX=293
+# The edge's arrow in system view: BioVFX_Env_Galaxymap.Meshes.Galaxy_Arrow in LE3's BioA_Nor_203aGalaxyMap.pcc.
+ARROW_UINDEX=825
+RELAY_RAYS=EffectsLensFlares.ME_Flare_Rays
+RELAY_RING=EffectsLensFlares.FX_ME2_Flare_SoftHalo_METR
 
 win() { wslpath -w "$1"; }
 die() { echo "build.sh: $*" >&2; exit 1; }
@@ -56,6 +72,8 @@ command -v "$VGMSTREAM" >/dev/null || die "$VGMSTREAM not found: set MELE_VGMSTR
 [[ -f "$TOOLKIT/tools/lectool/lectool.csproj" ]] || die "no toolkit at $TOOLKIT: set MELE_TOOLKIT to a mele-maxgoods-toolkit checkout"
 [[ -f "$TOOLKIT/tools/mele-mcp/external/LegendaryExplorer/LegendaryExplorer/LegendaryExplorerCore/LegendaryExplorerCore.csproj" ]] \
     || die "the toolkit's LEC submodule is missing: git -C '$TOOLKIT' submodule update --init"
+[[ -f "$(wslpath -u "$LE2_MAP" 2> /dev/null)" ]] \
+    || die "no $LE2_MAP: the mass relay's flare sprites come from Mass Effect 2's galaxy map, so the build needs LE2 installed in MELE_LE_DIR, beside LE1 and LE3"
 [[ -f "$TOOLKIT/tools/build-lib.sh" ]] || die "no $TOOLKIT/tools/build-lib.sh: update mele-maxgoods-toolkit"
 
 # A build that stops leaves no stamp: the old one goes now, and the new one is written last (step 9).
@@ -170,12 +188,94 @@ for k, v in zip(a[0::2], a[1::2]):
 print(json.dumps(out))' "$@"
 }
 
-# 1. Startup_MOD_GalaxyMapNormandy.pcc: the classes, loaded at startup through AutoLoad.ini.
+# nor10_tree <tree> <base.uc>[:<base.uc>...] <src.uc>...: classes that load with the Normandy, not at boot. The classes of
+# the sources (each file is named after its class) are compiled into a package of their own, under the Package export
+# <tree> (not forced), with forced copies of the startup classes they build on, <base.uc> (several joined by ":"), which
+# the game resolves to the startup package's classes, already in memory. That tree is copied into
+# GalaxyMapNormandy_NOR10.pcc (mele-mcp export_import), the level LE1CP's Sideloader loads with the Normandy, so the
+# director finds them as GalaxyMapNormandy_NOR10.<tree>.<class>. Then the level is checked (pkglist, pkgcheck): every
+# class of the tree is there and not forced; each base is a forced copy, and no other startup class is (the bases of
+# every tree so far count, NOR10_BASES): a tree that named the director or the relay would carry a copy of it; the
+# director's class is still only an import and its actor is still in the level; pkgcheck finds no error (the director's
+# class is an import of the startup package, which no game file holds). Work files in <build>/trees/<tree>. Prints the
+# tree's DataSize with its bases' copies, which loads with the Normandy only.
+NOR10_BASES=""
+nor10_tree() {
+    local tree="$1" work="$BUILD/trees/$1" nor10="$BUILD/GalaxyMapNormandy_NOR10.pcc" bases=() base_srcs=() srcs=() classes=()
+    local f c bad size
+    IFS=: read -r -a bases <<< "$2"
+    shift 2
+    for f in "${bases[@]}"; do
+        base_srcs+=("$(win "$f")")
+        NOR10_BASES="$NOR10_BASES $(basename "$f" .uc)"
+    done
+    for f in "$@"; do
+        srcs+=("$(win "$f")")
+        classes+=("$(basename "$f" .uc)")
+    done
+    (( ${#base_srcs[@]} > 0 && ${#srcs[@]} > 0 )) || die "nor10_tree $tree: no base or no source"
+    rm -rf "$work"
+    mkdir -p "$work"
+    lectool compileclass "$(win "$work/$tree.pcc")" "$tree" "${srcs[@]}" --pkg=GalaxyMapNormandy "${base_srcs[@]}" \
+        --unforce="$tree" --no-referencer
+    cp "$OUT" "$work/compile.txt"
+    for c in "${classes[@]}"; do
+        grep -qP "\tClass\t$tree\.$c\t" "$OUT" || die "the class $c did not compile into $tree (see $work/compile.txt)"
+    done
+    mcp export_import "$(json game LE1 sourcePackage "$(win "$work/$tree.pcc")" export "$tree" targetPackage "$(win "$nor10")")" \
+        > "$work/nor10-import.json" \
+        || { cat "$work/nor10-import.json" >&2; die "could not copy $tree into GalaxyMapNormandy_NOR10.pcc"; }
+    lectool pkglist "$(win "$nor10")"
+    cp "$OUT" "$work/nor10-pkglist.txt"
+    grep -qP "^[0-9]+\tPackage\t$tree\t-\t" "$OUT" || die "no $tree package (not forced) in GalaxyMapNormandy_NOR10.pcc"
+    for c in "${classes[@]}"; do
+        grep -qP "^[0-9]+\tClass\t$tree\.$c\t-\t" "$OUT" || die "no $tree.$c (not forced) in GalaxyMapNormandy_NOR10.pcc"
+    done
+    for f in "${bases[@]}"; do
+        c="$(basename "$f" .uc)"
+        grep -qP "^[0-9]+\tClass\tGalaxyMapNormandy\.$c\tF\t" "$OUT" \
+            || die "$c, a base of $tree, is not a forced copy in GalaxyMapNormandy_NOR10.pcc"
+    done
+    bad="$(awk -F'\t' -v ok=" $NOR10_BASES " '$1 > 0 && $2 == "Class" && $4 == "F" && index($3, "GalaxyMapNormandy.") == 1 \
+        && index(ok, " " substr($3, 19) " ") == 0 { printf "%s ", substr($3, 19) }' "$OUT")"
+    [[ -z "$bad" ]] || die "GalaxyMapNormandy_NOR10.pcc carries a copy of the startup class(es) $bad: a class of $tree names" \
+        "them; only a tree's bases may be copied (see $work/nor10-pkglist.txt)"
+    grep -qP '^[0-9]+\tGalaxyMapNormandyDirector\tTheWorld\.PersistentLevel\.GalaxyMapNormandyDirector_0\t' "$OUT" \
+        || die "the director actor is gone from GalaxyMapNormandy_NOR10.pcc"
+    grep -qP '^-[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyDirector$' "$OUT" \
+        || die "the director's class is no longer an import of GalaxyMapNormandy_NOR10.pcc"
+    size="$(awk -F'\t' -v t="$tree" -v b="$(printf ' %s' "${bases[@]##*/}" | sed 's/\.uc//g') " \
+        'function base(p,  n) { if (index(p, "GalaxyMapNormandy.") != 1) return 0; n = substr(p, 19); sub(/\..*/, "", n);
+            sub(/^Default__/, "", n); return index(b, " " n " ") > 0 }
+        $1 > 0 && ($3 == t || index($3, t ".") == 1 || base($3)) { s += $6 } END { print s + 0 }' "$OUT")"
+    MELE_LE_DIR="$LE_DIR" WSLENV="MELE_LE_DIR${WSLENV:+:$WSLENV}" "$MELE_LECTOOL_EXE" pkgcheck "$(win "$nor10")" \
+        --allow-import GalaxyMapNormandy.GalaxyMapNormandyDirector \
+        --allow-import GalaxyMapNormandy.Default__GalaxyMapNormandyDirector 2> /dev/null | tr -d '\r' > "$work/pkgcheck.txt" || true
+    cat "$work/pkgcheck.txt"
+    grep -qE '^pkgcheck .*, errors 0$' "$work/pkgcheck.txt" \
+        || die "pkgcheck of GalaxyMapNormandy_NOR10.pcc with $tree is not clean: see $work/pkgcheck.txt"
+    echo "$size" > "$work/datasize.txt"
+    echo "$tree: in GalaxyMapNormandy_NOR10.pcc, DataSize $size bytes with its bases' copies (loaded with the Normandy only)"
+}
+
+# 1. Startup_MOD_GalaxyMapNormandy.pcc: the classes, loaded at startup through AutoLoad.ini. GalaxyMapNormandyLinesBase is
+# what the director and the relay know of the mission lines (docs/how-it-works.md, "Mission lines"); the lines
+# themselves go into the level package (step 4b). Then the boot gate (workspace rule startup-memory): what the mod keeps
+# loaded from boot, the startup package's DataSize (pkglist column 6), must stay at most BOOT_MAX bytes.
 echo "== classes"
-lectool compileclass "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")" GalaxyMapNormandy \
-    "$(win "$HERE/src/GalaxyMapNormandySettings.uc")" "$(win "$HERE/src/GalaxyMapNormandyShipLight.uc")" \
-    "$(win "$HERE/src/GalaxyMapNormandyDirector.uc")"
+BOOT_MAX=300000
+STARTUP_SRCS=("$(win "$HERE/src/GalaxyMapNormandySettings.uc")" "$(win "$HERE/src/GalaxyMapNormandyShipLight.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyLinesBase.uc")" "$(win "$HERE/src/GalaxyMapNormandyRelay.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandySink.uc")" "$(win "$HERE/src/GalaxyMapNormandyDirector.uc")")
+lectool compileclass "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")" GalaxyMapNormandy "${STARTUP_SRCS[@]}"
 grep -E '^log:|\sClass\s' "$OUT" || true
+lectool pkglist "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")"
+cp "$OUT" "$BUILD/startup-pkglist.txt"
+BOOT="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
+echo "$BOOT" > "$BUILD/bootmem.txt"
+echo "boot: Startup_MOD_GalaxyMapNormandy.pcc DataSize $BOOT bytes, at most $BOOT_MAX (relay-placement 55bca1c: 252629)"
+(( BOOT <= BOOT_MAX )) || die "Startup_MOD_GalaxyMapNormandy.pcc keeps $BOOT bytes loaded from boot, over $BOOT_MAX:" \
+    "move a class into the level package (nor10_tree), see $BUILD/startup-pkglist.txt"
 
 # 2. ModSettings_Submenus_GalaxyMapNormandy.pcc: the settings pages in LE1CP's Mod Settings Menu, which loads them from
 # this file by path when the player opens them. Their base class is LE1CP's ModSettingsSubmenu: the file carries a copy,
@@ -231,6 +331,75 @@ mcp level_new "$(json game LE1 path "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")
     > "$BUILD/level_new.json" || { cat "$BUILD/level_new.json" >&2; die "level_new failed"; }
 lectool addactor "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")" GalaxyMapNormandy GalaxyMapNormandyDirector
 cat "$OUT"
+# The level as it is now, with no class tree: step 6 carries a texture in a copy of it.
+cp "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$BUILD/level_empty.pcc"
+
+# 4b. The mission lines (docs/how-it-works.md, "Mission lines"), loaded with the Normandy, never at boot: their place
+# table, GalaxyMapNormandyMissionTable, written from src/missions by tools/missions/make_table.py after its checks of the
+# data (and --mutations first: each check still catches what it is for), and GalaxyMapNormandyMissionLines, the tree
+# GalaxyMapNormandyMissions in GalaxyMapNormandy_NOR10.pcc (nor10_tree). The director finds the class by its path,
+# GalaxyMapNormandy_NOR10.GalaxyMapNormandyMissions.GalaxyMapNormandyMissionLines. Work files in <build>/missions.
+echo "== mission lines"
+MIS="$BUILD/missions"
+rm -rf "$MIS"
+mkdir -p "$MIS"
+python3 -I "$HERE/tools/missions/make_table.py" --mutations > "$MIS/mutations.txt" 2>&1 \
+    || { cat "$MIS/mutations.txt" >&2; die "make_table.py --mutations failed (above): a check of the mission data misses what it is for"; }
+tail -1 "$MIS/mutations.txt"
+python3 -I "$HERE/tools/missions/make_table.py" --out "$MIS/GalaxyMapNormandyMissionTable.uc" \
+    || die "the mission data in src/missions has problems (above)"
+MISSION_SRCS=("$MIS/GalaxyMapNormandyMissionTable.uc" "$HERE/src/missions/GalaxyMapNormandyMissionLines.uc")
+nor10_tree GalaxyMapNormandyMissions "$HERE/src/GalaxyMapNormandyLinesBase.uc" "${MISSION_SRCS[@]}"
+
+# 4c. The enum check: LEC's enum and struct names are global to one compile, so every startup class and every class of
+# the level's trees compile together into a throwaway package (<build>/missions/enumcheck.pcc, never shipped). Then the
+# value prefixes of this branch's new enums (NEW_ENUMS) must be theirs alone among the enums of src/ (an enum name twice,
+# or one value name in two enums, fails too). Report: <build>/missions/enumcheck.txt.
+echo "== enum check"
+NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip"
+ENUM_SRCS=("${STARTUP_SRCS[@]}")
+for f in "${MISSION_SRCS[@]}"; do ENUM_SRCS+=("$(win "$f")"); done
+rm -f "$MIS/enumcheck.pcc"
+lectool compileclass "$(win "$MIS/enumcheck.pcc")" GalaxyMapNormandy "${ENUM_SRCS[@]}" --no-referencer
+grep -qP '\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyMissionLines\t' "$OUT" \
+    || die "the enum check compile has no GalaxyMapNormandyMissionLines"
+python3 -I - "$MIS/enumcheck.txt" "$HERE/src" "$MIS/GalaxyMapNormandyMissionTable.uc" $NEW_ENUMS <<'PYEOF' \
+    || die "enum check failed: see $MIS/enumcheck.txt"
+import collections, pathlib, re, sys
+out, src, table, *new = sys.argv[1:]
+def enums(path):
+    text = re.sub(r'//[^\n]*', '', pathlib.Path(path).read_text(errors='replace'))
+    for m in re.finditer(r'\benum\s+(\w+)\s*\{([^}]*)\}', text):
+        yield m.group(1), [v.strip() for v in m.group(2).split(',') if v.strip()]
+def prefix(v):
+    return v.split('_')[0] + '_'
+files = sorted(pathlib.Path(src).rglob('*.uc')) + [pathlib.Path(table)]
+found = [(f.name, e, vals) for f in files for e, vals in enums(f)]
+lines = [f"{len(files)} .uc files, {len(found)} enums"]
+problems = []
+where = collections.defaultdict(list)
+for name, e, vals in found:
+    where[e].append(name)
+    lines.append(f"  {name} {e}: {', '.join(vals)}")
+problems += [f"enum {e} declared in {', '.join(n)}" for e, n in where.items() if len(n) > 1]
+owner = collections.defaultdict(set)
+for name, e, vals in found:
+    for v in vals:
+        owner[v].add(e)
+problems += [f"value {v} in {', '.join(sorted(es))}" for v, es in owner.items() if len(es) > 1]
+for e in new:
+    if e not in where:
+        lines.append(f"note: no enum {e} in src/ yet")
+        continue
+    mine = {prefix(v) for n, ee, vals in found if ee == e for v in vals}
+    for n, ee, vals in found:
+        if ee != e and any(prefix(v) in mine for v in vals):
+            problems.append(f"{ee} in {n} uses a prefix of {e} ({' '.join(sorted(mine))})")
+lines.append("problems: " + ("; ".join(problems) if problems else "none"))
+pathlib.Path(out).write_text("\n".join(lines) + "\n")
+print("\n".join([lines[0]] + [l for l in lines if l.startswith("note:")] + [lines[-1]]))
+sys.exit(1 if problems else 0)
+PYEOF
 
 # 5. The travel sound, from the player's LE3: extract the three WEMs, decode them, mix them (docs/ASSETS.md).
 echo "== sound"
@@ -307,16 +476,16 @@ wait "$p_whoosh" || die "whoosh audio build failed"
 wait "$p_loop" || die "loop audio build failed"
 wait "$p_var" || die "variant audio build failed"
 
-# 6. GalaxyMapNormandy_SFX.pcc: the cues (on cloned LE1 donor cues), the SR-1 mesh and the engine trail.
+# 6. GalaxyMapNormandy_SFX.pcc: the cues (on cloned LE1 donor cues), the SR-1 mesh, the engine trail and the mass relay.
 echo "== sfx"
 SFX="$(win "$BUILD/GalaxyMapNormandy_SFX.pcc")"
 SFX_LOG="$BUILD/sfx"
 rm -rf "$BUILD/GalaxyMapNormandy_SFX.pcc" "$SFX_LOG"
 mkdir -p "$SFX_LOG"
 python3 -I - "$LE1" "$LE3" "$SFX" "$(win "$S")" "$(win "$V")" "$V/manifest.tsv" "$S/travel_whoosh.wav" "$S/travel_loop.wav" \
-    "$SR1_UINDEX" "$TRAIL_UINDEX" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool sfx batch failed"
+    "$SR1_UINDEX" "$TRAIL_UINDEX" "$RELAY_BODY_UINDEX" "$RELAY_GLOW_UINDEX" "$RELAY_RINGS_MAT_UINDEX" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool sfx batch failed"
 import json, sys, wave
-le1, le3, sfx, s_win, v_win, manifest, whoosh_wav, loop_wav, sr1, trail, log = sys.argv[1:12]
+le1, le3, sfx, s_win, v_win, manifest, whoosh_wav, loop_wav, sr1, trail, relay_body, relay_glow, relay_rings, log = sys.argv[1:15]
 def frames(p):
     with wave.open(p) as w:
         return str(w.getnframes())
@@ -341,7 +510,9 @@ emit("loop", ["buildsound", f"{le1}\\snd_gui.pcc", "c_galaxymap_enter", f"{s_win
 emit("portmesh", ["portmesh", f"{le1}\\BIOA_ICE20_11_LAY.pcc", sr1, sfx, "SR1_Normandy"])
 emit("cubeshrink", ["cubeshrink", sfx, "BIOG_NOR.StarsCube01_Tex", "256", "DXT1"])
 emit("portfx", ["portfx", f"{le3}\\BioA_Nor_203aGalaxyMap.pcc", trail, sfx, "EngineTrail"])
-emit("forcepackage", ["forcepackage", sfx, "BIOG_NOR", "--move-out", "BIOG_NOR.StarsCube01_Tex"])
+emit("relay_body", ["portmesh", f"{le1}\\NOR10_01_DS2_Flyby_CIN.pcc", relay_body, sfx, "MassRelay_VEH"])
+emit("relay_glow", ["portmesh", f"{le1}\\BIOA_LOS50_06_LAY.pcc", relay_glow, sfx, "RelayGlow_PS"])
+emit("relay_rings", ["portfx", f"{le3}\\BioA_Nor_203aGalaxyMap.pcc", relay_rings, sfx, "RelayRings_Mat"])
 PY
 for f in "$SFX_LOG"/*.log; do tr -d '\r' < "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
 grep -E '^wave' "$SFX_LOG/whoosh.log" || true
@@ -351,9 +522,184 @@ while IFS=$'\t' read -r name file ch n vol mode; do
 done < "$V/manifest.tsv"
 grep -E '^wave' "$SFX_LOG/loop.log" || true
 if grep -E 'BROKEN' "$SFX_LOG/portmesh.log"; then die "broken material in the SR-1 port"; fi
+# The port copies the SR-1's star cube map whole: six 1024x1024 uncompressed faces, 25 MB once loaded, for a reflection
+# its material draws only on the window strips. 256 DXT1 with mips is what the cube's own LOD group asks for
+# (TEXTUREGROUP_Environment_64: MaxLODSize 256), about 266 KB.
 grep -E '^BIOG_NOR\.StarsCube01_Tex	6 faces 256x256 PF_DXT1' "$SFX_LOG/cubeshrink.log" || die "the star cube map is still whole: the toolkit needs cubeshrink"
+# The engine trail of ME3's galaxy map Normandy (ME2's look), with its LE3 materials, textures and shaders. portfx stops
+# with ERROR on a broken material or on anything LE1 can't load.
 grep -E '^[0-9]+	ParticleSystem	EngineTrail	' "$SFX_LOG/portfx.log" || die "no EngineTrail: the toolkit needs portfx, or export $TRAIL_UINDEX is not Normandy_Engine_Trails"
+# The mass relay in system view (GalaxyMapNormandyRelay loads each piece by its path when it first shows the relay): LE1's
+# model and Ilos's ring glow, each with its materials and textures. The new name says nothing about the source, so the
+# package each one brings along is the check that the export number still points at it.
+if grep -E 'BROKEN' "$SFX_LOG/relay_body.log"; then die "broken material in the relay model port"; fi
+grep -E '^[0-9]+	SkeletalMesh	MassRelay_VEH	' "$SFX_LOG/relay_body.log" && grep -qE '^[0-9]+	Package	BIOG_VEH_MassRelay	' "$SFX_LOG/relay_body.log" \
+    || die "export $RELAY_BODY_UINDEX of NOR10_01_DS2_Flyby_CIN.pcc is not BIOG_VEH_MassRelay.VEH_MassRelay_MDL"
+if grep -E 'BROKEN' "$SFX_LOG/relay_glow.log"; then die "broken material in the relay glow port"; fi
+grep -E '^[0-9]+	ParticleSystem	RelayGlow_PS	' "$SFX_LOG/relay_glow.log" && grep -qE '^[0-9]+	Package	BIOG_V_Cin_MassRelay	' "$SFX_LOG/relay_glow.log" \
+    || die "export $RELAY_GLOW_UINDEX of BIOA_LOS50_06_LAY.pcc is not BIOG_V_Cin_MassRelay.Particles.RingActivation"
+# The material LE2's galaxy map draws its relay's rings with, from LE3's map, which holds the same one (LE2's can't be
+# ported to LE1, LE3's can): 02_rings_INST, its parent, textures and shaders. Ilos's own material fades a sprite out
+# wherever something solid stands within some tens of units behind it, which at the map's scale is the whole hub: the
+# rings would show only round the model's outline. The parent has that distance as a parameter, Depth, and LE2's
+# instance sets it to -1 for the map, so the rings draw over the model behind them and the parts in front cut them, as
+# in LE2.
+grep -E '^[0-9]+	MaterialInstanceConstant	RelayRings_Mat	' "$SFX_LOG/relay_rings.log" \
+    && grep -qE '^[0-9]+	Material	BioVFX_Cin_MassRelay\.Materials\.02_rings	' "$SFX_LOG/relay_rings.log" \
+    || die "export $RELAY_RINGS_MAT_UINDEX of LE3's BioA_Nor_203aGalaxyMap.pcc is not" \
+        "BioVFX_Env_Galaxymap.Materials.02_rings_INST"
+RINGS_MAT="$(awk -F'\t' '$2 == "MaterialInstanceConstant" && $3 == "RelayRings_Mat" { print $1 }' "$SFX_LOG/relay_rings.log")"
+# The relay's flare (LE2's star rays and soft ring) and the exit arrow's Gradient texture (from LE3's SFXGame.pcc):
+# materials don't cross games, pixels do. Extract all 3 sprites in parallel via lectool_batch, darken them (gamma 2.2,
+# since addtexture stores DXT5 not sRGB; never --argb, which violates startup-memory even for on-demand packages) in
+# parallel via ffmpeg, then addtexture them into $SFX and $A/gradient.pcc.
+R="$BUILD/relay"
+A="$BUILD/arrow"
+rm -rf "$R" "$A"
+mkdir -p "$R" "$A"
+python3 -I - "$LE2_MAP" "$LE3\\SFXGame.pcc" "$RELAY_RAYS" "$RELAY_RING" "$(win "$R")" "$(win "$A")" "$(win "$SFX_LOG")" <<'PY' | lectool_batch || die "lectool texpng batch failed"
+import json, sys
+le2_map, le3_sfx, rays, ring, r_win, a_win, log = sys.argv[1:8]
+print(json.dumps({"id": "tex_rays", "game": "LE2", "args": ["texpng", le2_map, rays, f"{r_win}\\RelayFlare_Rays_le2.png"], "outFile": f"{log}\\tex_rays.log"}))
+print(json.dumps({"id": "tex_ring", "game": "LE2", "args": ["texpng", le2_map, ring, f"{r_win}\\RelayFlare_Ring_le2.png"], "outFile": f"{log}\\tex_ring.log"}))
+print(json.dumps({"id": "tex_grad", "game": "LE3", "args": ["texpng", le3_sfx, "BioVFX_Z_TEXTURES.Gradients.Gradient", f"{a_win}\\gradient_le3.png"], "outFile": f"{log}\\tex_grad.log"}))
+PY
+[[ -f "$R/RelayFlare_Rays_le2.png" ]] || die "lectool wrote no picture of $RELAY_RAYS from $LE2_MAP"
+[[ -f "$R/RelayFlare_Ring_le2.png" ]] || die "lectool wrote no picture of $RELAY_RING from $LE2_MAP"
+[[ -f "$A/gradient_le3.png" ]] || die "lectool wrote no picture of BioVFX_Z_TEXTURES.Gradients.Gradient from LE3's SFXGame.pcc"
+GREY=colorchannelmixer=.299:.587:.114:0:.299:.587:.114:0:.299:.587:.114:0
+UNDO="lutrgb=r='255*pow(val/255,2.2)':g='255*pow(val/255,2.2)':b='255*pow(val/255,2.2)'"
+ff -i "$R/RelayFlare_Rays_le2.png" -vf "format=rgba,$GREY,scale=256:256,$UNDO" -pix_fmt rgba "$R/RelayFlare_Rays.png" &
+pid_rays=$!
+ff -i "$R/RelayFlare_Ring_le2.png" -vf "format=rgba,$GREY,scale=256:256,$UNDO" -pix_fmt rgba "$R/RelayFlare_Ring.png" &
+pid_ring=$!
+ff -i "$A/gradient_le3.png" -vf "format=rgba,$UNDO" -pix_fmt rgba "$A/gradient.png" &
+pid_grad=$!
+wait "$pid_rays" "$pid_ring" "$pid_grad"
+cp "$BUILD/level_empty.pcc" "$A/gradient.pcc"
+python3 -I - "$SFX" "$(win "$R")" "$(win "$A")" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool addtexture batch failed"
+import json, sys
+sfx, r_win, a_win, log = sys.argv[1:5]
+print(json.dumps({"id": "add_rays", "game": "LE1", "args": ["addtexture", sfx, "RelayFlare_Rays", f"{r_win}\\RelayFlare_Rays.png"], "outFile": f"{log}\\add_rays.log"}))
+print(json.dumps({"id": "add_ring", "game": "LE1", "args": ["addtexture", sfx, "RelayFlare_Ring", f"{r_win}\\RelayFlare_Ring.png"], "outFile": f"{log}\\add_ring.log"}))
+print(json.dumps({"id": "add_grad", "game": "LE1", "args": ["addtexture", f"{a_win}\\gradient.pcc", "Gradient", f"{a_win}\\gradient.png"], "outFile": f"{log}\\add_grad.log"}))
+print(json.dumps({"id": "pre_grad_list", "game": "LE1", "args": ["pkglist", sfx], "outFile": f"{log}\\pre_grad_list.log"}))
+PY
+for f in add_rays add_ring add_grad pre_grad_list; do
+    tr -d '\r' < "$SFX_LOG/$f.log" > "$SFX_LOG/$f.log.tmp" && mv "$SFX_LOG/$f.log.tmp" "$SFX_LOG/$f.log"
+done
+grep -E '^[0-9]+	RelayFlare_Rays	256x256	' "$SFX_LOG/add_rays.log" || die "lectool added no RelayFlare_Rays: the toolkit needs addtexture"
+grep -E '^[0-9]+	RelayFlare_Ring	256x256	' "$SFX_LOG/add_ring.log" || die "lectool added no RelayFlare_Ring: the toolkit needs addtexture"
+grep -E '^[0-9]+	Gradient	64x64	' "$SFX_LOG/add_grad.log" || die "lectool added no Gradient: the toolkit needs addtexture"
+grep -qE '^[0-9]+	Package	BioVFX_Z_TEXTURES\.Gradients	' "$SFX_LOG/pre_grad_list.log" \
+    || die "no BioVFX_Z_TEXTURES.Gradients in the SFX package: the engine trail's port changed"
+grep -qE '^[0-9]+	Texture2D	BioVFX_Z_TEXTURES\.Gradients\.Gradient	' "$SFX_LOG/pre_grad_list.log" \
+    && die "the SFX package already holds a BioVFX_Z_TEXTURES.Gradients.Gradient: the arrow's would not be ours"
+# Apply all SFX package mutations in one pkg_batch save (backup=false on this freshly built scratch package):
+# 1. Trim RelayGlow_PS to LE2's relay core (soft glow off via RequiredModule bEnabled true->false so it is stored,
+#    rings material -> RelayRings_Mat with Depth -1, LE2 size/spawn/colour values).
+# 2. Clone EngineTrail -> RelayCore (beam off via ParticleModuleRequired_517, halo & hot core cyan-blue).
+# 3. Import the DXT5 Gradient into BioVFX_Z_TEXTURES.Gradients before porting GMN_ExitArrow so the port links to it.
+python3 -I - "$SFX" "$RINGS_MAT" "$(win "$A/gradient.pcc")" > "$BUILD/sfx.batch.args" <<'EOF'
+import json, sys
+package, rings_mat, grad_pcc = sys.argv[1:4]
+if not rings_mat.isdigit():
+    sys.exit("no export number for RelayRings_Mat")
+g = "RelayGlow_PS."
+glow_changes = [
+    (g + "ParticleModuleRequired_0", "bEnabled", "True"),
+    (g + "ParticleModuleRequired_0", "bEnabled", "False"),
+    (g + "ParticleModuleRequired_3", "Material", "#" + rings_mat),
+    ("RelayRings_Mat", "ScalarParameterValues[0].ParameterValue", "-1.0"),
+]
+for i, v in enumerate((200.0, 400.0, 200.0, 400.0)):
+    for axis, w in zip("XYZ", (v, 0.0, 0.0)):
+        glow_changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTable[%d].%s" % (i, axis), str(w)))
+glow_changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTableMinOut", "0.0"))
+glow_changes.append((g + "ParticleModuleSize_3", "StartSizeRw.LookupTableMaxOut", "400.0"))
+for i in range(4):
+    glow_changes.append((g + "ParticleModuleSpawn_9833", "Rate.LookupTable[%d]" % i, "5.0"))
+for i, rgb in enumerate((("0.0738279969", "0.133", "5.0"), ("0.0738279969", "0.5", "2.0"))):
+    for axis, v in zip("XYZ", rgb):
+        glow_changes.append((g + "ParticleModuleColorOverLife_3", "ColorOverLifeRw.LookupTable[%d].%s" % (i, axis), v))
+glow_changes.append((g + "ParticleModuleColorOverLife_3", "ColorOverLifeRw.LookupTableMaxOut", "5.0"))
+
+c = "RelayCore."
+core_changes = [
+    (c + "ParticleModuleRequired_517", "bEnabled", "True"),
+    (c + "ParticleModuleRequired_517", "bEnabled", "False"),
+]
+for module, rgb in (("ParticleModuleColorOverLife_0", (0.6, 1.5, 3.6)), ("ParticleModuleColorOverLife_2", (0.6, 1.5, 3.0))):
+    for axis, v in zip("XYZ", rgb):
+        core_changes.append((c + module, "ColorOverLifeRw.LookupTable[0]." + axis, str(v)))
+    core_changes.append((c + module, "ColorOverLifeRw.LookupTableMinOut", str(min(rgb))))
+    core_changes.append((c + module, "ColorOverLifeRw.LookupTableMaxOut", str(max(rgb))))
+
+print(json.dumps({
+    "game": "LE1",
+    "package": package,
+    "backup": False,
+    "ops": [
+        {"op": "export_set_batch", "changes": [{"export": e, "propertyPath": p, "value": v} for e, p, v in glow_changes]},
+        {"op": "export_clone", "export": "EngineTrail", "addToLevelActors": False, "name": "core"},
+        {"op": "export_rename", "export": "core", "newName": "RelayCore"},
+        {"op": "export_set_batch", "changes": [{"export": e, "propertyPath": p, "value": v} for e, p, v in core_changes]},
+        {"op": "export_import", "sourcePackage": grad_pcc, "export": "Gradient", "targetParent": "BioVFX_Z_TEXTURES.Gradients"},
+    ],
+}))
+EOF
+mcp pkg_batch "$(cat "$BUILD/sfx.batch.args")" > "$BUILD/sfx.batch.json" \
+    || { cat "$BUILD/sfx.batch.json" >&2
+         die "could not configure RelayGlow_PS / RelayCore / Gradient in the SFX package"; }
+# Read back RelayGlow_PS, RelayRings_Mat and RelayCore properties.
+mcp export_get "$(json game LE1 package "$SFX" export RelayGlow_PS.ParticleModuleRequired_0)" > "$BUILD/relayglow.req0.txt" \
+    || die "could not read RelayGlow_PS.ParticleModuleRequired_0 back"
+grep -qE '^ *bEnabled = False' "$BUILD/relayglow.req0.txt" \
+    || die "the soft glow of RelayGlow_PS is still on: ParticleModuleRequired_0 stores no bEnabled false"
+mcp export_get "$(json game LE1 package "$SFX" export RelayGlow_PS.ParticleSpriteEmitter_0.ParticleLODLevel_0)" \
+    > "$BUILD/relayglow.lod0.txt" || die "could not read the soft glow's LOD level back"
+grep -qE "RequiredModule = .*'RelayGlow_PS\.ParticleModuleRequired_0'" "$BUILD/relayglow.lod0.txt" \
+    || die "ParticleModuleRequired_0 is not the soft glow's: Ilos's glow changed shape"
+mcp export_get "$(json game LE1 package "$SFX" export RelayRings_Mat)" > "$BUILD/RelayRings_Mat.txt" \
+    || die "could not read RelayRings_Mat back"
+grep -q 'ParameterName = Depth' "$BUILD/RelayRings_Mat.txt" && grep -qE 'ParameterValue = -1' "$BUILD/RelayRings_Mat.txt" \
+    || die "RelayRings_Mat has no Depth of -1: LE3's 02_rings_INST changed shape"
+mcp export_get "$(json game LE1 package "$SFX" export RelayCore.ParticleSpriteEmitter_8.ParticleLODLevel_503)" \
+    > "$BUILD/relaycore.lod.txt" || die "could not read RelayCore's beam LOD level back"
+grep -qE "RequiredModule = .*'RelayCore\.ParticleModuleRequired_517'" "$BUILD/relaycore.lod.txt" \
+    || die "ParticleModuleRequired_517 is not RelayCore's beam: the copy of EngineTrail changed shape"
+mcp export_get "$(json game LE1 package "$SFX" export RelayCore.ParticleModuleRequired_517)" > "$BUILD/relaycore.req.txt" \
+    || die "could not read RelayCore's beam RequiredModule back"
+grep -qE '^ *bEnabled = False' "$BUILD/relaycore.req.txt" || die "RelayCore's beam is still on: no bEnabled false stored"
+# Port the exit arrow (after DXT5 Gradient is in place), then force BIOG_NOR (must come AFTER every portfx/portmesh,
+# which clear ForcedExport on every export of the file), then read back pkglist to verify RelayCore & forced BIOG_NOR.
+python3 -I - "$LE3" "$ARROW_UINDEX" "$SFX" "$(win "$SFX_LOG")" <<'PY' | lectool_batch --sequential || die "lectool arrow/forcepackage batch failed"
+import json, sys
+le3, arrow, sfx, log = sys.argv[1:5]
+print(json.dumps({"id": "arrow", "game": "LE1", "args": ["portfx", f"{le3}\\BioA_Nor_203aGalaxyMap.pcc", arrow, sfx, "GMN_ExitArrow"], "outFile": f"{log}\\arrow.log"}))
+print(json.dumps({"id": "forcepackage", "game": "LE1", "args": ["forcepackage", sfx, "BIOG_NOR", "--move-out", "BIOG_NOR.StarsCube01_Tex"], "outFile": f"{log}\\forcepackage.log"}))
+print(json.dumps({"id": "final_list", "game": "LE1", "args": ["pkglist", sfx], "outFile": f"{log}\\final_list.log"}))
+PY
+for f in arrow forcepackage final_list; do
+    tr -d '\r' < "$SFX_LOG/$f.log" > "$SFX_LOG/$f.log.tmp" && mv "$SFX_LOG/$f.log.tmp" "$SFX_LOG/$f.log"
+done
+grep -E '^[0-9]+	StaticMesh	GMN_ExitArrow	' "$SFX_LOG/arrow.log" \
+    && grep -qE '^[0-9]+	Material	BioVFX_Env_Galaxymap\.Materials\.Galaxy_Arrow_mat	' "$SFX_LOG/arrow.log" \
+    || die "export $ARROW_UINDEX of LE3's BioA_Nor_203aGalaxyMap.pcc is not BioVFX_Env_Galaxymap.Meshes.Galaxy_Arrow"
+if grep -E '^copied ' "$SFX_LOG/arrow.log"; then die "the arrow's port copied art of its own: only the mesh and its material belong to it"; fi
+mcp export_get "$(json game LE1 package "$SFX" export BioVFX_Z_TEXTURES.Gradients.Gradient)" > "$A/gradient.get.txt" \
+    || die "could not read the arrow's Gradient back"
+grep -qE 'Format = EPixelFormat\.PF_DXT5' "$A/gradient.get.txt" || die "the arrow's Gradient is not DXT5 in the SFX package"
+mcp export_refs "$(json game LE1 package "$SFX" export BioVFX_Z_TEXTURES.Gradients.Gradient)" > "$A/gradient.refs.txt" \
+    || die "could not list what uses the arrow's Gradient"
+grep -q 'Galaxy_Arrow_mat' "$A/gradient.refs.txt" || die "Galaxy_Arrow_mat does not draw with the DXT5 Gradient: the port made its own"
 grep -E '^top	[0-9]+	Package	BIOG_NOR	forced	' "$SFX_LOG/forcepackage.log" || die "the SR-1's materials are not under the game's paths: the toolkit needs forcepackage"
+grep -qE '^[0-9]+	ParticleSystem	RelayCore	' "$SFX_LOG/final_list.log" || die "no ParticleSystem RelayCore in the SFX package"
+# Read back from the saved file: every export under BIOG_NOR is still forced. A port that ran after forcepackage would
+# clear the flag with no error of its own and undo v1.5's fix for retexture mods, so this stays the last check of step 6.
+awk -F'\t' '$1 > 0 && ($3 == "BIOG_NOR" || index($3, "BIOG_NOR.") == 1) { n++; if ($4 != "F") bad++ }
+    END { exit !(n > 0 && bad == 0) }' "$SFX_LOG/final_list.log" \
+    || die "BIOG_NOR is not forced in the saved GalaxyMapNormandy_SFX.pcc: every port must come before forcepackage"
 # 7. The M3 mod folder: the files of mod/ that git sees, the packages, and LICENSE and NOTICE in a LICENSE folder.
 # moddesc.ini's [UPDATES] section makes M3's deployment put the LICENSE folder and README.txt in the 7z beside the mod;
 # M3 never installs them into the game, and it refuses to load the mod when one is missing.

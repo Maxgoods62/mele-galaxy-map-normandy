@@ -1,0 +1,230 @@
+# Galaxy Map Normandy: what every test file of this folder shares (variables and macros, no checks). A file whose name
+# starts with _ is only included (include: [_gmn.yaml]), never run as a suite. e2e.yaml is the list of game starts for
+# e2e.py, not a suite either.
+#
+# How the files hand over to each other:
+# - e2e.py starts the game straight into the run's developer save (99: docked at Noveria, 98: docked at the Citadel)
+#   before the first file. No file loads a save: each file's setup checks the state it starts from.
+# - Every check opens the galaxy map itself and closes it again (cleanup: CLOSE_MAP), so every file starts and ends with
+#   the map closed and Shepard on foot in the Normandy.
+# - 10-noveria-dock leaves the Normandy undocked over the Pax system (plot ints 13 and 45 = 80100, int 105 = 80100 or
+#   80101) for the Pax files (20-pax-system, 22-pax-flight and 21-relay, or 23-cluster-travel in its own start). Its
+#   kept spot (KeptSpot KS_Noted) brings the next opening back to Pax's system view at the spot the ship was left.
+# - The mod also writes the kept spot into plot ints 752-756 (so a save carries it) at each close, at each change of
+#   int 13 and before each autosave. Files whose checks write those ints themselves put them back (restore).
+# - Every file's setup runs GMN_NO_SAVE: the mod's autosaves are decided and logged, never written.
+#
+# Log regexes: the runner matches each DebugLogger entry's text after "[time level] ", case-insensitive. A line of this
+# mod reads "LogInternal() from GalaxyMapNormandyDirector <object path>: <text>", so no regex starts with ^. Every text is
+# quoted from src/*.uc (LogInternal and SetUndock, SetKeptSpot...). The game writes its info lines out about every 5 s:
+# a "mark: flush" step right before an assert_log makes it write them now (the runner's mark sends a console command
+# whose answer flushes the log). wait_until on a log line simply waits for it.
+#
+# Inferred steps (not seen in the game yet) are optional: true with a comment "# inferred: <why>".
+
+vars:
+  # The mod's director: one actor that build.sh adds to the sideloaded level GalaxyMapNormandy_NOR10.
+  dir: GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0
+  director: {find: {class: GalaxyMapNormandyDirector, path_contains: GalaxyMapNormandy_NOR10}}
+  # The map's camera while the map is open (the director drops it when the map closes or pauses).
+  cam: '${dir}>GalaxyCam'
+  # The mission lines' object (GalaxyMapNormandyMissionLines when the lines are on, the plain GalaxyMapNormandyLinesBase
+  # when they are off or the on-demand class is missing). The director makes it when the map's relay helper is made.
+  lines: '${dir}>Lines'
+  # The default object of the mod's settings class, in the startup package: its static functions (IsMissionLinesOn,
+  # EnsureProfileLoaded, GetPercent, SetPercent) answer the way the director and the settings page ask.
+  settings: GalaxyMapNormandy.Default__GalaxyMapNormandySettings
+  # The game's galaxy map Kismet, its console's use event and the console itself.
+  gm: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap
+  map_use_event: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.BioSeqEvt_ArtPlaceableUsed_0
+  map_useable: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.BioUseable_0
+  # A spot inside the CIC's stream volume by the map console, where earlier test runs stood.
+  station: [-5166, 13950, -35990]
+  # Developer save 98 starts in the airlock: from this spot in the CIC the map's deck streams in (6 s).
+  airlock_exit: [-5060, 14397, -35990]
+  # The departure links the mod borrows (R1, R2, R3) and the game's own targets they must point to again.
+  undock_r1: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.UndockingScene.SeqCond_CompareInt_0
+  undock_r2: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene.SeqCond_CompareInt_0
+  undock_r3: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.SeqAct_SetInt_0
+  # The relay movie of the travel scene (its play count was read in earlier test runs).
+  relay_movie: BIOA_NOR10_03_DSG.TheWorld.PersistentLevel.Main_Sequence.GalaxyMap.TravelScene.BioSeqAct_MovieBink_1
+  # KismetLogger lines of the Normandy's airlock check after the map closes: open when docked, locked when not.
+  airlock_open: Sequence_3537.EnableDoor In
+  airlock_locked: Sequence_3537.DisableDoor In
+  # A line the mod writes only when something failed (each text quoted from src/*.uc): a self-test, a link or an
+  # event that could not be set or started, a zoom, a departure or a travel that did not start, run or end, a watchdog,
+  # a fail open, a relay piece that did not load or spawn, and a game link another mod changed. Left out on purpose,
+  # because they are normal fallbacks: "Back to the relay (...): the game's zoom did not start; the dive cuts",
+  # "Jump: the camera did not end the galaxy half of the zoom at once (...); the zoom goes on", and the "refused" lines
+  # of a press at a moment that does not take it ("Travel refused (...)" included: the lockdown's refusals).
+  # Also here: an autosave the mod wrote (": written after T s)"): a test game is a developer save, so the career guard
+  # and the dry-run knob (GMN_NO_SAVE) must both have stopped it; and the mission lines' class not found (ML_Missing).
+  gmn_failed: 'GalaxyMapNormandy\w* \S+: .*(self-test FAILED|could not be (set|started)|the watchdog: |fail open, |spawn failed|did not load|missing \(|chain is missing|rows without a sprite|did not pause for the (travel|departure)|but the (travel|departure) did not run|the departure did not start|SystemTransition event did not start|zoom out of system view did not (start|run)|did not reach (galaxy|cluster|system) level|cluster level did not end|the movie did not take the|no message box found, left up|no box after the select|another mod changed it|: left alone|not found as expected|: written after \S+ s\)|-> ML_Missing)'
+
+macros:
+  # Every file's setup: the mod's autosaves (on map open, arrival and close) never write a save in a test. A test game
+  # is a developer save, so the mod's career guard already answers "not written: no career in play (a developer save)"
+  # first (FireAutoSave asks the career, then the game's Autosave option, then this knob); bAutoSaveDryRun is the second
+  # lock, in memory only, so no run can write a save even if that guard broke. The director lives for the whole game
+  # start, but each file sets it again.
+  GMN_NO_SAVE:
+    - live_set: {object: '${dir}', property: bAutoSaveDryRun, value: true}
+      say: The test makes sure the mod's autosaves are never written in this run, in memory only. The tests never save.
+
+  # The mission lines are off by default (since 2026-12-11): only 1 in the gamer profile's IntStats slot 111 turns them
+  # on (GalaxyMapNormandySettings.IsMissionLinesOn); 0, no slot or any other value is off. A check that needs the lines
+  # runs LINES_ON before the map opening that should show them: it notes the player's setting in ${lines_setting} and
+  # sets 1, in memory only. Both go through the mod's own static functions, GetPercent (0 for a slot past the end of the
+  # list) and SetPercent (lengthens a list that does not reach slot 111 yet, as on a profile that never stored it, and
+  # never calls the profile save; e2e.py puts the save folder back anyway), so a profile whose list is shorter works too.
+  # After LINES_ON the list reaches slot 111, so a check may read or set IntStats[111] directly through
+  # ${lines_profile} (25-mission-lines does). The director reads the setting at each opening (ReadSettings). LINES_BACK
+  # puts the noted value back and reads it back: at the end of the check's steps, where a failure fails the check, and
+  # again in its cleanup (or the file's teardown), so a check that stopped early puts it back too.
+  LINES_ON:
+    # inferred: EnsureProfileLoaded, called on the class's default object, has not run from a test yet. It is the
+    # mod's own guard before a settings change (a profile not read from disk yet has an empty IntStats list): it reads
+    # the profile the way LE1CP does and does nothing when it was read already. SetPercent below calls it too and stores
+    # nothing when it says no; this step only shows its answer on its own line.
+    - live_call: {object: '${settings}', function: EnsureProfileLoaded, expect: true}
+      optional: true
+      say: The test makes sure the game's settings profile has been read from disk, as the mod does before it changes a setting.
+    - live_call: {object: '${world}', function: GetBioGamerProfile}
+      save_as: lines_profile
+      say: The test finds the game's settings profile, where the mod keeps its options.
+    - live_call: {object: '${settings}', function: GetPercent, args: [111]}
+      save_as: lines_setting
+      say: The test notes the mission lines setting as it is now. The lines are off unless it holds 1.
+    - live_call: {object: '${settings}', function: SetPercent, args: [111, 1], expect: true}
+      say: The test turns the mission lines on, in memory only, since they are off by default. Nothing is written to disk, and the test puts the old value back at the end.
+    - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: true}
+      say: The mod's settings code reads the mission lines as on.
+
+  LINES_BACK:
+    - live_call: {object: '${settings}', function: SetPercent, args: [111, '${lines_setting.return}'], expect: true}
+      say: The test puts the mission lines setting back as it was, in memory.
+    - live_call: {object: '${settings}', function: GetPercent, args: [111], expect: '${lines_setting.return}'}
+      say: The test reads the mission lines setting back, and it is as it was.
+
+  # After OPEN_MAP and SETTLED: the opening's autosave decision is logged about half a second after the map stood still.
+  # In a test game it reads "not written: no career in play (a developer save)". Checks that count autosave lines later
+  # (a travel's arrival, a close) wait for it first, so the next one starts from AS_None.
+  AUTOSAVE_OPEN_DONE:
+    - wait_until:
+        log: {regex: 'Autosave: AS_Open -> AS_None \(the map opened: ', since: 'mark:open'}
+        expect: 1
+        timeout: 5
+        poll: 0.1
+      say: About half a second after the map stood still, the mod decided about the autosave it makes when the map opens. In a test game it never writes one.
+
+  # Opens the galaxy map the way the console does and waits for the mod's opening line. Sets mark open.
+  OPEN_MAP:
+    - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+      say: The galaxy map is closed before the test opens it.
+    - mark: open
+      say: The test notes where the game's logs are now, so it reads only what comes after.
+    - live_call: {object: player, function: SetPhysics, args: [PHYS_None]}
+      say: Shepard is held still for the move.
+    - teleport: {to: '${station}'}
+      say: Shepard is moved next to the galaxy map's console in the Normandy's command deck.
+    - live_call: {object: player, function: SetPhysics, args: [PHYS_Falling]}
+      say: Shepard can move again.
+    - sleep: 1
+      say: The test gives the deck around the console a second to load.
+    - raise_event: {object: '${map_use_event}', originator: '${map_useable}'}
+      say: The test uses the console the way the game does when the player presses its button.
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: false}}
+          - {log: {regex: 'Map opened at level \d, Active_World \d+(: vanilla map in this opening)?$', since: 'mark:open'}, expect: {min: 1}}
+        timeout: 40
+        poll: 0.25
+      say: The galaxy map opens. The console's own answer proves nothing, so the test waits for the mod to report the opening.
+
+  # Waits until the map stands still at level ${level} (use with: {level: N}).
+  SETTLED:
+    - wait_until:
+        all:
+          - {get: {object: '${cam}', property: m_nCurrentState}, expect: '${level}'}
+          - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+          - {get: {object: '${cam}', property: m_bPaused}, expect: false}
+        stable: 0.15
+        poll: 0.05
+        timeout: 20
+      say: 'The map stops moving and settles on the expected view (level ${level}: 4 is a planet up close, 3 a star system, 2 a cluster, 1 the galaxy).'
+
+  # Closes the map if it is open, and makes sure it ends closed. Safe in a cleanup, and no step fails when the map is
+  # already closed: the conditions of "any" are read in order and stop at the first that holds, so the close is asked
+  # for only on an open map that stands still (the game refuses a close during a zoom), never while a departure or a
+  # jump keeps the map paused (the director then has no Handler, and the read before the ask fails), and never on a
+  # panel already on its way out (writing to one crashes the game). The ask comes again on the next poll if the map
+  # stayed open.
+  # No test closes the map from its own request (no InvokeMethod _root.exitGalaxyMap, no HandleInputEvent X): MeleBridge
+  # runs a request at the first ProcessEvent after it comes, which can be the update of one of the map panel's handlers,
+  # and a close there crashes the game (MassEffect1.exe+0x1a6037, three times on 2026-12-08). The director's
+  # AskTestPress only notes the press (it returns nothing, so this branch never holds by itself); its next tick makes it,
+  # where the map's own Esc closes it.
+  CLOSE_MAP:
+    - wait_until:
+        any:
+          - all:
+              - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+              - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+              - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+          - {get: {object: '${dir}>Handler>oPanel', property: bToBeRemoved}, expect: true}
+          - all:
+              - {get: {object: '${dir}', property: 'GalaxyCam>m_fZoomTime'}, expect: {max: 0.0001}}
+              - {get: {object: '${dir}', property: 'GalaxyCam>m_bPaused'}, expect: false}
+              - {call: {object: '${dir}', function: AskTestPress, args: [TP_Exit]}}
+        timeout: 60
+        poll: 0.5
+      say: If the map is still open, the test closes it the way the map's own Exit button does, once it stands still. The mod presses it at its next update, never in the middle of the game's own screen update.
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+          - {get: {object: '${dir}', property: Undock}, expect: UD_None}
+          - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+        stable: 1
+        timeout: 15
+        poll: 0.1
+      say: The galaxy map is closed and nothing of it is still running.
+
+  # A controller button, sent to the game's menus the way the pad's own binding does (no focus needed). Use with:
+  # {button: B} (A, B or Y). Never X on the map: X closes it, so it goes through PAD_X (see CLOSE_MAP for why).
+  PAD:
+    - live_call: {object: '${gui}', function: HandleInputEvent, args: ['BIOGUI_EVENT_BUTTON_${button}']}
+      say: The test presses the controller's ${button} button.
+    - live_call: {object: '${gui}', function: HandleInputEvent, args: ['BIOGUI_EVENT_BUTTON_${button}_RELEASE']}
+      say: The test lets go of the controller's ${button} button.
+
+  # The controller's X on the open map, which closes it: the director presses it at its next tick, the way the pad's
+  # own binding sends it to the game's menus, and lets go at once, or at the tick after when the press closed the map
+  # (AskTestPress). The "Test press:" log lines tell what it did.
+  PAD_X:
+    - live_call: {object: '${dir}', function: AskTestPress, args: [TP_PadX]}
+      say: The test presses the controller's X button and lets go. The mod presses it for the test at its next update.
+
+  # A real key press in the game window, with no mouse and no change of focus. Use with: {key: esc}. The press's time
+  # is kept in ${press} (its at_local), for an elapsed check.
+  PRESS:
+    - key: {key: '${key}', hold_ms: 80}
+      save_as: press
+      say: The test presses the ${key} key in the game window, without the mouse and without taking the focus.
+
+  # The mod reported no failure and caused no script error since the check began. Put it last in a check.
+  GMN_CLEAN:
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: check, errors: false, regex: '${gmn_failed}', expect: 0}
+      say: The mod wrote no line about something that failed during this check.
+    - assert_log: {since: check, errors: true, regex: GalaxyMapNormandy, expect: 0}
+      say: The game reported no script error from the mod during this check.
+
+  # The same over the whole file (ROBUST-01): the last check of every file.
+  GMN_FILE_CLEAN:
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: file, errors: false, regex: '${gmn_failed}', expect: 0}
+      say: The mod wrote no line about something that failed since this file began.
+    - assert_log: {since: file, errors: true, regex: GalaxyMapNormandy, expect: 0}
+      say: The game reported no script error from the mod since this file began.

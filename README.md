@@ -4,7 +4,10 @@ Galaxy Map Normandy is a mod for Mass Effect 1 in the Legendary Edition (LE1). O
 takes the place of the orange cursor ring, as in Mass Effect 2 and 3. It shows at cluster and system level. The ship
 follows the cursor and turns toward where it flies. Its engines glow and trail blue light as in Mass Effect 2, and its
 sound is made from the Mass Effect 3 travel sound. The mouse works as in Mass Effect 2, with its Enter Orbit button.
-The controller keeps the normal game's controls.
+The controller keeps the normal game's controls. The mass relays work as in Mass Effect 2 and 3. Small blue boxes under
+the names on the map can list the missions waiting there, in the journal's own words, once you turn them on in the
+settings ([docs/using.md](docs/using.md#mission-lines)). The game autosaves when the map opens, when the ship reaches
+another system and when the map closes.
 
 Download the 7z file from the
 [Nexus Mods page](https://www.nexusmods.com/masseffectlegendaryedition/mods/3538). You can also build the mod from this
@@ -49,15 +52,29 @@ can enter. At galaxy level and in planet view there is no ship, and the 2D "you 
 level. At cluster and system level the ship takes its place, and the name labels stay. All controls:
 [docs/using.md](docs/using.md#controls).
 
-At galaxy level, picking another cluster is the jump: the mass relay movie plays, and the map comes back at cluster
-level with the ship at that cluster's relay. Moves inside a cluster work as in the normal game.
+## Mass relays
+
+Each cluster has one mass relay, in one of its systems, and it is the only way out of the cluster. In that system's
+view, put the cursor on the relay and select it: the map pulls out to galaxy level. Pick another cluster to jump
+there. The relay movie plays, and you arrive in system view beside that cluster's relay. Back, or a pick of your own
+cluster, takes you back down to your relay.
+
+In system view, a thin green circle marks the system's edge, as in Mass Effect 2. Fly the ship past it to go up to
+cluster level. Green arrows on it point to the cluster's other systems.
+
+Inside a cluster, a move to another system has no travel prompt and no flyby movie. Esc closes the map at cluster level
+and in system view. There the controller's B does nothing, as in Mass Effect 2: close the map with X. At a dock,
+zooming out of the planet's view leaves the dock, with the game's departure scene. Details:
+[docs/using.md](docs/using.md#mass-relays).
 
 ## Settings
 
-Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate,
-response and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system
-view have separate settings, except for the volume. The Mass relay movie row turns the movie off: the jump still
-happens, with no movie. Your choices hold for every save and apply the next time the map opens. Details:
+Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate, response
+and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system view have
+separate settings, except for the volume. The Mass relay movie row turns the movie off: the jump still happens, with no
+movie. The mission boxes are off by default: the Mission lines row, right under Mass relay movie, turns them on. The
+Mass relay size row makes the relay smaller or bigger, from 50% to 200%. Your choices hold for every save and apply the
+next time the map opens. Details:
 [docs/using.md](docs/using.md#settings).
 
 ## Compatibility
@@ -65,7 +82,8 @@ happens, with no movie. Your choices hold for every save and apply the next time
 - The mod adds the DLC folder `DLC_MOD_GalaxyMapNormandy`, with mount priority 7422.
 - It leaves alone the galaxy map files that the Community Patch changes, such as `BIOA_NOR10_03_GM_LAY`.
 - With Galaxy Map Trackers (LE1), v1.5 could show a wrong mission name over the Normandy's system after a jump. v1.5.1
-  hides that wrong label, tested in the game with Galaxy Map Trackers 1.3.
+  hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. On 2026-12-18 it was run with the mass relays
+  and the mission lines too: each mission showed once, and none over the wrong place.
 - The DLC folder name and the mount priority are not registered with ME3Tweaks yet.
 
 ## Known issues
@@ -74,6 +92,7 @@ happens, with no movie. Your choices hold for every save and apply the next time
   keeps that view still.
 - The selection follows the hidden map cursor, and the ship eases after it. On a fast move, the highlight can change a
   moment before the ship gets there.
+- Over a bright nebula, as in the Widow system, the relay's long streak hardly shows.
 
 ## Docs
 
@@ -81,6 +100,7 @@ happens, with no movie. Your choices hold for every save and apply the next time
 |---|---|
 | [docs/using.md](docs/using.md) | the full guide for players |
 | [docs/building.md](docs/building.md) | how to build the mod |
+| [tests/game/README.md](tests/game/README.md) | the in-game tests, and how to run them |
 | [docs/tuning.md](docs/tuning.md) | the values beyond the in-game settings |
 | [docs/how-it-works.md](docs/how-it-works.md) | how the mod works, and its files |
 | [docs/translating.md](docs/translating.md) | for translators: how to make a mod that translates this one |
@@ -91,8 +111,10 @@ happens, with no movie. Your choices hold for every save and apply the next time
 ## Credits
 
 - BioWare and Electronic Arts, for Mass Effect Legendary Edition. The built mod holds content read from your games:
-  the SR-1 model from LE1, the travel sound and engine trail from LE3 and two LE1 interface sounds used as templates
-  ([docs/ASSETS.md](docs/ASSETS.md)). The Enter Orbit button is LE1's own galaxy map button, with Mass Effect 2's words.
+  the SR-1 model, the mass relay model and its glow from LE1, two flare sprites from LE2, the travel sound, the engine
+  trail and the edge's arrow from LE3 and two LE1 interface sounds used as templates
+  ([docs/ASSETS.md](docs/ASSETS.md)). The Enter Orbit button is LE1's own galaxy map button. Its words, and the
+  relay's, are Mass Effect 2's.
 - The LE1 Community Patch team, for the Sideloader and the Mod Settings Menu. The mod's settings pages include a copy
   of that menu's page code.
 - ME3Tweaks, for M3 and [Legendary Explorer](https://github.com/ME3Tweaks/LegendaryExplorer), whose core library the

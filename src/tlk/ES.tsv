@@ -20,7 +20,7 @@
 74220018	Todos los ajustes de esta página vuelven a su valor predeterminado.
 74220019	Verás los cambios al volver a abrir el mapa.
 74220021	Actual
-74220022	Velocidad de vuelo y de giro, respuesta y tamaño de la nave en el mapa de la galaxia, en el nivel del cúmulo y en el del sistema, volumen del sonido de vuelo y vídeo del relé de masa. Para todas las partidas.
+74220022	Velocidad de vuelo y de giro, respuesta y tamaño de la nave en el mapa de la galaxia, en el nivel del cúmulo y en el del sistema, volumen del sonido de vuelo, vídeo y tamaño del relé de masa. Para todas las partidas.
 74220023	Volumen del sonido de vuelo
 74220024	Volumen del sonido de la nave en el mapa de la galaxia, en ambos niveles: el silbido al arrancar, el motor y la propulsión. Al 0% se desactiva.
 74220025	Entrar en el sistema
@@ -33,3 +33,12 @@
 74220031	Reproduce el vídeo del relé de masa al elegir otro cúmulo en el mapa de la galaxia. Con No, la nave salta allí sin él.
 74220032	Sí
 74220033	No
+74220034	Relé de masa
+74220035	Fijar destino en el relé
+74220036	Tamaño del relé de masa
+74220037	Tamaño del relé de masa en el nivel del sistema.
+# Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
+# many more, digits only). Nobody has translated them yet: they hold the English text.
+74220070	Mission lines
+74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
+74220072	+{0} more

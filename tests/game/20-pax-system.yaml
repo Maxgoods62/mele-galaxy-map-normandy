@@ -1,0 +1,734 @@
+# Undocked over the Pax system, the state 10-noveria-dock left (plot ints 13 and 45 = 80100, the map closed, a spot
+# kept in Pax's system view). Use cases: FLY-01 (system and cluster view), SAVE-01 (the opening's autosave decision),
+# SAVE-02 and SPOT-13 (the close's autosave decision, and the kept spot in plot ints 752-756), SPOT-14 (the spot read
+# back from those ints in system view), CLOSE-01, CLOSE-04, SPOT-01, BOOTMEM-02, EDGE-01, SPOT-15 (read back in cluster
+# view), SPOT-02, SPOT-16 (a spot noted in another system is not taken), DIVE-02. Nobody travels in this file: it ends
+# with the map closed and a spot kept in Pax's system view, beside the relay, for 22-pax-flight and then 21-relay. The
+# checks that leave the map in cluster view bring it back to system view.
+#
+# SPOT-14 to SPOT-16 make the director forget its spot (SetKeptSpot KS_None) and read the game's state again
+# (bSaveRead false), as a new director does after a load: no save is made or loaded. SPOT-16 writes plot int 753 itself,
+# and the mod writes 752-756 at every close: restore puts the five ints back at the end of the file. After SPOT-16's
+# read the mod has no spot; its reopening notes a new one where the game put the ship, as any flight does.
+suite: gmn
+id: 20-pax-system
+title: Over the Pax system
+say: What the galaxy map does in space over the Pax system, after the Normandy left Noveria. It opens where the ship was left, closes with Esc, lets go of its ship models and sounds, goes up to cluster view past the edge of the system, and comes back from the relay without loading anything.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+restore: {int: [752, 753, 754, 755, 756]}
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is still in the Noveria level, where the Normandy left the dock.
+  - assert_plot: {int: {13: 80100, 45: 80100}}
+    say: The game places the Normandy out in the Pax system, as the Noveria file left it.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: bRememberSpot, expect: true}
+    say: The option to open the map where the ship was left is on, as it is by default.
+  - live_get: {object: '${dir}', property: bSystemEdge, expect: true}
+    say: The ring at the edge of a star system is on, as it is by default.
+  - live_get: {object: '${dir}', property: bClusterJump, expect: true}
+    say: The mass relays are on, as they are by default.
+  - live_get: {object: '${dir}', property: bAutoSave, expect: true}
+    say: The mod's autosaves are on, as they are by default.
+  # TRUE in the director's defaults (the load-repair spike passed, 2026-12-08); no setting or code changes it.
+  - live_get: {object: '${dir}', property: bAutoSaveOnMap, expect: true}
+    say: The autosaves made while the map is open (when it opens, and on arrival after a travel) are on, as they are by default.
+  - use: GMN_NO_SAVE
+
+checks:
+  - id: pax-system-view
+    row: FLY-01
+    title: The map opens over Pax where the ship was left, with the ship shown and the game's cursor hidden
+    say: You open the galaxy map in space. It opens over the Pax system with the ship where you left it, the ship model is drawn and the game's own cursor ring is hidden under it.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the ship back where it was left.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 3, Active_World 80100$'
+            - 'Spot: KS_Noted -> KS_Waiting \(map opened at level 3, Active_World 80100: back to level 3, '
+            - 'Spot: KS_Waiting -> KS_Placed \(level 3, '
+            - 'Spot: KS_Placed -> KS_Noted \(restored'
+        say: The map opened over the Pax system, and the mod put the ship back at the remembered spot.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
+        say: The map's camera is on the Pax system.
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The mod's ship model is drawn in system view.
+      - live_get: {object: '${dir}', property: bRingHiddenByUs, expect: true}
+        say: The game's own cursor ring is hidden under the ship.
+      # proven in game 2026-12-07 (was inferred): the marker's alpha is set by the code (UpdateLocationMarker); this read of it was never run.
+      - live_call: {object: '${panel}', function: GetVariableFloat, args: [_root.LocationShip._alpha], expect: 0}
+        say: The game's flat ship marker is hidden in system view.
+      - live_get: {object: '${dir}', property: SFXState, expect: ESS_Held}
+        say: The mod holds its ship and sound files while the map is open.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Back and Esc close the map here, as they do over any star system.
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the star system is up.
+      - screenshot: pax-system-view
+        say: A picture of the map over the Pax system.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # The career guard answers first in a developer save (FireAutoSave: career, then the game's option, then the dry run).
+  - id: open-autosave-decision
+    row: SAVE-01
+    title: Half a second after the map stands still, the mod decides about its opening autosave, and writes none in a test game
+    say: You open the galaxy map over Pax. Once the map stands still, the mod waits about half a second, then makes the autosave it makes when the map opens. A test game belongs to no career, so the mod writes nothing and says why in its log.
+    steps:
+      - wait_until: {get: {object: '${dir}', property: AutoSave}, expect: AS_None, timeout: 8, poll: 0.1}
+        say: The mod is not waiting to make an autosave from an earlier close.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 3, Active_World 80100$'
+            - 'Autosave: AS_None -> AS_Open \(the map opened at Active_World 80100\)'
+            - 'Autosave: AS_Open -> AS_None \(the map opened: not written: no career in play \(a developer save\) after 0\.[5-9]'
+        say: The opening got ready for an autosave, and half a second or more after it, the mod decided not to write one, because a test game has no career.
+      # Counted from the opening, not from the runner's settle: the mod decides AutoSaveSettle (0.5 s) of settled ticks
+      # after the map stands still, and the runner sees the map settled up to about a second late (its polls and the log
+      # flush), so a mark taken then can come after the decision (run of 2026-12-08: decision 0.43 s after the spot was
+      # restored, mark 0.9 s later). "after 0.5" to "0.9" in the order check above proves the wait was on settled ticks.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Autosave: AS_Open -> AS_None \(the map opened: ', expect: 1}
+        say: The decision came once for this opening.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Autosave: .*: written after ', expect: 0}
+        say: No autosave was written.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Autosave: AS_\w+ -> AS_(Arrival|Close) ', expect: 0}
+        say: Opening the map got no arrival or close autosave ready.
+      - live_get: {object: '${dir}', property: AutoSave, expect: AS_None}
+        say: The mod waits for no other autosave while the map stays open.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # The inactive branch of the close: KeptSpotInactive, StoreKeptSpot, then AutoSaveInactive arms AS_Close; the fire
+  # comes once AutoSaveCloseDelay (0.5 s) has passed and the game can save (IsAbleToSave, 0.8 to 1 s after a close).
+  # The offsets go into the plot in tenths of a map unit: RING_AT puts the cursor at (-100, 60) from the star and the
+  # ship stops within 1 unit of it, so 754 and 755 lie near -1000 and 600.
+  - id: close-autosave-and-spot-in-plot
+    row: SAVE-02, SPOT-13
+    title: Closing the map writes the ship's spot into the plot, then the mod decides about its close autosave once Shepard can move
+    say: You fly the ship to a spot of your own over Pax and close the map with Esc. The mod writes that spot into the game's story values, so a save made now would carry it. Half a second to a second and a half later, once Shepard can move, the mod makes its close autosave, and in a test game it writes nothing.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - use: {macro: RING_AT, with: {dx: -100, dy: 60}}
+      - use: SHIP_ON_RING
+      - snapshot: {name: plot_spot, object: '${dir}', props: [KeptLevel, KeptWorld, KeptOffset.X, KeptOffset.Y]}
+        say: The test notes the spot the mod remembers.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - wait_until:
+          log: {regex: 'Autosave: AS_Close -> AS_None \(the map closed: ', since: 'mark:close'}
+          expect: 1
+          timeout: 8
+          poll: 0.1
+        say: Within eight seconds of the close, the mod decided about its close autosave.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:close'
+          errors: false
+          order:
+            - 'Spot: in the save \(.*\): level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80100'
+            - 'Autosave: AS_None -> AS_Close \(the map closed at Active_World 80100\)'
+            - 'Autosave: AS_Close -> AS_None \(the map closed: not written: no career in play \(a developer save\) after (0\.[5-9]|[1-6]\.)'
+        say: The mod put the ship's spot into the story values first, then got its close autosave ready, and decided half a second to six seconds later not to write it, since a test game has no career.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Autosave: .*: written after ', expect: 0}
+        say: No autosave was written.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: (in|none in) the save ', expect: 1}
+        say: The mod wrote the spot into the story values once for this close (the autosave found nothing new to write).
+      - assert_plot: {int: {752: 3, 753: 80100}}
+        say: The story values hold a spot in system view, noted while the Normandy was in the Pax system.
+      - assert_plot: {int: {754: {min: -1030, max: -970}, 755: {min: 570, max: 630}, 756: {min: 0, max: 65535}}}
+        say: They hold the ship's place beside the star in tenths of a map unit (about -1000 and 600 here) and its heading as one turn.
+      - compare: {snapshot: plot_spot, tol: 0.1}
+        say: Writing the story values changed nothing in the spot the mod remembers (to a tenth of a map unit, as the ship may still settle).
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: The game is still in the same level.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # The test forgets the spot only after the close autosave's decision: FireAutoSave calls StoreKeptSpot first, which
+  # would clear the plot's spot if the memory had none. TakeStoredSpot takes the plot's spot only while the memory holds
+  # none, as in a new director after a load.
+  - id: kept-spot-from-plot-system-view
+    row: SPOT-14
+    title: A spot read back from the plot, as after a load, brings the map back to it in system view
+    say: You fly the ship to another spot over Pax and close the map. The test makes the mod forget that spot and read the game's story values again, as it does after a save is loaded. The mod takes the spot from them, and when you open the map again, the ship is on that spot, facing the same way.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - use: {macro: RING_AT, with: {dx: 70, dy: -90}}
+      - use: SHIP_ON_RING
+      # X and Y only: the plot keeps no height (the offset's Z comes back 0).
+      - snapshot: {name: plot_spot3, object: '${dir}', props: [KeptLevel, KeptWorld, KeptOffset.X, KeptOffset.Y, KeptYaw]}
+        say: The test notes the spot the mod remembers.
+      - snapshot: {name: plot_ship3, object: '${ship}', props: [Location.X, Location.Y]}
+        say: The test notes where the ship stands.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - wait_until:
+          log: {regex: 'Autosave: AS_Close -> AS_None \(the map closed: ', since: 'mark:close'}
+          expect: 1
+          timeout: 8
+          poll: 0.1
+        say: The mod decided about its close autosave, which writes the spot into the story values once more first.
+      - assert_plot: {int: {752: 3, 753: 80100}}
+        say: The story values hold the spot in Pax's system view.
+      - assert: {plot: {int: 756}, expect: {min: 0, max: 65535}}
+        save_as: spot14_yaw
+        say: The test notes the ship's heading as the story values hold it.
+      - live_call: {object: '${dir}', function: SetKeptSpot, args: [KS_None, 'e2e: forget the spot, as a director made by a load has none']}
+        say: The test makes the mod forget the spot it remembers, as a mod freshly loaded with a save would have none.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+        say: The mod remembers no spot now.
+      - assert_plot: {int: {752: 3}}
+        say: Forgetting the spot left the story values as they were.
+      - mark: read
+        say: The test notes where the game's logs are now, before the mod reads the game's state again.
+      - live_set: {object: '${dir}', property: bSaveRead, value: false}
+        say: The test makes the mod read the game's state again on its next frame, as it does once after a load.
+      - wait_until:
+          log: {regex: 'Spot: KS_None -> KS_Noted \(from the save: level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80100\)', since: 'mark:read'}
+          expect: 1
+          timeout: 5
+          poll: 0.1
+        say: The mod took the spot from the story values, in Pax's system view.
+      - wait_until: {get: {object: '${dir}', property: bSaveRead}, expect: true, timeout: 5, poll: 0.1}
+        say: The mod has read the game's state.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:read', errors: false, regex: 'Save state: read after \d+ ticks', expect: 1}
+        say: The mod read the game's state once.
+      # inferred: with the map closed, int 74 at 0 and stream_GalaxyMap off, TakeSavedState repairs nothing (plan 6c).
+      - assert_log: {since: 'mark:read', errors: false, regex: 'Music: int 74 was|Streaming: stream_GalaxyMap was on', expect: 0}
+        optional: true
+        say: The game's music and rooms were already right, so the mod repaired nothing.
+      - compare: {snapshot: plot_spot3, ignore: [KeptYaw], tol: 0.1}
+        say: The spot taken from the story values is the one the mod kept, to a tenth of a map unit (the story values keep tenths).
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the ship back.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 3, Active_World 80100$'
+            - 'Spot: KS_Noted -> KS_Waiting \(map opened at level 3, Active_World 80100: back to level 3, '
+            - 'Spot: KS_Waiting -> KS_Placed \(level 3, '
+            - 'Spot: KS_Placed -> KS_Noted \(restored'
+        say: The map opened over Pax, and the mod put the ship back at the spot from the story values.
+      - compare: {snapshot: plot_ship3, tol: 0.1}
+        say: The ship stands where it stood before the close, to a tenth of a map unit.
+      - screenshot: spot-from-plot-system-view
+        say: A picture of the ship back on the spot read from the story values.
+      # The heading's round trip: the story values hold (KeptYaw - YawOffset) & 65535, the read adds YawOffset back and
+      # the ship is turned to it (PlaceKept); closing again without flying writes the same number, whatever turn the
+      # kept heading lay in. A heading that came back wrong would point the ship another way and write another number.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here.
+      - mark: close2
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: You close the map again without flying the ship.
+      - wait_until:
+          log: {regex: 'Autosave: AS_Close -> AS_None \(the map closed: ', since: 'mark:close2'}
+          expect: 1
+          timeout: 8
+          poll: 0.1
+        say: The mod decided about its close autosave, which writes the spot into the story values first.
+      - assert_plot: {int: {752: 3, 753: 80100, 756: '${spot14_yaw}'}}
+        say: The story values hold the same spot and the same heading as before the read, so the ship came back facing the way it faced.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: esc-closes-system-view
+    row: CLOSE-01
+    title: Esc in system view closes the map at once and keeps the spot
+    say: You press Esc over the Pax system. The map closes at once, the mod remembers where the ship was, and the game stays in the same level.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here.
+      - live_get: {object: '${dir}', property: bSinkProven, expect: true}
+        say: The mod's listener for the Back button works in this opening, so it can tell Esc from the controller's B.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Back \(BS_Other\) at G_SystemClose: the map closed', expect: 1}
+        say: The mod closed the map because of Esc, once.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: 'Back \(BS_Other\) at G_SystemClose: the map closed', since: 'mark:close'}
+          expect: {max: 2}
+          warn: {max: 0.5}
+        say: The map closes within half a second of the key (seen about 0.1 s). Over 2 seconds is a failure.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: kept level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80100', expect: 1}
+        say: The mod remembers the ship's spot in the Pax system.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Edge: EG_(Armed|Waiting) -> EG_Off \(the map paused or closed\)', expect: 1}
+        say: The ring at the edge of the system comes down with the map.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Pad B: PB_\w+ -> PB_Vanilla \(the map paused or closed\)', expect: 1}
+        say: The controller's B prompt goes back to the game's own.
+      - sleep: 3
+        say: The test waits three seconds, in case the close started loading a level.
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: 'The game is still in the same level: closing the map loaded nothing.'
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: map-state-back-after-pad-x
+    row: CLOSE-04
+    title: After the controller's X closes the map in system view, the game's own map state is back
+    say: You press X on the controller over the Pax system. The map closes, and everything the mod changed on the map for this opening is the game's own again.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: close
+        say: The test notes where the game's logs are now, just before the button.
+      - use: PAD_X
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - use: MAP_STATE_BACK
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Gate: G_\w+ -> G_Vanilla \(map paused or closed\)', expect: 1}
+        say: The mod gave Back and Esc back to the game when the map closed.
+      # SetRowLinks logs both routes put back at every close (seen in hundreds of earlier runs).
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Travel cutscene''s flyby row, output [13]: BioSeqAct_BlackScreen_2 -> BioSeqAct_BioToggleCinematicMode_4', expect: 2}
+        say: The mod put both routes of the fly-by movie back when the map closed.
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: The game is still in the same level.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: kept-spot-system-view
+    row: SPOT-01
+    title: Closed in system view, the map opens again at the same spot
+    say: You fly the ship to a spot of your own over Pax and close the map with Esc. When you open it again, the ship is on that same spot, facing the same way.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      # proven in game 2026-12-07 (was inferred): the ring lies in the star's plane (a kept offset read 0 in height in an earlier run, at Sol).
+      - assert: {distance: {a: '${ring}', b: '${centre}', axis: z}, expect: {max: 1}}
+        say: The map's cursor lies in the star's plane, so the move below keeps it there.
+      - use: {macro: RING_AT, with: {dx: -100, dy: 60}}
+      - use: SHIP_ON_RING
+      - snapshot: {name: spot_before, object: '${dir}', props: [KeptLevel, KeptOffset, KeptWorld, KeptYaw]}
+        say: The test notes the spot the mod remembers.
+      - snapshot: {name: ship_before, object: '${ship}', props: [Location]}
+        say: The test notes where the ship stands.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the ship back.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 3, Active_World 80100$'
+            - 'Spot: KS_Noted -> KS_Waiting \(map opened at level 3, Active_World 80100: back to level 3, '
+            - 'Spot: KS_Waiting -> KS_Placed \(level 3, '
+            - 'Spot: KS_Placed -> KS_Noted \(restored'
+        say: The map opened over Pax and the mod put the ship back at the remembered spot.
+      - compare: {snapshot: spot_before, ignore: [KeptYaw], tol: 0.1}
+        say: The mod remembers the same spot as before the close, to a tenth of a map unit.
+      - compare: {snapshot: ship_before, tol: 0.1}
+        say: The ship stands where it stood before the close.
+      # proven in game 2026-12-07 (was inferred): the ship's heading is put back with it (PlaceKept); the yaw was not compared in earlier runs.
+      - compare: {snapshot: spot_before, tol: 182}
+        say: The ship faces the same way as before the close, within one degree.
+      - use: SHIP_ON_RING
+      - screenshot: kept-spot-reopened
+        say: A picture of the ship back on its spot.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: sfx-let-go-and-back
+    row: BOOTMEM-02
+    title: The ship models and sounds are let go after the map closes, and come back when it opens again
+    say: You close the galaxy map. The mod lets go of its ship models and flight sounds, so the game can free their memory, and loads them again the next time you open the map.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - live_get: {object: '${dir}', property: SFXState, expect: ESS_Held}
+        say: The mod holds its ship and sound files while the map is open.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - wait_until: {get: {object: '${dir}', property: SFXState}, expect: ESS_Released, timeout: 10, poll: 0.1}
+        say: Once the flight sound has faded out (about a second), the mod lets go of its files.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'SFX package let go: the next garbage collection frees it', expect: 1}
+        say: The mod let go of its files once for this close.
+      - live_get: {object: '${dir}', property: Ship, expect: {null: true}}
+        say: The ship model is gone.
+      - live_get: {object: '${dir}', property: LoadedFlightSound, expect: -1}
+        say: No flight sound is loaded.
+      # proven in game 2026-12-07 (was inferred): the relay helper stays after the close and reports its pieces let go (from the code).
+      - live_get: {object: '${relay}', property: RelayState, expect: RS_Released}
+        say: The mass relay's model and effects are let go too.
+      - console: obj garbage
+        say: The test asks the game to free the memory nothing uses any more.
+      # inferred: live_find with only a path filter was never run against this package; sounds can linger a minute.
+      - wait_until: {count: {find: {path_contains: GalaxyMapNormandy_SFX}}, expect: 0, timeout: 75, poll: 5}
+        optional: true
+        say: Within 75 seconds nothing of the mod's ship and sound package is left in memory.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: SFXState}, expect: ESS_Held, timeout: 5, poll: 0.1}
+        say: Opening the map again loads the ship and sound files.
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The ship model is back on the map.
+      - live_get: {object: '${dir}', property: LoadedFlightSound, expect: {min: 0}}
+        say: A flight sound is loaded again.
+      # One trail per entry of EngineNozzles (4, in the director's defaultproperties).
+      - live_get: {object: '${dir}', property: EngineTrails, expect: {len: 4}}
+        say: The ship's four engine trails are back.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: edge-out-to-cluster
+    row: EDGE-01
+    title: Flying past the ring at the edge of the system goes up to cluster view
+    say: You fly the ship past the ring at the edge of the Pax system. The map zooms out to cluster view by itself, with the cursor and the ship on Pax.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up and the ship is inside it.
+      - mark: edge
+        say: The test notes where the game's logs are now, before the flight.
+      - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+      - wait_until:
+          log: {regex: 'Edge: EG_Armed -> EG_Leaving \(the ship is \S+ from the star, past the edge at \S+\)', since: 'mark:edge'}
+          expect: {min: 1}
+          timeout: 20
+          poll: 0.25
+        say: The ship crosses the ring and the mod starts the way out.
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: Back and Esc now close the map, as they do in the Normandy's own cluster.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:edge'
+          errors: false
+          order:
+            - 'Edge: EG_Armed -> EG_Leaving \(the ship is '
+            - 'Edge: EG_Leaving -> EG_Off \(at cluster view\)'
+            - 'Gate: G_Vanilla -> G_ClusterClose'
+        say: The way out started, ended in cluster view, and then Esc became the close again.
+      # inferred: with the default exit mode the map's own zoom runs (from the code); a cut is the fallback.
+      - assert_log: {since: 'mark:edge', errors: false, regex: 'Edge: out by the map''s own zoom', expect: 1}
+        optional: true
+        say: The way out used the map's own zoom, with its blur.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
+        say: The map still shows the Normandy's place.
+      - assert_plot: {int: {13: 80100}}
+        say: 'Nobody travelled: the Normandy is still in the Pax system.'
+      # proven in game 2026-12-07 (was inferred): the map's own zoom out puts the cursor on the system it left; the selection was read once, after a dive.
+      - live_get: {object: '${cam}', property: m_pSelectedSystem, expect: {contains: '${own_system}'}}
+        say: The cursor is on the Pax system, the one just left.
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The ship model is drawn in cluster view too.
+      - live_get: {object: '${dir}', property: bRingHiddenByUs, expect: true}
+        say: The game's own cursor ring is hidden under the ship in cluster view too.
+      # proven in game 2026-12-07 (was inferred): see the marker read in pax-system-view.
+      - live_call: {object: '${panel}', function: GetVariableFloat, args: [_root.LocationShip._alpha], expect: 0}
+        say: The game's flat ship marker is hidden in cluster view.
+      - screenshot: cluster-view-after-edge
+        say: A picture of the cluster view after the way out.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Starts from the cluster spot the check above kept (its cleanup closed the map in cluster view), and ends with the
+  # map closed in cluster view again, for SPOT-02.
+  - id: kept-spot-from-plot-cluster-view
+    row: SPOT-15
+    title: A cluster-view spot read back from the plot, as after a load, brings the map back up to cluster view
+    say: The map was closed in cluster view. The test makes the mod forget the spot and read the game's story values again, as after a save is loaded. The mod takes the cluster-view spot from them, and when you open the map again it goes up to cluster view with the ship on its spot.
+    steps:
+      - live_get: {object: '${dir}', property: KeptLevel, expect: 2}
+        say: The mod remembers a spot in cluster view, where the check above closed the map.
+      - wait_until: {get: {object: '${dir}', property: AutoSave}, expect: AS_None, timeout: 8, poll: 0.1}
+        say: The mod has made its decision about the close autosave of the check above, which writes the spot into the story values first.
+      - assert_plot: {int: {752: 2, 753: 80100}}
+        say: The story values hold a spot in cluster view, noted while the Normandy was in the Pax system.
+      # X and Y only: the plot keeps no height (the offset's Z comes back 0).
+      - snapshot: {name: plot_spot2, object: '${dir}', props: [KeptLevel, KeptWorld, KeptOffset.X, KeptOffset.Y]}
+        say: The test notes the spot the mod remembers.
+      - live_call: {object: '${dir}', function: SetKeptSpot, args: [KS_None, 'e2e: forget the spot, as a director made by a load has none']}
+        say: The test makes the mod forget the spot it remembers, as a mod freshly loaded with a save would have none.
+      - mark: read
+        say: The test notes where the game's logs are now, before the mod reads the game's state again.
+      - live_set: {object: '${dir}', property: bSaveRead, value: false}
+        say: The test makes the mod read the game's state again on its next frame, as it does once after a load.
+      - wait_until:
+          log: {regex: 'Spot: KS_None -> KS_Noted \(from the save: level 2, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80100\)', since: 'mark:read'}
+          expect: 1
+          timeout: 5
+          poll: 0.1
+        say: The mod took the cluster-view spot from the story values.
+      - compare: {snapshot: plot_spot2, tol: 0.1}
+        say: The spot taken from the story values is the one the mod kept, to a tenth of a map unit.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the ship back.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 3, Active_World 80100$'
+            - 'Spot: KS_Noted -> KS_Waiting \(map opened at level 3, Active_World 80100: back to level 2, '
+            - 'Spot: KS_Waiting -> KS_Placed \(level 2, .*, from level 3 after '
+            - 'Spot: KS_Placed -> KS_Noted \(restored'
+        say: The game opened the map over Pax, and the mod took it up to cluster view and put the ship on the spot from the story values.
+      - compare: {snapshot: plot_spot2, tol: 0.1}
+        say: The mod remembers the same cluster-view spot as before.
+      - screenshot: spot-from-plot-cluster-view
+        say: A picture of the cluster view, opened on the spot read from the story values.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Starts from the cluster spot the check above kept, and ends back in Pax's system view.
+  - id: kept-spot-cluster-view
+    row: SPOT-02
+    title: Closed with Esc in cluster view, the map opens again in cluster view at the same spot
+    say: You move the ship off Pax in cluster view and press Esc. The map closes at once. When you open it again it goes straight up to cluster view with the ship on its spot. Then you pick Pax and the map shows the system again.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the map back in cluster view, where it was closed.
+      - live_get: {object: '${dir}', property: KeptLevel, expect: 2}
+        say: The spot the mod remembers is in cluster view.
+      - teleport: {object: '${ring}', near: '${own_system}', offset: [20, 20, 0]}
+        say: The test moves the map's cursor a little off the Pax system.
+      - use: SHIP_ON_RING
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5, poll: 0.1}
+        say: Esc closes the map here.
+      - snapshot: {name: cluster_spot, object: '${dir}', props: [KeptLevel, KeptOffset, KeptWorld]}
+        say: The test notes the spot the mod remembers.
+      - snapshot: {name: cluster_ship, object: '${ship}', props: [Location]}
+        say: The test notes where the ship stands.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes at once.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Back \(BS_Other\) at G_ClusterClose: the map closed', expect: 1}
+        say: The mod closed the map because of Esc, once.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: kept level 2, ', expect: 1}
+        say: The mod remembers the ship's spot in cluster view.
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: The game is still in the same level.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: KeptSpot}, expect: KS_Noted, timeout: 5, poll: 0.1}
+        say: The mod has put the ship back.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Map opened at level 3, Active_World 80100$'
+            - 'Spot: KS_Noted -> KS_Waiting \(map opened at level 3, Active_World 80100: back to level 2, '
+            - 'Spot: KS_Waiting -> KS_Placed \(level 2, .*, from level 3 after '
+            - 'Spot: KS_Placed -> KS_Noted \(restored'
+        say: The game opened the map over Pax, and the mod took it up to cluster view and put the ship back on its spot.
+      - compare: {snapshot: cluster_spot, tol: 0.1}
+        say: The mod remembers the same spot as before the close.
+      - compare: {snapshot: cluster_ship, tol: 0.1}
+        say: The ship stands where it stood before the close.
+      - screenshot: cluster-spot-reopened
+        say: A picture of the cluster view, opened again at the ship's spot.
+      - use: PICK_OWN_SYSTEM
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: Picking the Normandy's own system made nobody travel.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Starts from the system-view spot SPOT-02 kept. A plot spot noted at another int 13 (a save made before a travel)
+  # is cleared, not taken: the map then opens where the game puts it, and the mod notes a new spot there.
+  - id: stale-spot-in-plot-not-taken
+    row: SPOT-16
+    title: A spot in the plot noted in another star system is not taken, and the plot's spot is cleared
+    say: The game's story values hold a spot noted in another star system than the Normandy's, as in a save made before a travel. The test makes the mod read them again, as after a load. The mod leaves that spot alone and clears it, and the map opens where the game puts it.
+    steps:
+      - wait_until: {get: {object: '${dir}', property: AutoSave}, expect: AS_None, timeout: 8, poll: 0.1}
+        say: The mod has made its decision about the close autosave of the check above.
+      - assert_plot: {int: {752: 3, 753: 80100}}
+        say: The story values hold a spot in Pax's system view.
+      - plot: {int: {753: 80200}}
+        say: The test writes into the story values that this spot was noted in the Strenuus system, where the Normandy is not.
+      - live_call: {object: '${dir}', function: SetKeptSpot, args: [KS_None, 'e2e: forget the spot, as a director made by a load has none']}
+        say: The test makes the mod forget the spot it remembers.
+      - mark: read
+        say: The test notes where the game's logs are now, before the mod reads the game's state again.
+      - live_set: {object: '${dir}', property: bSaveRead, value: false}
+        say: The test makes the mod read the game's state again on its next frame, as after a load.
+      - wait_until:
+          log: {regex: 'Spot: .*not kept: int 13 is 80100', since: 'mark:read'}
+          expect: 1
+          timeout: 5
+          poll: 0.1
+        say: The mod found the spot was noted in another star system and did not take it.
+      - wait_until: {get: {object: '${dir}', property: bSaveRead}, expect: true, timeout: 5, poll: 0.1}
+        say: The mod has read the game's state.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:read', errors: false, regex: 'Spot: KS_None -> KS_Noted ', expect: 0}
+        say: The mod took no spot.
+      # inferred: the line's words are from StoreKeptSpot's clear.
+      - assert_log: {since: 'mark:read', errors: false, regex: 'Spot: none in the save \(', expect: 1}
+        optional: true
+        say: The mod cleared the spot in the story values, once.
+      - assert_plot: {int: {752: 0}}
+        say: The story values hold no spot now.
+      - live_get: {object: '${dir}', property: KeptSpot, expect: KS_None}
+        say: The mod remembers no spot.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Map opened at level 3, Active_World 80100$', expect: 1}
+        say: The map opened over Pax, where the game puts it.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Spot: KS_Noted -> KS_Waiting ', expect: 0}
+        say: The mod put no spot back.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: dive-then-close-loads-nothing
+    row: DIVE-02
+    title: Closing the map after coming back from the relay loads no level
+    say: You press the mass relay, then pick the Normandy's own cluster in the galaxy view, and the map dives back to the relay. Esc then closes the map where you are, with no loading screen.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The map pulls out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${own_cluster}'}, timeout: 5, poll: 0.1}
+        say: The cursor is on the Normandy's own cluster.
+      - mark: dive
+        say: The test notes where the game's logs are now, just before the pick.
+      - live_call: {object: '${panel}', function: InvokeMethod, args: [selectHighlightedGalaxy]}
+        say: The test picks the highlighted cluster, as a mouse click does.
+      - wait_until:
+          log: {regex: 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)', since: 'mark:dive'}
+          expect: {min: 1}
+          timeout: 15
+          poll: 0.1
+        say: The map dives back into the Pax system and the ship stops beside the relay.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:dive'
+          errors: false
+          order:
+            - 'Trip: RT_Galaxy -> RT_Diving \((back to the relay \(movie|the Normandy''s own cluster picked)'
+            - 'Dive: ClusterTransition (held|runs|not held|fired although held) \('
+            - 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)'
+        say: The pick started the dive back to the relay, the map passed the cluster step, and the ship stopped by the relay.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Trip: RT_\w+ -> RT_Sent ', expect: 0}
+        say: The dive sent no travel.
+      # inferred: the step into the cluster is held at Pax in the last builds; a plot event in the cluster makes it run.
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Dive: ClusterTransition held \(TriggerCount \d+, bEnabled back to True\)', expect: 1}
+        optional: true
+        say: The mod held the game's cluster step, so no cluster view showed on the way.
+      - live_get: {object: '${cam}', property: m_nExitMap, expect: -1}
+        say: The map will close in place, as after any entry into a cluster. A 0 here would load another level on close.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - use: SHIP_BY_RELAY
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - use: MAP_STATE_BACK
+      - sleep: 3
+        say: The test waits three seconds, in case the close started loading a level.
+      - assert: {status: map, expect: BIOA_ICE00}
+        say: The game is still in the same level, with no loading screen.
+      - assert: {distance: {a: player, b: '${station}', axis: xy}, expect: {max: 300}}
+        say: Shepard still stands by the galaxy map's console in the Normandy.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

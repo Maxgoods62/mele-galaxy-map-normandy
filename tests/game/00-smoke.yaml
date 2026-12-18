@@ -1,0 +1,103 @@
+# A short first round in the game e2e.py started into developer save 99 (the Normandy docked at Noveria). If this file
+# fails, the later ones would fail for the same reason: look here first.
+# Use cases: VER-02, OPEN-01 (short), CLOSE-02 at the docked planet view, ROBUST-01.
+suite: gmn
+id: 00-smoke
+title: The mod is there, and the galaxy map opens and closes at the Noveria dock
+say: A short first round. The mod is loaded once, the galaxy map opens at the Noveria dock and closes again, and the mod reports no problem.
+game: LE1
+include: [_gmn.yaml]
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is at Port Hanshan on Noveria, where test save 99 starts.
+  - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+    say: The game places the Normandy docked at Noveria, as test save 99 does.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The Normandy is not locked down, so it is free to leave the dock.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - use: GMN_NO_SAVE
+
+checks:
+  - id: mod-loaded
+    row: VER-02
+    title: The mod is loaded once and runs, and holds none of its heavy files while the map is closed
+    say: The mod's helper is in the Normandy's level exactly once and keeps running, and it keeps no ship model or flight sound in memory before the map opens.
+    steps:
+      - count: {find: director, expect: 1}
+        say: The mod is loaded once, inside the extra level it adds to the Normandy.
+      - live_get: {object: '${dir}', property: TickCount}
+        save_as: ticks_before
+        say: The test reads how many frames the mod's helper has run so far.
+      - sleep: 1
+        say: The test waits one second.
+      - live_get: {object: '${dir}', property: TickCount, expect: {gt: '${ticks_before}'}}
+        say: The mod's helper ran more frames in that second, so it is alive.
+      - live_get: {object: '${dir}', property: SFXState, expect: ESS_Released}
+        say: The mod holds none of its ship and sound files while the map is closed.
+      - live_get: {object: '${dir}', property: LoadedFlightSound, expect: -1}
+        say: No flight sound is loaded while the map is closed.
+      # proven in game 2026-12-07 (was inferred): live_find with only a path filter was never run against this package before.
+      - count: {find: {path_contains: GalaxyMapNormandy_SFX}, expect: 0}
+        say: The mod's package of ship models and sounds is not in memory before the map first opens.
+      - use: GMN_CLEAN
+
+  - id: open-docked-noveria-quick
+    row: OPEN-01
+    title: The map opens on Noveria up close, and the mod's Back listener passes its own test
+    say: You open the galaxy map at the Noveria dock. It shows Noveria up close, and the mod's listener for the Back button works.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Map opened at level 4, Active_World 80101$', expect: 1}
+        say: The mod saw the map open once, on Noveria up close.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Sink: id \d+ at index \d+ of \d+, self-test passed', expect: 1}
+        say: The mod's listener for the Back button passed its own test when the map opened.
+      - live_get: {object: '${dir}', property: bSinkProven, expect: true}
+        say: The mod counts on that listener for this opening.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80101}
+        say: The map's camera is on Noveria.
+      - screenshot: noveria-planet-view
+        say: A picture of the map on Noveria up close.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: close-with-pad-x-docked
+    row: CLOSE-02
+    title: The controller's X closes the map at the Noveria dock, and the Normandy stays docked
+    say: You press X on the controller while the map shows Noveria up close at the dock. The map closes at once and the Normandy is still docked.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod is ready to leave the dock if the player zooms out.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the button.
+      - use: PAD_X
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 2, poll: 0.05}
+        say: The map closes at once (seen in about 0.03 seconds; the test allows 2).
+      - wait_until:
+          log: {regex: 'Undock: UD_Watching -> UD_None \(the map paused or closed\)', since: 'mark:close'}
+          expect: 1
+          timeout: 10
+          poll: 0.25
+        say: The mod stops waiting for a zoom out, since the map closed.
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: The Normandy is still docked at Noveria.
+      # proven in game 2026-12-07 (was inferred): the airlock opening again at a docked close was seen at the Citadel only, in earlier test runs.
+      - wait_until: {kismet: {contains: '${airlock_open}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+        say: The Normandy's airlock opens again, as it does whenever the ship is docked.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole first round, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

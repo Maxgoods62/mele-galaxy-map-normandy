@@ -1,0 +1,736 @@
+# A game pause in the middle of the map's two new zooms, from the state 10-noveria-dock left (plot ints 13 and 45 =
+# 80100, the map closed, a spot kept in Pax's system view). It runs in its own game start, "pause-zoom" (developer save
+# 99: 10-noveria-dock, then this file). Use case ROBUST-12 (a pause during the entry zoom and during the dive zoom),
+# with CLOSE-05 and DIVE-07 (Esc during those zooms). Until this file's runs of 2026-12-18 the CHANGELOG's entry for
+# the zoom into a system picked at cluster level said "Not run: a game pause during the zoom", as did docs/using.md
+# and docs/how-it-works.md.
+#
+# The two zooms:
+# - The entry (UpdateEdge, BeginEntry, AimEntry, AimZoom, LandEntry): a pick of Pax at cluster view zooms down in two
+#   halves of 0.5 s. On the one tick that starts the half at system level, the director aims that half at the ship's
+#   start spot by the green circle; the zoom then lands there (EG_Landing -> EG_Armed). A missed aim shows as one cut of
+#   the camera at the end (PlaceEntry, "Edge: the camera cuts").
+# - The dive back to the relay (GalaxyBack, UpdateDive, StepToCluster, AimDive, Land): B at galaxy view after a relay
+#   press lets the game's zoom toward the Normandy's cluster run for about 0.45 s, cuts it just before cluster view
+#   (DiveChainAt) into the zoom into Pax, aimed at the ship parked beside the relay (RT_Landing -> RT_None). A missed cut
+#   shows a cluster-view frame (DS_WaitResume).
+#
+# Which pause can reach the map, and why the test makes it with a direct call:
+# - Pause Anytime leaves Esc and Start to the game on the galaxy map (its docs: "Gameplay, menus, galaxy map: No
+#   change"; it pauses only in conversations, cutscenes and minigames). On the map Esc is the map's own Back.
+#   esc-during-zooms presses the real key.
+# - LE1's own pause when the window loses focus (BioWorldInfo.Tick) asks the game mode first (CanPause), and the galaxy
+#   map's mode, SFXGameModeGalaxy, never sets bAllowPauseMenu, so the map is never paused that way.
+#   focus-loss-during-zooms shows it with real focus changes: it turns the runner's focus aid off (keep_ticking: off),
+#   and a helper outside the runner takes the focus from the game window and gives it back (see that check).
+# - What does pause the map is the Steam overlay (Shift+Tab). It sets WorldInfo.Pauser and
+#   PlayerController.bIsExternalUIOpen (seen in LE1 by Pause Anytime, its docs/how-it-works.md): the controller's
+#   external UI event, BioPlayerController.ProxyOnExternalUIChanged(true) -> OnExternalUIChanged ->
+#   PlayerController.SetPause(true, CanUnpauseExternalUI), the same Pauser pause Pause Anytime makes elsewhere through
+#   PlayerController.Pause. A test cannot open the Steam overlay, so the four pause checks call that event directly, true
+#   to pause and false to resume, as the overlay's close does. A second call is harmless (GameInfo.SetPause adds each
+#   unpause rule once, ClearPause drops it), so every cleanup and the teardown resume the game the same way, whether a
+#   step paused it or not. The one other thing the event writes, BioSaveGame.m_bWasExternalUIActivePriorToTransition,
+#   ends false again with the resume.
+# - A zoom half lasts 0.5 s, about as long as a few of the test's reads. The checks slow the game's clock to a tenth
+#   (the console's slomo, clamped at 0.1, which only sets WorldInfo.TimeDilation) so the pause or the key lands at a
+#   known point of the zoom. Once the game is paused the clock goes back to normal speed, so the pause lasts 3 s at the
+#   normal speed, as a real overlay pause does, and the rest of the zoom after the resume runs as for a player. Every
+#   cleanup and the teardown set the clock back to normal speed.
+#
+# What the game does with the map under a Pauser pause was never seen before 2026-12-18: actors such as the director
+# should not tick then, but the map's camera might still count its zoom down. Every part held still in that day's two
+# runs; the steps that read how the zoom held during the pause stay optional until more runs agree (a WARN tells which
+# part moved). What a player would notice is hard: once the game runs again, each zoom
+# ends on its usual frame (the ship at its start spot, or parked beside the relay, the camera within 0.05 map units of
+# the aimed framing and then still), with no cut, no cluster-view frame, no travel and no failure line, and the map
+# works on (the ship flies to the cursor, the map closes and opens again in the next check).
+#
+# Each check opens the map, steers it, and closes it in its cleanup (CLOSE_MAP). Nothing here writes a plot value, a
+# save or the profile; the pause, the game's clock and the runner's focus aid are put back in each cleanup and the
+# teardown, and the game window's focus in the cleanup of the check that takes it.
+suite: gmn
+id: 26-pause-zoom
+title: A game pause in the middle of the map's zooms
+say: What happens when the game is paused in the middle of the zoom into a star system picked at cluster view, and in the middle of the dive back to the mass relay. The test pauses the game the way the Steam overlay does, at several moments of each zoom, then lets it run again. Each time the zoom ends on its usual picture, with the ship at its spot and nothing jumping, and the map keeps working. Esc, Pause Anytime's pause key, and the game window losing the focus (minimized, as an Alt+Tab out of a full-screen game does) pause nothing on the map and change nothing either.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  # The last line of the entry into Pax (LandEntry), as ct_entry_landed in 23-cluster-travel.
+  pz_entry_landed: 'Edge: EG_Landing -> EG_Armed \(landed at the entry spot\)'
+
+macros:
+  # The game's clock at a tenth of its speed (CheatManager.Slomo -> GameInfo.SetGameSpeed, which clamps at 0.1 and only
+  # sets TimeDilation), and back.
+  PZ_SLOW:
+    - console: {command: slomo 0.1}
+      say: The test slows the game's clock to a tenth of its speed, so it can step in at a known moment of a zoom that lasts about a second. This is a test aid, not something a player does.
+    - live_get: {object: '${world}', property: TimeDilation, expect: 0.1}
+      say: The game's clock runs at a tenth of its speed.
+
+  PZ_NORMAL:
+    - console: {command: slomo 1}
+      say: The test sets the game's clock back to its normal speed.
+    - live_get: {object: '${world}', property: TimeDilation, expect: 1}
+      say: The game's clock runs at its normal speed.
+
+  # The Steam overlay's pause: the engine's event when an outside screen opens over the game (BioPlayerController
+  # ProxyOnExternalUIChanged -> OnExternalUIChanged -> PlayerController.SetPause(true, CanUnpauseExternalUI)).
+  PZ_PAUSE:
+    - live_call: {object: '${pc}', function: ProxyOnExternalUIChanged, args: [true]}
+      say: The test pauses the game the way the Steam overlay does when it opens over the game.
+    - live_get: {object: '${world}', property: Pauser, expect: {null: false}}
+      say: The game is paused.
+
+  # The overlay's close (OnExternalUIChanged(false): bIsExternalUIOpen false, then ClearPause). Safe when nothing is paused.
+  PZ_RESUME:
+    - live_call: {object: '${pc}', function: ProxyOnExternalUIChanged, args: [false]}
+      say: The test ends the pause the way the Steam overlay does when it closes.
+    - wait_until: {get: {object: '${world}', property: Pauser}, expect: {null: true}, timeout: 5, poll: 0.05}
+      say: The game runs again.
+
+  # Right after PZ_PAUSE: what the pause held. The first read waits a moment, as the frame the pause came in may still
+  # have moved the camera once. Then the clock goes back to normal speed (so the pause lasts as long as a real one at
+  # the normal speed) and the test waits 3 s with the game paused.
+  PZ_HOLD:
+    - sleep: 0.3
+      say: The test waits a moment.
+    - snapshot: {name: pz_paused, object: '${cam}', props: [m_vLastCameraLocation, m_fZoomTime, m_nCurrentState]}
+      say: The test notes where the map's camera is and how much of the zoom is left, with the game paused.
+    - live_get: {object: '${dir}', property: TickCount}
+      save_as: pz_ticks
+      say: The test notes how many updates the mod has made so far.
+    - use: PZ_NORMAL
+    - sleep: 3
+      say: The game stays paused for 3 seconds, as when a player looks at the Steam overlay.
+    - screenshot: paused-mid-zoom
+      say: A picture of the map while the game is paused in the middle of the zoom.
+    # inferred: the map under a Pauser pause was never seen; the engine ticks no actor while the world is paused, but the
+    # map's camera is not an actor and may still count its zoom down.
+    - compare: {snapshot: pz_paused, tol: 0.001}
+      optional: true
+      say: The zoom stood still during the pause, the camera at the same place and the same time of the zoom left.
+    # inferred: as above, for the director (an actor with no bAlwaysTick).
+    - live_get: {object: '${dir}', property: TickCount, expect: '${pz_ticks}'}
+      optional: true
+      say: The mod made no update during the pause.
+    - live_get: {object: '${world}', property: Pauser, expect: {null: false}}
+      say: The game is still paused after 3 seconds; nothing ended the pause.
+    - live_get: {object: '${panel}', property: bToBeRemoved, expect: false}
+      say: The map's screen is still up under the pause.
+
+  # From a settled system view of Pax: flies the ship past the green circle, out to the Horse Head Nebula's cluster view.
+  PZ_TO_CLUSTER:
+    - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+      say: The green circle at the edge of the Pax system is up, with the ship inside it.
+    - use: {macro: RING_AT, with: {dx: 30, dy: -260}}
+    - use: {macro: SETTLED, with: {level: 2}}
+    - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 6, poll: 0.1}
+      say: The ship left past the circle and the map stands at the cluster view of the Normandy's own cluster.
+
+  # At that cluster view: picks Pax as a mouse click does (the first half of PICK_OWN_SYSTEM, whose waits for the end of
+  # the zoom would come too late here). Sets mark pz_pick.
+  PZ_PICK_PAX:
+    - assert_plot: {int: {13: 80100}}
+      say: The Normandy is out in the Pax system, so picking Pax only shows its system again.
+    - teleport: {object: '${ring}', near: '${own_system}'}
+      say: The test moves the map's cursor onto the Pax system.
+    - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${own_system}'}, stable: 0.3, timeout: 6, poll: 0.1}
+      say: The map highlights the Pax system under the cursor.
+    - mark: pz_pick
+      say: The test notes where the game's logs are now, just before the pick.
+    - live_call: {object: '${panel}', function: InvokeMethod, args: [selectHighlightedGalaxy]}
+      say: The test picks the highlighted system, as a mouse click does, and the map starts to zoom into Pax.
+
+  # After a pick of Pax (mark pz_pick): the zoom ended on the ship at its start spot, as without a pause, and the view
+  # stays still.
+  PZ_ENTRY_LANDED:
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}}
+          - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+          - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+        timeout: 15
+        poll: 0.1
+      say: The zoom into Pax ends and the green circle is up.
+    - use: {macro: SETTLED, with: {level: 3}}
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log:
+        since: 'mark:pz_pick'
+        errors: false
+        order:
+          - 'Edge: EG_Off -> EG_Entering \(zoom from cluster view into a system, heading -?\d+ deg, from Active_World 80100\)'
+          - 'Edge: entry \S+ from the star at -?\d+ deg \((opposite the heading -?\d+ deg|toward Active_World \d+xx)\), \S+ from the nearest planet, try \d+'
+          - 'Edge: entry aimed: start '
+          - 'Edge: EG_Entering -> EG_Building \(system view of Active_World 80100\)'
+          - 'Edge: EG_Building -> EG_Landing \(circle '
+          - 'Edge: landed, the camera \S+ from the entry framing'
+          - '${pz_entry_landed}'
+        only: 'Edge: EG_\w+ -> EG_'
+      say: The pick started the zoom into Pax, the mod aimed it at the ship's start spot by the green circle, built the circle and landed there. The circle went through no other state.
+    # Past runs logged 0.0020 to 0.0315 for this landing (2026-12-07 to 2026-12-14).
+    - assert_log: {since: 'mark:pz_pick', errors: false, regex: 'Edge: landed, the camera 0\.0[0-4]\d* from the entry framing', expect: 1}
+      say: The camera ended within 0.05 map units of the picture the zoom was aimed at, so nothing jumped at the end.
+    - assert_log: {since: 'mark:pz_pick', errors: false, regex: 'Edge: the camera cuts \S+ to the entry framing', expect: 0}
+      say: The camera did not cut to the ship's spot at the end, which it does only when the zoom was not aimed.
+    - assert_log: {since: 'mark:pz_pick', errors: false, regex: 'Edge: the zoom into system view is not aimed', expect: 0}
+      say: The mod did not fail to aim the zoom.
+    - assert_log: {since: 'mark:pz_pick', errors: false, regex: '${travel_signs}', expect: 0}
+      say: 'Nobody travelled, and the mod never took the pause for a close of the map or for a travel.'
+    - assert_plot: {int: {13: 80100, 45: 80100}}
+      say: The Normandy is still in the Pax system.
+    - wait_until: {get: {object: '${dir}', property: KeptLevel}, expect: 3, timeout: 10, poll: 0.1}
+      say: The mod remembers a spot in the Pax system again, so the next opening is in system view.
+    - live_get: {object: '${ship}', property: bHidden, expect: false}
+      say: The ship is drawn.
+    - use: SHIP_ON_RING
+    - use: PZ_VIEW_STILL
+
+  # After the dive (mark pz_dive, travel count in ${travel_count}): the ship stopped beside the relay, aimed, as without
+  # a pause.
+  PZ_DIVE_LANDED:
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+          - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+          - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+        timeout: 15
+        poll: 0.1
+      say: The dive ends in the Pax system.
+    - use: {macro: SETTLED, with: {level: 3}}
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log:
+        since: 'mark:pz_dive'
+        errors: false
+        order:
+          - 'Trip: RT_Galaxy -> RT_Diving \(back to the relay \(\w+, the game''s zoom\)\)'
+          - 'Dive: ClusterTransition held \(TriggerCount \d+, bEnabled back to True\)'
+          - 'Trip: dive DS_ToCluster -> DS_ToSystem'
+          - 'Relay: dive into \S+ \(Active_World 80100\), level 3, zoom '
+          - 'Relay: dive aimed: start '
+          - 'Trip: RT_Diving -> RT_Landing \(parked beside the relay, the zoom into system view aimed there\)'
+          - 'Relay: landed, the camera \S+ from the parked framing'
+          - 'Trip: RT_Landing -> RT_None \(landed\)'
+        only: 'Trip: (RT_\w+ -> RT_|dive DS_)'
+      say: B started the game's zoom toward the cluster, the mod cut it into the zoom into Pax without a stop at cluster view, aimed that zoom at the ship parked beside the relay, and landed there. The trip went through no other step.
+    # Past runs logged 0.0039 to 0.0315 for the dive's landing (2026-12-07 to 2026-12-14).
+    - assert_log: {since: 'mark:pz_dive', errors: false, regex: 'Relay: landed, the camera 0\.0[0-4]\d* from the parked framing', expect: 1}
+      say: The camera ended within 0.05 map units of the picture the zoom was aimed at, so nothing jumped at the end.
+    - assert_log: {since: 'mark:pz_dive', errors: false, regex: '${travel_signs}', expect: 0}
+      say: 'Nobody travelled, and the mod never took the pause for a close of the map or for a travel.'
+    - live_get: {object: '${system_event}', property: TriggerCount, expect: '${travel_count}'}
+      say: The map's travel event did not run.
+    - live_get: {object: '${cluster_event}', property: bEnabled, expect: true}
+      say: The map's event for entering a cluster is switched on again.
+    - assert_plot: {int: {13: 80100, 45: 80100}}
+      say: The Normandy is still in the Pax system.
+    - use: SHIP_BY_RELAY
+    - live_get: {object: '${ship}', property: bHidden, expect: false}
+      say: The ship is drawn again in system view.
+    - use: PZ_VIEW_STILL
+
+  # The view does not move once the zoom has landed.
+  PZ_VIEW_STILL:
+    - snapshot: {name: pz_landed, object: '${cam}', props: [m_vLastCameraLocation]}
+      say: The test notes where the map's camera is once the zoom has ended.
+    - sleep: 1
+      say: The test waits a second.
+    - compare: {snapshot: pz_landed, tol: 0.05}
+      say: The camera has not moved, so the view stays still after the zoom.
+
+  # The map works on after the zoom: the ship flies to a new cursor spot inside the circle.
+  PZ_FLIES_ON:
+    - use: {macro: RING_AT, with: {dx: -60, dy: 45}}
+    - use: SHIP_ON_RING
+    - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 6, poll: 0.1}
+      say: Esc closes the map here again, as in any system view.
+
+  # Ends whatever a check left: the pause, the slow clock, the map.
+  PZ_PUT_BACK:
+    - use: PZ_RESUME
+    - use: PZ_NORMAL
+    - use: CLOSE_MAP
+
+  # A real loss of the game window's focus, made by the focus helper outside the runner (see focus-loss-during-zooms).
+  # The step named focus-away is the helper's cue; the wait after it asks the game itself, by the same native call its
+  # focus pause makes (BioWorldInfo.HasFocus), so without the helper nothing takes the focus and the check fails there.
+  FOCUS_AWAY:
+    - status: {}
+      name: focus-away
+      say: The test notes the game's state, and its helper outside the game takes the focus from the game window, as an Alt+Tab out of the game does. The helper minimizes the game window.
+    - wait_until: {call: {object: '${world}', function: HasFocus}, expect: false, timeout: 5, poll: 0.05}
+      say: The game itself reports that its window has lost the focus. If no helper ran, nothing took the focus and the check fails here.
+
+  # The focus given back, as a click on the game window does: the helper restores the window and makes it the
+  # foreground window. Harmless when the window already has the focus.
+  FOCUS_BACK:
+    - status: {}
+      name: focus-back
+      say: The test notes the game's state, and its helper gives the focus back to the game window, as a click on it does. The helper restores the window and brings it to the front.
+    - wait_until: {call: {object: '${world}', function: HasFocus}, expect: true, timeout: 8, poll: 0.05}
+      say: The game itself reports that its window has the focus again.
+
+  # Read while the window is away: the game did not pause itself, and the window is still away.
+  PZ_AWAY_RUNNING:
+    - assert:
+        all:
+          - {status: pausedByFocusLoss, expect: false}
+          - {status: bPlayersOnly, expect: false}
+          - {call: {object: '${world}', function: HasFocus}, expect: false}
+      say: The game window is still away, and the game has not paused itself.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is still in the Noveria level, where the Normandy left the dock.
+  - assert_plot: {int: {13: 80100, 45: 80100}}
+    say: The game places the Normandy out in the Pax system.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: bClusterJump, expect: true}
+    say: The mass relays are on, as they are by default.
+  - live_get: {object: '${dir}', property: bSystemEdge, expect: true}
+    say: The green circle at the edge of a system is on, as it is by default.
+  - live_get: {object: '${dir}', property: bEntryAim, expect: true}
+    say: The zoom into a system picked at cluster view is aimed at the ship, as it is by default.
+  - live_get: {object: '${dir}', property: DiveMode, expect: 1}
+    say: The dive back to the relay starts with the game's own zoom, as it does by default.
+  - live_get: {object: '${dir}', property: KeptLevel, expect: {in: [0, 3]}}
+    say: The next opening shows the Pax system view, not the cluster view.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The test save is past the Citadel's story and the Normandy is not locked down.
+  - assert: {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+    say: The game is not paused.
+  - assert: {status: bPlayersOnly, expect: false}
+    say: The world is not frozen.
+  - live_get: {object: '${world}', property: TimeDilation, expect: 1}
+    say: The game's clock runs at its normal speed.
+  - use: GMN_NO_SAVE
+
+teardown:
+  - use: PZ_RESUME
+  - use: PZ_NORMAL
+
+checks:
+  - id: pause-entry-first-half
+    row: ROBUST-12
+    title: A pause in the first half of the zoom into Pax ends on the ship at its start spot, with no jump
+    say: At the cluster view you pick the Pax system. While the map zooms down toward it, before Pax shows, you open the Steam overlay for 3 seconds and close it. The zoom goes on and ends on the ship at its start spot by the green circle, with no cut and no jump, and the ship then flies where you point.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PZ_TO_CLUSTER
+      - use: PZ_SLOW
+      - use: PZ_PICK_PAX
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Edge}, expect: EG_Entering}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 2}
+            - {get: {object: '${cam}', property: m_bFirstStage}, expect: true}
+            - {get: {object: '${cam}', property: m_bTransitionDown}, expect: true}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.2}}
+          timeout: 10
+          poll: 0.05
+        say: The map is in the first half of the zoom, still at cluster level, with at least 0.2 s of the half left (2 s with the slow clock).
+      - use: PZ_PAUSE
+      - live_get: {object: '${cam}', property: m_nCurrentState, expect: 2}
+        say: The pause came while the zoom was still at cluster level, before Pax showed.
+      - live_get: {object: '${dir}', property: Edge, expect: EG_Entering}
+        say: The mod was waiting for the zoom to reach Pax, its aim not yet made.
+      - use: PZ_HOLD
+      - live_get: {object: '${dir}', property: Edge, expect: {ne: EG_Off}}
+        say: The mod still has the entry into Pax under way after the 3 seconds of pause.
+      - use: PZ_RESUME
+      - use: PZ_ENTRY_LANDED
+      - screenshot: landed-after-pause
+        say: A picture of the Pax system after the zoom, with the ship at its start spot by the green circle.
+      - use: PZ_FLIES_ON
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PZ_PUT_BACK
+
+  - id: pause-entry-second-half
+    row: ROBUST-12
+    title: A pause in the second half of the zoom into Pax ends on the ship at its start spot, with no jump
+    say: At the cluster view you pick the Pax system again. This time the Steam overlay opens when Pax already shows and the view is closing in on the ship. After the 3 seconds the zoom ends on the ship at its start spot, as without the pause, and the view stays still.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: PZ_TO_CLUSTER
+      - use: PZ_SLOW
+      - use: PZ_PICK_PAX
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Edge}, expect: EG_Landing}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_bFirstStage}, expect: false}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.15, max: 0.45}}
+          timeout: 15
+          poll: 0.05
+        say: The map is in the second half of the zoom, inside the Pax system, already aimed at the ship, with at least 0.15 s left (1.5 s with the slow clock).
+      - use: PZ_PAUSE
+      - live_get: {object: '${cam}', property: m_nCurrentState, expect: 3}
+        say: The pause came while the map was closing in on the ship inside the Pax system.
+      - live_get: {object: '${dir}', property: Edge, expect: EG_Landing}
+        say: The mod had aimed the zoom and was waiting for it to land.
+      - use: PZ_HOLD
+      - live_get: {object: '${dir}', property: Edge, expect: {ne: EG_Off}}
+        say: The mod still has the entry into Pax under way after the 3 seconds of pause.
+      - use: PZ_RESUME
+      - use: PZ_ENTRY_LANDED
+      - screenshot: landed-after-pause
+        say: A picture of the Pax system after the zoom, with the ship at its start spot by the green circle.
+      - use: PZ_FLIES_ON
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PZ_PUT_BACK
+
+  - id: pause-dive-galaxy-half
+    row: ROBUST-12
+    title: A pause while the dive zooms toward the cluster still ends beside the relay, with no cluster view on the way
+    say: You press the relay, the map pulls out to the galaxy, and you press B to dive back. While the map zooms toward the Normandy's cluster, you open the Steam overlay for 3 seconds and close it. The dive goes on straight into the Pax system, with no stop at the cluster view, and the ship stops beside the relay with no jump and no travel.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The relay press pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Cancel, timeout: 3, poll: 0.05}
+        say: The controller's B prompt reads Cancel.
+      - live_get: {object: '${system_event}', property: TriggerCount}
+        save_as: travel_count
+        say: The test notes how many times the map's travel event has run.
+      - use: PZ_SLOW
+      - mark: pz_dive
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: B}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Trip}, expect: RT_Diving}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 1}
+            - {get: {object: '${cam}', property: m_bFirstStage}, expect: true}
+            - {get: {object: '${cam}', property: m_bTransitionDown}, expect: true}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.2}}
+          timeout: 10
+          poll: 0.05
+        say: The dive runs the game's zoom toward the Normandy's cluster, still at galaxy level, with at least 0.2 s of it left (2 s with the slow clock).
+      - use: PZ_PAUSE
+      - live_get: {object: '${cam}', property: m_nCurrentState, expect: 1}
+        say: The pause came while the map was still at galaxy level, before the mod's cut into the Pax system.
+      - live_get: {object: '${dir}', property: Trip, expect: RT_Diving}
+        say: The dive was under way.
+      - use: PZ_HOLD
+      - use: PZ_RESUME
+      - use: PZ_DIVE_LANDED
+      - screenshot: by-relay-after-pause
+        say: A picture of the ship beside the relay after the dive.
+      - use: PZ_FLIES_ON
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PZ_PUT_BACK
+
+  - id: pause-dive-system-half
+    row: ROBUST-12
+    title: A pause while the dive closes in on the relay still ends with the ship beside it, with no jump
+    say: You dive back to the relay again, and this time the Steam overlay opens when the Pax system already shows and the view is closing in on the ship parked beside the relay. After the 3 seconds the dive ends there as usual, the view stays still and the ship flies where you point.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The relay press pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Cancel, timeout: 3, poll: 0.05}
+        say: The controller's B prompt reads Cancel.
+      - live_get: {object: '${system_event}', property: TriggerCount}
+        save_as: travel_count
+        say: The test notes how many times the map's travel event has run.
+      - use: PZ_SLOW
+      - mark: pz_dive
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: B}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Trip}, expect: RT_Landing}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_bFirstStage}, expect: false}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.15, max: 0.45}}
+          timeout: 15
+          poll: 0.05
+        say: The dive is in its zoom into the Pax system, aimed at the ship beside the relay, with at least 0.15 s left (1.5 s with the slow clock).
+      - use: PZ_PAUSE
+      - live_get: {object: '${cam}', property: m_nCurrentState, expect: 3}
+        say: The pause came while the map was closing in on the ship inside the Pax system.
+      - live_get: {object: '${dir}', property: Trip, expect: RT_Landing}
+        say: The mod had aimed the dive and was waiting for it to land.
+      - use: PZ_HOLD
+      - use: PZ_RESUME
+      - use: PZ_DIVE_LANDED
+      - screenshot: by-relay-after-pause
+        say: A picture of the ship beside the relay after the dive.
+      - use: PZ_FLIES_ON
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PZ_PUT_BACK
+
+  # Esc is Pause Anytime's pause key, but on the galaxy map Pause Anytime leaves it to the game (mode 9, "vanilla" in
+  # its log). During both landings the mod's gate is G_SystemClose (UpdateGate), so Esc reaches TakeBackClose, which
+  # sends the map's Close; the game refuses a close while a zoom runs.
+  - id: esc-during-zooms
+    row: CLOSE-05, DIVE-07
+    title: Esc, Pause Anytime's pause key, pressed during the dive and during the zoom into Pax pauses nothing and closes nothing
+    say: You press Esc while the dive closes in on the relay, then again while the zoom into Pax closes in on the ship. With Pause Anytime installed Esc is its pause key, but on the galaxy map it stays the map's own key. The game does not pause, the map does not close in the middle of a zoom, and both zooms end as usual.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The relay press pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Cancel, timeout: 3, poll: 0.05}
+        say: The controller's B prompt reads Cancel.
+      - live_get: {object: '${system_event}', property: TriggerCount}
+        save_as: travel_count
+        say: The test notes how many times the map's travel event has run.
+      - use: PZ_SLOW
+      - mark: pz_dive
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: B}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Trip}, expect: RT_Landing}
+            - {get: {object: '${dir}', property: Gate}, expect: G_SystemClose}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.3}}
+          timeout: 15
+          poll: 0.05
+        say: The dive is closing in on the ship beside the relay, with at least 0.3 s of the zoom left (3 s with the slow clock).
+      - mark: pz_esc
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - live_get: {object: '${world}', property: Pauser, expect: {null: true}}
+        say: Esc did not pause the game.
+      - assert: {status: bPlayersOnly, expect: false}
+        say: The world is not frozen either.
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_None, timeout: 15, poll: 0.05}
+        say: The dive lands.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: 'Trip: RT_Landing -> RT_None \(landed\)', since: 'mark:pz_dive'}
+          expect: {min: 0.3}
+        say: The key went down well before the landing, in the middle of the zoom.
+      - use: PZ_NORMAL
+      - use: PZ_DIVE_LANDED
+      - live_get: {object: '${dir}', property: GalaxyCam, expect: {null: false}}
+        say: The map is still open.
+      - assert_log: {since: 'mark:pz_esc', errors: false, regex: 'Back \(BS_\w+\) at G_\w+: the map closed', expect: 0}
+        say: Esc did not close the map in the middle of the dive.
+      # inferred: TakeBackClose's line for a Close the game refused during a landing zoom was never read in a test log;
+      # on 2026-11-25 Esc pressed during the dive's zoom did nothing, by hand.
+      - assert_log: {since: 'mark:pz_esc', errors: false, regex: 'Back \(BS_\w+\) at G_SystemClose: Close sent, the map''s panel still live', expect: 1}
+        optional: true
+        say: The mod passed Esc on to the map as a close, and the game refused it while the zoom ran.
+      - use: PZ_TO_CLUSTER
+      - use: PZ_SLOW
+      - use: PZ_PICK_PAX
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Edge}, expect: EG_Landing}
+            - {get: {object: '${dir}', property: Gate}, expect: G_SystemClose}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.3}}
+          timeout: 15
+          poll: 0.05
+        say: The zoom into Pax is closing in on the ship, with at least 0.3 s of it left (3 s with the slow clock).
+      - mark: pz_esc
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - live_get: {object: '${world}', property: Pauser, expect: {null: true}}
+        say: Esc did not pause the game.
+      - assert: {status: bPlayersOnly, expect: false}
+        say: The world is not frozen either.
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}, timeout: 15, poll: 0.05}
+        say: The zoom into Pax lands.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: '${pz_entry_landed}', since: 'mark:pz_pick'}
+          expect: {min: 0.3}
+        say: The key went down well before the landing, in the middle of the zoom.
+      - use: PZ_NORMAL
+      - use: PZ_ENTRY_LANDED
+      - live_get: {object: '${dir}', property: GalaxyCam, expect: {null: false}}
+        say: The map is still open.
+      - assert_log: {since: 'mark:pz_esc', errors: false, regex: 'Back \(BS_\w+\) at G_\w+: the map closed', expect: 0}
+        say: Esc did not close the map in the middle of the zoom.
+      # inferred: as above, for the entry's landing (on 2026-11-25 Esc during this zoom did nothing, by hand).
+      - assert_log: {since: 'mark:pz_esc', errors: false, regex: 'Back \(BS_\w+\) at G_SystemClose: Close sent, the map''s panel still live', expect: 1}
+        optional: true
+        say: The mod passed Esc on to the map as a close, and the game refused it while the zoom ran.
+      - use: PZ_FLIES_ON
+      - use: GMN_CLEAN
+    cleanup:
+      - use: PZ_PUT_BACK
+
+  # Real focus changes. keep_ticking off lets BioWorldInfo.Tick's focus pause act (docs/scenarios.md), and the focus
+  # helper outside the runner moves the focus for real. It follows the run's progress.log: on a step named focus-away it
+  # minimizes the game window, as an Alt+Tab out of a full-screen game does (first bringing the window to the front when
+  # it is not the foreground one, since a window that never had the focus can read focused while minimized); on a step
+  # named focus-back it restores the window and makes it the foreground window. It logs each change it sees
+  # (GetForegroundWindow, IsIconic) with the time on the clock DebugLogger writes. Nothing else in the runner moves the
+  # focus, and an unattended run does not either: on 2026-12-18 the game came up in front in 8 of its 9 starts. Each
+  # FOCUS_AWAY and FOCUS_BACK waits for the game's own HasFocus to change, so a run without the helper fails at the
+  # first one (28-focus-departure's control run without it on 2026-12-18 did). The footing on foot shows the focus pause
+  # acts in this run: the game pauses itself without the focus and ends that pause itself when the focus comes back,
+  # with keep_ticking still off. On the map SFXGameModeGalaxy.CanPause answers no (bAllowPauseMenu), so the map must not
+  # pause. Each zoom half lasts about 5 s with the slow clock: the focus goes away in the first half (the dive's zoom
+  # toward the cluster, the entry's zoom at cluster level) and comes back in the second (the zoom into Pax, aimed at the
+  # ship), so both changes fall inside the zoom.
+  - id: focus-loss-during-zooms
+    row: ROBUST-12
+    title: With the game window minimized in the middle of the dive and of the zoom into Pax, neither is paused and both end as usual
+    say: The game pauses itself when its window loses the focus, but not on the galaxy map. The test takes the focus from the game window for real, as an Alt+Tab out of the game does, and gives it back as a click on the window does. First on foot, where the game pauses itself and starts again when the window comes back; then in the middle of a dive back to the relay and of a zoom into Pax, giving the focus back before each zoom ends. The map never pauses, and both zooms end as usual.
+    steps:
+      - keep_ticking: off
+        say: The test lets the game pause itself again when its window loses the focus, as for a player who switches away from the game.
+      - use: FOCUS_AWAY
+      - wait_until: {status: pausedByFocusLoss, expect: true, timeout: 5, poll: 0.1}
+        say: On foot, without the focus, the game pauses itself within five seconds, as it does after an Alt+Tab. This shows the focus loss is real and the game's focus pause acts in this run.
+      - assert: {status: bPlayersOnly, expect: true}
+        say: Only the player's own updates run, and the rest of the world stands still.
+      - use: FOCUS_BACK
+      - wait_until:
+          all:
+            - {status: pausedByFocusLoss, expect: false}
+            - {status: bPlayersOnly, expect: false}
+          timeout: 5
+          poll: 0.1
+        say: With the focus back, the game ends its own pause, with the test's aid still off.
+      - keep_ticking: on
+        say: The test turns its aid back on to open the map.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The relay press pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Cancel, timeout: 3, poll: 0.05}
+        say: The controller's B prompt reads Cancel.
+      - live_get: {object: '${system_event}', property: TriggerCount}
+        save_as: travel_count
+        say: The test notes how many times the map's travel event has run.
+      - keep_ticking: off
+        say: The test lets the game pause itself again, now with the map open.
+      - use: PZ_SLOW
+      - mark: pz_dive
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: B}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Trip}, expect: RT_Diving}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 1}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.3}}
+          timeout: 10
+          poll: 0.05
+        say: The dive zooms toward the Normandy's cluster, with at least 0.3 s of that zoom left (3 s with the slow clock).
+      - use: FOCUS_AWAY
+      - live_get: {object: '${dir}', property: Trip, expect: RT_Diving}
+        say: The window lost the focus during the dive.
+      - live_get: {object: '${cam}', property: m_nCurrentState, expect: 1}
+        say: The dive was still zooming toward the cluster, at galaxy level, when the window lost the focus.
+      - sleep: 0.3
+        say: The test waits a moment, the game window away.
+      - use: PZ_AWAY_RUNNING
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Trip}, expect: RT_Landing}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.25}}
+          timeout: 15
+          poll: 0.05
+        say: The dive goes on into the Pax system and closes in on the ship beside the relay, with at least 0.25 s of the zoom left (2.5 s with the slow clock).
+      - use: PZ_AWAY_RUNNING
+      - use: FOCUS_BACK
+      - live_get: {object: '${dir}', property: Trip, expect: RT_Landing}
+        say: The focus came back while the dive was still closing in on the ship beside the relay.
+      - assert:
+          all:
+            - {status: pausedByFocusLoss, expect: false}
+            - {status: bPlayersOnly, expect: false}
+        say: The game is not paused with the focus back either.
+      - use: PZ_NORMAL
+      - use: PZ_DIVE_LANDED
+      - use: PZ_TO_CLUSTER
+      - use: PZ_SLOW
+      - use: PZ_PICK_PAX
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Edge}, expect: EG_Entering}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 2}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.3}}
+          timeout: 10
+          poll: 0.05
+        say: The map zooms down toward Pax, still at cluster level, with at least 0.3 s of that half left (3 s with the slow clock).
+      - use: FOCUS_AWAY
+      - live_get: {object: '${dir}', property: Edge, expect: EG_Entering}
+        say: The window lost the focus during the zoom into Pax.
+      - live_get: {object: '${cam}', property: m_nCurrentState, expect: 2}
+        say: The zoom was still at cluster level, before Pax showed, when the window lost the focus.
+      - sleep: 0.3
+        say: The test waits a moment, the game window away.
+      - use: PZ_AWAY_RUNNING
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: Edge}, expect: EG_Landing}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {min: 0.25}}
+          timeout: 15
+          poll: 0.05
+        say: The zoom goes on into the Pax system and closes in on the ship, with at least 0.25 s of it left (2.5 s with the slow clock).
+      - use: PZ_AWAY_RUNNING
+      - use: FOCUS_BACK
+      - live_get: {object: '${dir}', property: Edge, expect: EG_Landing}
+        say: The focus came back while the zoom was still closing in on the ship.
+      - assert:
+          all:
+            - {status: pausedByFocusLoss, expect: false}
+            - {status: bPlayersOnly, expect: false}
+        say: The game is not paused with the focus back either.
+      - use: PZ_NORMAL
+      - use: PZ_ENTRY_LANDED
+      - assert: {status: keepTicking, expect: false}
+        say: The test's aid stayed off the whole time, so nothing but the game itself kept the map running.
+      - keep_ticking: on
+        say: The test turns its aid back on.
+      - use: PZ_FLIES_ON
+      - use: GMN_CLEAN
+    cleanup:
+      - use: FOCUS_BACK
+      - keep_ticking: on
+        say: The test turns its aid back on, so the map can close.
+      - use: PZ_PUT_BACK
+
+  - id: no-script-errors
+    row: ROBUST-01
+    title: No failure line and no script error from the mod in this file, and the game runs normally after it
+    say: Over all the checks of this file, the mod reported no failure and the game reported no script error from it. The game is not paused, its clock runs at normal speed and the Steam overlay's note is off again.
+    steps:
+      - assert: {get: {object: '${world}', property: Pauser}, expect: {null: true}}
+        say: The game is not paused.
+      - assert: {status: bPlayersOnly, expect: false}
+        say: The world is not frozen.
+      - live_get: {object: '${world}', property: TimeDilation, expect: 1}
+        say: The game's clock runs at its normal speed.
+      - live_get: {object: '${pc}', property: bIsExternalUIOpen, expect: false}
+        say: The game no longer thinks the Steam overlay is open.
+      - use: GMN_FILE_CLEAN

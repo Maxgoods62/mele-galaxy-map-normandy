@@ -11,14 +11,19 @@ Class ModSettingsSubmenu_GalaxyMapNormandy extends ModSettingsSubmenu
 // row in the .m3cd. A row's value on the right is the percent pattern $74220028 with the digits put in (PercentPattern,
 // PercentText), so a language writes its percent its own way. The Mass relay movie row has no step page: its action
 // turns the cinematic on or off, and its value is the game's own On and Off in the mod's strings ($74220032, $74220033).
+// The Mission lines row under it works the same way: its action turns the lines on or off ($74220070, $74220071), and
+// they are off by default. The Mass relay size row under that is a step row like the others, with its own steps
+// (RelaySteps).
 
 var transient int RelayRow;
+var transient int MissionRow;
 var transient int RestoreRow;
 
 public function bool OnRefreshMenu(Object outerMenu)
 {
     local Class<GalaxyMapNormandySettings> S;
     local ModSettingItemData Relay;
+    local ModSettingItemData Mission;
     local ModSettingItemData Item;
     local string Pattern;
 
@@ -39,6 +44,20 @@ public function bool OnRefreshMenu(Object outerMenu)
     Relay.srDescriptionTitleText = $74220030;
     Relay.srDescriptionText = $74220031;
     menuItems.AddItem(Relay);
+    MissionRow = menuItems.Length;
+    Mission.srLeftText = $74220070;
+    if (S.static.IsMissionLinesOn())
+    {
+        Mission.srRightText = $74220032;
+    }
+    else
+    {
+        Mission.srRightText = $74220033;
+    }
+    Mission.srDescriptionTitleText = $74220070;
+    Mission.srDescriptionText = $74220071;
+    menuItems.AddItem(Mission);
+    AddSetting(S.default.RelaySizeId, $74220036, $74220037, Pattern);
     AddSetting(S.default.ClusterSpeedId, $74220001, $74220002, Pattern);
     AddSetting(S.default.ClusterTurnId, $74220003, $74220004, Pattern);
     AddSetting(S.default.ClusterResponseId, $74220005, $74220006, Pattern);
@@ -81,6 +100,11 @@ public function bool OnActionButtonPressed(Object outerMenu, int selectionIndex)
     if (selectionIndex == RelayRow)
     {
         Class'GalaxyMapNormandySettings'.static.SetRelayMovie(!Class'GalaxyMapNormandySettings'.static.IsRelayMovieOn());
+    }
+    else if (selectionIndex == MissionRow)
+    {
+        Class'GalaxyMapNormandySettings'.static.SetMissionLines(
+            !Class'GalaxyMapNormandySettings'.static.IsMissionLinesOn());
     }
     else if (selectionIndex == RestoreRow)
     {
