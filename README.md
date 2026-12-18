@@ -82,8 +82,8 @@ next time the map opens. Details:
 - The mod adds the DLC folder `DLC_MOD_GalaxyMapNormandy`, with mount priority 7422.
 - It leaves alone the galaxy map files that the Community Patch changes, such as `BIOA_NOR10_03_GM_LAY`.
 - With Galaxy Map Trackers (LE1), v1.5 could show a wrong mission name over the Normandy's system after a jump. v1.5.1
-  hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. That mod was not run with the mass relays or
-  the mission lines.
+  hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. On 2026-12-18 it was run with the mass relays
+  and the mission lines too: each mission showed once, and none over the wrong place.
 - The DLC folder name and the mount priority are not registered with ME3Tweaks yet.
 
 ## Known issues

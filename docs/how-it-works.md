@@ -83,13 +83,20 @@ the lower ones. The jump puts the Normandy in the new cluster while the map is s
 jump](#the-jump)). In v1.5 the jump then arrived at cluster level, and the label of a mission row on the Normandy's
 system kept its galaxy-level text: the last mission row of the cluster. With Galaxy Map Trackers that put "UNC: Hostile
 Takeover" over Pax (a player's report, v1.5). The dive after a jump through the mass relays steps through cluster level
-too, on its way into system view ([The dive](#the-dive)); the hide below was tested in game only in v1.5.1, whose jump
-is v1.5's. Every frame the director hides a label from entry 3 on whose object holds a lower entry from 1 on, as every
-label is in a new movie; the game shows it again when it sends it text at a later change of level. Entry 0 does not
-count: the game does not send the row labels again when the selection moves. Only `_visible` is changed, and it holds:
-the movie sets a label's visibility only when the game sends it text, and its per-frame `updateSystemSelectors` only
-moves labels. The movie's `setSelectorState` would also turn off the controller's A and Y prompts (read in the movie's
-code, not seen in game). The director logs each label it hides.
+too, on its way into system view ([The dive](#the-dive)); the hide below was tested in game in v1.5.1, whose jump is
+v1.5's, and with the dive on 2026-12-18 (below). Every frame the director hides a label from entry 3 on whose object
+holds a lower entry from 1 on, as every label is in a new movie; the game shows it again when it sends it text at a
+later change of level. Entry 0 does not count: the game does not send the row labels again when the selection moves.
+Only `_visible` is changed, and it holds: the movie sets a label's visibility only when the game sends it text, and its
+per-frame `updateSystemSelectors` only moves labels. The movie's `setSelectorState` would also turn off the controller's
+A and Y prompts (read in the movie's code, not seen in game). The director logs each label it hides. On 2026-12-18 an
+in-game test ran the dive beside Galaxy Map Trackers 1.3. On the jump back into the Horse Head Nebula the director hid a
+stale Missing Person label on Pax (`System01`) during the dive, before the landing, and a read of every label's second
+line in Pax's system view, from about 10 s to 80 s after the landing, found no other place's name or mission there. The
+read counts a label anywhere on the movie's stage, not only on the screen, and never reads the title line. That test ran
+on a build made before the last autosave change (`MapSettled`) was committed, with that change in it: its
+`Startup_MOD_GalaxyMapNormandy.pcc`, which holds every class, is byte for byte the full test run's, and the two packages
+that differ, `GalaxyMapNormandy_NOR10.pcc` and `GalaxyMapNormandy_SFX.pcc`, hold the same exports at the same sizes.
 
 ### Mass relays
 
@@ -444,7 +451,8 @@ the in-game tests and in a career game at Pax and Widow: A read Plot Mass Relay 
 opening. On 2026-12-09, in a French career game, a reopen on the relay logged `Gate: G_Vanilla -> G_RelayHover` and,
 36 ms after the opening, `Pad A: the game hid A on the relay, shown again (1 of at most 5)`; all 41 reads from 0.24 s
 to 6 s after the map's camera came back had A visible with Saut cosmodésique. No controller was connected
-(`bUsingGamepad` false), so the bar was shown by script for about a second for the picture. Not run: a real controller.
+(`bUsingGamepad` false), so the bar was shown by script for about a second for the picture. On 2026-12-18 a real Xbox
+controller showed Plot Mass Relay Jump on the relay, by hand. Not run: a reopen on the relay with a real controller.
 
 The sink is `GalaxyMapNormandySink`, a `BioSFHandler` with handler id 90. The director adds it once to each new map
 panel, at the end of its handler list, because the camera reads the first handler. The game hands a command to the
@@ -535,8 +543,8 @@ read Exit and closed the map. Esc and Enter sent back to back on the relay close
 both came in one frame is not proven. After a reopen on the relay, A had no label in 2 of 2 tries, until the cursor left
 the relay and came back; `KeepPadA` fixes that ([Back and Select: the gate](#back-and-select-the-gate)). With the bar
 switched on by script while the map was in mouse mode, the Enter button was drawn over A's label; with a real controller
-the button should hide (not tested). The same day the rule was checked by hand with a real Xbox controller. Not run: the
-close sounds, the mouse in the close gates and the swapped layout.
+the button should hide (not tested). The same day the rule was checked by hand with a real Xbox controller, and again
+on 2026-12-18. Not run: the close sounds, the mouse in the close gates and the swapped layout.
 
 #### Inside a cluster
 
@@ -606,8 +614,8 @@ On 2026-12-09 every save on the test PC was scanned: none had the second lockdow
 with 791 true were from before the first departure (3214 false). One of them was loaded, and Shepard was moved to the
 CIC by script. The console's own Kismet ran conditional 812, found bool 3214 false, ran transition 3649 and started the
 popup conversation `nor00_popup_text_dlg` with a sound. The map never opened. So the game's own check refuses the map in
-the first lockdown, and the mod's refusals could not be reached with a real save. Not run: a real post-Virmire save, the
-error sound heard, a real mouse click and a real controller.
+the first lockdown, and the mod's refusals could not be reached with a real save. After Virmire a real save could not
+reach the Normandy either (2026-12-18, above). Not run: the error sound heard, a real mouse click and a real controller.
 
 #### The relay's look
 
@@ -848,7 +856,14 @@ open for `EntryTimeout` (6 s) without a settled system view. During its zoom (`E
 come down with it when the map leaves system level, pauses or closes, a relay trip starts, `bSystemEdge` or the relays
 are turned off, no ship is there at the landing, or the zoom has not ended after `EntryTimeout`. If the map stays open,
 the zoom still ends on the ship. A system view that comes after that starts with the ship where the map puts the
-cursor, and the edge is built as in any system view. A pause during the zoom was not run.
+cursor, and the edge is built as in any system view. A pause during the zoom was tested on 2026-12-18 by
+`tests/game/26-pause-zoom.yaml`, in two runs: the Steam overlay's pause, made by calling the game's external-UI event
+(`ProxyOnExternalUIChanged(true)`, which sets `WorldInfo.Pauser`, then `false`) for 3 s in each half of this zoom and of
+the dive ([The dive](#the-dive)). The camera's place, zoom time and state stood still during the pause, the director's
+`TickCount` did not move, and each zoom then landed on its aimed framing with no cut and no travel. Esc during both
+zooms did not pause the game or close the map in the middle of the zoom. In the second run, the window's focus was lost
+in the first half of each zoom and given back in the second half (the window minimized and restored by a helper outside
+the runner), and the map never paused. No real Steam overlay was opened.
 
 The edge fails open. If the camera has no centre object or no orbit, if no actor with a mesh has the template's tag,
 or if the spawn fails, the state goes back to `EG_Off` with a log line that contains `fail open`, and the director
@@ -1282,8 +1297,16 @@ A guard that drops the map's Close between a catch-up fire and the pause was pla
 map left the player stuck. It was not built: the departure on a closed map above gave control back. It would not have
 covered a close while the map is paused for the departure.
 
-Not run: a real controller; a real mouse click on Zoom Out; Alt+Tab and the Steam overlay during the departure; and A
-pressed while it is hidden.
+On 2026-12-18, by hand at Noveria's dock: B on a real Xbox controller and a real mouse click on Zoom Out each left the
+dock, and X closed the docked map with the ship still docked. The same day `tests/game/28-focus-departure.yaml` took the
+focus from the game window twice during the departure, with `keep_ticking` off from the first loss to the last return:
+from 1.3 s to 4.8 s into the 16.3 s scene, and from 2.8 s before the scene's end to 2.6 s after the map's Resume, which
+came 16.44 s after the fire with the window still away. The game took no hold, the Matinee ran its full length, and the
+departure ended undocked. The game ran in a window (about 1550x900), which a helper outside the runner minimized and
+restored.
+
+Not run: a real Alt+Tab key press or a full-screen game; the Steam overlay during the departure; and A pressed while it
+is hidden.
 
 ### Autosaves
 
@@ -1397,9 +1420,10 @@ On 2026-12-09, in the same career, the saves were loaded, in the running game an
   captures. The ship sat on a planet, so it left about 0.3 s after the write (the click wait of 0.25 s) and flew past
   the edge.
 
-Not run: a box that shows while the ship already flies with the mouse; it should stop the flight for about 0.3 s. The
-three Council holo levels, which the open-map save of the study lacked, were loaded in no state of this career, so
-that part of the repair has nothing checked.
+On 2026-12-18 a save that came while the ship already flew with the mouse stopped the flight until the next press, so
+a save now waits while the left button is down; by hand after that change, over six arrivals in four systems, the ship
+kept flying with the button held. Not run: the three Council holo levels, which the open-map save of the study lacked,
+were loaded in no state of this career, so that part of the repair has nothing checked.
 
 ### Mission lines
 
@@ -1525,8 +1549,19 @@ its left edge. In Japanese the mod's 74220070 to 74220072 showed the English tha
 in `RU.tsv` for 74220070 and 74220072 showed on the row, as the pane's title, and in the box as `TESTRU72 +2`, and
 74220071 showed its English; the test text was then reverted. At galaxy view the lines of a cluster near the screen's
 right edge, such as Hades Gamma, can run past it until the view moves. Not run: French, German, Italian, Spanish and
-Polish, a +N more box on an arrow (no system of the test career has more than `EdgeMaxLines` missions), and Galaxy Map
-Trackers.
+Polish, and a +N more box on an arrow (no system of the test career has more than `EdgeMaxLines` missions).
+
+On 2026-12-18 an in-game test ran the lines beside Galaxy Map Trackers 1.3, with three quests in the Horse Head Nebula
+(bools 2606, 7011, then 5007 and 5881: Noveria: Quarantine, Missing Person, UNC: Hostile Takeover; Galaxy Map Trackers
+names the last two too) and a jump to Attican Beta and back. At galaxy view and at five cursor spots of cluster view,
+each mission's words showed once, and no label's second line and no box showed another place's words (the read never
+takes a label's title, and counts a label anywhere on the movie's stage); the line of a place whose words Galaxy Map
+Trackers already writes (Attican Beta's UNC: Lost Module) was dropped as above. The map had 69 labels: 3 plus 66 rows of
+the merged `GalaxyMap_PlotPlanet` (6 of the game's, 1 of Bring Down the Sky's, 59 of Galaxy Map Trackers'). Neither mod
+logged a script error. One warning: the lines' list of lit places held Noveria (80101) and Fortuna (80301) but not
+Strenuus (80200), though `places.tsv` has a line for quest 9258 there (task 0), so only Galaxy Map Trackers named
+Missing Person; not looked into yet. The test's build had the same classes as the full test run's ([Each frame while
+the map is open](#each-frame-while-the-map-is-open)).
 
 ### Plot values
 

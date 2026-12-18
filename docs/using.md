@@ -170,10 +170,20 @@ Asgard.
 
 The mass relays were tested in LE1 on 2026-11-12: from Noveria's dock and in space, with jumps to most of the game's
 clusters and to one cluster of the Spectre Expansion Mod, in English and French. The mouse was used, and the
-controller's buttons were sent to the game as input events. Not run: the Citadel and Feros docks, a real controller (so
-the A prompt on the relay was not seen then), the Enter key on the relay, and the clusters that were still locked in the
-test save. The Mass relay size setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the cursor on the
-relay, jumps and the parking at each size.
+controller's buttons were sent to the game as input events. Not run: the Citadel and Feros docks. The Mass relay size
+setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the cursor on the relay, jumps and the parking at
+each size.
+
+On 2026-12-18 the relays were played by hand with an Xbox controller. On the relay, the A prompt read Plot Mass Relay
+Jump, and A pulled out to galaxy level. At galaxy level, B read Cancel and went back to the relay. At cluster level and
+in system view, no B prompt showed. X read Exit and closed the map. The in-game tests of the same day ran the Enter key,
+sent to the game window as key messages (they had pressed Enter on the relay since 2026-12-07). On the relay, Enter
+pulled out to galaxy level as A does, in the same time: 0.51 s against 0.50 s, from the first line the mod logs for the
+press to galaxy level. With the cursor on empty space it did nothing. At galaxy level it went back down to the relay on
+your own cluster, and jumped on another cluster. The tests also ran the five clusters the test save has not opened, such
+as the Local Cluster and Sentry Omega. None was drawn at galaxy level. Enter, A and a click where Sentry Omega would be,
+and Enter where the Local Cluster would be, started nothing, and the Normandy stayed in its cluster. In the same
+opening, Enter on an open cluster jumped there, with the relay movie.
 
 The relay's place was tested in LE1 on 2026-11-23, in English, in the relay system of each of the 27 clusters (the
 game's and the Spectre Expansion Mod's): an arrival, the cursor on the relay and the cursor on the star, at 75%, in
@@ -222,7 +232,8 @@ map closed and opened again, and after a jump. On the relay, the A prompt read P
 in French). With the mod's handler forced to fail ([Back at cluster level goes up to the
 galaxy](#back-at-cluster-level-goes-up-to-the-galaxy)), B read Exit in system view and closed the map. The
 controller's buttons were sent to the game as input events, and its bar was switched on by script. The same day the
-rule was checked by hand with a real Xbox controller. Not run: the close sounds and the mouse.
+rule was checked by hand with a real Xbox controller, and again on 2026-12-18. Not run: the close sounds and the
+mouse.
 
 The way down to the relay was tested in LE1 on 2026-11-25, in English, with frame captures and the mod's own trace.
 Back with B and with Esc, a pick of your own cluster with the mouse and with A, jumps with the movie off and on, a jump
@@ -236,7 +247,8 @@ to its star, the zoom starts nearer the relay, so it is short. The relay shows f
 the ship starts very small. With the game's zoom at galaxy level first, now the default, Back with B and a jump with
 the movie off were tested the same way, about a second each; a pick of your own cluster takes the same way as Back.
 The controller's buttons were sent to the game as input events. The sounds were checked by ear in game the same day.
-Not run: a real controller.
+On 2026-12-18 B on a real Xbox controller did the same by hand: it read Cancel at galaxy level and went back to the
+relay. A game pause during this zoom was tested the same day (below).
 
 The way into a system picked at cluster level was tested in LE1 on 2026-11-25, with frame captures and the mod's own
 trace, against the version before it. The picks were Strenuus from Pax, Pax from Strenuus, Strenuus again from inside
@@ -251,8 +263,15 @@ which did nothing, and the zoom ended as usual; B sent as a controller button, w
 off, which gave one cut and no easing; and the edge turned off, which gave the game's own zoom. An arrival after a
 jump, the way back from a planet view and the map opening in system view were as before. The game ran at about 21
 frames a second in these tests and the captures caught about 13, so a single frame could fall between them. A travel
-that starts a plot conversation was played by hand the same day, and the ship was at its spot from the start. Not run:
-a game pause during the zoom, and a real controller.
+that starts a plot conversation was played by hand the same day, and the ship was at its spot from the start.
+
+On 2026-12-18 a system picked by hand with A on an Xbox controller zoomed in smoothly, with no camera jump.
+The in-game tests of that day paused the game for 3 seconds in each half of this zoom and of the way down to the
+relay, as the Steam overlay pauses it: they sent the game's own event for an outside screen opening over it, the one
+the overlay sends, then the event for its close. Each zoom stood still during the pause, then ended as usual, on the
+ship at its start spot or parked beside the relay, with no cut. Esc during both zooms did not pause the game or close
+the map in the middle of the zoom. Taking the focus from the game window during both zooms, then giving it back before
+the zoom ended, did not pause the map either. Not run: a real Steam overlay.
 
 Leaving a dock was tested in LE1 on 2026-12-04 and 2026-12-05, with frame captures and the mod's log. Esc left the dock
 at the Citadel, Noveria and Feros. The screen went black about half a second after the press, with no frame of system
@@ -279,7 +298,15 @@ at Noveria. Four times X closed the map as the scene started: the scene played t
 and the Normandy was no longer docked. The other presses of X, from a few hundredths of a second to 12 seconds into the
 scene, did nothing, and the map came back undocked.
 
-Not run: a real controller, a real mouse click on Zoom Out, and Alt+Tab or the Steam overlay during the scene.
+On 2026-12-18, at Noveria's dock, B on an Xbox controller left the dock by hand, and so did a click on the Zoom Out
+button with the mouse. X closed the map with the ship still docked. The in-game tests of the same
+day took the focus from the game window twice during the scene, as an Alt+Tab does. The first time it went away a
+little over a second into the scene and came back about three and a half seconds later, while the scene still played.
+The second time it went away about three seconds before the scene's end and came back about two and a half seconds
+after the map had returned. The scene played to its end without a stop, the map came back on time over Pax with the
+ship undocked, and the map worked as usual afterwards. The game ran in a window, which a helper of the test minimized
+and restored; no key was pressed. Not run: a real Alt+Tab key press, a full-screen game, and the Steam overlay during
+the scene.
 
 The lockdown was tested in LE1 on 2026-12-08 and 2026-12-09, in English, with its story flag set by script: in a test
 game at the Citadel's dock (the relay in Widow), in the Pax cluster (picks of Strenuus with Enter and with a click sent
@@ -295,7 +322,8 @@ The A prompt after the map opens again on the relay was tested in LE1 on the sam
 tests and in a career game at Pax and Widow, A read Plot Mass Relay Jump from the first frame the test read it. On
 2026-12-09, in a French career game, A read Saut cosmodésique from a quarter of a second after the map came back on the
 relay to the end of the six seconds checked. The controller's buttons were sent by script, and with no controller
-connected its bar was shown by script for the picture. Not run: a real controller.
+connected its bar was shown by script for the picture. On 2026-12-18 a real Xbox controller showed Plot Mass Relay
+Jump on the relay, by hand. Not run: a reopen on the relay with a real controller.
 
 ## Where the map opens
 
@@ -353,7 +381,7 @@ one is gone within about two seconds. The boxes hide while the map zooms.
 The mod knows where 76 of the journal's quests wait: the game's own, Bring Down the Sky's, the LE1 Community Patch's
 and Pinnacle Station's. A quest that waits on the Normandy or in many places at once, such as a collection, has no box,
 and neither have other mods' quests. Galaxy Map Trackers writes words under the map's names; no box repeats those
-words, but the two mods were not run together.
+words. The two mods were run together on 2026-12-18 (below).
 
 The mission lines were tested in LE1 on 2026-12-08 and 2026-12-09, in English: in the in-game tests, with a Noveria
 mission given by script, at galaxy and cluster level and on the arrows at the edge; and in a career game, where Pax
@@ -369,8 +397,20 @@ lined up with the game's own lines, such as Mass Relay and Citadel, and overlapp
 during a relay movie, a zoom out or a close. The Mission lines row read On; Off took every box away at cluster level
 and in system view, and On brought them back. In Russian and Japanese games the boxes showed the journal's titles in
 those languages, and a long title was squeezed and kept its left edge. Not run: French, German, Italian, Spanish and
-Polish, a +N more box on an arrow (no system in the test career had more than two missions behind one arrow), and
-Galaxy Map Trackers.
+Polish, and a +N more box on an arrow (no system in the test career had more than two missions behind one arrow).
+
+On 2026-12-18 an in-game test ran the mod beside Galaxy Map Trackers 1.3, with the boxes on. It gave the game three
+missions in the Horse Head Nebula, two of them ones Galaxy Map Trackers names too, so that a name could show twice:
+Noveria: Quarantine at Noveria, Missing Person in Strenuus and UNC: Hostile Takeover in Fortuna. The ship jumped through
+the relays to Attican Beta and back. At galaxy level, the Horse Head Nebula showed Galaxy Map Trackers' Missing Person
+with the mod's Noveria: Quarantine and UNC: Hostile Takeover boxes under it, and after the jump Attican Beta showed UNC:
+Lost Module once. At cluster level, with the cursor at each of five spots, Pax showed Mass Relay, Noveria and Noveria:
+Quarantine, Strenuus showed Missing Person and Fortuna showed UNC: Hostile Takeover, each once. In the Pax system after
+the jump back, no label over Pax named another place or its mission: UNC: Hostile Takeover, the name v1.5 put over Pax,
+hung only under the arrow to Fortuna. The test read the words under each of the map's names and the mod's boxes, not
+the names themselves, and counted a label wherever it was, on the screen or not. The Pax view was checked only that
+way: its picture, taken more than a minute after the landing, shows only part of the labels. Neither mod logged a
+script error. The test used a build made a few hours before the full test run's, with the same scripts.
 
 ## Autosaves
 
@@ -414,8 +454,10 @@ cutscene: in the cockpit after a close from Better Normandy Cockpit's seat. Each
 spot. Quitting the game with the map open wrote no save. When the ship docked at Noveria, the mod made no save, and the
 game made its own on arrival. Enter and the controller's A worked while the saving box showed, and nothing stuck. The
 mouse pointer moved across the box, and a left button held down across it was not lost: the ship, which sat on a
-planet, waited its usual quarter second, then flew. Not run: the box showing while the ship is already flying with the
-mouse. The ship should then stop for about a third of a second and fly on (not tested).
+planet, waited its usual quarter second, then flew. On 2026-12-18 a save that came while the ship already flew with the
+mouse stopped the ship until the next press. A save now waits while the left button is down. Tested by hand the same
+day over six arrivals in four systems, the ship kept flying with the button held, and in a recorded flight the save came
+half a second after the button was let go.
 
 ## Controls
 
@@ -606,8 +648,9 @@ Your choices apply the next time you open the galaxy map.
 - The jump of v1.5 was run with two clusters of the Spectre Expansion Mod, and the mass relays with one. Galaxy Map
   Trackers (LE1) worked before v1.5. With the jump, v1.5 could show one of its mission names over the Normandy's
   system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
-  Trackers 1.3. Galaxy Map Trackers was not run with the mass relays or the mission lines. Other galaxy map mods have
-  not been tested.
+  Trackers 1.3. This version was run with Galaxy Map Trackers 1.3 on 2026-12-18, with jumps through the relays and the
+  mission lines on: each mission showed once, and none over the wrong place ([Mission lines](#mission-lines)). Other
+  galaxy map mods have not been tested.
 - At galaxy level, the mission boxes of a cluster near the right edge of the screen can run past it, as Hades Gamma's
   did in a test. Move the view to read them.
 - At a dock, keyboard and mouse cannot close the map in the planet's view without leaving the dock: Zoom Out is the
