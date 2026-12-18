@@ -38,10 +38,16 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-The whole folder holds 91 checks in five game starts. Its last full run, on 2026-12-11, took 35 minutes, install and
-restore included, with a build made before (`--dist`); all 91 passed, the new checks of that day included (the mission
-lines off by default: ML-09 in `25-mission-lines.yaml`, the lines turned on by the checks that need them, and
-`27-settings-page.yaml` in its own start). On 2026-12-09 the 84 checks of four starts had taken 30 minutes.
+The whole folder holds 120 checks in nine game starts. Its last full run, on 2026-12-18, took 46 minutes, install and
+restore included, with a build it made itself (`--build`): 118 of the 120 passed. One failure was a mistake in the
+test: `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other, the on-foot
+check of `28-focus-departure.yaml`, needs the game window to lose the focus, and in that start it kept it. Both starts
+ran again the same morning and passed 11 of 11. The focus checks of `26` and `28` were then rebuilt around the focus
+helper ([The focus helper](#the-focus-helper)), and the pause-zoom and focus starts passed 14 of 14 with it; the files
+as they are now are the ones that round ran. Two starts, pause-zoom and focus, need that helper running: without it,
+three of their checks fail (a control run showed it for the focus start; for pause-zoom it follows from the same
+waits). On 2026-12-11 the 91 checks of five starts had taken 35 minutes, and on 2026-12-09 the 84
+checks of four starts 30 minutes.
 
 Since 2026-12-11 the mission lines are off by default, and the tests turn them on only where they need them: the
 setup of `25-mission-lines.yaml` and of `24-robust.yaml`, the jump check of `21-relay.yaml` and the two line checks of
@@ -61,8 +67,8 @@ finish).
 
 ## The game starts
 
-`e2e.yaml` lists them, five today. Within one start the files run in order, in the same game, and each goes on from
-where the one before it left the game.
+`e2e.yaml` lists them, nine today, with 47, 11, 11, 16, 6, 10, 4, 8 and 7 checks in the order below. Within one start
+the files run in order, in the same game, and each goes on from where the one before it left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
   `25-mission-lines.yaml`, `21-relay.yaml`. `22` and `25` run before `21` because `21` ends with a jump out of the Pax
@@ -76,6 +82,40 @@ where the one before it left the game.
 - **settings** (slot 99): `27-settings-page.yaml` alone, so a Mod Settings menu left open, or a crash in the mod's
   settings code, harms no other file. It never opens the galaxy map. It is numbered 27 because the live-travel branch
   has its own `26-live-interplay.yaml`.
+- **pause-zoom** (slot 99): `10-noveria-dock.yaml`, then `26-pause-zoom.yaml`, in a start of their own, so a pause or
+  a slowed game clock left behind harms no other file. Its focus check needs the focus helper.
+- **focus** (slot 99): `28-focus-departure.yaml` alone. It needs the Normandy still docked, so `10` does not run first,
+  and it needs the focus helper.
+- **enter-key** (slot 99): `10-noveria-dock.yaml`, then `31-enter-key-relay.yaml`, whose last check jumps out of the
+  Pax cluster.
+- **locked-clusters** (slot 99): `10-noveria-dock.yaml`, then `32-locked-clusters.yaml`, whose last check jumps out of
+  the Pax cluster too.
+
+## The focus helper
+
+Three checks move the game window's focus for real: `focus-loss-during-zooms` in `26-pause-zoom.yaml`, and
+`alt-tab-holds-the-game-on-foot` and `alt-tab-during-departure` in `28-focus-departure.yaml`. The runner cannot do that,
+so a helper outside it does. It follows each new `progress.log` under the run store. On a step named `focus-away` it
+minimizes the game window, as an Alt+Tab out of a full-screen game does (it first brings the window to the front if it
+is not); on a step named `focus-back` it restores the window and makes it the foreground window. It logs each change of
+the foreground window with the time on the clock DebugLogger writes, so its log lines up with the game's. After each of
+those steps the check waits for the game's own `HasFocus` to change, so without the helper the three checks fail, in a
+plain full run too: at their first `focus-away` when the game window is in front, at their first `focus-back` when it is
+not. A control run of the focus start without it, on 2026-12-18, failed both Alt+Tab checks, as it should.
+
+The helper is the PowerShell script `focusd.ps1` in this folder. Start it in the background before the run, wait until
+its log has a line with `START helper`, run `e2e.py`, then create its stop file:
+
+```
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File '<this folder>\focusd.ps1' \
+  -Root '<e2e store>\runs\galaxy-map-normandy' -Log '<log folder>\focusd.log' -StopFile '<log folder>\focusd.stop' &
+```
+
+All three paths are Windows paths. `-Root` is this mod's folder in the run store, and the log and stop file go in a
+folder of your own, outside the repo. The helper also stops by itself after `-MaxMinutes` (120 by default). It was
+tested only with the game in a window (about 1550x900), never full screen. It pressed no key in that round: restoring
+the window always brought it back, and its last resort, a tap of Alt, never ran. In a window, a real Alt+Tab deactivates
+the window rather than minimizing it; that the game sees the same focus loss then is untested.
 
 ## What each file checks
 
@@ -151,6 +191,10 @@ where the one before it left the game.
   (SAVE-08). A key press takes about half a second to send, so the mashing is slower than a person's. The setup
   turns the mission lines on, in memory only, so the closes and zooms run with the full lines object, whose boxes
   must all go at each close; the teardown puts your setting back.
+- **`26-pause-zoom.yaml`**, after the Noveria departure: the Steam overlay's pause (its event, called directly) in each
+  half of the zoom into Pax and of the dive back to the relay, Esc in the second half of each, and the window's focus
+  taken in the first half of each and given back in the second, after a check that the game pauses itself on foot
+  without it (ROBUST-12, CLOSE-05, DIVE-07).
 - **`27-settings-page.yaml`**, the mod's page in Mod Settings, in its own game start. Mod Settings opens without the
   pause wheel, its first page has the Galaxy Map Normandy row, and the row opens the page. The page lists Flight sound
   volume, Mass relay movie, Mission lines, Mass relay size, the four cluster rows, the four system rows and Restore
@@ -162,6 +206,8 @@ where the one before it left the game.
   mod's twelve settings one by one, and at the end each is put back as it was and read back, in memory; the teardown
   does it again in case a check stopped early. Pictures of the page with Mission lines Off and On are for a person to
   look at.
+- **`28-focus-departure.yaml`**, docked at Noveria: two Alt+Tabs made by the focus helper during the departure scene,
+  after a check that the game holds itself on foot when the focus goes; one departure, undocked over Pax (UNDOCK-16).
 - **`29-citadel-refusals.yaml`**, docked at the Citadel, before the departure. Two openings in a row (OPEN-02), a
   wait, X, Enter, A, E and Y, and Esc with the departure option off: none leaves the dock (UNDOCK-06), and the next
   opening drops the kept spot (SPOT-07). Then six cases where the mod must refuse the departure (the travel event off,
@@ -172,6 +218,10 @@ where the one before it left the game.
 - **`30-citadel-dock.yaml`**, docked at the Citadel, after `29` in the citadel start. The same two use cases at the
   Citadel (OPEN-02 and the departure part of UNDOCK-01, back over the Widow system). Then the map, opened again, comes
   back over Widow at the spot the ship was left, and no longer offers to leave a dock.
+- **`31-enter-key-relay.yaml`**, after the Noveria departure: Enter, posted to the game window, does nothing off the
+  relay, does what A does on it, dives back on your own cluster and jumps on another (KEY-01 to KEY-04).
+- **`32-locked-clusters.yaml`**, after the Noveria departure: the five clusters the test save has not opened are hidden
+  and unusable, Enter, A and a click there start nothing, and Enter on an open cluster jumps (LOCK-01 to 03, JUMP-01).
 - **`_gmn.yaml`** holds what the files share: the mod's object names, the one list of log lines that mean the mod
   failed (`gmn_failed`), and the steps to open the map, wait until it stands still, close it, press a key or a
   controller button, and check that the mod logged nothing that failed, in a check (`GMN_CLEAN`) or in a whole file
@@ -232,10 +282,45 @@ folder and the profile put back afterwards:
 - The lines in Russian and Japanese games, and a test text in two of the mod's Russian strings.
 - A after a reopen on the relay in a French game (SPOT-09 runs in English).
 
-Not run in game yet, by hand or here: the saving box showing while the ship already flies with the mouse; the mod's
-lockdown refusal with a real save (this PC has saves from the first lockdown only, and there the game's own console
-refuses the map first) and its error sound heard; a +N more box on an edge arrow; and Galaxy Map Trackers installed
-beside the mod.
+On 2026-12-18 these were checked by hand with a real Xbox controller and the mouse:
+
+- On the relay, A read Plot Mass Relay Jump and pulled out to the galaxy view. At the galaxy view, B read Cancel and
+  went back to the relay. At the cluster view and in system view, no B prompt showed. X read Exit and closed the map.
+- A system picked with A at the cluster view zoomed in smoothly, with no camera jump.
+- Docked at Noveria, B (Zoom Out) left the dock, and X closed the map with the ship still docked. A mouse click on the
+  Zoom Out button at Noveria's dock left the dock too.
+- A save that came while the ship flew with the mouse stopped it until the next press. After the change that makes a
+  save wait while the left button is down, the ship kept flying over six arrivals in four systems.
+
+Not run in game yet, by hand or here: the mod's lockdown refusal with a real save (the game keeps the map out of reach
+first: in the first lockdown its console refuses the map, and after Virmire Shepard cannot reach the Normandy) and its
+error sound heard; a +N more box on an edge arrow; A after a reopen on the relay with a
+real controller; a real Steam overlay; and a real Alt+Tab key press, or any focus change with the game full screen.
+
+## With Galaxy Map Trackers
+
+On 2026-12-18 the mod ran beside Galaxy Map Trackers 1.3 through `e2e.py`, with a test file kept outside this folder,
+since these tests cannot count on that mod being installed: `10-noveria-dock.yaml`, then a file that gives the game
+three missions in the Horse Head Nebula (Noveria: Quarantine, and Missing Person and UNC: Hostile Takeover, which Galaxy
+Map Trackers names too), turns the mission lines on, jumps to Attican Beta and back, and reads every label's second line
+and every box at the galaxy view, at five cursor spots of the cluster view, and in Pax's system view after the jump
+back. Its second round passed 10 of 10: each mission named once, no place with another place's name or mission, UNC:
+Hostile Takeover only under the arrow to Fortuna and not over Pax (the 1.5 bug), and no script error from either mod.
+The mod hid 10 out-of-date labels over the file, one of them during the jump back. The first round failed 3 checks from
+one mistake in the test: it expected at least 72 map labels, the count of the 2026-12-13 install, which had more rows
+merged into that table (Pinnacle Station's among them). This game, reset to a clean copy and given only the LE1
+Community Patch, this mod and Galaxy Map Trackers, has 69: 3, plus 6 + 1 + 59 rows of the merged mission table. The test
+now expects exactly 69, and the two later failures followed from the first.
+
+Limits: the label read takes each game label's second line, never its title, and counts a label anywhere on the movie's
+stage, not only on the screen; the Pax picture after the jump was taken about 80 seconds after the landing and shows
+only part of the labels; and the run used a build made a few hours before the full run's, not that build. It was made
+from the commit before the autosave's mouse-button change, with that change not yet committed: its
+`Startup_MOD_GalaxyMapNormandy.pcc`, which holds every class, is byte for byte the full run's, and the two packages that
+differ, `GalaxyMapNormandy_NOR10.pcc` and `GalaxyMapNormandy_SFX.pcc`, hold the same exports at the same sizes. One
+warning: the mission lines' list of lit places held Noveria and Fortuna but not Strenuus, though
+`src/missions/places.tsv` has a line for quest 9258 (Missing Person) there, so only Galaxy Map Trackers named it; not
+looked into yet.
 
 ## Steps not proven in game yet
 
@@ -279,6 +364,15 @@ run, on 2026-12-11. So did `LINES_ON` and `LINES_BACK`, which call the mod's sta
 `IsMissionLinesOn` on its settings class's default object, as the noting and putting back of `27-settings-page.yaml`
 do. If such a call ever fails, every check that turns the lines on fails with it (`21`'s jump, `23`'s two line
 checks, and the whole of `24` and `25` through their setup).
+
+Added on 2026-12-18:
+
+- `26-pause-zoom`: the camera and the director standing still during the overlay's pause (`PZ_HOLD`, in each of the
+  four pause checks), and the mod's line for an Esc close the game refused during each zoom's landing. All held in the
+  full run and in the focus round of that day, and can become hard checks.
+- `28-focus-departure`: seven steps on what the game does while the window is away during the departure (the scene's
+  position read live, no hold during the scene or at its end, the end's black taken off). All held in the first run
+  with real focus changes, and stay optional until a second such run agrees.
 
 ## The mission lines' cost
 

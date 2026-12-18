@@ -1,0 +1,554 @@
+# The Enter key on and around the mass relay over Pax, every press a real key posted to the game window (the key step:
+# no mouse, no focus), from the state 10-noveria-dock leaves (plot ints 13 and 45 = 80100, the map closed, a spot kept
+# in Pax's system view). It runs in its own game start, "enter-key" (developer save 99: 10-noveria-dock, then this
+# file), and is the last file of that start: its last check jumps to the Attican Traverse. It never saves.
+#
+# What it proves, in the player's words: Enter does on the relay what the controller's A does (the map pulls out to the
+# galaxy view in about half a second); Enter with the cursor on empty space does nothing, as in the game without the
+# mod; Enter at the galaxy view on your own cluster takes you back down to your relay; and Enter at the galaxy view on
+# another cluster is the jump, which lands with the ship waiting beside that cluster's relay. Until this file's run of
+# 2026-12-18 the release notes listed "the Enter key on the relay" as not run (their 2026-11-12 round); 21-relay's
+# RELAY-02 has pressed Enter on the relay since its first version (2026-12-07), and this file adds the rest of the
+# Enter key's path around the relay, with the controller's A as the yardstick.
+# Use cases: KEY-01 with RELAY-06 (Enter off the relay), KEY-02 with RELAY-02 (Enter on the relay against A), KEY-03
+# with DIVE-03 (Enter on the own cluster at the galaxy view), KEY-04 with JUMP-02 (Enter on another cluster, relay
+# movie off), ROBUST-01.
+#
+# How a keyboard Enter reaches the map (src/GalaxyMapNormandyDirector.uc): the game hands the key to the map's
+# Scaleform movie, whose Select sends the string held in _global.com.UnrealMessages.SelectGalaxy, the same string the
+# controller's A sends. SetGate, from UpdateGate each tick, is the only writer of that string, and copies it into
+# _root.leftClickAction, the movie's mouse click (the other files' "as a mouse click does" picks, the movie's
+# selectHighlightedGalaxy, end at the same sink commands: 23-cluster-travel's CLUSTER-06 counts them):
+# - G_RelayHover (system view, the cursor on the relay, the sink's self-test passed): the sink's relay press
+#   (SinkRelayPress). GalaxyMapNormandySink.HandleEvent notes it, TakeSinkCommand runs RelayPress("movie") in the next
+#   tick, and RiseChain cuts the map up to galaxy level at once; PromoteRise ends the trip at galaxy level once the
+#   galaxy half of the zoom (0.5 s) has settled. So Enter and A log the same "relay pressed (movie)" lines.
+# - G_SystemClose (system view with the edge up, cursor off the relay): the game's own Select (VanillaSelect). On empty
+#   space nothing is highlighted, so the game selects nothing; the director never sees the key.
+# - G_GalaxyReturn (galaxy view reached through the relay): with the Normandy's own cluster highlighted, the sink's
+#   GalaxyBack ("back to the relay (movie, the game's zoom)", UpdateDive, AimDive, Land); with another cluster
+#   highlighted, the game's own Select, whose zoom into that cluster starts the jump on its first tick (UpdateTrip's
+#   RT_Galaxy branch, FireJump, ClusterJumpWorld: the cluster's relay system, 110300 for the Attican Traverse).
+# The mod's own Enter button at the bottom of the screen (UpdateEnterButton) is a mouse target only: a click on it goes
+# through UpdatePointer and Press("click") and logs "relay pressed (click)". The keyboard Enter never goes that way,
+# which is why every press here expects "(movie)". The mouse click itself needs a real mouse and the window's focus,
+# so it stays a hand check.
+#
+# Focus: LE1 pauses everything but the player while its window has no focus (bPlayersOnly). The runner's keep_ticking
+# stays on for the whole file, so the map ticks and the posted keys are taken with the window in the background, as in
+# 21-relay. No step turns keep_ticking off: with it off, an unfocused game would not tick the map at all.
+#
+# Settings: the relay movie is turned off for the jump only, in memory only, through the mod's own static GetPercent and
+# SetPercent on slot 108 (the profile is never written), and put back at the end of that check and in its cleanup. The
+# mission lines are left as the profile has them (off by default): no check here reads them. Each check opens the map
+# itself and closes it in its cleanup (CLOSE_MAP). A close at the galaxy view keeps the spot from before the pull-out
+# (on the relay), so the next opening starts on the relay; every check moves the cursor where it needs it first.
+suite: gmn
+id: 31-enter-key-relay
+title: The Enter key on and around the mass relay
+say: What the Enter key does on the galaxy map around the mass relay over Pax. On the relay it pulls the map out to the galaxy view, exactly as the controller's A does. With the cursor on empty space it does nothing, as in the game without the mod. At the galaxy view it takes you back to your relay when the cursor is on your own cluster, and jumps to another cluster when the cursor is on that one.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  # A spot of Pax's system view on nothing, from 22-pax-flight's header: 78 map units from the relay (hover radius 32 at
+  # the default relay size, 64 at 200 %), at least 69 from any planet (selection radius 10.95), 134 from the star, well
+  # inside the ring at the edge (222.6).
+  ek_empty_dx: 120
+  ek_empty_dy: -60
+  # The last line of a trip back to the relay or of a jump (SetTrip: Land, or Park when the zoom cannot be aimed).
+  ek_landed: 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)'
+
+macros:
+  # In a settled system view with the cursor on the relay (HOVER_RELAY): the relay offers its jump. UpdatePadPrompt
+  # writes Plot Mass Relay Jump on the controller's A (bPadPromptSet); in mouse mode UpdateEnterButton shows the mod's
+  # Enter button with the same words (ShownLabel). After a controller press the movie is in pad mode, where the button
+  # hides by design, hence the "any" (as 29-citadel-refusals' RELAY-11 reads it).
+  EK_RELAY_OFFER:
+    - live_get: {object: '${dir}', property: RelayText, expect: {ne: ''}}
+      save_as: ek_relay_text
+      say: The test reads the relay's label in the game's language (Plot Mass Relay Jump in English).
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: bPadPromptSet}, expect: true}
+          - any:
+              - all:
+                  - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_Shown, EBS_Hover]}}
+                  - {get: {object: '${dir}', property: ShownLabel}, expect: '${ek_relay_text}'}
+              - {get: {object: '${panel}', property: bUsingGamepad}, expect: true}
+        timeout: 3
+        poll: 0.05
+      say: The relay offers its jump. The controller's A reads Plot Mass Relay Jump, and with the mouse the Enter button at the bottom of the screen reads the same.
+
+  # The three lines of a press on the relay (RelayPress, RiseChain, PromoteRise), in order, since mark pull (each caller
+  # sets it just before its press), and no other relay trip line. The pull-out line names the Normandy's cluster, the
+  # Horse Head Nebula (135727), as the cursor.
+  EK_PULL_OUT_LINES:
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log:
+        since: 'mark:pull'
+        errors: false
+        order:
+          - 'Trip: RT_None -> RT_Rising \(relay pressed \(movie\)\)'
+          - 'Relay: pull-out cut to level 1, zoom [\d.]+, cursor on 135727\b'
+          - 'Trip: RT_Rising -> RT_Galaxy \(at galaxy level\)'
+        only: 'Trip: RT_'
+      say: 'The press reached the relay as the map''s own Select, the map cut straight up to the galaxy with the cursor on the Normandy''s cluster, and the pull-out ended there: no other relay trip step.'
+    - assert:
+        elapsed:
+          from: {log: 'Trip: RT_None -> RT_Rising \(relay pressed', since: 'mark:pull'}
+          to: {log: 'Trip: RT_Rising -> RT_Galaxy \(at galaxy level\)', since: 'mark:pull'}
+        expect: {max: 3}
+        warn: {min: 0.3, max: 1}
+      say: The pull-out itself takes about half a second, the galaxy half of the map's zoom (seen 0.51 s). Over 3 seconds is a failure.
+
+  # Opens the map over Pax, puts the cursor on the relay and presses Enter: the map ends settled at the galaxy view
+  # with the cursor on the Normandy's cluster.
+  EK_TO_GALAXY_BY_ENTER:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 3}}
+    - use: HOVER_RELAY
+    - use: EK_RELAY_OFFER
+    - mark: pull
+      say: The test notes where the game's logs are now, just before the key.
+    - use: {macro: PRESS, with: {key: enter}}
+    - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 5, poll: 0.05}
+      say: Enter on the relay pulls the map out to the galaxy view.
+    - use: {macro: SETTLED, with: {level: 1}}
+    - use: EK_PULL_OUT_LINES
+    - wait_until:
+        all:
+          - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${own_cluster}'}}
+          - {get: {object: '${dir}', property: Gate}, expect: G_GalaxyReturn}
+          - {get: {object: '${dir}', property: PadB}, expect: PB_Cancel}
+        timeout: 3
+        poll: 0.05
+      say: The cursor is on the Normandy's cluster, and the controller's B reads Cancel, which goes back to the relay.
+
+  # The relay movie setting (slot 108: 1 is off, anything else on), put back as the jump check noted it at its start
+  # (ek_movie_setting), and read back.
+  EK_MOVIE_BACK:
+    - live_call: {object: '${settings}', function: SetPercent, args: [108, '${ek_movie_setting.return}'], expect: true}
+      say: The test puts the mass relay movie setting back as it was, in memory.
+    - live_call: {object: '${settings}', function: GetPercent, args: [108], expect: '${ek_movie_setting.return}'}
+      say: The test reads the mass relay movie setting back, and it is as it was.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is still in the Noveria level, where the Normandy left the dock.
+  - assert_plot: {int: {13: 80100, 45: 80100}}
+    say: The game places the Normandy out in the Pax system, as the Noveria file left it.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The test save is past the Citadel's story and the Normandy is not locked down, so it is free to jump.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: KeptSpot, expect: KS_Noted}
+    say: The mod remembers where the ship was left on the map.
+  - live_get: {object: '${dir}', property: KeptLevel, expect: 3}
+    say: That spot is in the Pax system view.
+  - live_get: {object: '${dir}', property: KeptWorld, expect: 80100}
+    say: That spot belongs to the Pax system.
+  - live_get: {object: '${dir}', property: bClusterJump, expect: true}
+    say: The mass relays are on, as they are by default.
+  - live_get: {object: '${dir}', property: bSystemEdge, expect: true}
+    say: The ring at the edge of a star system is on, as it is by default.
+  - live_get: {object: '${dir}', property: DiveMode, expect: 1}
+    say: The way back down to the relay lets the game's own zoom run first, as it does by default.
+  - use: GMN_NO_SAVE
+
+checks:
+  # The negative first, with its control in the same opening: the same key on the relay pulls the map out, so the
+  # key reached the map both times. Enter off the relay is the game's own Select (SetGate leaves VanillaSelect in
+  # G_SystemClose), which selects nothing on empty space; RelayPress never runs, so not even its refusal ("Relay press
+  # (...) refused: the cursor is not on the relay") is logged.
+  - id: enter-off-relay-does-nothing
+    row: KEY-01, RELAY-06
+    title: Enter with the cursor on empty space beside the relay does nothing, as in the game without the mod
+    say: You move the cursor off the mass relay onto empty space over Pax and press Enter. Nothing happens, as in the game without the mod. The map stays on the Pax system, nothing is selected, no jump starts and nobody travels. Then you put the cursor on the relay and press Enter again, and this time the map pulls out to the galaxy view, so the key did reach the map both times.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
+        say: The ring at the edge of the system is up and the ship is inside it.
+      - live_get: {object: '${dir}', property: bSinkProven, expect: true}
+        say: The mod's listener for the map's buttons passed its own test, so the relay's own rules apply in this opening.
+      - use: {macro: RING_AT, with: {dx: '${ek_empty_dx}', dy: '${ek_empty_dy}'}}
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {null: true}}
+            - {get: {object: '${dir}', property: bRelayHovered}, expect: false}
+            - {get: {object: '${dir}', property: Gate}, expect: G_SystemClose}
+            - {get: {object: '${dir}', property: bPadPromptSet}, expect: false}
+            - {get: {object: '${dir}', property: EnterState}, expect: {in: [EBS_None, EBS_Hidden, EBS_FadingOut]}}
+            - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+          stable: 0.5
+          timeout: 8
+          poll: 0.1
+        say: The cursor is on empty space. Nothing is highlighted, the relay is not lit, the controller's A offers nothing and the Enter button at the bottom of the screen is not shown.
+      - use: SHIP_ON_RING
+      - mark: press
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until:
+          all:
+            - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: false}}
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+            - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+            - {get: {object: '${cam}', property: m_bPaused}, expect: false}
+            - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {null: true}}
+            - {get: {object: '${dir}', property: Trip}, expect: RT_None}
+            - {get: {object: '${dir}', property: Gate}, expect: G_SystemClose}
+          stable: 2
+          timeout: 8
+          poll: 0.1
+        say: For two seconds after the key the map stays open and still over Pax, nothing is selected and no relay trip starts.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'Trip: RT_', expect: 0}
+        say: No relay trip started. The map never pulled out toward the galaxy.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'Relay press \(', expect: 0}
+        say: The key never reached the mod as a press on the relay, not even as a refused one.
+      - assert_log: {since: 'mark:press', errors: false, regex: '${travel_signs}', expect: 0}
+        say: Nobody travelled. The map asked nothing, did not pause for a travel and sent no jump.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'Map opened at level |Back \(BS_\w+\) at ', expect: 0}
+        say: Enter is not Back. The map did not close, and did not close and open again.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 80100}
+        say: The map's camera is still on the Pax system.
+      - screenshot: enter-on-empty-space
+        say: A picture of the map after Enter on empty space. It still shows the Pax system, with the ship off the relay.
+      # The control: the same key in the same opening, the cursor now on the relay.
+      - use: HOVER_RELAY
+      - mark: control
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 5, poll: 0.05}
+        say: With the cursor on the relay, the same key pulls the map out to the galaxy view, so the key reached the map both times.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:control', errors: false, regex: 'Trip: RT_None -> RT_Rising \(relay pressed \(movie\)\)', expect: 1}
+        say: This time the mod took the key as a press on the relay, once.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # A first, as the yardstick, then Esc back down to the relay (DIVE-01's path), then Enter on the same relay: both
+  # presses must log the same three lines (EK_PULL_OUT_LINES) with the same pull-out time, and end in the same state.
+  - id: enter-on-relay-same-as-pad-a
+    row: KEY-02, RELAY-02
+    title: Enter on the relay pulls the map out to the galaxy view exactly as the controller's A does
+    say: You put the cursor on the mass relay over Pax. The relay offers its jump. You press A on the controller, and the map pulls out to the galaxy view in about half a second. You press Esc to go back down to the relay, then press Enter on it. The map pulls out the same way, in the same time, with the cursor on the Normandy's cluster, and B reads Cancel, which goes back to the relay.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - use: EK_RELAY_OFFER
+      - screenshot: relay-offers-jump
+        say: A picture of the relay with the cursor on it, offering Plot Mass Relay Jump.
+      - mark: pull
+        say: The test notes where the game's logs are now, just before the button.
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The controller's A on the relay pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - use: EK_PULL_OUT_LINES
+      - live_get: {object: '${cam}', property: m_pSelectedObject, expect: {contains: '${own_cluster}'}}
+        say: After A, the cursor is on the Normandy's cluster.
+      - mark: dive
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until:
+          log: {regex: '${ek_landed}', since: 'mark:dive'}
+          expect: {min: 1}
+          timeout: 15
+          poll: 0.1
+        say: Esc dives back into the Pax system and the ship stops beside the relay, so the next press starts from the same place.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - wait_until: {get: {object: '${dir}', property: bPadPromptSet}, expect: true, timeout: 3, poll: 0.05}
+        say: The relay offers its jump again.
+      - mark: pull
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 5, poll: 0.05}
+        say: Enter on the relay pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - use: EK_PULL_OUT_LINES
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: 'Trip: RT_Rising -> RT_Galaxy \(at galaxy level\)', since: 'mark:pull'}
+          expect: {max: 3}
+          warn: {max: 1}
+        say: The galaxy view is reached within a second of the key (seen 0.51 s in 21-relay). Over 3 seconds is a failure.
+      - assert_log: {since: 'mark:pull', errors: false, regex: 'Gate: G_\w+ -> G_GalaxyReturn', expect: 1}
+        say: Back now leads back to the relay, as after A.
+      - assert_log: {since: 'mark:pull', errors: false, regex: 'Pad B: PB_\w+ -> PB_Cancel \(G_GalaxyReturn\)', expect: 1}
+        say: The controller's B prompt now reads Cancel, as after A.
+      - live_get: {object: '${dir}', property: PadB, expect: PB_Cancel}
+        say: The controller's B prompt still reads Cancel.
+      - live_get: {object: '${cam}', property: m_pSelectedObject, expect: {contains: '${own_cluster}'}}
+        say: After Enter too, the cursor is on the Normandy's cluster.
+      - assert:
+          any:
+            - {get: {object: '${dir}', property: Ship}, expect: {null: true}}
+            - {get: {object: '${ship}', property: bHidden}, expect: true}
+        say: No ship model is drawn at galaxy level.
+      - live_get: {object: '${dir}', property: bRingHiddenByUs, expect: false}
+        say: The game's own cursor is back at galaxy level.
+      - live_call: {object: '${panel}', function: GetVariableFloat, args: [_root.LocationShip._alpha], expect: 100}
+        say: The game's flat ship marker shows at galaxy level.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: Nobody travelled. The Normandy is still in the Pax system.
+      - screenshot: galaxy-after-enter
+        say: A picture of the galaxy view right after Enter on the relay.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Enter at the galaxy view with the Normandy's own cluster highlighted: SetGate sends Select to the sink there
+  # (G_GalaxyReturn, bSinkSelect), so the key is the same Back to the relay as A in 23-cluster-travel's DIVE-03
+  # (GalaxyBack with DiveMode 1: the game's zoom first, then UpdateDive cuts into the relay system and Land ends it).
+  - id: enter-on-own-cluster-dives-back
+    row: KEY-03, DIVE-03
+    title: Enter at the galaxy view on the Normandy's own cluster takes the map straight back down to the relay
+    say: You press Enter on the mass relay, then Enter again at the galaxy view, with the cursor still on the Normandy's own cluster. The map does not stop at the cluster view. It goes straight back down into the Pax system in about a second, and the ship waits beside the relay. Nobody travels.
+    steps:
+      - use: EK_TO_GALAXY_BY_ENTER
+      # proven in game 2026-12-07 (21-relay's DIVE-01): the event's path; a dive sends no travel (from the code).
+      - live_get: {object: '${system_event}', property: TriggerCount}
+        save_as: ek_travel_count
+        say: The test notes how many times the map's travel event has run.
+      - mark: dive
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until:
+          log: {regex: '${ek_landed}', since: 'mark:dive'}
+          expect: {min: 1}
+          timeout: 15
+          poll: 0.1
+        say: The map dives back into the Pax system and the ship stops beside the relay.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:dive'
+          errors: false
+          order:
+            - 'Trip: RT_Galaxy -> RT_Diving \(back to the relay \(movie, the game''s zoom\)\)'
+            - 'Relay: dive into 135809 \(Active_World 80100\), level 3, zoom '
+            - 'Trip: RT_Diving -> RT_Landing \(parked beside the relay, the zoom into system view aimed there\)'
+            - 'Relay: landed, the camera \S+ from the parked framing'
+            - 'Trip: RT_Landing -> RT_None \(landed\)'
+          only: 'Trip: RT_'
+        say: Enter started the way back with the game's own zoom, the map went straight into Pax, and the ship landed by the relay on the aimed zoom, as after the controller's A.
+      # The bar of 0.05 is 23-cluster-travel's for its aimed landings (seen 0.0000 to 0.0315).
+      - assert_log: {since: 'mark:dive', errors: false, regex: 'Relay: landed, the camera 0\.0[0-4]\d* from the parked framing', expect: 1}
+        say: The camera ended within 0.05 map units of the framing it aimed at, so nothing jumped at the end.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: 'Trip: RT_Landing -> RT_None \(landed\)', since: 'mark:dive'}
+          expect: {max: 6}
+          warn: {max: 2}
+        say: From the key to the ship standing by the relay takes about a second (the dive alone was seen at 0.94 s). Over 6 seconds is a failure.
+      - assert_log: {since: 'mark:dive', errors: false, regex: '${travel_signs}', expect: 0}
+        say: The way back sent no travel and no jump.
+      - live_get: {object: '${system_event}', property: TriggerCount, expect: '${ek_travel_count}'}
+        say: The map's travel event did not run.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - use: SHIP_BY_RELAY
+      - live_get: {object: '${dir}', property: bRelayHovered, expect: false}
+        say: The ship waits beside the relay, not on it, so the relay is not lit.
+      - live_get: {object: '${ship}', property: bHidden, expect: false}
+        say: The ship model is drawn again in system view.
+      - screenshot: back-at-relay-by-enter
+        say: A picture of the ship beside the relay after Enter at the galaxy view.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # Last: the only check that travels. Enter at the galaxy view with another cluster highlighted is the game's own
+  # Select (G_GalaxyReturn without bSinkSelect); the game's zoom into the Attican Traverse starts, and on its first tick
+  # UpdateTrip's RT_Galaxy branch calls FireJump, which sends the map's travel event to the cluster's relay system
+  # (ClusterJumpWorld: 110300). The relay movie is off for speed (UpdateTravelLinks routes the movie row past it at the
+  # opening). Test save 99 has not played the Attican Traverse's story transmission (sp102): it starts on arrival in
+  # every fresh game of that save, and the test answers it with the controller's A, only while the game shows a
+  # conversation, exactly as 21-relay's JUMP-02 does. Then UpdateDive cuts into the relay system, ParkSpot puts the ship
+  # beside the relay, and Land (or Park, when the zoom cannot be aimed) ends the trip there.
+  - id: enter-on-other-cluster-jumps
+    row: KEY-04, JUMP-02
+    title: Enter at the galaxy view on another open cluster jumps there and lands with the ship beside its relay
+    say: With the mass relay movie turned off, you press Enter on the relay over Pax, move the cursor onto the Attican Traverse at the galaxy view and press Enter again. The Normandy jumps. No movie plays, the Attican Traverse's story transmission plays on arrival as it does without the mod, and the map comes back in the system that holds that cluster's relay, with the ship waiting beside the relay.
+    steps:
+      - live_call: {object: '${settings}', function: GetPercent, args: [108]}
+        save_as: ek_movie_setting
+        say: The test notes the mass relay movie setting as it is now.
+      - live_call: {object: '${settings}', function: SetPercent, args: [108, 1], expect: true}
+        say: The test turns the mass relay movie off, in memory only. Nothing is written to disk, and the test puts the old value back at the end.
+      - live_call: {object: '${settings}', function: IsRelayMovieOn, expect: false}
+        say: The mod's settings code reads the relay movie as off.
+      # proven in game 2026-12-07 (21-relay's JUMP-02): the movies' play counts.
+      - snapshot: {name: ek_relay_movie, object: '${relay_movie}', props: [ActivateCount]}
+        say: The test notes how many times the mass relay movie has played.
+      - snapshot: {name: ek_other_movie, object: '${relay_movie_0}', props: [ActivateCount]}
+        say: The test notes how many times the travel scene's other movie has played.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - live_get: {object: '${dir}', property: bRelayMovie, expect: false}
+        say: 'The mod reads the setting when the map opens: the relay movie is off.'
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Travel cutscene''s relay cinematic row, output [13]: BioSeqAct_BioToggleCinematicMode_1 -> BioSeqAct_BlackScreen_2', expect: 2}
+        say: The mod sends both routes of the travel scene past the relay movie.
+      - live_get: {object: '${black_off}', property: ActivateCount}
+        save_as: ek_black_off_before
+        say: The test notes how many times the travel scene's step after the movie has run.
+      - use: HOVER_RELAY
+      - use: EK_RELAY_OFFER
+      - mark: pull
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 5, poll: 0.05}
+        say: Enter on the relay pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - use: EK_PULL_OUT_LINES
+      - teleport: {object: '${ring}', near: '${jump_cluster}'}
+        say: The test moves the map's cursor onto the Attican Traverse.
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${jump_cluster}'}}
+            - {get: {object: '${cam}', property: m_pSelectedSystem}, expect: {null: true}}
+            - {get: {object: '${dir}', property: Gate}, expect: G_GalaxyReturn}
+            - {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy}
+          stable: 0.3
+          timeout: 6
+          poll: 0.1
+        say: The map highlights the Attican Traverse, another cluster, still at the galaxy view reached through the relay.
+      - mark: jump
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until:
+          log: {regex: 'Jump: Active_World 80100 to 110300 \(\d+\), relay cinematic off', since: 'mark:jump'}
+          expect: 1
+          timeout: 5
+          poll: 0.1
+        say: The mod sends the jump to the Attican Traverse, with the relay movie off.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: 'Trip: RT_Galaxy -> RT_Sent \(jump to Active_World 110300\)', since: 'mark:jump'}
+          expect: {max: 3}
+          warn: {max: 1}
+        say: The jump starts on the first frame of the game's zoom into the cluster, within a second of the key. Over 3 seconds is a failure.
+      # As in 21-relay's JUMP-02 (proven in 4 runs on 2026-12-07 and every full run since): a crew message may hold the
+      # map paused on arrival; A is pressed only while the game's interface reports a conversation (IsInConversation),
+      # so A never reaches the map or a black screen of the travel.
+      - wait_until:
+          any:
+            - {log: {regex: '${ek_landed}', since: 'mark:jump'}, expect: {min: 1}}
+            - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+          timeout: 60
+          poll: 0.5
+        say: After the jump, the map lands beside the new relay, or a crew message starts on arrival.
+      - assert: {call: {object: '${gui}', function: IsInConversation}, expect: true}
+        say: The Attican Traverse's story transmission starts on arrival, as it does without the mod. A jump made with Enter does not skip it.
+      # The second branch never holds (no map is named no-such-map): it only presses A while a conversation is on
+      # screen.
+      - wait_until:
+          any:
+            - all:
+                - {log: {regex: '${ek_landed}', since: 'mark:jump'}, expect: {min: 1}}
+                - {call: {object: '${gui}', function: IsInConversation}, expect: false}
+            - all:
+                - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A]}, expect: {ne: no-such-value}}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A_RELEASE]}, expect: {ne: no-such-value}}
+                - {status: map, expect: no-such-map}
+          timeout: 150
+          poll: 2
+        say: If a crew message is on screen, the test answers it with the controller's A, and only then, until the map has landed and no message is left.
+      - wait_until:
+          all:
+            - {log: {regex: '${ek_landed}', since: 'mark:jump'}, expect: {min: 1}}
+            - {call: {object: '${gui}', function: IsInConversation}, expect: false}
+            - {get: {object: '${dir}', property: 'GalaxyCam>m_nCurrentState'}, expect: 3}
+            - {get: {object: '${dir}', property: 'GalaxyCam>m_bPaused'}, expect: false}
+          timeout: 15
+          poll: 0.25
+        say: The map is back over the new system, the ship has landed beside its relay, and no crew message is left on screen.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:jump'
+          errors: false
+          order:
+            - 'Trip: RT_Galaxy -> RT_Sent \(jump to Active_World 110300\)'
+            - 'Jump: Active_World 80100 to 110300 \(\d+\), relay cinematic off'
+            - 'Trip: RT_Sent -> RT_Away \(the map paused for the travel\)'
+            - 'Trip: RT_Away -> RT_Diving \(the travel is over\)'
+            - 'Relay: dive into \d+ \(Active_World 110300\), level 3, zoom '
+            - 'Relay: parked [\d.]+ from the relay \(hover radius [\d.]+\), '
+            - 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)'
+        say: Enter sent the jump, the travel ran while the transmission played, then the map went straight into the Attican Traverse's relay system and the ship was parked beside the relay.
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Relay: parked .*, NOT CLEAR;', expect: 0}
+        say: The spot where the ship waits is clear of the relay and of every planet.
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Trip: RT_\w+ -> RT_Sent ', expect: 1}
+        say: The key sent one jump, not two.
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Undock: UD_', expect: 0}
+        say: 'No second departure from Noveria played: a jump is not a dock departure.'
+      - assert:
+          elapsed:
+            from: {log: 'Jump: Active_World 80100 to 110300 ', since: 'mark:jump'}
+            to: {log: '${ek_landed}', since: 'mark:jump'}
+          expect: {max: 150}
+          warn: {max: 40}
+        say: With the transmission the jump lands in about 25 seconds. Over 40 seconds is a warning, over 150 a failure.
+      - assert_plot: {int: {13: 110300, 45: 110300}}
+        say: The game now places the Normandy in the Attican Traverse's relay system.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 110300}
+        say: The map's camera is on the new system.
+      # proven in game 2026-12-07 (21-relay's JUMP-02): the movie row leads to BlackScreen_2 with the movie off.
+      - live_get: {object: '${black_off}', property: ActivateCount, expect: {gt: '${ek_black_off_before}'}}
+        say: The travel scene went from the relay to the step after the movie, which clears any black screen.
+      - compare: {snapshot: ek_relay_movie}
+        say: The mass relay movie did not play.
+      - compare: {snapshot: ek_other_movie}
+        say: The travel scene's other movie did not play either.
+      - wait_until:
+          all:
+            - {get: {object: '${relay}', property: View}, expect: RV_System}
+            - {get: {object: '${relay}', property: RelayState}, expect: RS_Shown}
+          timeout: 5
+          poll: 0.1
+        say: The new system's mass relay is drawn.
+      - use: SHIP_BY_RELAY
+      - live_get: {object: '${dir}', property: bRelayHovered, expect: false}
+        say: The ship waits beside the relay, not on it, so the relay is not lit.
+      - screenshot: after-enter-jump
+        say: A picture of the map after the jump made with Enter, the ship beside the Attican Traverse's relay.
+      - use: CLOSE_MAP
+      - live_get: {object: '${movie_row}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
+        say: After the close, the travel scene plays the relay movie again on its first route, as in the game without the mod.
+      - live_get: {object: '${movie_row}', property: 'OutputLinks[3].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
+        say: The same on the relay movie's second route.
+      - use: EK_MOVIE_BACK
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: EK_MOVIE_BACK
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

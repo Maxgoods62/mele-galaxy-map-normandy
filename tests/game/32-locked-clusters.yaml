@@ -1,0 +1,592 @@
+# The clusters the story has not opened yet, at the galaxy view reached through the relay over Pax, from the state
+# 10-noveria-dock leaves (plot ints 13 and 45 = 80100, the map closed, a spot kept in Pax's system view). It runs in its
+# own game start, "locked-clusters" (developer save 99: 10-noveria-dock, then this file), and is the last file of that
+# start: its last check jumps to Attican Beta. It never saves.
+#
+# What it proves, in the player's words: at the galaxy view the five clusters the test save has not opened are not
+# drawn and cannot be used; the cursor resting on the spot of one, then Enter, the controller's A and a click there,
+# start nothing (no zoom, no jump, no relay movie, no travel question, the Normandy stays in Pax); and in the same
+# opening the same Enter on an open cluster still jumps there, with the relay movie (JUMP-01, the relay movie on, which
+# no file ran before). Until this file's run of 2026-12-18 the release notes listed "the clusters still locked in the
+# test save" as not run.
+# Use cases: LOCK-01 (not drawn, not usable), LOCK-02 (Sentry Omega's spot: Enter, A, click, then Back), LOCK-03 with
+# JUMP-01 (the Local Cluster's spot, then Attican Beta with the movie on), ROBUST-01.
+#
+# Which clusters are locked in test save 99, read offline on 2026-12-18 (not guessed):
+# - The game's cluster table, BIOG_2DA_GalaxyMap_X.GalaxyMap_Cluster in Engine.pcc (lectool 2da, export 31988; no
+#   cluster row in BIOG_2DA_UNC_GalaxyMap_X or DLC_MOD_LE1CP_2DA, no other cluster mod installed). Its Visible test is
+#   VisibleConditional:VisibleFunction:VisibleParameter; 974 is "always". Five rows are not always:
+#     Cluster03 Local Cluster    (Name 138064)  bool 4681
+#     Cluster10 Sentry Omega     (Name 135725)  conditional F1008 = bool 4104 (PlotManager.pcc BioAutoConditionals)
+#     Cluster12 Pangaea Expanse  (Name 135723)  conditional F1007 = bool 4103
+#     Cluster16 Maroon Sea       (Name 135719)  bool 2507
+#     Cluster20 Styx Theta       (Name 135715)  bool 2508
+#   Their Usable test is the same one. Every other cluster (01, 07, 08, 09, 11, 13, 14, 15, 17, 18, 19, 21) is 974.
+# - Test save 99 (BioSaveGame99.sav, read only, its plot table parsed by hand: 244 bool words, 106 ints; bool 3214 = 1,
+#   4388 = 0, 4392 = 0 and ints 13/45/105 = 80101 match what 00-smoke asserts) holds 4681, 4104, 4103, 2507 and 2508 all
+#   false: the five are locked. The setup checks the same five values live. The 2026-11-12 relay rounds on this save
+#   found the same five clusters hidden and out of reach, and the Local Cluster shown once bool 4681 was set.
+#
+# How the game hides them (the LE1 exe, read in its disassembly on 2026-12-18):
+# - BuildGalaxy (0xc46140, at each opening and each Kismet Resume) spawns one actor per cluster row whatever its tests,
+#   named by the row's Name (as own_cluster 135727 and jump_cluster 135724 in _gmn_travel.yaml) and tagged with its
+#   Label. A row whose Visible test fails gets SetHidden(TRUE) (0x2bf170: bit 2 of the actor's flags, bHidden); a row
+#   whose Usable test fails gets SetTickIsDisabled(TRUE) (0x2bf850: bit 0x40, bTickIsDisabled). The test (0xc3f9b0) is
+#   CheckConditional(function, parameter) for a conditional, GetBool(function) for a bool (the parameter is unused).
+# - The camera's tick (0xc51f20) selects, each settled frame, the nearest object tagged ClusterNN within the scan range
+#   (distance squared under ScannerRangeGalaxy, 80 when unset, so about 9 map units; the clusters lie 40 units apart
+#   or more), whatever its bHidden: a hidden cluster under the cursor may be m_pSelectedObject, with no highlight sound.
+#   The checks accept either that or nothing selected, and fail before any press if an open cluster is selected.
+# - The map's movie sends SelectGalaxy for Enter, E and the controller's A (keyListener). Its click
+#   (selectHighlightedGalaxy) sends leftClickAction, which is not always the same message: the movie copies SelectGalaxy
+#   or ScanGalaxy into it when the selection changes, and SetGate (src/GalaxyMapNormandyDirector.uc) writes the map's
+#   Scan, Chr(1) Chr(7) Chr(5), into it whenever Select is the game's own and the selected object is hidden. At
+#   G_GalaxyReturn Select is the game's own away from the Normandy's cluster (bSinkSelect is false), so with the hidden
+#   locked cluster selected the click sends Scan (event 5), not Select; with nothing selected it sends Select. The
+#   handler's Select (HandleEvent, 0xaf84e0, event 3) starts the zoom only when the selected object is neither hidden
+#   nor static or tick-disabled; else it plays the map's GuiError sound. What its Scan does at galaxy level was not read
+#   in the exe; the click's check shows that it starts nothing either. So no zoom into a locked cluster can start.
+# What the mod adds there (src/GalaxyMapNormandyDirector.uc): at the galaxy view after a relay press (Trip RT_Galaxy),
+# UpdateGate keeps the gate G_GalaxyReturn and sends Select to the mod's sink only while the Normandy's own cluster is
+# selected (bSinkSelect); anywhere else Select is the game's own. UpdateTrip's RT_Galaxy branch acts only on the first
+# tick of the game's zoom from galaxy level into a cluster: FireJump then reads the cluster from m_pSelectedObject
+# (ClusterJumpWorld: the tag's number, HostWorldOf with ClusterHosts) and sends the travel. FireJump itself never asks
+# the cluster's Visible or Usable tests, so the game's refusal of the zoom is what keeps a locked cluster out of reach;
+# each check also asks ClusterJumpWorld directly (the only way to read the mod's answer; it changes nothing) to show the
+# mod would otherwise take the ship there.
+#
+# Proof of "nothing started": per press, the map stays at galaxy view, still, unpaused, with Trip RT_Galaxy for two
+# seconds (LC_STILL), and the mod's per-frame trace (TraceTick, TraceTime set for each press, put back to 0) shows every
+# frame at level 1 with zoom 0, trip RT_Galaxy, int 13 at 80100 and nothing selected but the locked cluster. Then the
+# logs hold no travel or jump line, the map's ClusterTransition and SystemTransition events did not run, neither travel
+# movie played, ints 13, 45 and 105 and the camera's Active_World are as before, and no question box waits.
+#
+# Focus: LE1 pauses everything but the player while its window has no focus (bPlayersOnly). The runner's keep_ticking
+# stays on for the whole file, so the map ticks and the posted keys are taken with the window in the background. No
+# step turns keep_ticking off.
+#
+# Settings: none of the checks writes the plot. The relay movie (gamer profile IntStats slot 108, 1 = off) is noted in
+# the setup and set on, in memory only, by the last check through the mod's own static GetPercent and SetPercent (never
+# a profile save), and put back at its end, in its cleanup and in the teardown. TraceTime goes back to 0 in every
+# cleanup and in the teardown. The mission lines stay as the profile has them (off by default): no check reads them.
+suite: gmn
+id: 32-locked-clusters
+title: Clusters the story has not opened stay out of reach at the galaxy view
+say: What the galaxy map does with the clusters the story has not opened yet. After a mass relay press, the five clusters the test save has not opened are not drawn and cannot be used. Resting the cursor on where one of them would be, then pressing Enter, the controller's A or clicking, does nothing at all, and the Normandy stays where it is. In the same opening, Enter on an open cluster still jumps there, with the mass relay movie.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  # The galaxy map's actors of the five locked clusters (named by their table Name, tagged with their Label; see the
+  # header for where these come from).
+  lc_local: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.138064
+  lc_sentry: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135725
+  lc_pangaea: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135723
+  lc_maroon: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135719
+  lc_styx: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135715
+  # Two open clusters beside them, for the contrast: Kepler Verge (Cluster19), the nearest to Sentry Omega (about 80
+  # map units), and the Exodus Cluster (Cluster07), the nearest to the Local Cluster (about 54).
+  lc_kepler: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135716
+  lc_exodus: BIOA_NOR10_03_GM_LAY.TheWorld.PersistentLevel.135728
+  # The last line of a trip back to the relay or of a jump (SetTrip: Land, or Park when the zoom cannot be aimed).
+  lc_landed: 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)'
+  # Lines of the mod that mean the relay trip moved on, or that a jump was weighed: any change of Trip away from the
+  # galaxy view (SetTrip), the "no relay system known" line (ClusterJumpWorld) and a refusal (RefuseTravel). With
+  # travel_signs (_gmn_travel.yaml) they cover every way the mod could react to a pick.
+  lc_trip_moved: 'GalaxyMapNormandy\w* \S+: (Trip: RT_Galaxy -> |No system to arrive at known for |Travel refused \()'
+  # TraceTick's per-frame line: "Trace: dt <s> active <b> level <n> zoom <t> first ... sel <object> clu ... hl <n> 13
+  # <int 13> 45 <int 45> trip <Trip> dive ...". The four regexes below each match a frame that is NOT what a refused
+  # press leaves: another level, a zoom running, another trip state, int 13 changed.
+  lc_trace_level: 'Trace: dt \S+ active \S+ level (?!1 )'
+  lc_trace_zoom: 'Trace: dt \S+ active \S+ level \d+ zoom (?!0\.0000 )'
+  lc_trace_trip: 'Trace: dt .* trip (?!RT_Galaxy )'
+  lc_trace_world: 'Trace: dt .* hl -?\d+ 13 (?!80100 )'
+
+macros:
+  # Opens the map over Pax, puts the cursor on the relay and presses it with the controller's A: the map ends at the
+  # galaxy view (Trip RT_Galaxy) with the controller's B reading Cancel (as 21-relay's DIVE-01 and 23's CT_TO_GALAXY).
+  LC_TO_GALAXY:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 3}}
+    - use: HOVER_RELAY
+    - use: {macro: PAD, with: {button: A}}
+    - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+      say: The relay press pulls the map out to the galaxy view.
+    - use: {macro: SETTLED, with: {level: 1}}
+    - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Cancel, timeout: 3, poll: 0.05}
+      say: The controller's B prompt reads Cancel, as it does at the galaxy view after a relay press.
+
+  # One locked cluster at the galaxy view: its map object is there, tagged with its row of the game's cluster table,
+  # hidden (BuildGalaxy's SetHidden) and not usable (SetTickIsDisabled). Use with {actor, label, name}.
+  LC_LOCKED:
+    - live_get: {object: '${actor}', property: Tag, expect: '${label}'}
+      say: 'The map has an object for ${name}: the game makes one for every cluster, opened or not.'
+    - live_get: {object: '${actor}', property: bHidden, expect: true}
+      say: ${name} is not drawn, because the story has not opened it yet.
+    - live_get: {object: '${actor}', property: bTickIsDisabled, expect: true}
+      say: The map also marks ${name} as not usable, so its own Select refuses it.
+
+  # One open cluster at the galaxy view, for the contrast: drawn and usable. Use with {actor, label, name}.
+  LC_OPEN:
+    - live_get: {object: '${actor}', property: Tag, expect: '${label}'}
+      say: The map has an object for ${name}.
+    - live_get: {object: '${actor}', property: bHidden, expect: false}
+      say: ${name} is drawn.
+    - live_get: {object: '${actor}', property: bTickIsDisabled, expect: false}
+      say: ${name} is usable.
+
+  # After the cursor was moved onto a locked cluster's spot: the camera selects that hidden cluster or nothing, never an
+  # open cluster (so a press cannot jump anywhere by accident), and the gate keeps Select as the game's own. Use with
+  # {actor, name}.
+  LC_ON_LOCKED_SPOT:
+    - wait_until:
+        any:
+          - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {null: true}}
+          - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${actor}'}}
+        stable: 1
+        timeout: 6
+        poll: 0.1
+      say: With the cursor on the spot of ${name}, the map highlights no cluster it can go to, for a whole second.
+    - live_get: {object: '${cam}', property: m_pSelectedObject}
+      save_as: lc_selected
+      say: The test notes what the map counts as under the cursor there (nothing, or the hidden ${name}).
+    - live_get: {object: '${dir}', property: Gate, expect: G_GalaxyReturn}
+      say: The mod's rules for the galaxy view after a relay press still apply, so a pick there is the game's own.
+    - live_get: {object: '${dir}', property: Trip, expect: RT_Galaxy}
+      say: The relay trip still waits at the galaxy view.
+
+  # The map stays at the galaxy view and does not move for two seconds: no zoom, no pause, the relay trip still at the
+  # galaxy view. A zoom into a cluster would break it within half a second (the first half of the game's zoom), a jump
+  # would pause the map.
+  LC_STILL:
+    - wait_until:
+        all:
+          - {get: {object: '${dir}', property: GalaxyCam}, expect: {null: false}}
+          - {get: {object: '${cam}', property: m_nCurrentState}, expect: 1}
+          - {get: {object: '${cam}', property: m_fZoomTime}, expect: {max: 0.0001}}
+          - {get: {object: '${cam}', property: m_bPaused}, expect: false}
+          - {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy}
+        stable: 2
+        timeout: 8
+        poll: 0.05
+      say: For two seconds after the press the map stays at the galaxy view and does not move. Nothing zooms in, nothing pauses for a travel.
+
+  # One line per game frame for about 2 to 6 seconds (TraceTime counts ticks of 1/60 s), and off again.
+  LC_TRACE_ON:
+    - live_set: {object: '${dir}', property: TraceTime, value: 6}
+      say: The test asks the mod to write one log line per game frame for the next few seconds, in memory only. The cleanup turns it off again.
+  LC_TRACE_OFF:
+    - live_set: {object: '${dir}', property: TraceTime, value: 0}
+      say: The test turns the per-frame log lines off again.
+
+  # Since mark lc_press: every traced frame was a still galaxy view with nothing but the locked cluster (or nothing)
+  # selected, and the mod weighed no jump. Use with {sel: <the locked cluster's Name>}.
+  LC_NOTHING_STARTED:
+    - mark: flush
+      say: The test asks the game to write out its log now.
+    - assert_log: {since: 'mark:lc_press', errors: false, regex: 'Trace: dt \S+ active True level 1 zoom 0\.0000 ', expect: {min: 1}}
+      say: The frame log covers the presses, so the counts below mean something.
+    - assert_log: {since: 'mark:lc_press', errors: false, regex: '${lc_trace_level}', expect: 0}
+      say: Every frame after the presses was still at the galaxy view.
+    - assert_log: {since: 'mark:lc_press', errors: false, regex: '${lc_trace_zoom}', expect: 0}
+      say: No frame had a zoom running.
+    - assert_log: {since: 'mark:lc_press', errors: false, regex: '${lc_trace_trip}', expect: 0}
+      say: In every frame the relay trip was still waiting at the galaxy view.
+    - assert_log: {since: 'mark:lc_press', errors: false, regex: '${lc_trace_world}', expect: 0}
+      say: In every frame the game still placed the Normandy in the Pax system.
+    - assert_log: {since: 'mark:lc_press', errors: false, regex: 'Trace: dt .* sel (?!(None|${sel})(\(deleted\))? clu )', expect: 0}
+      say: In no frame did the map highlight an open cluster.
+    - assert_log: {since: 'mark:lc_press', errors: false, regex: '${travel_signs}', expect: 0}
+      say: 'The mod sent no jump and answered no travel question: no line of it says so.'
+    - assert_log: {since: 'mark:lc_press', errors: false, regex: '${lc_trip_moved}', expect: 0}
+      say: The mod did not even weigh a jump, and its relay trip never left the galaxy view.
+
+setup:
+  - assert: {status: map, expect: BIOA_ICE00}
+    say: The game is still in the Noveria level, where the Normandy left the dock.
+  - assert_plot: {int: {13: 80100, 45: 80100}}
+    say: The game places the Normandy out in the Pax system.
+  - count: {find: director, expect: 1}
+    say: The mod is loaded once.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: bClusterJump, expect: true}
+    say: The mass relays are on, as they are by default.
+  - live_get: {object: '${dir}', property: KeptLevel, expect: {in: [0, 3]}}
+    say: The next opening shows the Pax system view, not the cluster view.
+  - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
+    say: The test save is past the Citadel's story and the Normandy is not locked down, so the open clusters can be reached.
+  # The five unlock values (see the header): the cluster table's Visible tests of Cluster03, 10, 12, 16 and 20.
+  - assert_plot: {bool: {4681: false, 4104: false, 4103: false, 2507: false, 2508: false}}
+    say: The story has not opened five clusters yet in this test save, the Local Cluster, Sentry Omega, the Pangaea Expanse, the Maroon Sea and Styx Theta.
+  - live_call: {object: '${world}', function: CheckConditional, args: [1008, 1], expect: false}
+    say: The game's own test for showing Sentry Omega (Virmire's cluster) says no.
+  - live_call: {object: '${world}', function: CheckConditional, args: [1007, 1], expect: false}
+    say: The game's own test for showing the Pangaea Expanse (Ilos's cluster) says no.
+  - live_call: {object: '${settings}', function: GetPercent, args: [108]}
+    save_as: lc_movie_setting
+    say: The test notes the mass relay movie setting as it is now, to put it back at the end.
+  - use: GMN_NO_SAVE
+
+checks:
+  - id: locked-clusters-hidden
+    row: LOCK-01
+    title: At the galaxy view the five locked clusters are not drawn and not usable, the open ones are
+    say: You press the mass relay over Pax with Enter and reach the galaxy view. The five clusters the story has not opened yet are not drawn there, and the map marks them as not usable. The open clusters around them, your own included, are drawn and usable. The map then closes with nobody having travelled.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: HOVER_RELAY
+      - mark: press
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 5, poll: 0.05}
+        say: The map reaches the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: 'Trip: RT_Rising -> RT_Galaxy \(at galaxy level\)', since: 'mark:press'}
+          expect: {max: 3}
+          warn: {max: 1}
+        say: The galaxy view is reached within a second of the key (about half a second), as in 21-relay. Over 3 seconds is a failure.
+      - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${own_cluster}'}, timeout: 5, poll: 0.1}
+        say: The cursor is on the Normandy's own cluster, the Horse Head Nebula.
+      - use: {macro: LC_LOCKED, with: {actor: '${lc_local}', label: Cluster03, name: the Local Cluster}}
+      - use: {macro: LC_LOCKED, with: {actor: '${lc_sentry}', label: Cluster10, name: Sentry Omega}}
+      - use: {macro: LC_LOCKED, with: {actor: '${lc_pangaea}', label: Cluster12, name: the Pangaea Expanse}}
+      - use: {macro: LC_LOCKED, with: {actor: '${lc_maroon}', label: Cluster16, name: the Maroon Sea}}
+      - use: {macro: LC_LOCKED, with: {actor: '${lc_styx}', label: Cluster20, name: Styx Theta}}
+      - use: {macro: LC_OPEN, with: {actor: '${own_cluster}', label: Cluster08, name: the Horse Head Nebula}}
+      - use: {macro: LC_OPEN, with: {actor: '${jump_cluster}', label: Cluster11, name: Attican Beta}}
+      - use: {macro: LC_OPEN, with: {actor: '${lc_kepler}', label: Cluster19, name: the Kepler Verge}}
+      - use: {macro: LC_OPEN, with: {actor: '${lc_exodus}', label: Cluster07, name: the Exodus Cluster}}
+      # SelectableActor is the mod's own test of a map object it may enter (HostActorAt, the Enter button): a direct
+      # call is the only way to ask it. It reads bDeleteMe, bHidden, bStatic and bTickIsDisabled and changes nothing.
+      - live_call: {object: '${dir}', function: SelectableActor, args: ['${lc_sentry}'], expect: false}
+        say: The mod's own test agrees that Sentry Omega cannot be entered.
+      - live_call: {object: '${dir}', function: SelectableActor, args: ['${jump_cluster}'], expect: true}
+        say: The same test says Attican Beta, an open cluster, can be entered.
+      - screenshot: galaxy-locked-clusters-hidden
+        say: A picture of the galaxy view after the relay press, without the five locked clusters.
+      # travel_signs also matches the Gate line every close logs (DropGate: "G_GalaxyReturn -> G_Vanilla (map paused or
+      # closed)"), so it is counted here, while the map still stands at the galaxy view. The run of 2026-12-18 counted
+      # it after the X and found that close line, with no travel. After the X, the same signs without the Gate line.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:press', errors: false, regex: '${travel_signs}', expect: 0}
+        say: Nobody travelled while the map stood at the galaxy view.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the button.
+      - use: PAD_X
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 5, poll: 0.05}
+        say: The controller's X closes the map at the galaxy view.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Trip: RT_Galaxy -> RT_None \(the map closed\)', expect: 1}
+        say: The mod ended the relay trip because the map closed, as at any close at the galaxy view.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Spot: kept level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80100', expect: 1}
+        say: The mod kept the spot from before the pull-out, in the Pax system view.
+      - assert_log: {since: 'mark:press', errors: false, regex: 'GalaxyMapNormandy\w* \S+: (Travel prompt \(|Jump( to|:) |Trip: RT_\w+ -> RT_Sent )', expect: 0}
+        say: Nobody travelled, the close included.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - live_get: {object: '${dir}', property: KeptLevel, expect: 3}
+        say: The mod still remembers the spot in the Pax system view, so the next opening is there.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: locked-cluster-refuses-picks
+    row: LOCK-02
+    title: On Sentry Omega's spot, resting the cursor, Enter, the controller's A and a click start nothing; Back still returns to the relay
+    say: After a relay press you move the cursor onto where Sentry Omega, Virmire's cluster, would be. Nothing shows there, and nothing happens while the cursor rests on it. You press Enter, then the controller's A, then click. Enter and A make the map play its error sound; the click asks the map for a scan of the hidden cluster rather than a pick, and gets nothing either. Each time the map stays still at the galaxy view. No zoom starts, no relay movie plays, no question comes up, and the Normandy stays in the Pax system. Esc then takes you back down to your relay as usual.
+    steps:
+      - use: LC_TO_GALAXY
+      # ClusterJumpWorld reads the cluster's tag and the mod's ClusterHosts (Sentry Omega's relay system is Hoc,
+      # 100100); a direct call is the only way to read its answer, and it changes nothing for a cluster with a host.
+      - live_call: {object: '${dir}', function: ClusterJumpWorld, args: ['${lc_sentry}'], expect: 100100}
+        say: The mod itself would send the ship to Hoc, Sentry Omega's relay system, if the map ever let a pick of Sentry Omega through. So only the map's own refusal keeps the player from a place the story has not opened.
+      - live_get: {object: '${lc_sentry}', property: bHidden, expect: true}
+        say: Sentry Omega is not drawn.
+      - snapshot: {name: lc_system_event, object: '${system_event}', props: [TriggerCount]}
+        say: The test notes how many times the map's travel event has run.
+      - snapshot: {name: lc_cluster_event, object: '${cluster_event}', props: [TriggerCount]}
+        say: The test notes how many times the map's event for entering a cluster has run.
+      - snapshot: {name: lc_relay_movie, object: '${relay_movie}', props: [ActivateCount]}
+        say: The test notes how many times the mass relay movie has played.
+      - snapshot: {name: lc_flyby_movie, object: '${relay_movie_0}', props: [ActivateCount]}
+        say: The test notes how many times the travel scene's other movie has played.
+      - snapshot: {name: lc_cam_world, object: '${cam}', props: [m_nActiveWorld]}
+        say: The test notes which place the map's camera counts as the Normandy's.
+      - teleport: {object: '${ring}', near: '${lc_sentry}'}
+        say: The test moves the map's cursor onto the spot where Sentry Omega would be.
+      - use: {macro: LC_ON_LOCKED_SPOT, with: {actor: '${lc_sentry}', name: Sentry Omega}}
+      # From here every frame is logged and checked: the cursor resting on the spot, then the three presses.
+      - mark: lc_press
+        say: The test notes where the game's logs are now, with the cursor resting on the spot.
+      - use: LC_TRACE_ON
+      - use: LC_STILL
+      - live_call: {object: '${gvt}', function: GetInt, args: [105]}
+        save_as: lc_viewing
+        say: The test notes the place the map counts as viewed, a story value the game keeps.
+      - screenshot: cursor-on-sentry-omega-spot
+        say: A picture of the galaxy view with the cursor on Sentry Omega's spot. Nothing is drawn there.
+      - use: LC_TRACE_ON
+      - use: {macro: PRESS, with: {key: enter}}
+      - use: LC_STILL
+      - use: LC_TRACE_ON
+      - use: {macro: PAD, with: {button: A}}
+      - use: LC_STILL
+      - use: LC_TRACE_ON
+      - live_call: {object: '${panel}', function: InvokeMethod, args: [selectHighlightedGalaxy]}
+        say: The test clicks there, as a mouse click does.
+      - use: LC_STILL
+      - use: LC_TRACE_OFF
+      - use: {macro: LC_NOTHING_STARTED, with: {sel: '135725'}}
+      - compare: {snapshot: lc_system_event}
+        say: The map's travel event did not run.
+      - compare: {snapshot: lc_cluster_event}
+        say: The map's event for entering a cluster did not run either, so no zoom into a cluster ended.
+      - compare: {snapshot: lc_relay_movie}
+        say: The mass relay movie did not play.
+      - compare: {snapshot: lc_flyby_movie}
+        say: The travel scene's other movie did not play.
+      - compare: {snapshot: lc_cam_world}
+        say: The map's camera still counts the Normandy in the Pax system.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The game still places the Normandy in the Pax system.
+      - live_call: {object: '${gvt}', function: GetInt, args: [105], expect: '${lc_viewing.return}'}
+        say: The place the map counts as viewed did not change either.
+      - live_get: {object: '${dir}>Handler', property: m_bWaitingForMsgBox, expect: false}
+        say: No travel question waits on screen.
+      - live_call: {object: '${dir}', function: FindMessageBox, expect: {null: true}}
+        say: The mod finds no question box anywhere on screen either.
+      - live_get: {object: '${lc_sentry}', property: bHidden, expect: true}
+        say: Sentry Omega is still not drawn.
+      - screenshot: sentry-omega-after-presses
+        say: A picture of the galaxy view after the three presses. The map is where it was.
+      # Back with the cursor off the Normandy's cluster cuts the dive straight into Pax (GalaxyBack, as DIVE-08 in
+      # 23-cluster-travel with B; Esc sends the same BackGalaxy message).
+      - mark: dive
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until:
+          log: {regex: '${lc_landed}', since: 'mark:dive'}
+          expect: {min: 1}
+          timeout: 15
+          poll: 0.1
+        say: Esc dives back into the Pax system and the ship stops beside the relay.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:dive'
+          errors: false
+          order:
+            - 'Back to the relay \(movie\): the cursor is not on the Normandy''s cluster; the dive cuts'
+            - 'Trip: RT_Galaxy -> RT_Diving \(back to the relay \(movie\)\)'
+            - 'Relay: dive into 135809 \(Active_World 80100\), level 3, zoom '
+            - '${lc_landed}'
+        say: Esc saw the cursor off the Normandy's cluster and cut the dive straight into Pax, where the ship stopped by the relay.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: '${lc_landed}', since: 'mark:dive'}
+          expect: {max: 6}
+          warn: {max: 1.5}
+        say: From the key to the ship standing by the relay takes about a second. Over 6 seconds is a failure.
+      - assert_log: {since: 'mark:dive', errors: false, regex: '${travel_signs}', expect: 0}
+        say: The dive sent no travel.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The Normandy is still in the Pax system.
+      - use: SHIP_BY_RELAY
+      - use: GMN_CLEAN
+    cleanup:
+      - use: LC_TRACE_OFF
+      - use: CLOSE_MAP
+
+  # Last: the only check that travels. The relay movie is set on in memory only (slot 108 = 0, the default), so this is
+  # also JUMP-01 (the relay movie on), which no other file runs: 21-relay and 31-enter-key-relay jump with it off.
+  # Test save 99 has not played the Attican Beta story transmission (sp102): it starts on arrival, and the test answers
+  # it with the controller's A only while the game shows a conversation, as JUMP-02 in 21-relay does.
+  - id: locked-local-cluster-then-open-jump
+    row: LOCK-03, JUMP-01
+    title: Enter on the Local Cluster's spot starts nothing; the same Enter on Attican Beta jumps there with the relay movie
+    say: With the mass relay movie on, you press the relay over Pax and move the cursor onto where the Local Cluster, Earth's cluster, would be. Enter does nothing there. You move the cursor onto Attican Beta, an open cluster, and press Enter again. This time the Normandy jumps, the mass relay movie plays, the story transmission waiting in the test save plays on arrival, and the map lands beside Attican Beta's relay.
+    steps:
+      - live_call: {object: '${settings}', function: SetPercent, args: [108, 0], expect: true}
+        say: The test turns the mass relay movie on, in memory only. Nothing is written to disk, and the test puts the old value back at the end.
+      - live_call: {object: '${settings}', function: IsRelayMovieOn, expect: true}
+        say: The mod's settings code reads the mass relay movie as on.
+      - live_get: {object: '${relay_movie}', property: ActivateCount}
+        save_as: lc_jump_relay_movie
+        say: The test notes how many times the mass relay movie has played.
+      - snapshot: {name: lc_jump_flyby_movie, object: '${relay_movie_0}', props: [ActivateCount]}
+        say: The test notes how many times the travel scene's other movie has played.
+      - use: LC_TO_GALAXY
+      - live_get: {object: '${dir}', property: bRelayMovie, expect: true}
+        say: 'The mod read the setting when the map opened: the relay movie is on.'
+      # UpdateTravelLinks leaves the movie row as the game has it while the movie is on.
+      - live_get: {object: '${movie_row}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
+        say: The travel scene will play the relay movie on its first route, as in the game without the mod.
+      - live_get: {object: '${movie_row}', property: 'OutputLinks[3].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
+        say: The same on the relay movie's second route.
+      - live_call: {object: '${dir}', function: ClusterJumpWorld, args: ['${lc_local}'], expect: 30100}
+        say: The mod itself would send the ship to Sol, the Local Cluster's relay system, if the map let a pick of it through.
+      - live_get: {object: '${lc_local}', property: bHidden, expect: true}
+        say: The Local Cluster is not drawn.
+      - snapshot: {name: lc_local_system_event, object: '${system_event}', props: [TriggerCount]}
+        say: The test notes how many times the map's travel event has run.
+      - teleport: {object: '${ring}', near: '${lc_local}'}
+        say: The test moves the map's cursor onto the spot where the Local Cluster would be.
+      - use: {macro: LC_ON_LOCKED_SPOT, with: {actor: '${lc_local}', name: the Local Cluster}}
+      - mark: lc_press
+        say: The test notes where the game's logs are now, with the cursor resting on the spot.
+      - use: LC_TRACE_ON
+      - screenshot: cursor-on-local-cluster-spot
+        say: A picture of the galaxy view with the cursor on the Local Cluster's spot. Nothing is drawn there.
+      - use: {macro: PRESS, with: {key: enter}}
+      - use: LC_STILL
+      - use: LC_TRACE_OFF
+      - use: {macro: LC_NOTHING_STARTED, with: {sel: '138064'}}
+      - compare: {snapshot: lc_local_system_event}
+        say: The map's travel event did not run.
+      - live_get: {object: '${relay_movie}', property: ActivateCount, expect: '${lc_jump_relay_movie}'}
+        say: The mass relay movie did not play for the Local Cluster.
+      - assert_plot: {int: {13: 80100, 45: 80100}}
+        say: The game still places the Normandy in the Pax system.
+      - live_get: {object: '${dir}>Handler', property: m_bWaitingForMsgBox, expect: false}
+        say: No travel question waits on screen.
+      - live_call: {object: '${dir}', function: FindMessageBox, expect: {null: true}}
+        say: The mod finds no question box anywhere on screen either.
+      # Now the contrast, in the same opening and with the same key.
+      - teleport: {object: '${ring}', near: '${jump_cluster}'}
+        say: The test moves the map's cursor onto Attican Beta, an open cluster.
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${jump_cluster}'}}
+            - {get: {object: '${cam}', property: m_pSelectedSystem}, expect: {null: true}}
+          stable: 0.3
+          timeout: 6
+          poll: 0.1
+        say: The map highlights Attican Beta.
+      - mark: jump
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: enter}}
+      - wait_until:
+          log: {regex: 'Jump: Active_World 80100 to 110300 \(\d+\), relay cinematic on', since: 'mark:jump'}
+          expect: 1
+          timeout: 5
+          poll: 0.1
+        say: The mod sends the jump to Attican Beta, with the relay movie on.
+      - assert:
+          elapsed:
+            from: '${press}'
+            to: {log: 'Jump: Active_World 80100 to 110300 ', since: 'mark:jump'}
+          expect: {max: 3}
+          warn: {max: 1}
+        say: The jump starts within a second of the key, on the first frame of the map's zoom. Over 3 seconds is a failure.
+      # The relay movie, then the story transmission: the map waits paused. The waits below press A only while the
+      # game's interface reports a conversation (IsInConversation), so A never reaches the map, the movie or a black
+      # screen of the travel. The second branch of the long wait never holds (no map is named no-such-map): it only
+      # presses A while a conversation is on screen (21-relay's JUMP-02, proven in 4 runs on 2026-12-07).
+      - wait_until:
+          any:
+            - {log: {regex: '${lc_landed}', since: 'mark:jump'}, expect: {min: 1}}
+            - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+          timeout: 90
+          poll: 0.5
+        say: After the relay movie, the map lands beside the new relay, or the story transmission starts on arrival.
+      - assert: {call: {object: '${gui}', function: IsInConversation}, expect: true}
+        say: Attican Beta's story transmission starts on arrival, as it does without the mod. The jump with the movie does not skip it.
+      - wait_until:
+          any:
+            - all:
+                - {log: {regex: '${lc_landed}', since: 'mark:jump'}, expect: {min: 1}}
+                - {call: {object: '${gui}', function: IsInConversation}, expect: false}
+            - all:
+                - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A]}, expect: {ne: no-such-value}}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A_RELEASE]}, expect: {ne: no-such-value}}
+                - {status: map, expect: no-such-map}
+          timeout: 150
+          poll: 2
+        say: While a crew message is on screen, the test answers it with the controller's A, and only then, until the map has landed and no message is left.
+      - wait_until:
+          all:
+            - {log: {regex: '${lc_landed}', since: 'mark:jump'}, expect: {min: 1}}
+            - {call: {object: '${gui}', function: IsInConversation}, expect: false}
+            - {get: {object: '${dir}', property: 'GalaxyCam>m_nCurrentState'}, expect: 3}
+            - {get: {object: '${dir}', property: 'GalaxyCam>m_bPaused'}, expect: false}
+          timeout: 15
+          poll: 0.25
+        say: The map is back over the new system, the ship has landed beside its relay, and no crew message is left on screen.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:jump'
+          errors: false
+          order:
+            - 'Trip: RT_Galaxy -> RT_Sent \(jump to Active_World 110300\)'
+            - 'Jump: Active_World 80100 to 110300 \(\d+\), relay cinematic on'
+            - 'Trip: RT_Sent -> RT_Away \(the map paused for the travel\)'
+            - 'Trip: RT_Away -> RT_Diving \(the travel is over\)'
+            - '${lc_landed}'
+        say: The key sent the jump, the map paused for the relay movie and the transmission, then dived into Attican Beta's relay system, where the ship landed.
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Trip: RT_Sent -> RT_Diving \(the travel ran within a frame\)', expect: 0}
+        say: The map waited for the movie instead of ending the travel at once.
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Undock: UD_', expect: 0}
+        say: 'No second departure from Noveria played: a jump is not a dock departure.'
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Jump: Active_World ', expect: 1}
+        say: The mod sent one jump, not two.
+      - assert:
+          elapsed:
+            from: {log: 'Jump: Active_World 80100 to 110300 ', since: 'mark:jump'}
+            to: {log: '${lc_landed}', since: 'mark:jump'}
+          expect: {max: 150}
+          warn: {max: 50}
+        say: With the relay movie and the transmission the jump lands in about 35 seconds. Over 50 seconds is a warning, over 150 a failure.
+      - assert_plot: {int: {13: 110300, 45: 110300}}
+        say: The game now places the Normandy in Attican Beta's relay system, Hercules.
+      - live_get: {object: '${cam}', property: m_nActiveWorld, expect: 110300}
+        say: The map's camera is on the new system.
+      # The travel scene's movie row leads to MovieBink_1 on outputs 1 and 3, the outputs a jump takes (JUMP-02 in
+      # 21-relay sees them reach BlackScreen_2 when the mod reroutes them with the movie off).
+      - live_get: {object: '${relay_movie}', property: ActivateCount, expect: {gt: '${lc_jump_relay_movie}'}}
+        say: The mass relay movie played for this jump.
+      - compare: {snapshot: lc_jump_flyby_movie}
+        say: The travel scene's other movie, the fly-by, did not play.
+      - use: SHIP_BY_RELAY
+      - screenshot: after-jump-movie-on
+        say: A picture of the map after the jump, beside Attican Beta's relay.
+      - use: CLOSE_MAP
+      - live_get: {object: '${movie_row}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
+        say: After the close, the travel scene plays the relay movie on its first route, as in the game without the mod.
+      - live_call: {object: '${settings}', function: SetPercent, args: [108, '${lc_movie_setting.return}'], expect: true}
+        say: The test puts the mass relay movie setting back as it was, in memory.
+      - live_call: {object: '${settings}', function: GetPercent, args: [108], expect: '${lc_movie_setting.return}'}
+        say: The test reads the mass relay movie setting back, and it is as it was.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: LC_TRACE_OFF
+      - use: CLOSE_MAP
+      - live_call: {object: '${settings}', function: SetPercent, args: [108, '${lc_movie_setting.return}'], expect: true}
+        say: The test makes sure the mass relay movie setting is back as it was.
+
+  # Reads only.
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN
+
+teardown:
+  - live_set: {object: '${dir}', property: TraceTime, value: 0}
+    say: The test makes sure the per-frame log lines are off.
+  - live_call: {object: '${settings}', function: SetPercent, args: [108, '${lc_movie_setting.return}'], expect: true}
+    say: The test makes sure the mass relay movie setting is back as it was, in memory.
+  - live_call: {object: '${settings}', function: GetPercent, args: [108], expect: '${lc_movie_setting.return}'}
+    say: The mass relay movie setting reads as it was.
