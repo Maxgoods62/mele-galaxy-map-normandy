@@ -32,29 +32,43 @@ moving ship there instead. The game draws neither in planet view.
 
 ## Plan a course
 
-Start in the system where the Normandy is. If you are docked, use **Zoom Out** and let the departure finish first.
-You can start at the usual map in the CIC or at the cockpit console added by Better Normandy Cockpit.
+You start in **manual flight**. If docked, choose **Zoom Out** and let the departure finish.
+Once the map shows your star system, choose **Destinations**. The orange ring can now move
+without taking the Normandy with it.
 
-1. Choose **Plan Course**, press **P**, or press **Y** on a controller. The orange ring can now explore the map while
-   the ship stays where you left it. Move the ring with the stick or the arrow keys. With a mouse, hold the left
-   button to steer the ring at all three map levels.
-2. Use **Zoom Out**, **Esc**, or **B** once to see neighbouring systems. Go up again for the galaxy. Click a cluster
-   and then a system, or select each with **Enter** or **A**. Only places open in this playthrough are available.
-3. Select a planet or station to fly to it. Select the star for a view near the centre, or the relay to stop facing
-   it. A mark can take a few seconds to calculate. You can pick a different place before committing.
-4. Read the travel time and the number of relay jumps. The dotted line shows the approach. Go back up the map to
-   see the links. Pick **Set Course** or select the same mark again after the time appears.
-5. Leave the map open to watch the ship fly. Once it sets off, **Esc** or the controller's **X** closes the map
-   and the flight continues. With Better Normandy Cockpit, look through the windows. The cockpit console returns
-   you to the aisle behind the pilot. If you started at the CIC, walk forward to the cockpit.
+| What you want to do | Controller | Keyboard | Mouse |
+|---|---|---|---|
+| Open Destinations | B | P | Click Destinations |
+| Preview a route | Move the stick to a destination | Move the ring with the arrow keys | Click a destination, or hold the left button to steer the ring |
+| Start the trip when Travel appears | A | Enter | Click Travel |
+| Zoom out to the cluster, then the galaxy | B | Esc | Click Zoom Out |
+| Look inside a cluster or system | A | Enter | Click it |
+| Cancel and return to manual flight | Y | P | Click Fly Manually |
+
+**To fly to a nearby planet**, leave the ring on it for a moment. The map draws the route
+and shows the travel time. Choose **Travel** once. Moving the ring to another planet replaces
+the preview. Moving off the planet clears it. The ship stays put until you choose Travel.
+
+**To fly to another cluster**, zoom out twice while choosing a destination. Pick the cluster,
+then a system, then point to the planet. The map works out all the jumps for you. You can also
+choose a station, the star for a spot near the centre, or a relay to stop beside it.
+
+Zooming out from a preview shows the route through the systems and relay links. Selecting a
+cluster or system here only zooms in. To start the trip, return the ring to the destination and choose
+**Travel**. Zooming out at galaxy level returns you to the ship.
+
+Leave the map open to watch the flight. Close it with **X** or **Esc** to walk around while
+the ship flies. With Better Normandy Cockpit you can start at the cockpit console and return
+to the aisle behind the pilot, or walk forward from the CIC to watch through the windows.
 
 With the matching **cockpit-navigation** build of Better Normandy Cockpit, press **N** while
 looking through the cockpit windows to identify planets. The grid and names follow your view.
 Press **N** again to hide them. If you already bound **N** to a game action, it keeps that action.
 
-**P**, **Y** or **Close Planning** cancels a preview. **Esc** or **B** at the top also returns to the ship.
-A preview cannot start an arrival or open a travel prompt. When the game has locked the Normandy down, planning
-is unavailable. Once the ship sets off, the next course can be chosen when it parks.
+During manual flight, **A** still enters orbit or uses the relay. **Y** scans an unscanned
+object. Elsewhere in system view Y still works as a shortcut to Destinations. When the game
+locks the Normandy down, travel is unavailable. Once the ship sets off, you can choose
+another destination when it parks.
 
 The map chooses the fewest open relay links to a single destination. You do not need to choose each stop. A
 system in the same cluster needs only the faster-than-light drive. For a different cluster, the ship first
@@ -131,8 +145,8 @@ view, with the ship already beside the relay. Planning also lets you browse the 
 
 In system view, a thin green circle runs round the system, half as far again from the star as the widest orbit the map
 shows (in Widow, the Citadel's), as in Mass Effect 2. Fly the ship past the circle, and the map zooms out to cluster
-level with the ship on the system you left. That is how you go up from a system, since Esc closes the map there and B
-does nothing ([Back](#back)).
+level with the ship on the system you left. During manual flight, Esc closes the map there and B opens Destinations
+([Back](#back)).
 
 On the circle, a green arrow points toward each other system of the cluster that cluster level shows. Each arrow has
 a blue banner with that system's name, and the banner of the relay system's arrow reads Mass Relay under the name. A
@@ -154,15 +168,17 @@ nearly reaches the circle, the ship parks a little round the relay, on the star'
 | Where | Esc | B on a controller |
 |---|---|---|
 | Galaxy level, after the relay | back down to your relay | back down to your relay; its prompt reads Cancel |
-| Cluster level | closes the map | nothing; no B prompt shows |
-| System view | closes the map | nothing; no B prompt shows |
+| Cluster level during manual flight | closes the map | no action |
+| System view during manual flight | closes the map | opens Destinations when available |
+| Destinations in a system or cluster | zooms out | zooms out |
+| Destinations at galaxy level | returns to manual flight | returns to manual flight |
+| Watching a live flight | closes the map, the ship keeps flying | closes the map, the ship keeps flying |
 | Planet view | at a dock: leaves the dock (the scene of the Normandy leaving, then system view); elsewhere: up to system view, as in the normal game | the same; its prompt reads Zoom Out |
 
 Back down to your relay goes straight from galaxy view into its system view ([Leave a cluster](#leave-a-cluster)).
-B works as in Mass Effect 2: where Esc closes the map, B does nothing. Close the map with X there, and go up from a
-system by flying out past its green circle ([The system's edge](#the-systems-edge)). X closes the map at every level, as
-in the normal game, and its prompt reads Exit at galaxy level too, where the normal game shows no X. Cancel, Zoom Out
-and Exit are the game's own words, in your language. Esc and the mouse work as before.
+**X** closes the map at every level. With the ship under manual control, fly past the
+green circle to leave a system ([The system's edge](#the-systems-edge)). In Destinations,
+zoom out to look at other systems while the ship stays put.
 
 ### Inside a cluster
 
@@ -201,7 +217,7 @@ cluster of the Spectre Expansion Mod.
 
 This is the former **Mass relay movie** switch. Your setting is kept. It affects direct jumps through
 **Plot Mass Relay Jump**. With the matching cockpit build, On gives you the live flight. Without it, On
-uses the original relay movie. Off gives a quick jump in either case. **Plan Course** always flies the
+uses the original relay movie. Off gives a quick jump in either case. **Travel** in Destinations always flies the
 course live, whatever this setting says. Leaving a dock still plays the departure scene.
 
 ### The Mass relay size setting
@@ -221,9 +237,10 @@ controller's buttons were sent to the game as input events. Not run: the Citadel
 setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the cursor on the relay, jumps and the parking at
 each size.
 
-On 2026-12-18 the relays were played by hand with an Xbox controller. On the relay, the A prompt read Plot Mass Relay
-Jump, and A pulled out to galaxy level. At galaxy level, B read Cancel and went back to the relay. At cluster level and
-in system view, no B prompt showed. X read Exit and closed the map. The in-game tests of the same day ran the Enter key,
+On 2026-12-18 the relays were played by hand with an Xbox controller, on a build without live travel. On the relay, the
+A prompt read Plot Mass Relay Jump, and A pulled out to galaxy level. At galaxy level, B read Cancel and went back to
+the relay. At cluster level and in system view, no B prompt showed; with live travel, B in system view opens
+Destinations ([Back](#back)). X read Exit and closed the map. The in-game tests of the same day ran the Enter key,
 sent to the game window as key messages (they had pressed Enter on the relay since 2026-12-07). On the relay, Enter
 pulled out to galaxy level as A does, in the same time: 0.51 s against 0.50 s, from the first line the mod logs for the
 press to galaxy level. With the cursor on empty space it did nothing. At galaxy level it went back down to the relay on
@@ -279,8 +296,9 @@ map closed and opened again, and after a jump. On the relay, the A prompt read P
 in French). With the mod's handler forced to fail ([Back at cluster level goes up to the
 galaxy](#back-at-cluster-level-goes-up-to-the-galaxy)), B read Exit in system view and closed the map. The
 controller's buttons were sent to the game as input events, and its bar was switched on by script. The same day the
-rule was checked by hand with a real Xbox controller, and again on 2026-12-18. Not run: the close sounds and the
-mouse.
+rule was checked by hand with a real Xbox controller, and again on 2026-12-18, both times on builds without live
+travel; with live travel, B in system view opens Destinations ([Back](#back)), so far checked only with controller
+events sent by script (2026-12-14). Not run: the close sounds and the mouse.
 
 The way down to the relay was tested in LE1 on 2026-11-25, in English, with frame captures and the mod's own trace.
 Back with B and with Esc, a pick of your own cluster with the mouse and with A, jumps with the movie off and on, a jump
@@ -694,9 +712,10 @@ Your choices apply the next time you open the galaxy map.
 - The jump of v1.5 was run with two clusters of the Spectre Expansion Mod, and the mass relays with one. Galaxy Map
   Trackers (LE1) worked before v1.5. With the jump, v1.5 could show one of its mission names over the Normandy's
   system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
-  Trackers 1.3. This version was run with Galaxy Map Trackers 1.3 on 2026-12-18, with jumps through the relays and the
-  mission lines on: each mission showed once, and none over the wrong place ([Mission lines](#mission-lines)). Other
-  galaxy map mods have not been tested.
+  Trackers 1.3. Without live travel, this version was run with Galaxy Map Trackers 1.3 on 2026-12-18, with jumps
+  through the relays and the mission lines on: each mission showed once, and none over the wrong place
+  ([Mission lines](#mission-lines)). The live travel build was also tested with Galaxy Map Trackers installed,
+  including travel through two relays, route previews and the mission boxes. Other galaxy map mods have not been tested.
 - At galaxy level, the mission boxes of a cluster near the right edge of the screen can run past it, as Hades Gamma's
   did in a test. Move the view to read them.
 - At a dock, keyboard and mouse cannot close the map in the planet's view without leaving the dock: Zoom Out is the

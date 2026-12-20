@@ -224,7 +224,7 @@ public function bool CameraStep(bool bDown, int Code, Actor Target)
     return bOK;
 }
 
-public function bool Browse(int Code)
+public function bool Browse(int Code, optional Actor Pick)
 {
     local int Target;
     local Actor Selected;
@@ -233,7 +233,7 @@ public function bool Browse(int Code)
     {
         return FALSE;
     }
-    Selected = Code > 0 ? FindPlace(Code, Live.MapLevel == 1, TRUE) : Live.MapCam.m_pSelectedObject;
+    Selected = Code > 0 ? FindPlace(Code, Live.MapLevel == 1, TRUE) : (Pick != None ? Pick : Live.MapCam.m_pSelectedObject);
     if (Selected == None || Selected.bHidden || Selected.bDeleteMe || Live.MapCam.m_pDynamicObjects.Find(Selected) < 0)
     {
         return FALSE;

@@ -838,6 +838,64 @@ checks:
       - use: LINES_BACK
 
   # Reads only.
+  - id: plan-beside-unscanned-ship
+    row: LIVE-UI-03
+    title: Destinations leaves the unscanned MSV Majesty alone
+    say: Hover over the undiscovered ship in Strenuus. B and P open Destinations. Leave the preview and use Y to scan the ship in manual flight.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - live_call: {object: '${dir}>Live>PlanView', function: LoadProbe, args: [80200], expect: true}
+        say: Read the Strenuus system from this game's map.
+      - live_call: {object: '${dir}>Live>PlanView>Probe', function: BodyOfWorld, args: [80205], expect: {min: 0}}
+        save_as: unknown_index
+        say: Find the MSV Majesty.
+      - live_call: {object: '${dir}>Live>PlanView>Probe', function: BodyPos, args: ['${unknown_index.return}']}
+        save_as: unknown_point
+        say: Read the ship's place in this system.
+      - use: {macro: RING_AT, with: {dx: '${unknown_point.return.X}', dy: '${unknown_point.return.Y}'}}
+      - use: SHIP_ON_RING
+      - wait_until: {get: {object: '${cam}>m_pSelectedObject', property: bHidden}, expect: true, timeout: 5}
+        say: The game selects the ship, which still needs a scan.
+      - live_get: {object: '${cam}', property: m_pSelectedObject}
+        save_as: discovery
+        say: Remember the unscanned object.
+      - use: {macro: PAD, with: {button: B}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
+        say: B opens Destinations here too.
+      - live_get: {object: '${discovery}', property: bHidden, expect: true}
+        say: Browsing has not scanned the ship.
+      - live_get: {object: '${dir}>Live>PlanView', property: ScanFirstWord}
+        save_as: scan_hint
+        say: Read the instruction in the game's language.
+      - wait_until: {get: {object: '${dir}>Live>PlanView', property: 'Clips[5].Text'}, expect: '${scan_hint}', timeout: 4}
+        say: The map tells the player to scan in manual flight.
+      - live_call: {object: '${dir}>Live', function: EnterLabel, expect: ''}
+        say: There is no Travel button for an unscanned place.
+      - use: {macro: PAD, with: {button: Y}}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 5}
+        say: Y returns to manual flight.
+      - use: {macro: PRESS, with: {key: p}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 5}
+        say: The keyboard shortcut opens Destinations even here.
+      - live_get: {object: '${discovery}', property: bHidden, expect: true}
+        say: P did not scan the unknown object.
+      - use: {macro: PRESS, with: {key: p}}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 5}
+        say: Manual flight is back.
+      - live_get: {object: '${cam}', property: m_pSelectedObject, expect: '${discovery}'}
+        say: The ring is back at the unscanned ship.
+      - use: {macro: PAD, with: {button: Y}}
+      - wait_until: {get: {object: '${discovery}', property: bHidden}, expect: false, timeout: 6}
+        say: Y in manual flight scans the object as in the original game.
+      - assert_plot: {int: {13: 80200, 769: 0}}
+        say: The Normandy has stayed in Strenuus with no trip running.
+      - use: CLOSE_MAP
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
   - id: no-script-errors
     row: ROBUST-01
     title: The mod wrote no failure line and caused no script error in this whole file

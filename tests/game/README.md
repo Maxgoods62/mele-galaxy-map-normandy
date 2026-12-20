@@ -38,27 +38,50 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-Without live travel, the folder holds 120 checks in nine game starts. Its last full run, on 2026-12-18, took 46 minutes, install and
-restore included, with a build it made itself (`--build`): 118 of the 120 passed. One failure was a mistake in the
-test: `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other, the on-foot
-check of `28-focus-departure.yaml`, needs the game window to lose the focus, and in that start it kept it. Both starts
-ran again the same morning and passed 11 of 11. The focus checks of `26` and `28` were then rebuilt around the focus
-helper ([The focus helper](#the-focus-helper)), and the pause-zoom and focus starts passed 14 of 14 with it; the files
-as they are now are the ones that round ran. Two starts, pause-zoom and focus, need that helper running: without it,
-three of their checks fail (a control run showed it for the focus start; for pause-zoom it follows from the same
-waits). On 2026-12-11 the 91 checks of five starts had taken 35 minutes, and on 2026-12-09 the 84
-checks of four starts 30 minutes.
+On this branch the folder holds 148 checks in eleven game starts. Relay-placement's own 120 checks in nine starts,
+without live travel, last ran in full on 2026-12-18: that run took 46 minutes, install and restore included, with a
+build it made itself (`--build`): 118 of the 120 passed. One failure was a mistake in the test:
+`32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other, the on-foot check of
+`28-focus-departure.yaml`, needs the game window to lose the focus, and in that start it kept it. Both starts ran again
+the same morning and passed 11 of 11. The focus checks of `26-pause-zoom.yaml` and `28-focus-departure.yaml` were then
+rebuilt around the focus helper ([The focus helper](#the-focus-helper)), and the pause-zoom and focus starts passed 14
+of 14 with it; the files as they are now are the ones that round ran. Two starts, pause-zoom and focus, need that helper
+running: without it, three of their checks fail (a control run showed it for the focus start; for pause-zoom it follows
+from the same waits). On 2026-12-11 the 91 checks of five starts had taken 35 minutes, and on 2026-12-09 the 84 checks
+of four starts 30 minutes.
 
 With live travel, this branch adds two game starts, **live** (`26-live-interplay.yaml`) and **routes**
 (`28-live-routes.yaml`). To check the new routes on their own, add `--runs routes`. That starts at Noveria, undocks
-and runs the five checks in `28-live-routes.yaml`.
+and runs the seven checks in `28-live-routes.yaml`. The four starts that came with the files of 2026-12-18
+(pause-zoom, focus, enter-key and locked-clusters, 29 checks) have not run on this branch yet.
 
-On 2026-12-12, before the files of 2026-12-18 came in, the branch's 116 checks in seven game starts all passed across the full run and a rerun of **routes** on the same game
-files. In the first run a pending transmission took the camera 0.1 seconds after the map opened.
-Polling for the camera every 0.25 seconds missed that opening, so the call and the following preview
-timed out. The test now checks the opening and arrival in the log and waits for the conversation.
-All eight checks in **routes** then passed, including the call, the restored orbit and the return
-preview. The game files were unchanged for the rerun.
+On 2026-12-14, before the files of 2026-12-18 came in, the branch's 119 checks in seven game starts all passed in one
+run with Galaxy Map Trackers installed.
+Two starts needed a retry before reaching the main menu. The tests used controller events,
+including a repeat of A with no release, and keyboard input sent to the game window.
+The run checked that closing Destinations restored the original bindings and that P over
+the unscanned MSV Majesty left scanning to Y. No physical controller was used.
+
+Additional checks used the pointer coordinates of the visible buttons and planets at 16:9.
+Clicks opened Destinations, zoomed out, looked inside Strenuus without travelling and started
+a flight to Veles from the Travel button. A conflicting key assignment hid the shortcut
+without changing the original assignment.
+
+The test runner's ordinary key step sends a press and a release. That works for P and Enter.
+It did not reproduce a held arrow key. With the game in front, holding Right moved the ring,
+releasing it stopped movement and the ship stayed put. The four menu direction events also
+moved the ring in the game.
+
+An earlier preview of Xawin crashed while drawing an orange dot with invalid coordinates.
+After the drawing limit and screen checks were added, six consecutive Xawin previews and
+cancellations passed. The routes run also checks that the approach stays visible.
+
+On 2026-12-12, before the files of 2026-12-18 came in, the branch's 116 checks in seven game starts all passed across
+the full run and a rerun of **routes** on the same game files. In the first run a pending transmission took the camera
+0.1 seconds after the map opened. Polling for the camera every 0.25 seconds missed that opening, so the call and the
+following preview timed out. The test now checks the opening and arrival in the log and waits for the conversation. All
+eight checks in **routes** then passed, including the call, the restored orbit and the return preview. The game files
+were unchanged for the rerun.
 
 Since 2026-12-11 the mission lines are off by default, and the tests turn them on only where they need them: the
 setup of `25-mission-lines.yaml`, `24-robust.yaml` and `26-live-interplay.yaml`, the jump check of `21-relay.yaml` and
@@ -78,9 +101,9 @@ finish).
 
 ## The game starts
 
-`e2e.yaml` lists them, eleven on this branch. The nine without live travel have 47, 11, 11, 16, 6, 10, 4, 8 and 7
-checks, in the order below with **live** and **routes** left out. Within one start the files run in order, in the
-same game, and each goes on from where the one before it left the game.
+`e2e.yaml` lists them, eleven on this branch, with 48, 12, 11, 16, 10, 16, 6, 10, 4, 8 and 7 checks in the order below
+(148 in all). Within one start the files run in order, in the same game, and each goes on from where the one before it
+left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
   `25-mission-lines.yaml`, `21-relay.yaml`. `22` and `25` run before `21` because `21` ends with a jump out of the Pax
@@ -158,10 +181,10 @@ the window rather than minimizing it; that the game sees the same focus loss the
   SPOT-13). The director is made to read those ints again, as after a load, and takes the spot back in system view
   and in cluster view (SPOT-14, SPOT-15), but not a spot noted in another system (SPOT-16). Nobody travels in this
   file.
-- **`21-relay.yaml`**, the mass relay over Pax. The cursor on the relay lights it up, B does nothing there and Esc
-  closes the map (RELAY-01). A reopen on the relay shows Plot Mass Relay Jump on A at once (SPOT-09). Enter on the relay
-  pulls the map out to the galaxy view (RELAY-02), and B or Esc there dives straight back to the relay (DIVE-01). B does
-  nothing over the system or in the cluster view (PAD-01). A lockdown that starts at the galaxy view, set in memory,
+- **`21-relay.yaml`**, the mass relay over Pax. The cursor on the relay lights it up. B opens Destinations.
+  Back in manual flight, Esc closes the map (RELAY-01). A reopen on the relay shows Plot Mass Relay Jump on A at once (SPOT-09). Enter on the relay
+  pulls the map out to the galaxy view (RELAY-02), and B or Esc there dives straight back to the relay (DIVE-01). B opens Destinations in
+  system view and stays hidden at cluster level during manual flight (PAD-01). A lockdown that starts at the galaxy view, set in memory,
   stops the jump before anything is written (JUMP-10). Last, a jump to the Attican Traverse with the relay movie turned
   off in memory only: no movie plays, the map lands beside the new relay, and no second departure from Noveria plays
   (JUMP-02); the arrival autosave is decided only after the landing (SAVE-05), and the mission the arrival's call gives
@@ -189,6 +212,8 @@ the window rather than minimizing it; that the game sees the same focus loss the
   arrival's call gives gets its line (ML-05). The test save's story transmission still plays on the way, and the test
   answers it with the controller's A. It ends in Strenuus, where the edge arrow back to Pax carries Noveria's missions
   (ML-03). The two checks with mission lines turn them on for themselves, in memory only, as they are off by default.
+  At the MSV Majesty, B and P open Destinations without scanning. The normal Y scan works after
+  returning to manual flight (LIVE-UI-03).
 - **`25-mission-lines.yaml`**, the blue mission boxes, in the noveria start before `21`. The lines are off by default
   (since 2026-12-11), so the setup turns them on in memory only, after noting your setting. They show at the galaxy
   view and the cluster view (ML-01, ML-02), an edge arrow carries the next system's missions (ML-03), every box goes at
@@ -210,7 +235,7 @@ the window rather than minimizing it; that the game sees the same focus loss the
   must all go at each close; the teardown puts your setting back.
 - **`26-live-interplay.yaml`**, planned trips (live travel) beside the map's own features, in the live start: its
   autosaves, its kept spot, the lockdown, the mission boxes and the controller's A. Every trip is planned through the
-  director's debug calls (plan mode's inputs without a controller) to Veles or Svarog at 200 % pace. Its 13 checks,
+  director's test calls to Veles or Svarog at 200 % pace, then started with Enter. Its 13 checks,
   what each proves and their first results are under [The live travel checks](#the-live-travel-checks). The setup
   turns the mission lines on, in memory only, so every trip runs beside the full lines object and LIVE-LINES-01 has
   boxes to hide; the teardown puts your setting back.
@@ -232,12 +257,17 @@ the window rather than minimizing it; that the game sees the same focus loss the
   Off and On are for a person to look at.
 - **`28-focus-departure.yaml`**, docked at Noveria: two Alt+Tabs made by the focus helper during the departure scene,
   after a check that the game holds itself on foot when the focus goes; one departure, undocked over Pax (UNDOCK-16).
-- **`28-live-routes.yaml`** checks that planning a flight to Xawin and cancelling leaves the ship in Pax,
-  that Enter on the local relay marks it and that one course reaches Trebin via Utopia. The test watches the first
-  jump on the map and closes the map before the second. It checks the ship's location, the parked orbit, both movie
-  counters and the single arrival when the map reopens. If the developer save has a pending call, it answers only
-  while a conversation is active. A preview of the return trip to the Pax star checks that the planner
-  tries a wider turn when its first path is too tight. The last check reads the log for script errors.
+- **`28-live-routes.yaml`** opens Destinations with B and P. The Veles preview appears as the
+  ring rests on it. Moving off removes Travel. Repeating an earlier press of A cannot launch the
+  flight. The tests show the controller bar with the game's own refresh function, read its labels
+  and check that the mouse buttons disappear. They use controller input events and send Enter
+  and Esc to the game window. The ring moves by script. A planet click uses the position of the
+  planet as the point under the mouse.
+  The tests then cancel a flight to Xawin, preview the Pax relay and travel to Trebin through
+  Utopia. They watch the first jump and close the map before the second. They check the parked
+  orbit, both movie counters and the single arrival when the map reopens. If the developer save
+  has a pending call, they answer only while a conversation is active. The return preview checks
+  the turn at the Pax star. The last check reads the log for script errors.
 - **`29-citadel-refusals.yaml`**, docked at the Citadel, before the departure. Two openings in a row (OPEN-02), a
   wait, X, Enter, A, E and Y, and Esc with the departure option off: none leaves the dock (UNDOCK-06), and the next
   opening drops the kept spot (SPOT-07). Then six cases where the mod must refuse the departure (the travel event off,
@@ -279,7 +309,7 @@ that day's full run, and all passed. The times are from that run, with every tri
   5 s in memory), and the autosave is decided once, after plan mode is left. Passed, 25 s.
 - **LIVE-LOCK-01**: with the Normandy locked down (bool 4388 set in memory, so conditional 791 is true), plan mode does
   not open, the log says why, and the P key stays the game's. Passed, 12 s.
-- **LIVE-LOCK-02**: a lockdown that starts with a course ready hides Set Course. Set Course pressed anyway logs one
+- **LIVE-LOCK-02**: a lockdown that starts with a course ready hides Travel. Pressing Travel anyway logs one
   refusal per press, starts no trip and leaves the contract as it was; plan mode keeps its mark until planning ends. Passed,
   15 s. The error sound plays in the code, but no test hears it.
 - **LIVE-SAVE-03**: a trip with the map open makes no autosave on the way, and one arrival autosave decision, logged
@@ -310,8 +340,8 @@ came back. `gmn_failed` in `_gmn.yaml` gained four kinds of line: the relay's or
 Normandy's level (`RL_Missing`, `LK_Missing`), and the live object's two guards against a plot table it no longer owns
 ("contract not mine", "the plot table was replaced"), which only a save loaded in a running game should cause.
 
-What these checks do not prove: plan mode's real inputs (Y, P, its buttons, the mouse), a save written or loaded,
-trips outside the Pax system, and anything heard. The hand checks below cover part of that.
+This file alone does not cover physical inputs, loading saves or trips outside Pax. The routes run covers
+travel across systems. The hand checks below cover part of the rest.
 
 ## Left out for now
 
@@ -348,6 +378,19 @@ trips outside the Pax system, and anything heard. The hand checks below cover pa
   text in the other save.
 
 ## Checked by hand
+
+### Controls on 2026-12-18, without live travel
+
+On 2026-12-18, on a build without live travel, these were checked by hand with a real Xbox controller and the mouse:
+
+- On the relay, A read Plot Mass Relay Jump and pulled out to the galaxy view. At the galaxy view, B read Cancel and
+  went back to the relay. At the cluster view and in system view, no B prompt showed (with live travel, B in system view
+  opens Destinations). X read Exit and closed the map.
+- A system picked with A at the cluster view zoomed in smoothly, with no camera jump.
+- Docked at Noveria, B (Zoom Out) left the dock, and X closed the map with the ship still docked. A mouse click on the
+  Zoom Out button at Noveria's dock left the dock too.
+- A save that came while the ship flew with the mouse stopped it until the next press. After the change that makes a
+  save wait while the left button is down, the ship kept flying over six arrivals in four systems.
 
 ### Live flights on 2026-12-12
 
@@ -415,27 +458,15 @@ In such a career run, `gmn_failed` also matches two kinds of line that are expec
 (": written after") and the old director's guard after a load in a running game ("the plot table was replaced"). Sort
 those hits by hand.
 
-Not run in game yet, by hand or here: the saving box showing while the ship already flies with the mouse; the mod's
-lockdown refusal with a real save (this PC has saves from the first lockdown only, and there the game's own console
-refuses the map first) and its error sound heard, on the relay or on Set Course; a +N more box on an edge arrow; and
-Galaxy Map Trackers installed beside the mod. For live travel: a loaded save whose contract serial (768) equals the
-running trip's (it needs an edited save); the Plan button and pad Y's label while the saving box shows; a real
-controller; the Mod Settings rows in French or German; the frame cost while a route is planned; and the controller's X
-closing the map during a pause (the 2026-12-05 rare case, which the test press cannot reach).
-On 2026-12-18 these were checked by hand with a real Xbox controller and the mouse:
-
-- On the relay, A read Plot Mass Relay Jump and pulled out to the galaxy view. At the galaxy view, B read Cancel and
-  went back to the relay. At the cluster view and in system view, no B prompt showed. X read Exit and closed the map.
-- A system picked with A at the cluster view zoomed in smoothly, with no camera jump.
-- Docked at Noveria, B (Zoom Out) left the dock, and X closed the map with the ship still docked. A mouse click on the
-  Zoom Out button at Noveria's dock left the dock too.
-- A save that came while the ship flew with the mouse stopped it until the next press. After the change that makes a
-  save wait while the left button is down, the ship kept flying over six arrivals in four systems.
-
 Not run in game yet, by hand or here: the mod's lockdown refusal with a real save (the game keeps the map out of reach
 first: in the first lockdown its console refuses the map, and after Virmire Shepard cannot reach the Normandy) and its
-error sound heard; a +N more box on an edge arrow; A after a reopen on the relay with a
-real controller; a real Steam overlay; and a real Alt+Tab key press, or any focus change with the game full screen.
+error sound heard, on the relay or on Travel; a +N more box on an edge arrow; A after a reopen on the relay with a real
+controller; a real Steam overlay; and a real Alt+Tab key press, or any focus change with the game full screen. For live
+travel this also leaves the saving box showing while the ship flies with the mouse (checked on 2026-12-18 without live
+travel only); a loaded save whose contract serial (768) equals the running trip's (it needs an edited save); the
+Destinations button and B prompt during a save; a real controller; the Mod Settings rows in French or German; the frame
+cost while a route is planned; and the controller's X closing the map during a pause (the 2026-12-05 rare case, which
+the test press cannot reach).
 
 ## With Galaxy Map Trackers
 
@@ -507,7 +538,7 @@ The rest of `27-settings-page.yaml` and ML-09 in `25-mission-lines.yaml` are har
 run, on 2026-12-11. So did `LINES_ON` and `LINES_BACK`, which call the mod's static `GetPercent`, `SetPercent` and
 `IsMissionLinesOn` on its settings class's default object, as the noting and putting back of `27-settings-page.yaml`
 do. If such a call ever fails, every check that turns the lines on fails with it (`21`'s jump, `23`'s two line
-checks, and the whole of `24`, `25` and `26` through their setup).
+checks, and the whole of `24`, `25` and `26-live-interplay` through their setup).
 
 Added on 2026-12-18:
 

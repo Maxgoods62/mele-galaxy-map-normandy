@@ -68,16 +68,18 @@ var transient bool bPreviewStar;
 // its galaxy handler. bSinkProven: the director's sink passed its self-test in that panel (plan mode's inputs need it).
 // bPadInput: the panel is in gamepad mode (the mouse buttons hide, the pad bar shows). PlanBlock: why plan mode cannot
 // open now, "" when it can (system view of the Normandy's own system, settled, no relay trip, no edge being built or
-// crossed, no kept spot being put back, the ship shown, no trip on the map). bPlanButtonHover: the director's mouse
-// arrow is on the Plan button (DrawPointer, every frame).
+// crossed, no kept spot being put back, the ship shown, no trip on the map).
+// DrawPointer tests the mode and Zoom Out buttons each frame.
 var transient BioSFPanel MapPanel;
 var transient BioSFHandler_GalaxyMap MapHandler;
 var transient bool bSinkProven;
 var transient bool bPadInput;
 var transient string PlanBlock;
 var transient bool bPlanButtonHover;
-// bPointerLive: the director's mouse arrow is engaged in this panel (the mouse was moved since the map opened, not on
-// the controller): the Plan button shows only then.
+var transient bool bZoomButtonHover;
+// Only advertise P when the director actually got the binding.
+var transient bool bPlanShortcut;
+// The mouse controls can show on this panel. The shortcut is visible before a mouse move too.
 var transient bool bPointerLive;
 // TakeCommand's answer to whether the command did what the player asked: plan mode opened or closed, a mark set or
 // moved, the course set. FALSE for a refusal (the route still being planned, the travel time shown less than half a
@@ -221,19 +223,24 @@ public function int TripViewState()
     return 0;
 }
 
-// Each active tick of the open map, after the director's gate (UpdateGate): the plan's buttons and pad labels.
+// The mouse buttons and time update after UpdateGate. The pad follows the camera in DrawMap.
 public function PlanTick(float DeltaTime)
 {
 }
 
-// The Enter button's label while plan mode is on: "Set Course" once the plan may be confirmed, else "" (hidden).
+// The primary mouse action. The side buttons have their own hit boxes.
 public function string EnterLabel()
 {
     return "";
 }
 
-// The Plan button's art in stage units, TRUE while it is drawn (the director's arrow tests it).
-public function bool PlanButtonRect(out float Left, out float Top, out float Width, out float Height)
+public function bool PlanButtonRect(int I, out float Left, out float Top, out float Width, out float Height)
+{
+    return FALSE;
+}
+
+// A short click on the map in Destinations. A click on a button is a separate command.
+public function bool PointAt(Vector Point)
 {
     return FALSE;
 }

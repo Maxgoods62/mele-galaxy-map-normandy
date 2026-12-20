@@ -37,16 +37,12 @@
 74220035	Massenportal-Sprung
 74220036	Massenportal: Größe
 74220037	Größe des Massenportals auf System-Ebene.
-# Live travel (ai-docs/60-live-travel, design 4.9), plan mode on the galaxy map: the Plan button and the pad's Y
-# label (74220038 to open, 74220039 to close), Set Course (the Enter button's slot and the pad's A on the mark),
-# the course buttons of later stages (74220041 to 74220044), the travel time and time left lines (74220045, 74220046:
-# {0} is the time, written with 74220047 for minutes and seconds, {0} the minutes and {1} two digits of seconds, or with
-# 74220048 under a minute, {0} the seconds), 74220050 with {0} relay jumps, 74220051 for no route, 74220052 while
-# plotting the course, and the arrival notice of a later
-# stage (74220053, {0} a planet or system name). Languages nobody has translated hold the English text.
-74220038	Kurs planen
-74220039	Planung beenden
-74220040	Kurs setzen
+# Live travel. The three actions open Destinations, return to manual flight and depart.
+# 74220041-44 and 74220053 are reserved. 74220045-46 take a duration (74220047-48).
+# 74220047 takes minutes and two digits of seconds. 74220048 takes seconds. 74220050 takes a jump count.
+74220038	Reiseziele
+74220039	Selbst fliegen
+74220040	Reisen
 74220041	Stop Here
 74220042	Resume Course
 74220043	Arrive Now
@@ -68,3 +64,18 @@
 74220070	Mission lines
 74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
 74220072	+{0} more
+# Destinations. 74220088 and 74220089 take an action label in {0}.
+74220080	Cluster ansehen
+74220081	System ansehen
+74220082	Ring bewegen für Routenvorschau
+74220083	System wählen
+74220084	Cluster wählen
+74220085	Schon am Ziel
+74220086	Reise gesperrt
+74220087	Verkleinern [Esc]
+74220088	{0} [P]
+74220089	{0} [Eingabe]
+74220090	Im manuellen Flug scannen
+74220091	Ziel anklicken oder Pfeiltasten verwenden
+# 74220092 takes the game name of the destination in {0}.
+74220092	Route nach {0}

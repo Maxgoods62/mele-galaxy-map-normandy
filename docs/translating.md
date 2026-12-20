@@ -91,14 +91,14 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |
 | 74220037 | its description | Size of the mass relay in system view. |
-| 74220038 | planning button and Y | Plan Course |
-| 74220039 | the same while planning | Close Planning |
-| 74220040 | confirm the mark, including A or Enter | Set Course |
+| 74220038 | B and the left button in manual flight | Destinations |
+| 74220039 | Y and the left button while choosing a destination | Fly Manually |
+| 74220040 | starts the previewed trip, A or the centre button | Travel |
 | 74220041 | reserved course control | Stop Here |
 | 74220042 | reserved course control | Resume Course |
 | 74220043 | reserved course control | Arrive Now |
 | 74220044 | reserved course control | Set Course and Go to the Cockpit |
-| 74220045 | time shown at the mark | Travel time {0} |
+| 74220045 | estimated time under the map title | Travel time {0} |
 | 74220046 | time left during a long trip or when the map reopens | Time left {0} |
 | 74220047 | minutes and two digits of seconds | {0}:{1} |
 | 74220048 | duration shorter than a minute | {0} s |
@@ -111,6 +111,19 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220070 | a setting's name | Mission lines |
 | 74220071 | its description | Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines. |
 | 74220072 | the last box of a place's mission lines on the galaxy map, when more missions wait there than the boxes show | +{0} more |
+| 74220080 | A or the centre button at galaxy level | View Cluster |
+| 74220081 | A or the centre button at cluster level | View System |
+| 74220082 | controller hint in system view | Move the ring to preview a route |
+| 74220083 | hint at cluster level | Choose a system |
+| 74220084 | hint at galaxy level | Choose a cluster |
+| 74220085 | at the current orbit | Already here |
+| 74220086 | Normandy under lockdown | Travel locked |
+| 74220087 | right button below galaxy level | Zoom Out [Esc] |
+| 74220088 | left button when P is available | {0} [P] |
+| 74220089 | centre button with its key | {0} [Enter] |
+| 74220090 | unscanned object | Scan in manual flight |
+| 74220091 | keyboard and mouse hint in system view | Click a destination or use the arrow keys |
+| 74220092 | route summary heading, `{0}` is the destination name | Route to {0} |
 
 In 74220028 and 74220029, `{0}` is the number. Write a percent as the game does in your language: English writes 100%,
 French 100 % with a no-break space (U+00A0) before the %. Never use U+202F, the narrow no-break space: the game's fonts
@@ -118,7 +131,9 @@ lack it.
 
 For 74220045 and 74220046, `{0}` is the full duration made with 74220047 or 74220048. Keep
 both placeholders in 74220047. In 74220050, `{0}` is a count, including 1. In 74220053 it is a
-destination name. Planning uses the game's own 136914 for Zoom Out. A missing planning label or
+destination name. In 74220088 and 74220089, `{0}` is the action from 74220038 or 74220039
+and 74220040, 74220080 or 74220081 respectively. Keep the key names short. Only the PC buttons
+get the brackets. The controller bar shows the action beside the game's own button icon. A missing planning label or
 placeholder gives a `Plan: string` line in the log. The active planning labels and the updated
 setting descriptions have text in all eight languages. Native speakers have not checked them.
 
@@ -130,22 +145,20 @@ As the subtitle of a step page, the mod's name has a line about 459 pixels wide:
 Normandy".
 
 The relay's banners grow to fit 74220034, as the game's own name banners do. The Enter button grows up to a quarter
-wider for a long label, so 74220025 to 74220027 and 74220035 can be a little longer than the English. Past that, the
-code lets the words run over the button's edges (not tested). When a label changes the button's width, the game log
+wider for a long label, so 74220025 to 74220027 and 74220035 can be a little longer than the English. The live travel build narrows
+longer text to stay within the button. When a label changes the button's width, the game log
 has the line `Enter button: '<label>' is <n> units wide, art widened <x> times`.
 
-The controller's B and X labels and the system names on the arrows' banners are the game's own strings, so they need no
-string of this mod. At galaxy level after the relay, B reads 168246 (Cancel, the game's word on the B button of its
-squad selection box) and X reads 136915 (Exit). Where B does nothing (cluster level, and system view with the green
-circle), the bar shows no B. If the mod's handler fails its self-test, B reads 136915 (Exit) in system view. Elsewhere B
-is the game's own, 136914 (Zoom Out).
+Apart from Destinations on B, the controller uses the game's own labels for B and X.
+Cancel is 168246, Exit is 136915 and Zoom Out is 136914. The system names beside the
+arrows also come from the game.
 
 The mission lines are the game's own words too: each box is the journal's title for a mission's current step, and a
 name banner the mod draws is the game's name for that cluster or system, both read from the game's talk tables in the
 language it runs. Only the Mission lines row and the "+{0} more" box are this mod's strings.
 
-Ids 74220049, 74220054 to 74220055, 74220058 to 74220069 and 74220073 to 74229999 are kept for this mod's later strings, and 74220020 is retired:
-leave them out of your files.
+Leave out 74220020, which is retired. The mod reserves 74220049, 74220054 to 74220055,
+74220058 to 74220069, 74220073 to 74220079 and 74220093 to 74229999 for later strings.
 
 ## When a string is missing
 
@@ -178,6 +191,11 @@ and [Check it in the game](https://github.com/Maxgoods62/mele-maxgoods-toolkit/b
 says how to see the code and the file the game reads.
 
 ## What has been tested
+
+On 2026-12-14, the new Destinations controls were checked with the English and French
+mod text in LE1. A separate test build put the French text in the English talk file.
+The game's own labels stayed English. The prompts, duration, route heading and buttons
+were visible on the map, including the controller bar shown by script.
 
 On 2026-11-09, in LE1:
 

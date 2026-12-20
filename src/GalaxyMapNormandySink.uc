@@ -8,7 +8,7 @@ Class GalaxyMapNormandySink extends BioSFHandler;
 // command; the director acts on it in its next tick, so nothing runs inside the movie's callback.
 // The rest of BioSFHandler would act on the panel too, every frame or on each input event: the base HandleInputEvent
 // sends every mouse event to the movie again (a second click), so Update and HandleButtonRefresh are empty here, and
-// HandleInputEvent only notes the device. The game calls each handler's HandleInputEvent before it sends the key to the
+// HandleInputEvent notes the device and the press or release of Select. The game calls each handler before sending the key to the
 // movie, in the same call (read in the exe), so the director knows which input a Back that reaches the sink came from:
 // the controller's B (BUTTON_B), or Esc (BUTTON_START, then KEY_ESCAPE) or the mouse's left click. Stick and other events
 // leave it as it is: the sticks send theirs every frame they move. The arrows and the D-pad (CONTROL_UP, _DOWN, _LEFT,
@@ -35,6 +35,10 @@ public event function HandleInputEvent(BioGuiEvents Event, optional float fValue
     if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_B)
     {
         Director.NoteBackInput(TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_A || Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_A_RELEASE)
+    {
+        Director.NotePlanSelect(Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_A);
     }
     else if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_START || Event == BioGuiEvents.BIOGUI_EVENT_KEY_ESCAPE
         || Event == BioGuiEvents.BIOGUI_EVENT_MOUSE_BUTTON_LEFT)

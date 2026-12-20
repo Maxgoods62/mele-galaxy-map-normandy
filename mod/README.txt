@@ -5,16 +5,22 @@ ring, as in Mass Effect 2 and 3. It shows at cluster and system level. Its
 engines glow and trail blue light as in Mass Effect 2. The mouse works as in
 Mass Effect 2 too: hold the left button to fly toward the arrow, and click to
 select. An Enter Orbit button shows when the ship is on something you can
-enter. The controller keeps the normal game's controls.
+enter. On a controller, the left stick steers the Normandy.
 
 Live travel test build
 
-In system view choose Plan Course or press P (Y on a controller).
-If you are docked, choose Zoom Out and let the departure finish first.
-Use Esc or B once for the other systems in your cluster, twice for the
-galaxy. Pick an unlocked cluster, system and destination. You can fly to
-a planet, a station, a star or a mass relay. Check the travel time and
-number of jumps, then choose Set Course. P or Y cancels the preview.
+Manual flight comes first. If docked, choose Zoom Out and let the
+departure finish. Start from the star system where your ship is.
+
+1. Open Destinations with B, P or a click.
+2. Move the ring with the stick or arrow keys, or click a destination.
+   The route, travel time and relay jumps appear under the system name.
+3. Choose Travel with A, Enter or a click to set off.
+
+For a longer trip, use Zoom Out (B or Esc) once for nearby systems or
+twice for the galaxy. Choose a cluster and system with A, Enter or a
+click. Point to a planet, station, star or relay to preview the trip.
+To cancel, choose Fly Manually (Y or P).
 
 Watch the ship fly on the map, or close the map with Esc or X once the
 ship sets off. With the matching Better Normandy Cockpit build, you can

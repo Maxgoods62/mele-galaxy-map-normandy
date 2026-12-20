@@ -80,6 +80,7 @@ var transient float BornTime;
 
 // ---- the plan (RequestPlan) and the trip (SetCourse) ---------------------------------------------------------------
 var transient GalaxyMapNormandyRoute Plan;
+var transient bool bAlreadyHere;
 var transient int PlanOrigin;
 var transient int PlanDest;
 var transient int PlanSys;
@@ -2377,6 +2378,7 @@ public function string PlanTo(int DestCode, bool bRelayGoal)
     local bool bOrbit;
     local string How;
 
+    bAlreadyHere = FALSE;
     if (IsBusy())
     {
         return "refused: a trip is " $ TripName(LiveTrip) $ " (a trip already owns the map)";
@@ -2465,6 +2467,7 @@ public function string PlanTo(int DestCode, bool bRelayGoal)
         return "refused: int 13 is " $ W $ " and the ship's spot is not known (open the map at system view)";
     }
     GiveRelay(Plan, Sys);
+    bAlreadyHere = bOrbit && From == DestCode;
     if (!Plan.Begin(Sys, PacePct, bOrbit, From, At, Yaw, DestCode))
     {
         How = Plan.Problem;
@@ -2834,9 +2837,14 @@ public function string EnterLabel()
     return PlanView.EnterLabel();
 }
 
-public function bool PlanButtonRect(out float Left, out float Top, out float Width, out float Height)
+public function bool PlanButtonRect(int I, out float Left, out float Top, out float Width, out float Height)
 {
-    return PlanView.ButtonRect(Left, Top, Width, Height);
+    return PlanView.ButtonRect(I, Left, Top, Width, Height);
+}
+
+public function bool PointAt(Vector Point)
+{
+    return PlanView.PointAt(Point);
 }
 
 public function PlanExit(string Why)

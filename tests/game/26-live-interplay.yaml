@@ -2,13 +2,13 @@
 # 10-noveria-dock leaves the Normandy undocked over the Pax system (plot ints 13 and 45 = 80100, the map closed, a spot
 # kept in Pax's system view), then this file. Use cases: LIVE-SAVE-01 to 04 (no autosave in plan mode or during a trip,
 # one arrival autosave when a trip parks with the map open, none when the map closed during the trip), LIVE-LOCK-01 to
-# 03 (the lockdown, conditional 791: no plan mode, Set Course refused, a trip under way stopped), LIVE-SPOT-01 and 02
+# 03 (the lockdown, conditional 791: no plan mode, Travel refused, a trip under way stopped), LIVE-SPOT-01 and 02
 # (the park is the map's kept spot, and it wins over a spot read from the plot as after a load), LIVE-LINES-01 (no
 # mission boxes while the trip owns the map), LIVE-LOAD-01 (the director's read of the game's state, as after a load,
 # repairs the music and leaves the park alone), LIVE-PAD-01 (plan mode on the relay and the controller's A), ROBUST-01.
 #
-# Every trip goes through the director's debug calls, the inputs of plan mode without a controller (LiveDebugPace,
-# LiveDebugPlanToggle, LiveDebugMark, LiveDebugConfirm, LiveDebugStatus), from the ship's spot to a
+# Every trip uses the director's test calls to set the pace and preview the target, then a real Enter key
+# to confirm. The lockdown test calls LiveDebugConfirm directly. Each trip goes from the ship's spot to a
 # planet of Pax at 200 % pace. The destinations alternate between Veles (80104) and Svarog (80102), so no trip starts at
 # its own destination. No trip starts from the relay: a route from the relay's arrival spot to Veles failed its checks
 # in round 3 of live travel (ai-docs/60 08), so LIVE-PAD-01, which leaves the ship on the relay, comes last.
@@ -60,15 +60,14 @@ macros:
     - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 5, poll: 0.1}
       say: Plan mode can open here.
     - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-      say: The test opens plan mode, as the controller's Y does.
+      say: The test opens plan mode, as the controller shortcut does.
     - live_call: {object: '${dir}', function: LiveDebugMark, args: ['${dest}'], expect: {contains: 'plan PL_Marked'}}
       say: The test marks the planet as the destination, as the controller's A on it does.
     - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 30, poll: 0.5}
       say: The route is planned and its travel time has been shown long enough, so the course may be set.
     - mark: course
       say: The test notes where the game's logs are now, just before it sets the course.
-    - live_call: {object: '${dir}', function: LiveDebugConfirm}
-      say: The test sets the course, as the Set Course button does.
+    - use: {macro: PRESS, with: {key: enter}}
     - wait_until: {log: {regex: 'Live: trip \w+ -> LT_Underway \(', since: 'mark:course'}, expect: 1, timeout: 30, poll: 0.25}
       say: The Normandy is under way.
 
@@ -172,11 +171,11 @@ checks:
       - mark: plan
         say: The test notes where the game's logs are now, just before plan mode.
       - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-        say: The test opens plan mode, as the controller's Y does.
+        say: The test opens plan mode, as the controller shortcut does.
       - sleep: 1.5
         say: Plan mode stays open for a second and a half.
       - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
-        say: The test leaves plan mode, as the controller's Y does.
+        say: The test leaves plan mode, as Fly Manually does.
       - sleep: 1.5
         say: The map stays open for a second and a half.
       - mark: flush
@@ -280,8 +279,8 @@ checks:
   # sound; plan mode keeps its mark. No trip starts.
   - id: lockdown-refuses-set-course
     row: LIVE-LOCK-02
-    title: A lockdown that starts with a course ready refuses Set Course and keeps plan mode and its mark
-    say: You open plan mode and mark Veles, and the course is ready. The test then locks the Normandy down. Set Course is no longer offered, and pressing it anyway plays the error sound and starts no trip. Plan mode keeps its mark until you leave it.
+    title: A lockdown that starts with a course ready refuses Travel and keeps plan mode and its mark
+    say: You open plan mode and mark Veles, and the course is ready. The test then locks the Normandy down. Travel is no longer offered, and pressing it anyway plays the error sound and starts no trip. Plan mode keeps its mark until you leave it.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -299,8 +298,11 @@ checks:
       - live_call: {object: '${live}', function: EnterLabel}
         save_as: live_enter_ready
         say: The test reads the label the map's Enter button shows now.
-      - live_get: {object: '${plan_view}', property: CourseWord, expect: '${live_enter_ready.return}'}
-        say: The Enter button reads Set Course, in the game's language.
+      - live_get: {object: '${plan_view}', property: CourseWord}
+        save_as: flight_action
+        say: Read the action name in the game's language.
+      - live_call: {object: '${live}', function: EnterLabel, expect: {contains: '${flight_action}'}}
+        say: The centre button says Travel with the keyboard shortcut.
       - plot: {bool: {4388: true}}
         say: The test turns on the lockdown's story flag, in memory only.
       - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
@@ -308,11 +310,11 @@ checks:
       - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course False'}, timeout: 3, poll: 0.1}
         say: The course may no longer be set.
       - live_call: {object: '${live}', function: EnterLabel, expect: {ne: '${live_enter_ready.return}'}}
-        say: The Enter button no longer reads Set Course.
+        say: The Enter button no longer reads Travel.
       - mark: refuse
         say: The test notes where the game's logs are now, just before the press.
       - live_call: {object: '${dir}', function: LiveDebugConfirm, expect: {contains: 'plan PL_Marked'}}
-        say: The test presses Set Course anyway. Plan mode stays, with its mark.
+        say: The test presses Travel anyway. Plan mode stays, with its mark.
       - wait_until: {log: {regex: 'Plan: Travel refused \(Set Course, live_call LiveDebugConfirm\): conditional 791 ', since: 'mark:refuse'}, expect: 1, timeout: 3, poll: 0.1}
         say: The mod refused the course because of the lockdown, and played the error sound.
       - live_get: {object: '${live}', property: LiveTrip, expect: LT_None}
@@ -320,7 +322,7 @@ checks:
       - assert_plot: {int: {769: 0}}
         say: The story values still hold no trip.
       - live_call: {object: '${dir}', function: LiveDebugConfirm, expect: {contains: 'plan PL_Marked'}}
-        say: The test presses Set Course a second time. Plan mode still stays, with its mark.
+        say: The test presses Travel a second time. Plan mode still stays, with its mark.
       - wait_until: {log: {regex: 'Plan: Travel refused \(Set Course, live_call LiveDebugConfirm\): conditional 791 ', since: 'mark:refuse'}, expect: 2, timeout: 3, poll: 0.1}
         say: The second press was refused the same way.
       - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}

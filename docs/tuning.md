@@ -799,7 +799,7 @@ its level loads again.
 | `Undock` | Where leaving a dock is: `UD_None`, `UD_Watching`, `UD_Sent` or `UD_Away` |
 | `PadAPanel` | After a departure, the map's panel whose controller A prompt is hidden while the map zooms out of the dock planet's view; `None` when A is the game's |
 | `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover`, `G_GalaxyReturn` or `G_SystemClose` |
-| `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel` or `PB_Exit` |
+| `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel`, `PB_Exit`, `PB_Plan` or `PB_Destinations` |
 | `BackSource` | The input of the last B, Esc or left click the sink saw: `BS_None`, `BS_Pad` or `BS_Other` |
 | `BackPending` | A Back in a close gate that waits for the director's tick, and its input; `BS_None` when none waits |
 | `bSinkProven` | `true` once the sink's self-test has passed for the map's panel |

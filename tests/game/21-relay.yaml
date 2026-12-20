@@ -12,7 +12,7 @@
 suite: gmn
 id: 21-relay
 title: The mass relay over Pax
-say: What the mass relay does on the galaxy map over the Pax system. The cursor on it lights it up, a press pulls the map out to the galaxy, Back dives straight back to it, the controller's B follows Mass Effect 2's rules, and a jump to another cluster with the relay movie off plays no movie.
+say: What the mass relay does on the galaxy map over the Pax system. The cursor on it lights it up, a press pulls the map out to the galaxy, Back dives straight back to it, the controller's B opens Destinations in system view, and a jump to another cluster with the relay movie off plays no movie.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
 restore: {bool: [4388]}
@@ -37,8 +37,8 @@ setup:
 checks:
   - id: cursor-on-relay
     row: RELAY-01
-    title: The cursor on the relay lights it up; B does nothing there and Esc closes the map
-    say: You move the cursor onto the mass relay over Pax. The relay lights up and its label changes. The controller's B does nothing there, and Esc closes the map.
+    title: B opens Destinations on the relay without starting a jump
+    say: You move the cursor onto the mass relay over Pax. The relay lights up and its label changes. B lets you choose a destination. Return to manual flight and press Esc to close the map.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -62,25 +62,22 @@ checks:
             - 'Relay: cursor on the relay'
             - 'Gate: G_SystemClose -> G_RelayHover'
         say: The mod saw the cursor reach the relay, then gave Back and Esc the relay's rules.
-      - live_get: {object: '${dir}', property: PadB, expect: PB_Hidden}
-        say: The controller's B prompt is hidden, since B does nothing here.
+      - use: SHIP_ON_RING
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 5}
+        say: The controller offers Destinations even on top of the relay.
       # proven in game 2026-12-07 (was inferred): the banner's frame numbers are from the code (TagHoverFrame 5, TagRestFrame 4); never read live.
       - live_get: {object: '${relay}', property: 'Clips[0].Frame', expect: 5}
         say: The relay's banner shows its lit look.
       - screenshot: relay-hovered
         say: A picture of the relay with the cursor on it.
-      - mark: padb
-        say: The test notes where the game's logs are now, just before the button.
       - use: {macro: PAD, with: {button: B}}
-      - wait_until:
-          log: {regex: 'Pad B: does nothing at G_RelayHover \(Esc closes the map there\)', since: 'mark:padb'}
-          expect: 1
-          timeout: 5
-          poll: 0.1
-        say: The controller's B does nothing on the relay, as in Mass Effect 2.
-      - use: {macro: SETTLED, with: {level: 3}}
-      - live_get: {object: '${dir}', property: bRelayHovered, expect: true}
-        say: The map is still open, with the cursor on the relay.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
+        say: The controller's B opens Destinations on the relay.
+      - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
+        say: The Normandy has neither jumped nor set off on a trip.
+      - use: {macro: PAD, with: {button: Y}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_RelayHover, timeout: 5}
+        say: Manual flight restores the direct jump.
       - mark: close
         say: The test notes where the game's logs are now, just before the key.
       - use: {macro: PRESS, with: {key: esc}}
@@ -348,8 +345,8 @@ checks:
 
   - id: pad-b-at-close-gates
     row: PAD-01
-    title: The controller's B does nothing in system view and in the Normandy's cluster view, as in Mass Effect 2
-    say: You press B on the controller over the Pax system, then again in the cluster view. Each time nothing happens and B's prompt is hidden; only Esc and X close the map there. Then you pick Pax to go back to the system view.
+    title: B opens Destinations in a system and stays hidden in manual cluster flight
+    say: Press B over Pax to see the travel map. Return to manual flight, fly past the edge, then check that B stays hidden. Pick Pax to go back.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -357,21 +354,16 @@ checks:
       - wait_until:
           all:
             - {get: {object: '${dir}', property: Gate}, expect: G_SystemClose}
-            - {get: {object: '${dir}', property: PadB}, expect: PB_Hidden}
+            - {get: {object: '${dir}', property: PadB}, expect: PB_Destinations}
           timeout: 6
           poll: 0.1
-        say: Over the system, Esc closes the map and B's prompt is hidden.
-      - mark: padb_system
-        say: The test notes where the game's logs are now, just before the button.
+        say: Over the system B offers Destinations.
       - use: {macro: PAD, with: {button: B}}
-      - wait_until:
-          log: {regex: 'Pad B: does nothing at G_SystemClose \(Esc closes the map there\)', since: 'mark:padb_system'}
-          expect: 1
-          timeout: 5
-          poll: 0.1
-        say: The controller's B does nothing over the system.
-      - sleep: 1
-        say: The test waits a second.
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 5}
+        say: One press opens the travel map.
+      - use: {macro: PRESS, with: {key: p}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, timeout: 5}
+        say: P returns to manual flight.
       - use: {macro: SETTLED, with: {level: 3}}
       - wait_until: {get: {object: '${dir}', property: Edge}, expect: EG_Armed, timeout: 8, poll: 0.1}
         say: The map is still open over Pax, with the ring at its edge up.

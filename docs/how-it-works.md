@@ -28,20 +28,20 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-12. The startup package takes 259,883 bytes and
-the largest talk table package, Japanese, takes 8,190 bytes. The two together take 268,073 bytes. `build.sh` checks
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-14. The startup package takes 264,083 bytes and
+the largest talk table package, Japanese, takes 9,188 bytes. The two together take 273,271 bytes. `build.sh` checks
 two limits of 300,000 bytes: the startup package alone, right after it is compiled, and the startup package plus the
 largest talk table package, after the talk tables are built (step "boot memory"). It warns above 290,000 and writes
 the three numbers to `bootmem.txt` in the build folder. The startup package holds:
 
 | Part | Bytes |
 |---|---|
-| The director, with its defaults | 238,543 |
+| The director, with its defaults | 242,378 |
 | The settings helper | 6,161 |
-| Live travel's base class | 7,365 |
+| Live travel's base class | 7,657 |
 | The mission lines' base class | 3,562 |
 | The mass relay's base class | 1,865 |
-| The sink handler | 1,309 |
+| The sink handler | 1,382 |
 | The ship light | 998 |
 | The package and its referencer | 80 |
 
@@ -51,7 +51,7 @@ director. This saved 23,086 bytes while keeping the original source and compiler
 
 The classes that do the work load with the Normandy's levels, in `GalaxyMapNormandy_NOR10`: the mission lines' class
 and table (89,306 bytes with the copies of their bases), the mass relay's class (52,917 bytes with its bases' copies)
-and live travel's classes (356,027 bytes). At its first tick the director finds each by its path in that package and
+and live travel's classes (376,824 bytes). At its first tick the director finds each by its path in that package and
 holds the class for the rest of its life. A class it cannot find leaves that part out (a `-> ML_Missing`,
 `-> RL_Missing` or `-> LK_Missing` line): no mission lines, the game's own relay travel, or no live travel. The relay
 class moved there from the startup package on 2026-12-09, which took it out of the boot set.
@@ -61,6 +61,23 @@ class moved there from the startup package on 2026-12-09, which took it out of t
 The map and the cockpit run independently. Only the map writes travel data. The director talks to the
 classes loaded with the Normandy through `GalaxyMapNormandyLiveBase`. The current camera view can differ
 from the ship's location while a player plans a course.
+
+### Why these controls
+
+The [original controller guide](https://download.microsoft.com/download/F/9/9/F99AB8F0-5191-4EDD-B312-7A9B9E4784FA/MassEffect_MNL_EN-PEGI.pdf#page=7)
+uses A for the selected place. The [Mass Effect 2 guide](https://eaassets-a.akamaihd.net/eahelp/manuals/mass-effect-2-manuals_PC.pdf#page=9)
+describes steering the ship and choosing Enter Orbit. This build keeps that manual flight
+and lets players switch to moving the ring when they want to look ahead.
+
+[Starfield shows the route before the jump](https://www.gamesradar.com/starfield-fly-grav-jump/).
+Here, resting on a destination previews the route. That saves a press while keeping departure
+an explicit choice. For a planet in the current system, the previous controller sequence was
+Y to plan, A to mark, then A again to fly. Now B opens Destinations and A starts the flight.
+
+The [Xbox navigation guide](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/112)
+recommends consistent prompt positions. Its [UI context guide](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114)
+asks that players can tell what will happen before pressing a button. That informed the separate
+Zoom Out button and the labels View Cluster, View System and Travel.
 
 ### Browsing and choosing a destination
 
@@ -72,11 +89,33 @@ the ship's active world and the previous pause flag back immediately. The select
 viewed world follow the camera, so the remote system has its own title, planet names and positions.
 Returning from the preview rebuilds the ship's own view. Closing the map also ends the preview.
 
-`GalaxyMapNormandyPlanView` keeps the mark while the player looks elsewhere. It waits until the travel
-time has been visible for half a second before it accepts a second press. A relay and a star have no
-planet actor to mark. The map uses the same point and hover radius that draw the relay, or the cursor
-within 11 map units of the star. A selected object takes priority over both. A trip to a relay stops
-short of the hub and turns the ship to bring the relay into the port windows.
+In manual flight the stick moves the ship. The Destinations shortcut borrows B in system view,
+where it had no action. The existing Y shortcut still works except when Y scans. A mouse click
+on Destinations or the temporary P binding opens the same view. In flight, P sends a complete
+B tap to open Destinations. While browsing, P sends a Y tap to go back. This keeps the shortcut
+away from Scan and pairs every press with its release before the binding changes. P appears
+only when the binding succeeded. Zoom Out has its own button throughout.
+
+`GalaxyMapNormandyPlanView` follows the ring. After a quarter of a second over one object, it
+requests a route once. A failed search stays failed until the ring moves. A relay and a star
+have no planet actor. The relay uses the same point and radius as the model, and the star
+uses 11 map units around the centre. A selected object takes priority over both.
+
+Travel appears only after the estimate has been visible for half a second. A held A or Enter
+cannot start the trip when the route becomes ready. Moving off the object drops the preview.
+Zooming out keeps it for reviewing the route, but the only selection at those levels is a
+closer view. Clicking a place uses the point on the ring's plane and the game's selection
+range. It never sets off for a previously highlighted planet.
+
+The controller and mouse take their primary label from the same action. The game can reset
+a label to Travel on every camera update. The map checks the controller bar after that update,
+when drawing, and only writes a label or changes visibility when needed.
+
+The route name, time and jumps sit below the title, clear of mission names beside the planet.
+The map skips route points behind the camera or too far outside the view to project reliably.
+Only the distance to the next dot carries over between segments. Each frame has a budget of
+1,024 dots, including hidden samples on the approach. This keeps invalid screen positions
+out of the game's line drawing code and bounds the work when the camera moves.
 
 ### Paths and timing
 
@@ -498,7 +537,7 @@ and the log reads `Relay: landed, the camera <distance> from the parked framing`
 under 0.02 units. A Kismet pause during the zoom keeps the trip, and the landing comes after the map resumes.
 
 During the landing, Back already does what it does once the ship has landed, where the edge can come up
-(`G_SystemClose`): Esc closes the map and B does nothing. The game refuses the close while the zoom runs, as it refuses
+(`G_SystemClose`). Esc closes the map. B waits for the Destinations prompt. The game refuses the close while the zoom runs, as it refuses
 its own Back then. An Esc in the first settled frame reaches the director before the landing, so `TakeBackClose`
 lands first and notes the spot, and the map opens again on the parked spot.
 
@@ -588,9 +627,11 @@ puts the game's strings back on a panel that is still live (`DropGate`).
 |---|---|---|---|
 | `G_Vanilla` | any other time | the game's | the game's |
 | `G_ClusterClose` | cluster view of the Normandy's cluster, settled, its relay system found | to the sink (13): Esc closes the map, B does nothing | to the sink (12) while another system is selected |
-| `G_RelayHover` | system view, settled, cursor on the relay | to the sink (13), as above | to the sink (10): the relay press |
-| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold; also during the landing's zoom where the edge can come up ([The landing](#the-landing)), and during the zoom into a system picked at cluster view (`EG_Landing`) | to the sink (13) once the sink is proven, else the map's own Close | the game's |
+| `G_RelayHover` | system view, settled, cursor on the relay | to the sink (13), B opens Destinations and Esc closes | to the sink (10): the relay press |
+| `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold; also during the landing's zoom where the edge can come up ([The landing](#the-landing)), and during the zoom into a system picked at cluster view (`EG_Landing`) | to the sink (13) for B and Esc as above when available, else the map's own Close | the game's |
 | `G_GalaxyReturn` | galaxy level, reached through the relay | to the sink (11): back to the relay | to the sink (11) while the Normandy's cluster is selected |
+| `G_Plan` | choosing a destination | to the sink (16) for Zoom Out or Cancel at galaxy level | to the sink (15) for View Cluster, View System or Travel |
+| `G_Trip` | watching a live flight | closes the map | ignored |
 
 `leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. In
 `G_RelayHover`, unless the Normandy is locked down, the director also turns on the controller's A prompt with string
@@ -645,8 +686,8 @@ the normal game.
 
 #### The controller's B
 
-Where Esc closes the map, the controller's B does nothing, as in Mass Effect 2, and its prompt is hidden. Mass Effect 2
-shows B only at galaxy level, as Cancel, and in a planet's orbit. The movie sends the same Back for B and for Esc, so
+In manual flight, B opens Destinations over a star system. In cluster view it has no action.
+The movie sends the same Back for B and for Esc, so
 the sink tells them apart by the input that came first. The game calls each handler's `HandleInputEvent` before it hands
 the key to the movie, in the same call (read in the game's code). The sink notes `BIOGUI_EVENT_BUTTON_B` as the
 controller, and `BUTTON_START`, `KEY_ESCAPE` (Esc sends both) and `MOUSE_BUTTON_LEFT` as another input, in one state,
@@ -657,7 +698,8 @@ In `G_ClusterClose`, `G_RelayHover` and `G_SystemClose`, once the sink is proven
 does not replace it. It counts as the controller's only when every Back waiting came from B. At the top of its next
 tick, before the other sink commands, the director takes it (`TakeBackClose`):
 
-- From B: nothing happens, and one line that starts with `Pad B: does nothing` is logged.
+- From B, the director opens Destinations if it was offered and the start is still valid. It drops a simultaneous
+  selection. Otherwise B has no action.
 - From anything else, or with no input seen: the director sends the map's own Close through the movie
   (`SendMovieCommand`), so the game closes the map with its own checks (no box up, no zoom running). The map closes
   inside that call. The director then drops a Select of the same frame and stops the map's drawing for that frame
@@ -665,7 +707,7 @@ tick, before the other sink commands, the director takes it (`TakeBackClose`):
   thus runs one frame later than when the movie closed the map itself. A refused Close lets the tick go on.
 - After a change of gate, a Back still waiting does nothing.
 
-Each of these logs a line that starts with `Back` or `Pad B:`. `TakeBackClose`, a pause, a close and a new panel
+These actions log a line starting with `Back`, `Plan:` or `Pad B:`. `TakeBackClose`, a pause, a close and a new panel
 clear both tags. A Back that never reaches command 13, such as B in planet view, leaves the input tag as it is, and the
 next B, Esc or click writes it again before the movie sends anything.
 
@@ -675,20 +717,22 @@ Each change logs a line that starts with `Pad B:`.
 | State | When | B on the bar |
 |---|---|---|
 | `PB_Vanilla` | any other time | the game's own, 136914, Zoom Out |
-| `PB_Hidden` | Back goes to sink command 13, and while the map moves between those places (a zoom, the relay's pull-out, dive or landing, the way out past the edge), and at galaxy level during the game's own zoom under a jump or a `DiveMode` 1 dive | none |
+| `PB_Destinations` | manual flight in a system with a usable starting point | 74220038, Destinations |
+| `PB_Plan` | galaxy level while choosing a destination | 168246, Cancel with Exit on X |
+| `PB_Hidden` | Back goes to sink command 13 without Destinations, and while the map moves between those places (a zoom, the relay's pull-out, dive or landing, the way out past the edge), and at galaxy level during the game's own zoom under a jump or a `DiveMode` 1 dive | none |
 | `PB_Cancel` | `G_GalaxyReturn` | 168246, Cancel; X reads 136915, Exit |
-| `PB_Exit` | `G_SystemClose` while the sink is not proven, where B closes the map | 136915, Exit |
+| `PB_Exit` | live departure or flight, or `G_SystemClose` without a proven sink | 136915, Exit |
 
 The bar is the movie's `com.XController` in `_root.xControllerMC`. Its `setButtonActive` only dims a button, so the
 director hides B's clip itself (`_visible`). It finds the clip as the movie's `getButton` does, through `m_ButtonMap`,
 which swaps A and B when the game sets `_global.bSwapXandO` (not tested). No code of the game's writes that `_visible`,
 and the game writes B's label only when the movie starts (`InitializeGalaxyMapGui`), so `SetPadB` waits for
 `_root.bInitializeGalaxy` and then writes each change once. The game writes X at each change of level, blank at galaxy
-level although X closes the map there. In `PB_Cancel` the director shows Exit on X through the movie's
+level although X closes the map there. In `PB_Cancel` and `PB_Plan` the director shows Exit on X through the movie's
 `updateControllerButton` (`SetPadX`), and shows it again each time it finds the game blanked it (`KeepPadB`), at most
 `PadXRepairsMax` times. Leaving `PB_Cancel`, X gets what the game would show at that level. `DropGate` puts the game's
 bar back on a live panel: B shown with Zoom Out, X as the game shows it, and A shown if the director hid it after a
-departure ([Leaving a dock](#leaving-a-dock)). The labels are the game's strings, so the game translates them. 168246 is
+departure ([Leaving a dock](#leaving-a-dock)). Destinations uses the mod's string 74220038. 168246 is
 the Cancel of the game's squad selection box, and it reads Cancel in both talk tables of all eight languages.
 
 This was tested in LE1 on 2026-11-25, docked at Noveria, in English and French, with a jump to Newton. The controller's
@@ -702,7 +746,8 @@ both came in one frame is not proven. After a reopen on the relay, A had no labe
 the relay and came back; `KeepPadA` fixes that ([Back and Select: the gate](#back-and-select-the-gate)). With the bar
 switched on by script while the map was in mouse mode, the Enter button was drawn over A's label; with a real controller
 the button should hide (not tested). The same day the rule was checked by hand with a real Xbox controller, and again
-on 2026-12-18. Not run: the close sounds, the mouse in the close gates and the swapped layout.
+on 2026-12-18, both on builds without live travel. With live travel, B in system view opens Destinations
+(`PB_Destinations`); that was checked with controller events only (2026-12-14). Not run: the close sounds, the mouse in the close gates and the swapped layout.
 
 #### Inside a cluster
 
@@ -1086,8 +1131,7 @@ The rest of the tick then works on the new level: the relay and its banner, the 
 marker. The edge is built in that tick, and it is `EG_Waiting` when the spot is past the circle. The gate is worked out
 for the new level in the same tick ([Back and Select: the gate](#back-and-select-the-gate)): with the relays on
 (`bClusterJump`), Esc closes the map in system view while the edge is up, and, once the sink has passed its self-test,
-at the Normandy's cluster when its relay system is found and in system view with the cursor on the relay. B does nothing
-in those places while the sink is proven. In every other case Back goes up a level, as in the game. After the edge,
+at the Normandy's cluster when its relay system is found and in system view with the cursor on the relay. B opens Destinations in system view once the ship is ready. In every other case Back goes up a level, as in the game. After the edge,
 `ClampKept` pulls the spot in to the cursor's reach (1.2 times `m_fMaxOrbitDistance`) if it is past it. That happens
 when the reach changed since the close: the edge was up then and is not now, or, in Widow, where the edge's reach is
 smaller than the map's own, the other way round. There is no zoom and no blur, but each level a cut crosses plays the
@@ -1487,8 +1531,9 @@ itself, so no state has anything to undo.
 | `AS_Close` | on the first closed tick, when the opening's panel left the game's list within `AutoSaveCloseLag` (0.5 s) of the galaxy mode's end | `AutoSaveCloseDelay` (0.5 s) after the close, once `SaveBlocked` gives no reason; dropped after `AutoSaveCloseTimeout` (6 s) |
 
 A settled tick (`MapSettled`) has no pause, no zoom, no message box, no relay trip, no departure sent or under way, no
-edge being built, left, entered or landed on, no kept spot waiting or being placed, and the mouse's left button up
-(`LeftButtonDown`, read from `PressedKeys` in the same frame). An unsettled tick starts the wait again. So an arrival's
+edge being built, left, entered or landed on, no kept spot waiting or being placed, the mouse's left button up
+(`LeftButtonDown`, read from `PressedKeys` in the same frame), and live travel holding nothing (`AutomationBlocked`: no
+busy trip, plan mode off, the trip view off). An unsettled tick starts the wait again. So an arrival's
 save comes after the landing, after the relay movie, and after the system's own Kismet, such as a call, which pauses the
 map. It never comes during the movie: the jump writes int 13 before the movie, and in the study a save made then loaded
 with no music. A move out past the edge and back into the same system keeps int 13, and a departure from a dock keeps

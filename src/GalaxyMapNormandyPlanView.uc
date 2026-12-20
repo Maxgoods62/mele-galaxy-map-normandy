@@ -1,17 +1,17 @@
 Class GalaxyMapNormandyPlanView extends Object;
 
-// The planning controls on the open
-// galaxy map. Compiled with the live classes into GalaxyMapNormandy_NOR10.pcc; made by GalaxyMapNormandyLive (Init), which
+// Planning controls on the open galaxy map. Compiled with the live classes in
+// GalaxyMapNormandy_NOR10.pcc and made by GalaxyMapNormandyLive (Init), which
 // is the only caller, and it never names the director: the map's facts come through the live object's fields
 // (GalaxyMapNormandyLiveBase), and the director follows PlanState for its own part (the gate G_Plan, the game's ring
 // shown, the game's cursor speed and orbit clamp, no edge, the ship and the kept spot held, the key P row).
 // What it owns: EPlan (SetPlan is its only writer), the mark and its plan (GalaxyMapNormandyLive.RequestPlan), the
-// travel time box and the marked body's banner (PlanetName clones of the movie's own symbol, as the relay's banners),
-// the route preview (Canvas dots), the Plan Course / Close Planning button (a clone of LE1's Back button, as the Enter
-// button), and the controller bar's Y and A labels (X stays the game's Exit). Every way out of plan mode goes through
+// route summary and instructions under the title (copies of the native PlanetName box),
+// the route preview (Canvas dots), the Destinations and Zoom Out buttons (copies of the game's Back button),
+// and the controller bar's Y and A labels (X stays the game's Exit). Every way out of plan mode goes through
 // SetPlan(PL_Off), which puts back what plan mode changed here; Leave and Gone also drop what a closed map took with it.
 // Back climbs the map, then returns to the ship. The last mark survives a change of level.
-// The mod's talk tables and the game's own Zoom Out label provide all the words.
+// All player-visible words come from the mod's or the game's talk tables.
 
 enum EPlan
 {
@@ -22,7 +22,7 @@ enum EPlan
     PL_Returning
 };
 
-// The Plan button's clip, as the Enter button's (the director's EEnterButtonState).
+// Each side button animates like the Enter button (the director's EEnterButtonState).
 enum EPlanButton
 {
     PK_None,
@@ -31,6 +31,23 @@ enum EPlanButton
     PK_Shown,
     PK_Hover,
     PK_Shrinking
+};
+
+// A full copy of the game's Back button. The two side buttons have independent animation
+// and hit boxes. Travel can never take the place of Zoom Out under the mouse.
+struct SideButton
+{
+    var string ClipName;
+    var int Depth;
+    var float CentreX;
+    var EPlanButton State;
+    var int Attaches;
+    var float RetryAt;
+    var string Label;
+    var float Widen;
+    var float FieldMid;
+    var float FieldScale;
+    var float ShrinkTime;
 };
 
 // A banner clip: none (not in the movie), attached and hidden, or drawn.
@@ -52,19 +69,16 @@ struct PlanClip
     var int Frame;
     var string Text;
     var float Alpha;
+    var float LastY;
 };
 
-// One button of the controller bar while plan mode writes it: what it read before (SavedText, bSavedShown), what plan
-// mode wrote (Wanted: a "$id", "" for a hidden button) and read back after the write (ReadBack). Rewrites counts the
-// times the game wrote another label over ours (its setSelectorState at each selection change) and plan mode wrote it
-// again; Reshows the times the game hid or showed it against ours while the pad's bar was on screen and plan mode set it
-// back (round 4: a visibility the bar does not show is never fought, and a reshow does not keep the checks going).
+// Record a label while borrowing it. Keep the last text the game tried to put
+// there so the normal bar can be restored without touching the button mapping.
 struct PlanPad
 {
     var string Key;
     var bool bTaken;
     var string SavedText;
-    var bool bSavedShown;
     var string Wanted;
     var bool bWantShown;
     var string ReadBack;
@@ -78,8 +92,15 @@ var transient string PlanWhy;
 var transient float PlanAge;
 // The map's panel plan mode opened in: a new panel is a new opening, and plan mode closes.
 var transient BioSFPanel PlanPanel;
-// The mark: the map's actor, its world code (ActiveWorld), its name's string id and text. EtaShown: seconds the final
-// travel time has been drawn (Set Course waits ConfirmDelay); bEtaDrawn: drawn in the last frame.
+// The focus follows the ring. A short rest requests one preview, never a departure.
+// Star and relay use the same centre actor, so distinguish the relay explicitly.
+var transient Actor FocusTarget;
+var transient bool bFocusRelay;
+var transient float FocusAge;
+var transient string FocusNotice;
+var float PreviewDelay;
+// The mark: the map actor, its world code, its name's string id and text. EtaShown counts
+// how long the travel time has been visible. A new press after ConfirmDelay can start a trip.
 var transient Actor MarkActor;
 var transient int MarkWorld;
 var transient bool bMarkRelay;
@@ -99,6 +120,19 @@ var transient bool bWordsRead;
 var transient string PlanWord;
 var transient string CloseWord;
 var transient string CourseWord;
+var transient string ClusterWord;
+var transient string SystemWord;
+var transient string ZoomWord;
+var transient string ShortcutPattern;
+var transient string AcceptPattern;
+var transient string DestinationHint;
+var transient string PointerHint;
+var transient string RoutePattern;
+var transient string SystemHint;
+var transient string ClusterHint;
+var transient string HereWord;
+var transient string LockedWord;
+var transient string ScanFirstWord;
 var transient string TravelPattern;
 var transient string LeftPattern;
 var transient string ClockPattern;
@@ -106,9 +140,8 @@ var transient string SecondsPattern;
 var transient string NoRouteWord;
 var transient string JumpPattern;
 var transient string Computing;
-// The banner clips (0 the marked body's name, 1 the travel time box, 2 the trip's time left box), in ClipPanel. Their
-// depths, 1042200 to 1042202, are above the mission lines' (1042000 to 1042199), so a line box never covers the mark's
-// name or a time box; 1042200 to 1042299 are kept for live travel's clips.
+// The route, travel time, time left, jump count, hint and notice use depths
+// 1042200 to 1042205, above the mission lines (1042000 to 1042199).
 var transient BioSFPanel ClipPanel;
 var transient BioSFPanel AttachPanel;
 var array<PlanClip> Clips;
@@ -116,54 +149,31 @@ var array<PlanClip> Clips;
 var transient bool bLeftWanted;
 var transient string LeftText;
 var transient float LeftAlpha;
-// The Plan button.
-var transient EPlanButton PlanButton;
+// Button 0 switches between flight and destinations. Button 1 zooms out.
 var transient BioSFPanel ButtonPanel;
-var transient int ButtonAttaches;
-var transient float ButtonNextAttach;
-var transient string ButtonLabel;
-var transient float ButtonWiden;
-var transient float FieldMid;
-var transient float FieldScale;
-var transient float ShrinkTime;
-// The controller bar's Y and A (Pads 0, 1), in PadPanel. X is the game's: it closes the map, with its own Exit label
-// and sound. PadChecks: the ticks left in which UpdatePads reads and writes the bar (PadCheckTicks after each change of
-// the PadSeen facts, or after a write of the game's over ours); PadSeen*: those facts at the last check.
+var array<SideButton> Buttons;
+// The controller's Y and A (pads 0, 1). The director handles B and X.
 var transient BioSFPanel PadPanel;
 var array<PlanPad> Pads;
-var transient int PadChecks;
-// PadRewriteMax: past this many writes of the game's over our labels (both pads, since taken), a write over ours no
-// longer keeps the checks going.
-var int PadRewriteMax;
-var transient BioSFPanel PadSeenPanel;
-var transient Actor PadSeenSelected;
-var transient bool bPadSeenHidden;
-var transient EPlan PadSeenPlan;
-var transient Actor PadSeenMark;
-var transient bool bPadSeenOffered;
-var transient bool bPadSeenConfirm;
-var transient int PadSeenLevel;
-var transient bool bPadSeenInput;
-var transient bool bPadSeenSettled;
-var int PadCheckTicks;
+var transient string OrbitWord;
 // The route preview: points along the plan in the map's frame, every DotSample units, flagged inside a body (1).
 var transient GalaxyMapNormandyRoute DotRoute;
 var transient array<Vector> DotPoints;
 var transient array<int> DotHidden;
 var transient int DotsDrawn;
+// Enough for nearly four screen diagonals at the default spacing. This bound
+// also applies when the projected length or the camera changes mid-frame.
+const FrameDotLimit = 1024;
 
 // ---- tuning (live_set on this object; its path is in the "Plan: plan view" line) ---------------------------------
-// ConfirmDelay: seconds the final travel time is drawn before Set Course takes (design 4.1). EtaRound: the travel time is
+// ConfirmDelay: seconds the travel time is drawn before Travel appears. EtaRound: the travel time is
 // shown to this many seconds.
 var float ConfirmDelay;
 var float EtaRound;
-// The Plan button: LE1's Back button (backAnim) again, at PlanButtonCentreX (placed by eye), PlanButtonY; its art's
+// Side buttons: LE1's Back button (backAnim) again, at PlanButtonY. The art's
 // numbers are the Enter button's (the director's ButtonArt*, ButtonField*, measured in 0.26).
-var float PlanButtonCentreX;
 var float PlanButtonY;
 var string ButtonSymbol;
-var string ButtonName;
-var int ButtonDepth;
 var float ButtonArtLeft;
 var float ButtonArtTop;
 var float ButtonArtWidth;
@@ -178,19 +188,13 @@ var int ButtonMouseOffFrame;
 var int ButtonAttachTries;
 var float ButtonAttachDelay;
 var string HoverSound;
-// The banners: PlanetName clips at ClipScale percent, the frame of the name (NameFrame: orange, as a highlighted
-// banner) and of the box (BoxFrame: the blue box alone); SubOffsets as the relay's. Under the map's own banner of the mark
-// the box goes by that banner's frame and scale; one the map draws upside down (system view) moves it FlipDrop more.
+// The route summary below the title and the timer use the blue box from PlanetName.
 var float ClipScale;
-var array<Vector2D> SubOffsets;
 var float StageWidth;
 var float StageHeight;
-var float OffStage;
 var int ClipAttachTries;
 var float ClipAttachDelay;
-var int NameFrame;
 var int BoxFrame;
-var float FlipDrop;
 // The trip's time left box: this far from the ship on the stage.
 var float LeftOffsetX;
 var float LeftOffsetY;
@@ -207,11 +211,7 @@ var Color DotColor;
 var Color Bracket;
 var Color Rim;
 var float BracketRadius;
-// The controller bar's words (TextFieldEx resolves "$id"): Plan Course, Close Planning, Set Course, the game's Scan for
-// the way back.
-var string PadPlanId;
-var string PadCloseId;
-var string PadCourseId;
+// The game's Scan for the way back.
 var string PadScanId;
 // English for an empty string table answer; ReadWords logs it.
 var string EnglishPlan;
@@ -233,7 +233,6 @@ public function PlanLog(string Line)
 public function Init(GalaxyMapNormandyLive InLive)
 {
     Live = InLive;
-    ButtonWiden = 1.0;
     PlanLog("plan view " $ PathName(self) $ " (live_set its tuning there): system, cluster and galaxy views");
 }
 
@@ -255,9 +254,23 @@ public function ReadWords()
         return;
     }
     bWordsRead = TRUE;
+    OrbitWord = Word(string($74220026), "Enter Orbit", 74220026, "");
     PlanWord = Word(string($74220038), EnglishPlan, 74220038, "");
     CloseWord = Word(string($74220039), EnglishClose, 74220039, "");
     CourseWord = Word(string($74220040), EnglishCourse, 74220040, "");
+    ClusterWord = Word(string($74220080), "View Cluster", 74220080, "");
+    SystemWord = Word(string($74220081), "View System", 74220081, "");
+    DestinationHint = Word(string($74220082), "Move the ring to preview a route", 74220082, "");
+    SystemHint = Word(string($74220083), "Choose a system", 74220083, "");
+    ClusterHint = Word(string($74220084), "Choose a cluster", 74220084, "");
+    HereWord = Word(string($74220085), "Already here", 74220085, "");
+    LockedWord = Word(string($74220086), "Travel locked", 74220086, "");
+    ZoomWord = Word(string($74220087), "Zoom Out [Esc]", 74220087, "");
+    ShortcutPattern = Word(string($74220088), "{0} [P]", 74220088, "{0}");
+    AcceptPattern = Word(string($74220089), "{0} [Enter]", 74220089, "{0}");
+    ScanFirstWord = Word(string($74220090), "Scan in manual flight", 74220090, "");
+    RoutePattern = Word(string($74220092), "Route to {0}", 74220092, "{0}");
+    PointerHint = Word(string($74220091), "Click a destination or use the arrow keys", 74220091, "");
     TravelPattern = Word(string($74220045), EnglishTravel, 74220045, "{0}");
     LeftPattern = Word(string($74220046), EnglishLeft, 74220046, "{0}");
     ClockPattern = Word(string($74220047), EnglishClock, 74220047, "{1}");
@@ -321,10 +334,8 @@ public function bool MapSettled()
 
 // ---- the plan's state (design 7.2, 7.6) ----------------------------------------------------------------------------
 
-// The only writer of Plan. Each change logs one line. Leaving the mark (to PL_Browsing or PL_Off) drops it and its plan;
-// PL_Off also gives the controller bar's A back and hides the banners and dots (Y follows in UpdatePads: it reads
-// "Plan Course" again where plan mode can open, so it is not given back for one frame first). PL_Committing hides the
-// banners: the course is set.
+// The only writer of Plan. Returning to browsing drops the route. Returning
+// to the ship or departing hides the summary and eventually releases the bar.
 public function SetPlan(EPlan NewPlan, string Why)
 {
     local EPlan OldPlan;
@@ -349,9 +360,12 @@ public function SetPlan(EPlan NewPlan, string Why)
     }
     if (NewPlan == EPlan.PL_Off || NewPlan == EPlan.PL_Committing || NewPlan == EPlan.PL_Returning)
     {
+        ResetFocus();
         HideClip(0);
         HideClip(1);
         HideClip(3);
+        HideClip(4);
+        HideClip(5);
         DotRoute = None;
         DotPoints.Length = 0;
         DotHidden.Length = 0;
@@ -515,14 +529,13 @@ public function DropViews(string Why)
     {
         SetClip(I, EViewClip.VC_None);
     }
-    SetButton(EPlanButton.PK_None);
+    SetButton(0, EPlanButton.PK_None);
+    SetButton(1, EPlanButton.PK_None);
     bLeftWanted = FALSE;
     ClipPanel = None;
     AttachPanel = None;
     ButtonPanel = None;
     PadPanel = None;
-    PadSeenPanel = None;
-    PadChecks = 0;
     for (I = 0; I < Pads.Length; I++)
     {
         Pads[I].bTaken = FALSE;
@@ -538,11 +551,12 @@ public function HideViews()
     {
         HideClip(I);
     }
-    HideButton(TRUE);
+    HideButton(0, TRUE);
+    HideButton(1, TRUE);
 }
 
-// ---- the commands (design 4.1, 4.2: sink 14 toggle, 15 mark or confirm, 16 back, 18 Set Course button) -------------
-// Set Course on the pad is A (or Enter) on the mark: MarkOrConfirm. The controller's X stays the game's Close (its
+// ---- the commands (14 switch mode, 15 A / Enter, 16 zoom out, 18 centre button) --------------------------------
+// The controller's X stays the game's Close (its
 // InGameGuiExit sound with it), so it closes the map and plan mode with it. A command that does what the player asked
 // (plan mode opened or closed, a mark set or moved, the course set) sets Live.bCommandActed, which the director's click
 // waits for; a refusal leaves it FALSE and plays nothing.
@@ -552,23 +566,16 @@ public function bool TakeCommand(int Command)
     switch (Command)
     {
         case 14:
-            Toggle("Y, P or the Plan button");
+            Toggle("Destinations or manual flight");
             return TRUE;
         case 15:
-            MarkOrConfirm(0, "A, Enter or a click");
+            SelectDestination("A or Enter");
             return TRUE;
         case 16:
             Back("B or Esc");
             return TRUE;
         case 18:
-            if (Plan == EPlan.PL_Browsing)
-            {
-                Back("the Zoom Out button");
-            }
-            else
-            {
-                Confirm("the Set Course button");
-            }
+            SelectDestination("the centre button");
             return TRUE;
         default:
             break;
@@ -625,13 +632,156 @@ public function Back(string How)
     }
     if (Live.Navigation.Up())
     {
+        ResetFocus();
         Live.bCommandActed = TRUE;
     }
 }
 
-// A press on the selection: Set Course when it is the mark, else the selection becomes the mark. World, for the debug
-// call, marks that world code's map object instead.
-public function MarkOrConfirm(int World, string How)
+// The primary action follows the highlighted place. A press never commits a different
+// destination, even if the native selection changed between drawing and this tick.
+public function SelectDestination(string How)
+{
+    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled || Live.MapCam == None)
+    {
+        return;
+    }
+    if (Live.MapLevel < 3)
+    {
+        Live.bCommandActed = Live.Navigation.Browse(0);
+    }
+    else if (OnMark(Live.MapCam.m_pSelectedObject))
+    {
+        Confirm(How);
+    }
+}
+
+public function ResetFocus()
+{
+    FocusTarget = None;
+    bFocusRelay = FALSE;
+    FocusAge = 0.0;
+    FocusNotice = "";
+}
+
+// Keep a preview while zoomed out so the player can trace the jumps. On returning
+// to system view only the place under the ring can own a Travel action. A flyover
+// doesn't start a route search, and staying on a failed route never retries per tick.
+public function FollowRing(float DeltaTime)
+{
+    local Actor Target;
+    local bool bRelay;
+
+    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled
+        || Live.MapLevel != 3 || Live.MapCam == None)
+    {
+        return;
+    }
+    Target = Live.MapCam.m_pSelectedObject;
+    if (Target == None)
+    {
+        bRelay = OverRelay();
+        if (bRelay || Live.bPreviewStar)
+        {
+            Target = Live.MapCam.m_pCenterObject;
+        }
+    }
+    else if (MarkRefusal(Target) != "")
+    {
+        Target = None;
+    }
+    if (FocusTarget != Target || bRelay != bFocusRelay)
+    {
+        ResetFocus();
+        FocusTarget = Target;
+        bFocusRelay = bRelay;
+    }
+    if (Plan == EPlan.PL_Marked)
+    {
+        if (Target != None && OnMark(Live.MapCam.m_pSelectedObject))
+        {
+            return;
+        }
+        // A test or a scripted selection can place the ring and request its
+        // route together. Let the camera catch up for one update in that case.
+        if (PlanAge <= DeltaTime && MarkActor != None && MarkWorld % 100 != 0
+            && Live.MapCam.m_pCrossHairObject != None
+            && VSize2D(Live.MapCam.m_pCrossHairObject.Location - MarkActor.Location) < 0.01)
+        {
+            return;
+        }
+        SetPlan(EPlan.PL_Browsing, "the ring left the destination");
+    }
+    if (Target == None || FocusNotice != "" || Live.TravelLock != "")
+    {
+        return;
+    }
+    FocusAge += FMin(DeltaTime, 0.05);
+    if (FocusAge < PreviewDelay)
+    {
+        return;
+    }
+    if (Target == Live.MapCam.m_pCenterObject)
+    {
+        MarkPoint(bRelay, "ring");
+    }
+    else
+    {
+        Mark(Target, "ring");
+    }
+    if (Plan != EPlan.PL_Marked && FocusNotice == "")
+    {
+        FocusNotice = NoRouteWord;
+    }
+}
+
+// The click's point comes from the same camera plane as the orange ring. Pick the
+// nearest visible place within native selection range. A click on a planet moves
+// the ring, never the Normandy. In the two wider views a hit zooms straight in.
+public function bool PointAt(Vector Point)
+{
+    local BioCameraBehaviorGalaxy Cam;
+    local Actor Item;
+    local Actor Pick;
+    local float D;
+    local float Best;
+    local string Prefix;
+
+    Cam = Live.MapCam;
+    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled
+        || Cam == None || Cam.m_pCrossHairObject == None || Cam.m_pCenterObject == None)
+    {
+        return FALSE;
+    }
+    Best = Sqrt(float(Cam.m_nScanRange));
+    Prefix = Live.MapLevel == 1 ? "Cluster" : "System";
+    foreach Cam.m_pDynamicObjects(Item)
+    {
+        if (Item == None || Item.bDeleteMe || Item.bHidden)
+        {
+            continue;
+        }
+        D = VSize2D(Point - Item.Location);
+        if (D < Best && (Live.MapLevel == 3 ? MarkRefusal(Item) == "" : Left(string(Item.Tag), Len(Prefix)) ~= Prefix))
+        {
+            Best = D;
+            Pick = Item;
+        }
+    }
+    if (Pick != None && Live.MapLevel < 3)
+    {
+        return Live.Navigation.Browse(0, Pick);
+    }
+    if (Pick != None)
+    {
+        MapPoint(Pick.Location - Cam.m_pCenterObject.Location, Point);
+    }
+    Cam.m_pCrossHairObject.SetLocation(Point);
+    return Pick != None;
+}
+
+// Debug calls can identify a world directly. Put the ring there too so the
+// preview, action label and destination still follow the same selection.
+public function DebugMark(int World, string How)
 {
     local Actor Selected;
 
@@ -648,11 +798,6 @@ public function MarkOrConfirm(int World, string How)
     if (World == 0 && Live.MapCam != None && Live.MapCam.m_pSelectedObject == None)
     {
         ReadPreview();
-        if (OnMark(None))
-        {
-            Confirm(How $ " on the mark");
-            return;
-        }
         if (OverRelay() || Live.bPreviewStar)
         {
             MarkPoint(OverRelay(), How);
@@ -667,20 +812,19 @@ public function MarkOrConfirm(int World, string How)
             PlanLog(How $ ": no map object of world " $ World $ " in this system");
             return;
         }
+        if (Live.MapCam.m_pCrossHairObject != None)
+        {
+            Live.MapCam.m_pCrossHairObject.SetLocation(Selected.Location);
+        }
     }
     else if (Live.MapCam != None)
     {
         Selected = Live.MapCam.m_pSelectedObject;
     }
-    if (OnMark(Selected))
-    {
-        Confirm(How $ " on the mark");
-        return;
-    }
     Mark(Selected, How);
 }
 
-// Set Course (design 4.8): the ready plan of the mark, once its travel time has been drawn ConfirmDelay seconds.
+// Travel takes the ready route once the player has had time to see the estimate.
 public function Confirm(string How)
 {
     local string Answer;
@@ -705,12 +849,6 @@ public function Confirm(string How)
         PlanLog("Set Course (" $ How $ "): no route to " $ MarkWorld $ " (" $ Live.Plan.Problem $ ")");
         return;
     }
-    if (EtaShown < ConfirmDelay)
-    {
-        PlanLog("Set Course (" $ How $ "): the travel time has been shown " $ EtaShown $ " s of " $ ConfirmDelay
-            $ ": nothing done");
-        return;
-    }
     // The Normandy is locked down: refused as the relay's press is, with the refusal sound and no click. Plan mode, the
     // mark and its route stay; Back or X leave.
     if (Live.TravelLock != "")
@@ -720,6 +858,12 @@ public function Confirm(string How)
         {
             Live.MapHandler.PlayGuiSoundString(Live.RefuseSound);
         }
+        return;
+    }
+    if (EtaShown < ConfirmDelay)
+    {
+        PlanLog("Set Course (" $ How $ "): the travel time has been shown " $ EtaShown $ " s of " $ ConfirmDelay
+            $ ": nothing done");
         return;
     }
     Answer = Live.SetCourse("plan mode, " $ How);
@@ -839,6 +983,7 @@ public function MarkPlace(Actor Selected, int World, int NameRef, bool bRelay, s
     if (Left(Answer, 7) == "refused")
     {
         PlanLog("no mark of " $ World $ " (" $ How $ "): " $ Answer);
+        FocusNotice = Live.bAlreadyHere ? HereWord : NoRouteWord;
         SetPlan(EPlan.PL_Browsing, "the mark was refused");
         return;
     }
@@ -1022,23 +1167,28 @@ public function UiTick(float DeltaTime)
         return;
     }
     ReadWords();
+    FollowRing(DeltaTime);
     UpdateEta(DeltaTime);
-    UpdatePads();
-    UpdateButton(DeltaTime);
+    UpdateButtons(DeltaTime);
     if (Plan == EPlan.PL_Marked && Live.Plan != None && Live.Plan.IsReady() && DotRoute != Live.Plan)
     {
         BuildDots(Live.Plan);
     }
 }
 
-// The travel time (design 4.7): the plan's own time at its pace (the sum of its legs), rounded; "No route" when the
-// planner failed; nothing while it builds. EtaShown counts the seconds it has been drawn.
+// The time, the work in progress or why departure isn't available. Only frames
+// showing the final time count towards the delay before Travel appears.
 public function UpdateEta(float DeltaTime)
 {
     EtaText = "";
     if (Plan == EPlan.PL_Marked && Live.Plan != None && Live.PlanDest == MarkWorld)
     {
-        if (Live.Plan.IsReady())
+        if (Live.TravelLock != "")
+        {
+            EtaText = LockedWord;
+            EtaShown = 0.0;
+        }
+        else if (Live.Plan.IsReady())
         {
             EtaText = Repl(TravelPattern, "{0}", TimeText(Live.Plan.PlanTime));
             if (!bEtaLogged)
@@ -1066,7 +1216,7 @@ public function UpdateEta(float DeltaTime)
     }
     // A movie that refuses the box (its attaches used up) would never let Set Course take: the wait then counts on a
     // settled map from the plan's ready time, and the log says so once.
-    if (Live.Plan != None && Live.Plan.IsReady() && EtaText != ""
+    if (Live.bMapSettled && Live.TravelLock == "" && Live.Plan != None && Live.Plan.IsReady() && EtaText != ""
         && (bEtaDrawn || (MapSettled() && Clips[1].State == EViewClip.VC_None && Clips[1].Attaches >= ClipAttachTries)))
     {
         if (!bEtaDrawn && EtaShown == 0.0)
@@ -1074,7 +1224,7 @@ public function UpdateEta(float DeltaTime)
             PlanLog("the travel time box cannot be drawn in this map: Set Course waits " $ ConfirmDelay
                 $ " settled s from the plan's ready time");
         }
-        EtaShown += DeltaTime;
+        EtaShown += FMin(DeltaTime, 0.1);
     }
 }
 
@@ -1090,104 +1240,84 @@ public function WantTimeLeft(bool bWanted, float Seconds, float Alpha)
     }
 }
 
-// The Enter button's label in plan mode (the director's UpdateEnterButton): Set Course once the plan may be confirmed.
+// A, Enter and the centre button share one action. A route on the wider maps
+// is for inspection only. Selecting a system or cluster always zooms in.
+public function string PrimaryLabel()
+{
+    local Actor Selected;
+
+    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled || Live.MapCam == None)
+    {
+        return "";
+    }
+    Selected = Live.MapCam.m_pSelectedObject;
+    if (Live.MapLevel == 3)
+    {
+        return CanConfirm() && OnMark(Selected) ? CourseWord : "";
+    }
+    if (Selected == None || Selected.bHidden || Selected.bDeleteMe)
+    {
+        return "";
+    }
+    if (Live.MapLevel == 1 && Left(string(Selected.Tag), 7) ~= "Cluster")
+    {
+        return ClusterWord;
+    }
+    return Live.MapLevel == 2 && Left(string(Selected.Tag), 6) ~= "System" ? SystemWord : "";
+}
+
 public function string EnterLabel()
 {
-    ReadWords();
-    if (Plan == EPlan.PL_Browsing && Live.MapLevel > 1)
-    {
-        return string($136914);
-    }
-    return CanConfirm() ? CourseWord : "";
+    local string Label;
+    Label = PrimaryLabel();
+    return Label != "" ? Repl(AcceptPattern, "{0}", Label) : "";
 }
 
 // ---- the controller bar (design 4.2: Y and A, kept as the director's KeepPadB keeps B) -------------------------------
 
-// The game writes the bar only on a change (setSelectorState on a selection, SetState on a level, InitializeGalaxyMapGui
-// on a new movie, the pad or the mouse), so the bar is read and written only for PadCheckTicks ticks after a change of
-// what it shows (the panel, the level, the settled map, the selection and its scan, the pad or the mouse, the plan's
-// state, the mark, whether plan mode can open and whether the course may be set; all script facts, no Scaleform read),
-// again for PadCheckTicks after a write of the game's over ours, and every tick while the movie has no bar yet.
+// The camera can rewrite Travel and hide Y on every frame, even when the
+// selection has not changed. Check the borrowed labels after the camera update
+// in DrawMap. Write only differences. Leave the bar alone outside these actions.
 public function UpdatePads()
 {
-    local BioSFPanel Panel;
     local Actor Selected;
-    local bool bOffered;
-    local bool bConfirm;
-    local bool bHidden;
-    local bool bReached;
-    local int Rewrites;
+    local string Action;
+    local bool bOrbit;
 
-    Panel = Live.MapPanel;
-    if (Panel == None)
+    if (Live.MapPanel != PadPanel)
     {
-        return;
-    }
-    if (Panel != PadPanel)
-    {
-        // A new movie: what the old one held went with it.
         Pads[0].bTaken = FALSE;
         Pads[1].bTaken = FALSE;
-        PadPanel = Panel;
+        PadPanel = Live.MapPanel;
     }
     Selected = Live.MapCam != None ? Live.MapCam.m_pSelectedObject : None;
-    bHidden = Selected != None && Selected.bHidden;
-    bOffered = Live.PlanBlock == "" && !Live.IsBusy();
-    bConfirm = CanConfirm() && OnMark(Selected);
-    if (Panel != PadSeenPanel || Selected != PadSeenSelected || bHidden != bPadSeenHidden || Plan != PadSeenPlan
-        || MarkActor != PadSeenMark || bOffered != bPadSeenOffered || bConfirm != bPadSeenConfirm
-        || Live.MapLevel != PadSeenLevel || Live.bPadInput != bPadSeenInput || Live.bMapSettled != bPadSeenSettled)
+    bOrbit = Live.PlanBlock == "" && Live.MapLevel == 3 && Selected != None
+        && !Selected.bHidden && !Selected.bDeleteMe && !Selected.bStatic && !Selected.bTickIsDisabled;
+    if (!Live.bPadInput || (Plan == EPlan.PL_Off && Live.TripViewState() == 0 && !bOrbit))
     {
-        PadSeenPanel = Panel;
-        PadSeenSelected = Selected;
-        bPadSeenHidden = bHidden;
-        PadSeenPlan = Plan;
-        PadSeenMark = MarkActor;
-        bPadSeenOffered = bOffered;
-        bPadSeenConfirm = bConfirm;
-        PadSeenLevel = Live.MapLevel;
-        bPadSeenInput = Live.bPadInput;
-        bPadSeenSettled = Live.bMapSettled;
-        PadChecks = PadCheckTicks;
+        ReleasePad(0, "normal controls");
+        ReleasePad(1, "normal controls");
+        return;
     }
-    if (PadChecks <= 0)
+    if (!PadPanel.GetVariableBool("_root.bInitializeGalaxy"))
     {
         return;
     }
-    if (!Panel.GetVariableBool("_root.bInitializeGalaxy"))
+    if (Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked)
     {
-        // The movie has not written its bar yet: the same checks next tick.
-        return;
+        Action = PrimaryLabel();
+        WantPad(0, CloseWord, TRUE);
+        WantPad(1, Action, Action != "");
     }
-    PadChecks--;
-    Rewrites = Pads[0].Rewrites + Pads[1].Rewrites;
-    bReached = TRUE;
-    if (Plan != EPlan.PL_Off)
+    else if (Plan != EPlan.PL_Off || Live.TripViewState() != 0)
     {
-        bReached = WantPad(0, PadCloseId, TRUE, FALSE);
-    }
-    else if (bOffered && !bHidden)
-    {
-        bReached = WantPad(0, PadPlanId, TRUE, FALSE);
+        WantPad(0, "", FALSE);
+        WantPad(1, "", FALSE);
     }
     else
     {
-        ReleasePad(0, bOffered ? "an unscanned object is selected: Y scans" : "plan mode cannot open here");
-    }
-    if (bConfirm)
-    {
-        bReached = WantPad(1, PadCourseId, TRUE, TRUE) && bReached;
-    }
-    else
-    {
-        ReleasePad(1, "no course to set on the selection");
-    }
-    if (!bReached || (Pads[0].Rewrites + Pads[1].Rewrites != Rewrites && Rewrites < PadRewriteMax))
-    {
-        // A button the movie does not have yet, or the game wrote another label over ours: look again for a while
-        // (a reshow does not, nor a game that has written over ours PadRewriteMax times since the pads were taken:
-        // the checks run out and the next change of what the bar shows starts them again).
-        PadChecks = Max(PadChecks, PadCheckTicks);
+        ReleasePad(0, "manual flight");
+        WantPad(1, OrbitWord, TRUE);
     }
 }
 
@@ -1228,92 +1358,52 @@ public function SetPadActive(BioSFPanel Panel, string Key, bool bShow)
     Panel.InvokeMethodArgs("_root.controller.setButtonActive", Args);
 }
 
-// Pad I shows Id ("" leaves the text), shown or hidden (bKeepShown: as the game has it). The label is written only when
-// it is not what plan mode last wrote and read back (a new wish, or the game wrote another word over it); the
-// visibility only for a new wish, or when the game changed it while the bar is on screen (Live.bPadInput: with the
-// mouse the bar is hidden and its buttons' visibility is the game's business). The first write saves what the button
-// read, and each write of the game's over ours since replaces it (the game's latest wish), so ReleasePad gives back what
-// the game last wrote, never a stale word. FALSE when the movie has no such button (nothing written).
-public function bool WantPad(int I, string Id, bool bShow, bool bKeepShown)
+// The controller accepts localised text as well as a string id. Its own
+// setButtonActive hides the text and dims the icon, including on an empty ring.
+public function WantPad(int I, string Label, bool bShow)
 {
-    local BioSFPanel Panel;
     local string Clip;
-    local string NowText;
-    local bool bNowShown;
-    local bool bNew;
-    local bool bLabel;
-    local bool bVis;
+    local string Text;
+    local bool bVisible;
+    local bool bChanged;
 
-    Panel = PadPanel;
-    Clip = PadClip(Panel, Pads[I].Key) $ ".Text";
-    if (!Panel.IsAvailable(Clip))
+    Clip = PadClip(PadPanel, Pads[I].Key) $ ".Text";
+    if (!PadPanel.IsAvailable(Clip))
     {
-        return FALSE;
+        return;
     }
-    NowText = Panel.GetVariableString(Clip $ ".TextInput.text");
-    bNowShown = Panel.GetVariableBool(Clip $ "._visible");
-    if (bKeepShown)
-    {
-        bShow = bNowShown;
-    }
+    Text = PadPanel.GetVariableString(Clip $ ".TextInput.text");
+    bVisible = PadPanel.GetVariableBool(Clip $ "._visible");
+    bChanged = !Pads[I].bTaken || Pads[I].Wanted != Label || Pads[I].bWantShown != bShow;
     if (!Pads[I].bTaken)
     {
         Pads[I].bTaken = TRUE;
-        Pads[I].SavedText = NowText;
-        Pads[I].bSavedShown = bNowShown;
-        Pads[I].Wanted = "-";
+        Pads[I].SavedText = Text;
         Pads[I].Rewrites = 0;
         Pads[I].Reshows = 0;
-        PlanLog("pad " $ Pads[I].Key $ " taken (it read '" $ NowText $ "', " $ (bNowShown ? "shown" : "hidden") $ ")");
     }
-    bNew = Pads[I].Wanted != Id || Pads[I].bWantShown != bShow;
-    bLabel = bNew || (Id != "" && NowText != Pads[I].ReadBack);
-    bVis = bNew || (bNowShown != bShow && Live.bPadInput);
-    if (!bLabel && !bVis)
+    else if (Text != Pads[I].ReadBack)
     {
-        return TRUE;
-    }
-    if (!bNew && bLabel)
-    {
+        Pads[I].SavedText = Text;
         Pads[I].Rewrites++;
-        if (Pads[I].Rewrites == 1)
-        {
-            PlanLog("pad " $ Pads[I].Key $ ": the game wrote '" $ NowText $ "' over ours ('" $ Pads[I].ReadBack
-                $ "'): written again, and its word is what the release gives back");
-        }
-        Pads[I].SavedText = NowText;
     }
-    if (!bNew && bVis)
+    if (Label != "" && Label != Text)
     {
+        SetPadText(PadPanel, Pads[I].Key, Label);
+        Text = Label;
+    }
+    if (bVisible != bShow)
+    {
+        SetPadActive(PadPanel, Pads[I].Key, bShow);
         Pads[I].Reshows++;
-        if (Pads[I].Reshows == 1)
-        {
-            PlanLog("pad " $ Pads[I].Key $ ": the game " $ (bNowShown ? "showed" : "hid") $ " it on the pad's bar: set "
-                $ (bShow ? "shown" : "hidden") $ " again (the label is left as it is)");
-        }
-        Pads[I].bSavedShown = bNowShown;
     }
-    if (Id != "" && bLabel)
+    Pads[I].Wanted = Label;
+    Pads[I].bWantShown = bShow;
+    Pads[I].ReadBack = Text;
+    if (bChanged)
     {
-        SetPadText(Panel, Pads[I].Key, Id);
+        PlanLog("pad " $ Pads[I].Key $ ": " $ (bShow ? Label : "hidden"));
     }
-    if (bVis)
-    {
-        SetPadActive(Panel, Pads[I].Key, bShow);
-    }
-    if (bNew)
-    {
-        Pads[I].Wanted = Id;
-        Pads[I].bWantShown = bShow;
-        Pads[I].ReadBack = Panel.GetVariableString(Clip $ ".TextInput.text");
-        PlanLog("pad " $ Pads[I].Key $ ": " $ (Id != "" ? Id : "(text kept)") $ ", " $ (bShow ? "shown" : "hidden")
-            $ ", reads '" $ Pads[I].ReadBack $ "'");
-    }
-    else
-    {
-        Pads[I].ReadBack = Panel.GetVariableString(Clip $ ".TextInput.text");
-    }
-    return TRUE;
 }
 
 // Pad I back as the game would have it now, only while it still holds what plan mode wrote: Y the game's Scan over an
@@ -1325,7 +1415,6 @@ public function ReleasePad(int I, string Why)
     local Actor Selected;
     local string Clip;
     local string NowText;
-    local bool bNowShown;
 
     if (!Pads[I].bTaken)
     {
@@ -1343,8 +1432,7 @@ public function ReleasePad(int I, string Why)
         return;
     }
     NowText = Panel.GetVariableString(Clip $ ".TextInput.text");
-    bNowShown = Panel.GetVariableBool(Clip $ "._visible");
-    if (Pads[I].Wanted == "-" || NowText != Pads[I].ReadBack || (bNowShown != Pads[I].bWantShown && Live.bPadInput))
+    if (NowText != Pads[I].ReadBack)
     {
         PlanLog("pad " $ Pads[I].Key $ " left as the game wrote it ('" $ NowText $ "', " $ Why $ ")");
         return;
@@ -1365,144 +1453,164 @@ public function ReleasePad(int I, string Why)
     else
     {
         SetPadText(Panel, "A", Pads[I].SavedText);
+        SetPadActive(Panel, "A", Selected != None && !Selected.bHidden && !Selected.bDeleteMe
+            && !Selected.bStatic && !Selected.bTickIsDisabled);
     }
     PlanLog("pad " $ Pads[I].Key $ " given back (" $ Why $ "; " $ Pads[I].Rewrites $ " writes over the game's)");
 }
 
-// ---- the Plan button (design 4.1: Plan Course / Close Planning, the mouse only) ------------------------------------
+// ---- the two side buttons ------------------------------------------------------------------------------------
 
-public function UpdateButton(float DeltaTime)
+public function UpdateButtons(float DeltaTime)
+{
+    local int I;
+    local bool bBrowsing;
+    local bool bVisible;
+    local string Label;
+
+    if (ButtonPanel != Live.MapPanel)
+    {
+        for (I = 0; I < Buttons.Length; I++)
+        {
+            SetButton(I, EPlanButton.PK_None);
+            Buttons[I].Attaches = 0;
+            Buttons[I].RetryAt = 0.0;
+        }
+        ButtonPanel = Live.MapPanel;
+    }
+    bBrowsing = Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked;
+    bVisible = !Live.bPadInput && Live.bPointerLive && Live.bMapSettled && ButtonPanel != None;
+    if (bVisible && (bBrowsing || (Plan == EPlan.PL_Off && Live.PlanBlock == "" && !Live.IsBusy())))
+    {
+        Label = bBrowsing ? CloseWord : PlanWord;
+        if (Live.bPlanShortcut)
+        {
+            Label = Repl(ShortcutPattern, "{0}", Label);
+        }
+        UpdateButton(0, Label, Live.bPlanButtonHover, DeltaTime);
+    }
+    else
+    {
+        HideButton(0, !bVisible);
+    }
+    if (bVisible && bBrowsing && Live.MapLevel > 1)
+    {
+        UpdateButton(1, ZoomWord, Live.bZoomButtonHover, DeltaTime);
+    }
+    else
+    {
+        HideButton(1, TRUE);
+    }
+}
+
+public function UpdateButton(int I, string Label, bool bHover, float DeltaTime)
 {
     local BioSFPanel Panel;
-    local bool bWanted;
 
-    Panel = Live.MapPanel;
-    if (Panel == None)
+    Panel = ButtonPanel;
+    EnsureButton(I, Panel);
+    if (Buttons[I].State == EPlanButton.PK_None)
     {
         return;
     }
-    if (Panel != ButtonPanel)
+    SetButtonLabel(I, Panel, Label);
+    if (bHover && IsButtonShown(I))
     {
-        // A new movie: the old clip went with the old one (no call on it).
-        PlanButton = EPlanButton.PK_None;
-        ButtonLabel = "";
-        ButtonWiden = 1.0;
-        ButtonPanel = Panel;
-        ButtonAttaches = 0;
-        ButtonNextAttach = 0.0;
+        SetButton(I, EPlanButton.PK_Hover);
     }
-    bWanted = !Live.bPadInput && Live.bPointerLive && Live.MapLevel >= 1 && Live.MapLevel <= 3
-        && (Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked
-            || (Plan == EPlan.PL_Off && Live.PlanBlock == "" && !Live.IsBusy()));
-    if (!bWanted || !Live.bMapSettled)
+    else if (Buttons[I].State == EPlanButton.PK_Hover)
     {
-        HideButton(Live.bPadInput || !Live.bMapSettled);
-        return;
+        SetButton(I, EPlanButton.PK_Shrinking);
     }
-    EnsureButton(Panel);
-    if (PlanButton == EPlanButton.PK_None)
+    else if (Buttons[I].State == EPlanButton.PK_Shrinking)
     {
-        return;
-    }
-    SetButtonLabel(Panel, Plan == EPlan.PL_Off ? PlanWord : CloseWord);
-    if (Live.bPlanButtonHover && IsButtonShown())
-    {
-        SetButton(EPlanButton.PK_Hover);
-    }
-    else if (PlanButton == EPlanButton.PK_Hover)
-    {
-        SetButton(EPlanButton.PK_Shrinking);
-    }
-    else if (PlanButton == EPlanButton.PK_Shrinking)
-    {
-        ShrinkTime += DeltaTime;
-        if (ShrinkTime >= ButtonShrinkTime
-            || Panel.GetVariableInt(ButtonPath() $ ".backBtn._currentframe") >= ButtonMouseOffFrame)
+        Buttons[I].ShrinkTime += DeltaTime;
+        if (Buttons[I].ShrinkTime >= ButtonShrinkTime
+            || Panel.GetVariableInt(ButtonPath(I) $ ".backBtn._currentframe") >= ButtonMouseOffFrame)
         {
-            SetButton(EPlanButton.PK_Shown);
+            SetButton(I, EPlanButton.PK_Shown);
         }
     }
     else
     {
-        SetButton(EPlanButton.PK_Shown);
+        SetButton(I, EPlanButton.PK_Shown);
     }
 }
 
-public function string ButtonPath()
+public function string ButtonPath(int I)
 {
-    return "_root." $ ButtonName;
+    return "_root." $ Buttons[I].ClipName;
 }
 
-public function bool IsButtonShown()
+public function bool IsButtonShown(int I)
 {
-    return PlanButton == EPlanButton.PK_Shown || PlanButton == EPlanButton.PK_Hover
-        || PlanButton == EPlanButton.PK_Shrinking;
+    return Buttons[I].State == EPlanButton.PK_Shown || Buttons[I].State == EPlanButton.PK_Hover
+        || Buttons[I].State == EPlanButton.PK_Shrinking;
 }
 
 // The clip in a new movie, after its first try failed at most ButtonAttachTries times, ButtonAttachDelay apart.
-public function EnsureButton(BioSFPanel Panel)
+public function EnsureButton(int I, BioSFPanel Panel)
 {
-    if (PlanButton != EPlanButton.PK_None && !Panel.IsAvailable(ButtonPath()))
+    if (Buttons[I].State != EPlanButton.PK_None && !Panel.IsAvailable(ButtonPath(I)))
     {
-        PlanLog("the Plan button " $ ButtonPath() $ " left the map's movie");
-        PlanButton = EPlanButton.PK_None;
-        ButtonLabel = "";
+        PlanLog("the button " $ ButtonPath(I) $ " left the map's movie");
+        SetButton(I, EPlanButton.PK_None);
     }
-    if (PlanButton != EPlanButton.PK_None || !Panel.bInitialized || ButtonAttaches >= ButtonAttachTries
-        || Live.Director.WorldInfo.RealTimeSeconds < ButtonNextAttach)
+    if (Buttons[I].State != EPlanButton.PK_None || !Panel.bInitialized || Buttons[I].Attaches >= ButtonAttachTries
+        || Live.Director.WorldInfo.RealTimeSeconds < Buttons[I].RetryAt)
     {
         return;
     }
-    ButtonAttaches++;
-    ButtonNextAttach = Live.Director.WorldInfo.RealTimeSeconds + ButtonAttachDelay;
-    SetButton(EPlanButton.PK_Hidden);
+    Buttons[I].Attaches++;
+    Buttons[I].RetryAt = Live.Director.WorldInfo.RealTimeSeconds + ButtonAttachDelay;
+    SetButton(I, EPlanButton.PK_Hidden);
 }
 
-public function HideButton(bool bInstant)
+public function HideButton(int I, bool bInstant)
 {
-    if (PlanButton == EPlanButton.PK_None)
+    if (Buttons[I].State == EPlanButton.PK_None)
     {
         return;
     }
-    SetButton(bInstant ? EPlanButton.PK_Hidden : EPlanButton.PK_FadingOut);
+    SetButton(I, bInstant ? EPlanButton.PK_Hidden : EPlanButton.PK_FadingOut);
 }
 
-// The only writer of PlanButton, with the movie calls of each change (the director's SetEnterButton): every call goes to
+// The only writer of a side button state, with the movie calls of each change (the director's SetEnterButton): every call goes to
 // ButtonPanel, and only while the game still runs it; else the state drops to none with no call.
-public function SetButton(EPlanButton NewState)
+public function SetButton(int I, EPlanButton NewState)
 {
     local BioSFPanel Panel;
     local EPlanButton OldState;
 
-    if (NewState == PlanButton)
+    if (NewState == Buttons[I].State)
     {
         return;
     }
-    OldState = PlanButton;
+    OldState = Buttons[I].State;
     Panel = IsLivePanel(ButtonPanel) ? ButtonPanel : None;
     if (NewState == EPlanButton.PK_None || Panel == None)
     {
-        if (Panel != None && OldState != EPlanButton.PK_Hidden && Panel.IsAvailable(ButtonPath()))
+        if (Panel != None && OldState != EPlanButton.PK_Hidden && Panel.IsAvailable(ButtonPath(I)))
         {
-            Panel.SetClipVisibility(ButtonPath(), FALSE);
+            Panel.SetClipVisibility(ButtonPath(I), FALSE);
         }
-        PlanButton = EPlanButton.PK_None;
-        ButtonLabel = "";
-        ButtonWiden = 1.0;
-        ShrinkTime = 0.0;
+        Buttons[I].State = EPlanButton.PK_None;
+        Buttons[I].Label = "";
+        Buttons[I].Widen = 1.0;
+        Buttons[I].ShrinkTime = 0.0;
         return;
     }
     if (OldState == EPlanButton.PK_None)
     {
-        if (NewState == EPlanButton.PK_Hidden && AttachButton(Panel))
+        if (NewState == EPlanButton.PK_Hidden && AttachButton(I, Panel))
         {
-            PlanButton = EPlanButton.PK_Hidden;
+            Buttons[I].State = EPlanButton.PK_Hidden;
         }
         return;
     }
     if (NewState == EPlanButton.PK_Hidden)
     {
-        Panel.SetClipVisibility(ButtonPath(), FALSE);
+        Panel.SetClipVisibility(ButtonPath(I), FALSE);
     }
     else if (NewState == EPlanButton.PK_FadingOut)
     {
@@ -1510,27 +1618,27 @@ public function SetButton(EPlanButton NewState)
         {
             return;
         }
-        Panel.GotoLabelAndPlay(ButtonPath(), "fadeOut");
+        Panel.GotoLabelAndPlay(ButtonPath(I), "fadeOut");
     }
     else if (NewState == EPlanButton.PK_Shown)
     {
         if (OldState == EPlanButton.PK_Hidden || OldState == EPlanButton.PK_FadingOut)
         {
-            ShowButton(Panel);
+            ShowButton(I, Panel);
         }
         else
         {
-            Panel.GotoLabelAndStop(ButtonPath() $ ".backBtn", "normal");
-            RestoreButtonLabel(Panel);
+            Panel.GotoLabelAndStop(ButtonPath(I) $ ".backBtn", "normal");
+            RestoreButtonLabel(I, Panel);
         }
     }
     else if (NewState == EPlanButton.PK_Hover)
     {
         if (OldState == EPlanButton.PK_Hidden || OldState == EPlanButton.PK_FadingOut)
         {
-            ShowButton(Panel);
+            ShowButton(I, Panel);
         }
-        Panel.GotoLabelAndPlay(ButtonPath() $ ".backBtn", "grow");
+        Panel.GotoLabelAndPlay(ButtonPath(I) $ ".backBtn", "grow");
         if (OldState != EPlanButton.PK_Shrinking && Live.MapHandler != None)
         {
             Live.MapHandler.PlayGuiSoundString(HoverSound);
@@ -1542,139 +1650,137 @@ public function SetButton(EPlanButton NewState)
         {
             return;
         }
-        Panel.GotoLabelAndPlay(ButtonPath() $ ".backBtn", "shrink");
-        ShrinkTime = 0.0;
+        Panel.GotoLabelAndPlay(ButtonPath(I) $ ".backBtn", "shrink");
+        Buttons[I].ShrinkTime = 0.0;
     }
-    PlanButton = NewState;
+    Buttons[I].State = NewState;
 }
 
-// _root.attachMovie(ButtonSymbol, ButtonName, ButtonDepth), as the director's AttachEnterButton.
-public function bool AttachButton(BioSFPanel Panel)
+// _root.attachMovie(ButtonSymbol, Buttons[I].ClipName, Buttons[I].Depth), as the director's AttachEnterButton.
+public function bool AttachButton(int I, BioSFPanel Panel)
 {
     local array<ASParams> Args;
     local string Field;
 
-    if (ButtonName == "")
+    if (Buttons[I].ClipName == "")
     {
         return FALSE;
     }
-    if (Panel.IsAvailable(ButtonPath()))
+    if (Panel.IsAvailable(ButtonPath(I)))
     {
-        Panel.InvokeMethod(ButtonPath() $ ".removeMovieClip");
+        Panel.InvokeMethod(ButtonPath(I) $ ".removeMovieClip");
     }
     Args.Length = 3;
     Args[0].Type = ASParamTypes.ASParam_String;
     Args[0].sVar = ButtonSymbol;
     Args[1].Type = ASParamTypes.ASParam_String;
-    Args[1].sVar = ButtonName;
+    Args[1].sVar = Buttons[I].ClipName;
     Args[2].Type = ASParamTypes.ASParam_Integer;
-    Args[2].nVar = ButtonDepth;
+    Args[2].nVar = Buttons[I].Depth;
     Panel.InvokeMethodArgs("_root.attachMovie", Args);
-    if (!Panel.IsAvailable(ButtonPath()) || Panel.GetVariableString(ButtonPath() $ "._name") != ButtonName)
+    if (!Panel.IsAvailable(ButtonPath(I)) || Panel.GetVariableString(ButtonPath(I) $ "._name") != Buttons[I].ClipName)
     {
-        if (Panel.IsAvailable(ButtonPath()))
+        if (Panel.IsAvailable(ButtonPath(I)))
         {
-            Panel.InvokeMethod(ButtonPath() $ ".removeMovieClip");
+            Panel.InvokeMethod(ButtonPath(I) $ ".removeMovieClip");
         }
-        if (ButtonAttaches >= ButtonAttachTries)
+        if (Buttons[I].Attaches >= ButtonAttachTries)
         {
-            PlanLog("_root.attachMovie(" $ ButtonSymbol $ ", " $ ButtonName $ ", " $ ButtonDepth $ ") made no clip in "
-                $ ButtonAttaches $ " tries: no Plan button in this map");
+            PlanLog("_root.attachMovie(" $ ButtonSymbol $ ", " $ Buttons[I].ClipName $ ", " $ Buttons[I].Depth $ ") made no clip in "
+                $ Buttons[I].Attaches $ " tries: no button in this map");
         }
         return FALSE;
     }
-    Panel.SetClipVisibility(ButtonPath(), FALSE);
-    Field = ButtonPath() $ ".backBtn.buttonText.text";
-    FieldScale = Panel.GetVariableFloat(Field $ "._xscale");
-    FieldMid = Panel.GetVariableFloat(Field $ "._x") + Panel.GetVariableFloat(Field $ "._width") / 2.0;
-    if (FieldScale <= 0.0 || FieldMid <= 0.0)
+    Panel.SetClipVisibility(ButtonPath(I), FALSE);
+    Field = ButtonPath(I) $ ".backBtn.buttonText.text";
+    Buttons[I].FieldScale = Panel.GetVariableFloat(Field $ "._xscale");
+    Buttons[I].FieldMid = Panel.GetVariableFloat(Field $ "._x") + Panel.GetVariableFloat(Field $ "._width") / 2.0;
+    if (Buttons[I].FieldScale <= 0.0 || Buttons[I].FieldMid <= 0.0)
     {
-        FieldScale = ButtonFieldScale;
-        FieldMid = ButtonFieldMid;
+        Buttons[I].FieldScale = ButtonFieldScale;
+        Buttons[I].FieldMid = ButtonFieldMid;
     }
     Panel.SetVariableString(Field $ ".autoSize", "center");
-    ButtonLabel = "";
-    ButtonWiden = 1.0;
-    PlaceButton(Panel);
-    PlanLog("the Plan button " $ ButtonPath() $ " attached at depth " $ ButtonDepth $ ", centre " $ PlanButtonCentreX
+    Buttons[I].Label = "";
+    Buttons[I].Widen = 1.0;
+    PlaceButton(I, Panel);
+    PlanLog("the button " $ ButtonPath(I) $ " attached at depth " $ Buttons[I].Depth $ ", centre " $ Buttons[I].CentreX
         $ ", " $ PlanButtonY);
     return TRUE;
 }
 
-public function ShowButton(BioSFPanel Panel)
+public function ShowButton(int I, BioSFPanel Panel)
 {
-    PlaceButton(Panel);
-    Panel.SetClipVisibility(ButtonPath(), TRUE);
-    Panel.GotoLabelAndStop(ButtonPath() $ ".backBtn", "normal");
-    RestoreButtonLabel(Panel);
-    Panel.GotoLabelAndPlay(ButtonPath(), "fadeIn");
+    PlaceButton(I, Panel);
+    Panel.SetClipVisibility(ButtonPath(I), TRUE);
+    Panel.GotoLabelAndStop(ButtonPath(I) $ ".backBtn", "normal");
+    RestoreButtonLabel(I, Panel);
+    Panel.GotoLabelAndPlay(ButtonPath(I), "fadeIn");
 }
 
-public function PlaceButton(BioSFPanel Panel)
+public function PlaceButton(int I, BioSFPanel Panel)
 {
-    Panel.SetVariableFloat(ButtonPath() $ "._xscale", 100.0 * ButtonWiden);
-    Panel.SetVariableFloat(ButtonPath() $ "._yscale", ButtonYScale);
-    Panel.SetClipLocation(ButtonPath(), ButtonX(), PlanButtonY);
+    Panel.SetVariableFloat(ButtonPath(I) $ "._xscale", 100.0 * Buttons[I].Widen);
+    Panel.SetVariableFloat(ButtonPath(I) $ "._yscale", ButtonYScale);
+    Panel.SetClipLocation(ButtonPath(I), ButtonX(I), PlanButtonY);
 }
 
 // The clip's x: its origin is the art's right edge.
-public function float ButtonX()
+public function float ButtonX(int I)
 {
-    return PlanButtonCentreX - ButtonWiden * (ButtonArtLeft + ButtonArtWidth / 2.0);
+    return Buttons[I].CentreX - Buttons[I].Widen * (ButtonArtLeft + ButtonArtWidth / 2.0);
 }
 
-public function SetButtonLabel(BioSFPanel Panel, string Label)
+public function SetButtonLabel(int I, BioSFPanel Panel, string Label)
 {
-    if (Label != ButtonLabel && PlanButton != EPlanButton.PK_None)
+    if (Label != Buttons[I].Label && Buttons[I].State != EPlanButton.PK_None)
     {
-        LayoutButtonLabel(Panel, Label);
+        LayoutButtonLabel(I, Panel, Label);
     }
 }
 
 // As the director's LayoutEnterLabel: plain text, autoSize, a long word widens the art up to ButtonMaxWiden.
-public function LayoutButtonLabel(BioSFPanel Panel, string Label)
+public function LayoutButtonLabel(int I, BioSFPanel Panel, string Label)
 {
     local string Field;
     local float Width;
     local float Widen;
+    local float Fit;
 
-    Field = ButtonPath() $ ".backBtn.buttonText.text";
+    Field = ButtonPath(I) $ ".backBtn.buttonText.text";
     Panel.SetVariableString(Field $ ".text", Label);
-    Width = Panel.GetVariableFloat(Field $ ".textWidth") * FieldScale / 100.0;
-    Widen = 1.0;
-    if (ButtonLabelRoom > 0.0)
+    Width = Panel.GetVariableFloat(Field $ ".textWidth") * Buttons[I].FieldScale / 100.0;
+    Fit = ButtonLabelRoom > 0.0 ? FMax(Width / ButtonLabelRoom, 1.0) : 1.0;
+    Widen = FMin(Fit, FMax(ButtonMaxWiden, 1.0));
+    Panel.SetVariableFloat(Field $ "._xscale", Buttons[I].FieldScale / Fit);
+    Panel.SetVariableFloat(Field $ "._x", Buttons[I].FieldMid - Panel.GetVariableFloat(Field $ "._width") / 2.0);
+    Buttons[I].Label = Label;
+    if (Widen != Buttons[I].Widen)
     {
-        Widen = FClamp(Width / ButtonLabelRoom, 1.0, FMax(ButtonMaxWiden, 1.0));
-    }
-    Panel.SetVariableFloat(Field $ "._xscale", FieldScale / Widen);
-    Panel.SetVariableFloat(Field $ "._x", FieldMid - Panel.GetVariableFloat(Field $ "._width") / 2.0);
-    ButtonLabel = Label;
-    if (Widen != ButtonWiden)
-    {
-        PlanLog("the Plan button: '" $ Label $ "' is " $ Width $ " units wide, art widened " $ Widen $ " times");
-        ButtonWiden = Widen;
-        PlaceButton(Panel);
+        PlanLog(ButtonPath(I) $ ": '" $ Label $ "' is " $ Width $ " units wide, art widened " $ Widen $ " times");
+        Buttons[I].Widen = Widen;
+        PlaceButton(I, Panel);
     }
 }
 
-public function RestoreButtonLabel(BioSFPanel Panel)
+public function RestoreButtonLabel(int I, BioSFPanel Panel)
 {
-    if (ButtonLabel != "" && Panel.GetVariableString(ButtonPath() $ ".backBtn.buttonText.text.text") != ButtonLabel)
+    if (Buttons[I].Label != "" && Panel.GetVariableString(ButtonPath(I) $ ".backBtn.buttonText.text.text") != Buttons[I].Label)
     {
-        LayoutButtonLabel(Panel, ButtonLabel);
+        LayoutButtonLabel(I, Panel, Buttons[I].Label);
     }
 }
 
 // The art in stage units while it is drawn (the director's arrow tests it every frame).
-public function bool ButtonRect(out float Left, out float Top, out float Width, out float Height)
+public function bool ButtonRect(int I, out float Left, out float Top, out float Width, out float Height)
 {
-    if (!IsButtonShown())
+    if (I < 0 || I >= Buttons.Length || !IsButtonShown(I))
     {
         return FALSE;
     }
-    Left = ButtonX() + ButtonWiden * ButtonArtLeft;
+    Left = ButtonX(I) + Buttons[I].Widen * ButtonArtLeft;
     Top = PlanButtonY + ButtonYScale / 100.0 * ButtonArtTop;
-    Width = ButtonWiden * ButtonArtWidth;
+    Width = Buttons[I].Widen * ButtonArtWidth;
     Height = ButtonYScale / 100.0 * ButtonArtHeight;
     return TRUE;
 }
@@ -1843,6 +1949,7 @@ public function ApplyClip(BioSFPanel Panel, int I, int Frame, string Text)
     local string Path;
     local string Field;
     local int Banner;
+    local float TextWidth;
 
     Path = ClipPath(I);
     Field = Path $ ".PlanetTextSub";
@@ -1856,7 +1963,13 @@ public function ApplyClip(BioSFPanel Panel, int I, int Frame, string Text)
     Panel.SetClipVisibility(Field, TRUE);
     Panel.SetVariableString(Field $ ".text", Text);
     Panel.SetVariableString(Field $ ".autoSize", "left");
-    Banner = Max(1, int((Panel.GetVariableFloat(Field $ "._width") - 156.0) / 64.0 + 1.0));
+    Panel.SetVariableFloat(Field $ "._xscale", 100.0);
+    TextWidth = Panel.GetVariableFloat(Field $ "._width");
+    if (TextWidth > 476.0)
+    {
+        Panel.SetVariableFloat(Field $ "._xscale", 100.0 * 476.0 / TextWidth);
+    }
+    Banner = Clamp(int((TextWidth - 156.0) / 64.0 + 1.0), 1, 5);
     if (Frame == 3)
     {
         Panel.SetClipVisibility(Path $ ".PlanetNameBackGround", FALSE);
@@ -1930,34 +2043,6 @@ public function bool ToStage(Canvas C, Vector World, out float X, out float Y)
     return ((World - ViewLocation) Dot Vector(ViewRotation)) > 0.0;
 }
 
-// The map's banner clip that shows Host on the stage now (the relay's MainNativeBanner), -1 for none.
-public function int NativeBanner(BioSFPanel Panel, Actor Host)
-{
-    local string Path;
-    local int Main;
-    local int K;
-
-    Main = -1;
-    if (Live.MapCam == None)
-    {
-        return -1;
-    }
-    for (K = 0; K < Live.MapCam.m_pScaleformObjects.Length; K++)
-    {
-        Path = "_root.PlanetName" $ K;
-        if (Live.MapCam.m_pScaleformObjects[K] != Host || !Panel.IsAvailable(Path)
-            || !Panel.GetVariableBool(Path $ "._visible") || Abs(Panel.GetVariableFloat(Path $ "._x")) >= OffStage)
-        {
-            continue;
-        }
-        if (Main < 0)
-        {
-            Main = K;
-        }
-    }
-    return Main;
-}
-
 // Drawn every frame while the map draws (the director's DrawMap): the mark's banner and travel time, the trip's time
 // left, the route preview.
 public function DrawMap(Canvas C)
@@ -1974,11 +2059,87 @@ public function DrawMap(Canvas C)
     {
         return;
     }
+    UpdatePads();
     BindClips(Panel);
-    PlaceMark(C, Panel);
+    PlaceHint(Panel);
+    PlaceMark(Panel);
     PlaceTimeLeft(C, Panel);
+    DotsDrawn = 0;
+    if (C.SizeX <= 0 || C.SizeY <= 0)
+    {
+        return;
+    }
     DrawDots(C);
     DrawRouteLinks(C);
+}
+
+// A short instruction below the map title, in the same blue strip as mission
+// text. The estimate beside the destination takes over once the route is known.
+public function PlaceHint(BioSFPanel Panel)
+{
+    local string Line;
+    local string Notice;
+
+    if (Live.bMapSettled && (Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked))
+    {
+        if (Live.MapLevel == 1)
+        {
+            Line = ClusterHint;
+        }
+        else if (Live.MapLevel == 2)
+        {
+            Line = SystemHint;
+        }
+        else if (Plan == EPlan.PL_Browsing)
+        {
+            Line = Live.bPadInput ? DestinationHint : PointerHint;
+            if (Live.TravelLock != "")
+            {
+                Notice = LockedWord;
+            }
+            else if (Live.MapCam != None && Live.MapCam.m_pSelectedObject != None && Live.MapCam.m_pSelectedObject.bHidden)
+            {
+                Notice = ScanFirstWord;
+            }
+            else
+            {
+                Notice = FocusNotice;
+            }
+        }
+    }
+    PlaceHintLine(Panel, 4, Line, 135.0);
+    PlaceHintLine(Panel, 5, Notice, 156.0);
+}
+
+public function PlaceHintLine(BioSFPanel Panel, int I, string Line, float Y)
+{
+    if (Line == "")
+    {
+        HideClip(I);
+        return;
+    }
+    WantClip(I, BoxFrame, Line);
+    if (Clips[I].State == EViewClip.VC_Hidden || (Clips[I].State == EViewClip.VC_Shown && Clips[I].LastY != Y))
+    {
+        // Frame 3 draws its text 84 units right and 34 up from the clip origin.
+        Panel.SetClipLocation(ClipPath(I), -4.0, Y);
+        Clips[I].LastY = Y;
+        SetClip(I, EViewClip.VC_Shown);
+    }
+}
+
+// Near the eye plane Project can return an infinite or undefined coordinate.
+// Require both coordinates in range before computing distances. Leave one screen
+// of margin to draw paths that cross the edges of the view.
+public function bool NearScreen(Canvas C, Vector P)
+{
+    return P.X > -float(C.SizeX) && P.X < 2.0 * float(C.SizeX)
+        && P.Y > -float(C.SizeY) && P.Y < 2.0 * float(C.SizeY);
+}
+
+public function bool OnScreen(Canvas C, float X, float Y)
+{
+    return X >= 0.0 && X <= float(C.SizeX) && Y >= 0.0 && Y <= float(C.SizeY);
 }
 
 // The same bow and time as the ship. Use the actual actors so map mods can move them.
@@ -2036,10 +2197,14 @@ public function DrawRouteLinks(Canvas C)
         D.Z = 0.0;
         P = C.Project(A.Location);
         Q = C.Project(B.Location);
+        if (!NearScreen(C, P) || !NearScreen(C, Q))
+        {
+            continue;
+        }
         N = Clamp(Round(VSize2D(Q - P) / Space), 4, 240);
         Remaining = bFlying ? Live.Smooth(Live.LegFraction()) : 0.0;
         S = (Live.Director.WorldInfo.RealTimeSeconds * DotDrift * Px) % Space / Space;
-        for (I = 0; I < N; I++)
+        for (I = 0; I < N && DotsDrawn < FrameDotLimit; I++)
         {
             F = (float(I) + S) / float(N);
             if (F < FMax(Remaining, 0.06) || F > 0.94)
@@ -2060,7 +2225,10 @@ public function DrawRouteLinks(Canvas C)
             {
                 P = C.Project(Live.TransitAt);
                 Q = C.Project(W);
-                DrawLocator(C, P, Q - P, Px);
+                if (NearScreen(C, Q))
+                {
+                    DrawLocator(C, P, Q - P, Px);
+                }
             }
         }
     }
@@ -2083,7 +2251,7 @@ public function DrawLocator(Canvas C, Vector Centre, Vector Forward, float Px)
     local Color Ink;
 
     Forward.Z = 0.0;
-    if (VSize2D(Forward) < 0.01 || Centre.X < 0.0 || Centre.X > C.SizeX || Centre.Y < 0.0 || Centre.Y > C.SizeY)
+    if (!OnScreen(C, Centre.X, Centre.Y) || !(VSize2D(Forward) >= 0.01))
     {
         return;
     }
@@ -2114,37 +2282,13 @@ public function DrawLocator(Canvas C, Vector Centre, Vector Forward, float Px)
     }
 }
 
-public function DrawJumpCount(BioSFPanel Panel, float X, float Y)
+// Keep the route together under the title. Planet-name banners may already
+// carry mission names, and a route can cross those banners on its way in.
+// While looking at the links leave the first line for the navigation hint.
+public function PlaceMark(BioSFPanel Panel)
 {
     local GalaxyMapNormandyCourse Route;
-
-    Route = GalaxyMapNormandyCourse(Live.Plan);
-    if (Route == None || !Route.IsReady() || Route.JumpCount == 0)
-    {
-        HideClip(3);
-        return;
-    }
-    WantClip(3, BoxFrame, Repl(JumpPattern, "{0}", string(Route.JumpCount)));
-    if (Clips[3].State != EViewClip.VC_None && Clips[3].Frame != 0)
-    {
-        Panel.SetClipLocation(ClipPath(3), float(int(X)), float(int(Y + 35.0 * ClipScale / 100.0)));
-        SetClip(3, EViewClip.VC_Shown);
-    }
-}
-
-// The travel time box under the mark's own banner when the map draws one, else under an orange banner of ours with the
-// mark's name (design 4.7). Hidden while the map zooms or pauses, and while nothing is to say (the route still builds).
-public function PlaceMark(Canvas C, BioSFPanel Panel)
-{
-    local string Path;
-    local float X;
     local float Y;
-    local float XS;
-    local float YS;
-    local int K;
-    local int Frame;
-    local bool bLocal;
-    local Vector Marker;
 
     bEtaDrawn = FALSE;
     if (Plan != EPlan.PL_Marked || EtaText == "" || !Live.bMapSettled)
@@ -2154,88 +2298,28 @@ public function PlaceMark(Canvas C, BioSFPanel Panel)
         HideClip(3);
         return;
     }
-    bLocal = Live.Navigation.AtSystem(MarkWorld) && MarkActor != None && !MarkActor.bDeleteMe;
-    if (bLocal)
+    Y = Live.MapLevel == 3 ? 135.0 : 166.0;
+    if (MarkName != "")
     {
-        Marker = MarkActor.Location;
-        if (MarkWorld % 100 == 0)
-        {
-            Marker = Live.MapCam.m_pCenterObject.Location;
-            if (bMarkRelay)
-            {
-                Marker += Live.PreviewOffset;
-            }
-        }
-    }
-    K = bLocal && MarkWorld % 100 != 0 ? NativeBanner(Panel, MarkActor) : -1;
-    // The relay already draws its own inverted name banner. Stack the two travel lines
-    // under that label as for a planet, without drawing a second name on top of it.
-    if (bLocal && bMarkRelay && Panel.IsAvailable("_root.gmnRelayTag")
-        && Panel.GetVariableBool("_root.gmnRelayTag._visible"))
-    {
-        Path = "_root.gmnRelayTag";
-    }
-    else if (K >= 0)
-    {
-        Path = "_root.PlanetName" $ K;
-    }
-    if (Path != "")
-    {
-        HideClip(0);
-        X = Panel.GetVariableFloat(Path $ "._x");
-        Y = Panel.GetVariableFloat(Path $ "._y");
-        XS = Panel.GetVariableFloat(Path $ "._xscale");
-        YS = Panel.GetVariableFloat(Path $ "._yscale");
-        Frame = Clamp(Panel.GetVariableInt(Path $ "._currentframe"), 1, SubOffsets.Length);
-        X += SubOffsets[Frame - 1].X * XS / 100.0;
-        Y += SubOffsets[Frame - 1].Y * Abs(YS) / 100.0;
-        if (YS < 0.0)
-        {
-            // The inverted relay banner places the text field 18 units lower
-            // than a regular planet label at 100 percent scale.
-            Y += (FlipDrop + (bMarkRelay ? 18.0 : 0.0)) * Abs(YS) / 100.0;
-        }
+        PlaceHintLine(Panel, 0, Repl(RoutePattern, "{0}", MarkName), Y);
+        Y += 21.0;
     }
     else
     {
-        if (!bLocal || (Live.MapCam.m_pSelectedObject != None && !OnMark(Live.MapCam.m_pSelectedObject))
-            || !ToStage(C, Marker, X, Y) || X < 40.0 || X > StageWidth - 250.0
-            || Y < 70.0 || Y > StageHeight - 140.0)
-        {
-            // Mark may be outside the window, or in a different cluster while reviewing the path.
-            // Leave room for the game labels along the right side of the galaxy.
-            X = 43.0;
-            Y = StageHeight - 144.0;
-        }
-        X = float(int(X));
-        Y = float(int(Y));
-        if (MarkName != "")
-        {
-            WantClip(0, NameFrame, MarkName);
-            if (Clips[0].State != EViewClip.VC_None && Clips[0].Frame != 0)
-            {
-                Panel.SetClipLocation(ClipPath(0), X, Y);
-                SetClip(0, EViewClip.VC_Shown);
-                X += SubOffsets[NameFrame - 1].X * ClipScale / 100.0;
-                Y += SubOffsets[NameFrame - 1].Y * ClipScale / 100.0;
-            }
-        }
-        else
-        {
-            HideClip(0);
-        }
+        HideClip(0);
     }
-    X = FClamp(X, 16.0, StageWidth - 244.0);
-    Y = FClamp(Y, 30.0, StageHeight - 119.0);
-    DrawJumpCount(Panel, X, Y);
-    WantClip(1, BoxFrame, EtaText);
-    if (Clips[1].State == EViewClip.VC_None || Clips[1].Frame == 0)
+    PlaceHintLine(Panel, 1, EtaText, Y);
+    bEtaDrawn = Clips[1].State == EViewClip.VC_Shown && Live.TravelLock == ""
+        && Live.Plan != None && Live.Plan.IsReady();
+    Route = GalaxyMapNormandyCourse(Live.Plan);
+    if (bEtaDrawn && Route != None && Route.JumpCount > 0)
     {
-        return;
+        PlaceHintLine(Panel, 3, Repl(JumpPattern, "{0}", string(Route.JumpCount)), Y + 21.0);
     }
-    Panel.SetClipLocation(ClipPath(1), float(int(X)), float(int(Y)));
-    SetClip(1, EViewClip.VC_Shown);
-    bEtaDrawn = Clips[1].State == EViewClip.VC_Shown;
+    else
+    {
+        HideClip(3);
+    }
 }
 
 // A single-system trip briefly shows the clock beside the ship. Longer routes
@@ -2326,14 +2410,14 @@ public function DrawDots(Canvas C)
     local float Spacing;
     local float Size;
     local float Next;
-    local float Run;
     local float L;
     local float T;
-    local bool bBack;
-    local bool bPrevBack;
+    local bool bPrevious;
+    local int Used;
+    local int Count;
     local int I;
+    local int J;
 
-    DotsDrawn = 0;
     if (Plan != EPlan.PL_Marked || DotRoute == None || DotRoute != Live.Plan || DotPoints.Length < 2 || !MapSettled()
         || !Live.Navigation.AtSystem(MarkWorld)
         || Live.MapCam.m_pCenterObject == None)
@@ -2356,8 +2440,7 @@ public function DrawDots(Canvas C)
     Size = FMax(1.0, float(Round(DotSize * Px)));
     // The first dot DotDrift pixels a second further along the line, so the dots flow from the ship to the mark.
     Next = (Live.Director.WorldInfo.RealTimeSeconds * DotDrift * Px) % Spacing;
-    Run = 0.0;
-    for (I = 0; I < DotPoints.Length; I++)
+    for (I = 0; I < DotPoints.Length && Used < FrameDotLimit; I++)
     {
         World = Centre;
         World.X += DotPoints[I].X;
@@ -2366,27 +2449,41 @@ public function DrawDots(Canvas C)
         {
             World.Z = Centre.Z - (AxisZ.X * DotPoints[I].X + AxisZ.Y * DotPoints[I].Y) / AxisZ.Z;
         }
-        bBack = ((World - ViewLocation) Dot ViewDir) <= 0.0;
-        B = C.Project(World);
-        if (I > 0 && !bBack && !bPrevBack)
+        if (((World - ViewLocation) Dot ViewDir) <= 0.0)
         {
-            L = Sqrt((B.X - A.X) * (B.X - A.X) + (B.Y - A.Y) * (B.Y - A.Y));
-            while (Next <= Run + L)
+            bPrevious = FALSE;
+            continue;
+        }
+        B = C.Project(World);
+        if (!NearScreen(C, B))
+        {
+            bPrevious = FALSE;
+            continue;
+        }
+        if (bPrevious)
+        {
+            // Only carry the distance to the next dot. A running total in pixels
+            // can grow so large that adding Spacing never changes it. Bound the
+            // work with an integer count even for hidden or off-screen samples.
+            L = VSize2D(B - A);
+            if (L > 0.0 && Next <= L)
             {
-                T = L > 0.0 ? (Next - Run) / L : 0.0;
-                if (DotHidden[I - 1] == 0 || DotHidden[I] == 0)
+                Count = Min(FrameDotLimit - Used, 1 + int((L - Next) / Spacing));
+                for (J = 0; J < Count; J++)
                 {
+                    T = (Next + float(J) * Spacing) / L;
                     if ((T < 0.5 ? DotHidden[I - 1] : DotHidden[I]) == 0)
                     {
                         DrawDot(C, A.X + (B.X - A.X) * T, A.Y + (B.Y - A.Y) * T, Size);
                     }
                 }
-                Next += Spacing;
+                Used += Count;
+                Next += float(Count) * Spacing;
             }
-            Run += L;
+            Next = FMax(0.0, Next - L);
         }
         A = B;
-        bPrevBack = bBack;
+        bPrevious = TRUE;
     }
 }
 
@@ -2397,7 +2494,7 @@ public function DrawDot(Canvas C, float X, float Y, float Size)
     local float Row;
     local float Inset;
 
-    if (X < 0.0 || Y < 0.0 || X > float(C.SizeX) || Y > float(C.SizeY))
+    if (!OnScreen(C, X, Y) || !(Size >= 1.0 && Size <= 32.0) || DotsDrawn >= FrameDotLimit)
     {
         return;
     }
@@ -2428,7 +2525,7 @@ public function string Debug(int Command, int World)
             Toggle("live_call LiveDebugPlanToggle");
             break;
         case 15:
-            MarkOrConfirm(World, "live_call LiveDebugMark");
+            DebugMark(World, "live_call LiveDebugMark");
             break;
         case 16:
             Back("live_call LiveDebugPlanBack");
@@ -2454,8 +2551,8 @@ public function string StatusText()
             $ " s, may set course " $ CanConfirm();
     }
     S = S $ "; plan mode " $ (Live.PlanBlock == "" ? "can open" : ("blocked: " $ Live.PlanBlock)) $ "; button "
-        $ string(GetEnum(Enum'EPlanButton', PlanButton)) $ " '" $ ButtonLabel $ "'; pads Y " $ PadText(0) $ ", A "
-        $ PadText(1) $ " (checks left " $ PadChecks $ "); dots " $ DotPoints.Length $ " points, " $ DotsDrawn $ " drawn";
+        $ string(GetEnum(Enum'EPlanButton', Buttons[0].State)) $ " '" $ Buttons[0].Label $ "'; pads Y " $ PadText(0) $ ", A "
+        $ PadText(1) $ "; dots " $ DotPoints.Length $ " points, " $ DotsDrawn $ " drawn";
     return S;
 }
 
@@ -2471,17 +2568,14 @@ public function string PadText(int I)
 
 defaultproperties
 {
-    Clips = ({Name = "gmnPlanName", Depth = 1042200}, {Name = "gmnPlanEta", Depth = 1042201}, {Name = "gmnTripLeft", Depth = 1042202}, {Name = "gmnJumpCount", Depth = 1042203})
+    Clips = ({Name = "gmnPlanName", Depth = 1042200}, {Name = "gmnPlanEta", Depth = 1042201}, {Name = "gmnTripLeft", Depth = 1042202}, {Name = "gmnJumpCount", Depth = 1042203}, {Name = "gmnDestinationHint", Depth = 1042204}, {Name = "gmnDestinationNotice", Depth = 1042205})
     Pads = ({Key = "Y"}, {Key = "A"})
-    PadCheckTicks = 3
-    PadRewriteMax = 12
     ConfirmDelay = 0.5
+    PreviewDelay = 0.25
     EtaRound = 5.0
-    PlanButtonCentreX = 390.0
+    Buttons = ({ClipName = "gmnPlan", Depth = 999001, CentreX = 390.0}, {ClipName = "gmnZoom", Depth = 999002, CentreX = 890.0})
     PlanButtonY = 655.1
     ButtonSymbol = "backAnim"
-    ButtonName = "gmnPlan"
-    ButtonDepth = 999001
     ButtonArtLeft = -188.0
     ButtonArtTop = 1.2
     ButtonArtWidth = 187.8
@@ -2497,15 +2591,11 @@ defaultproperties
     ButtonAttachDelay = 1.0
     HoverSound = "PCMouseHover"
     ClipScale = 60.0
-    SubOffsets = ({X = 0.0, Y = 0.0}, {X = 0.0, Y = 0.0}, {X = 0.0, Y = 35.0}, {X = -33.0, Y = 46.0}, {X = -33.0, Y = 46.0})
     StageWidth = 1280.0
     StageHeight = 720.0
-    OffStage = 100000.0
     ClipAttachTries = 3
     ClipAttachDelay = 1.0
-    NameFrame = 5
     BoxFrame = 3
-    FlipDrop = 41.3
     LeftOffsetX = -20.0
     LeftOffsetY = 28.0
     BracketRadius = 34.0
@@ -2518,13 +2608,10 @@ defaultproperties
     DotSample = 2.0
     DotMax = 600
     DotColor = {R = 255, G = 140, B = 30, A = 204}
-    PadPlanId = "$74220038"
-    PadCloseId = "$74220039"
-    PadCourseId = "$74220040"
     PadScanId = "$136916"
-    EnglishPlan = "Plan Course"
-    EnglishClose = "Close Planning"
-    EnglishCourse = "Set Course"
+    EnglishPlan = "Destinations"
+    EnglishClose = "Fly Manually"
+    EnglishCourse = "Travel"
     EnglishTravel = "Travel time {0}"
     EnglishLeft = "Time left {0}"
     EnglishClock = "{0}:{1}"
