@@ -15,7 +15,9 @@ through the host system. Only the destination runs the normal arrival, even with
 
 The Normandy now comes around the ring end of each mass relay and flies alongside the arms
 before every live jump. The system view follows the ship to the tips. The turn and the burst
-of speed into the tunnel take five seconds in total. Setting a course to the relay itself still parks the ship beside it.
+of speed into the tunnel take five seconds in total. Setting a course to the relay itself
+still parks the ship beside it. When a flight between systems leads into a relay approach,
+the cockpit now shows the relay at its proper size and angle as the tunnel opens.
 
 The matching cockpit build plays the original stereo relay sound during a live jump.
 It follows the ship across the map and cockpit views and resumes after a hold.

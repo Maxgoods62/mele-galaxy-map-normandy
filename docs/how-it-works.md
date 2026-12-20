@@ -51,7 +51,7 @@ director. This saved 23,086 bytes while keeping the original source and compiler
 
 The classes that do the work load with the Normandy's levels, in `GalaxyMapNormandy_NOR10`: the mission lines' class
 and table (89,306 bytes with the copies of their bases), the mass relay's class (52,917 bytes with its bases' copies)
-and live travel's classes (379,118 bytes). At its first tick the director finds each by its path in that package and
+and live travel's classes (379,674 bytes). At its first tick the director finds each by its path in that package and
 holds the class for the rest of its life. A class it cannot find leaves that part out (a `-> ML_Missing`,
 `-> RL_Missing` or `-> LK_Missing` line): no mission lines, the game's own relay travel, or no live travel. The relay
 class moved there from the startup package on 2026-12-09, which took it out of the boot set.
@@ -247,10 +247,14 @@ even if rounding would otherwise give them the same fraction.
 
 With a compatible Better Normandy Cockpit, the hidden `GalaxyMapNormandyRelayPoint` actor holds the
 current relay offset in its location. Its velocity contains the system code, a presence flag and an
-update time. During a launch approach its acceleration gives the direction from the ring towards
-the tips. The length of that vector is the relay size setting as a factor. At all other times the
-vector is zero. A measured open-map position takes priority over the computed one. The marker has no
-mesh or collision. The two existing flight markers carry the ship pose and its subject. The pose
+update time. On a launch approach its acceleration points from the rings towards the tips.
+Its length is the relay size setting as a factor. When the drive leads straight into a launch
+approach, the map supplies that same vector as soon as the destination system takes over under
+cover of the tunnel. It stays zero on a planned stop at a relay. In that case the subject marker
+supplies the hub position and the parked heading as the drive ends. A measured open-map
+position takes priority over the computed one. The marker has no mesh or collision.
+
+The two existing flight markers carry the ship pose and its subject. The pose
 marker holds the serial. The subject marker holds the same writer and the time of the frame, the
 fraction where the relay begins charging and the heading one second ahead. The receiver reads these
 values in the later tick group. Only the plot fields go into a save.

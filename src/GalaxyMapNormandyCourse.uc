@@ -1530,6 +1530,14 @@ public function bool RelaySubject(int I, int World, float Fraction, out Vector P
         H = World == Legs[I].FromCode ? F.StartDir : F.FinishDir;
         return TRUE;
     }
+    // A same-cluster drive can also end at a berth. Show its final bearing
+    // during the reveal, without moving the start of the actual stop.
+    if (bRelayGoal && I + 2 == Legs.Length && Legs[I].Kind == 3 && World == Legs[I].ToCode)
+    {
+        P = Spans[I + 1].Relay;
+        H = Spans[I + 1].FinishDir;
+        return TRUE;
+    }
     if (bRelayGoal && I == Legs.Length - 1)
     {
         P = F.Relay;

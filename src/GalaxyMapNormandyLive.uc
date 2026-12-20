@@ -3003,12 +3003,15 @@ public function UpdateRelayMarker()
     {
         RelayMarker.SetLocation(ChartSpot);
     }
-    // A nonzero vector points from the rings to the tips, with the
-    // length of the map size setting. Older cockpit builds ignore it.
+    // Publish the next approach's arm direction and scale as soon as the
+    // drive crosses into its system. The cockpit sees the last 1.4 seconds
+    // of the drive. Waiting for leg 8 would resize the relay in plain sight.
     C = GalaxyMapNormandyCourse(Trip);
     RelayMarker.Acceleration = vect(0,0,0);
     if (C != None && Flying() && Leg >= 0 && Leg < C.Spans.Length
-        && (C.Spans[Leg].Grab > 0.0 || (C.IsJump(Leg) && Code == C.Legs[Leg].FromCode)))
+        && (C.Spans[Leg].Grab > 0.0 || (C.IsJump(Leg) && Code == C.Legs[Leg].FromCode)
+            || (C.Legs[Leg].Kind == 3 && Code == C.Legs[Leg].ToCode
+                && Leg + 1 < C.Legs.Length && C.Legs[Leg + 1].Kind == 8)))
     {
         RelayMarker.Acceleration = C.RunAxis;
     }
