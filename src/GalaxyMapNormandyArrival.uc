@@ -4,10 +4,10 @@ Class GalaxyMapNormandyArrival extends Object;
 // carries that obligation, even over a load where the game has already copied 13 into 45.
 enum ECourseArrival
 {
-    CA_Off,
-    CA_Pending,
-    CA_System,
-    CA_Cluster
+    GCA_Off,
+    GCA_Pending,
+    GCA_System,
+    GCA_Cluster
 };
 
 struct ArrivalLink
@@ -31,12 +31,12 @@ var transient int OldView;
 
 public function bool Pending()
 {
-    return Stage != ECourseArrival.CA_Off;
+    return Stage != ECourseArrival.GCA_Off;
 }
 
 public function bool Holding()
 {
-    return Stage == ECourseArrival.CA_System || Stage == ECourseArrival.CA_Cluster;
+    return Stage == ECourseArrival.GCA_System || Stage == ECourseArrival.GCA_Cluster;
 }
 
 public function SetStage(ECourseArrival Next, string Why)
@@ -47,11 +47,11 @@ public function SetStage(ECourseArrival Next, string Why)
     }
     Live.LiveLog("arrival " $ GetEnum(Enum'ECourseArrival', Stage) $ " -> " $ GetEnum(Enum'ECourseArrival', Next)
         $ " at " $ World $ " (" $ Why $ ")");
-    if (Stage == ECourseArrival.CA_System)
+    if (Stage == ECourseArrival.GCA_System)
     {
         RestoreLinks();
     }
-    if (Stage == ECourseArrival.CA_Cluster && Live.GetI(13) == World && Live.GetI(105) == World / 10000 * 10000
+    if (Stage == ECourseArrival.GCA_Cluster && Live.GetI(13) == World && Live.GetI(105) == World / 10000 * 10000
         && Live.LiveStart == ELiveStart.LV_Started && Live.ContractMine("arrival camera"))
     {
         Live.Globals().SetInt(105, OldView);
@@ -70,12 +70,12 @@ public function Arm(int Code, int StartWorld)
     World = Code;
     FromWorld = StartWorld;
     Attempts = 0;
-    SetStage(ECourseArrival.CA_Pending, "destination reached");
+    SetStage(ECourseArrival.GCA_Pending, "destination reached");
 }
 
 public function Cancel(string Why)
 {
-    SetStage(ECourseArrival.CA_Off, Why);
+    SetStage(ECourseArrival.GCA_Off, Why);
 }
 
 public function Gone()
@@ -208,7 +208,7 @@ public function bool Fire(bool bCluster)
     }
     OldView = Saved;
     Panel = Live.MapPanel;
-    SetStage(bCluster ? ECourseArrival.CA_Cluster : ECourseArrival.CA_System, "game event accepted");
+    SetStage(bCluster ? ECourseArrival.GCA_Cluster : ECourseArrival.GCA_System, "game event accepted");
     return TRUE;
 }
 
@@ -267,7 +267,7 @@ public function TickArrival(float DeltaTime)
     {
         if (ResumeCount() > ResumeBefore)
         {
-            if (Stage == ECourseArrival.CA_System && Live.GetI(45) == World)
+            if (Stage == ECourseArrival.GCA_System && Live.GetI(45) == World)
             {
                 Live.Watch45 = World;
                 if (Live.bMapSettled && HasClusterCall() && Fire(TRUE))

@@ -42,6 +42,9 @@ var transient int RelaySpotWorld;
 var transient float RelayHover;
 var transient float RelaySize;
 var transient float RelayVolume;
+// Local travel under power with the listener on the command deck. Zero hands
+// sound back to the map, the relay recording or the normal ship ambience.
+var transient float CabinSpeed;
 // The director's placement data, including the player's chosen relay size. Used with the map closed too.
 var transient array<int> HostNumbers;
 var transient array<int> Bearings;
@@ -52,6 +55,7 @@ var transient float RelayClearance;
 var transient bool bChartRelays;
 var transient bool bCockpitJumps;
 var transient bool PlanElsewhere;
+var transient int PlanOriginLevel;
 var transient Vector PlanOriginPoint;
 var transient int PlanOriginYaw;
 var transient bool bArrivalBusy;
@@ -67,7 +71,7 @@ var transient bool bPreviewStar;
 // while the galaxy mode is active and the panel is live (None under a Kismet pause and with the map closed); MapHandler
 // its galaxy handler. bSinkProven: the director's sink passed its self-test in that panel (plan mode's inputs need it).
 // bPadInput: the panel is in gamepad mode (the mouse buttons hide, the pad bar shows). PlanBlock: why plan mode cannot
-// open now, "" when it can (system view of the Normandy's own system, settled, no relay trip, no edge being built or
+// open now, "" when it can (the ship's own system or cluster, settled, no relay trip, no edge being built or
 // crossed, no kept spot being put back, the ship shown, no trip on the map).
 // DrawPointer tests the mode and Zoom Out buttons each frame.
 var transient BioSFPanel MapPanel;

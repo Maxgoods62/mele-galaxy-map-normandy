@@ -9,11 +9,13 @@ the names on the map can list the missions waiting there, in the journal's own w
 settings ([docs/using.md](docs/using.md#mission-lines)). The game autosaves when the map opens, when the ship reaches
 another system and when the map closes.
 
-**Live travel in this development build** starts from manual flight. In a star system, open
-**Destinations** with **B**, **P** or a click. Move the orange ring to a planet or click it.
+**Live travel in this development build** starts from manual flight. In your system or cluster, open
+**Destinations** with **Y**, **P** or a click. Move the orange ring to a planet or click it.
 The map shows the route and travel time automatically. Choose **Travel** with **A**, **Enter**
 or a click to set off. Close the map to watch the flight through the windows with Better Normandy
-Cockpit. [Planning and controls](docs/using.md#plan-a-course) covers longer trips and how to cancel.
+Cockpit. Click the right stick or press **N** in the cockpit to identify planets. If **Y** reads
+**Scan** on the map, move the cursor off the unscanned object to see **Destinations**.
+[Planning and controls](docs/using.md#plan-a-course) covers longer trips and how to cancel.
 
 Download the released 7z file from the
 [Nexus Mods page](https://www.nexusmods.com/masseffectlegendaryedition/mods/3538). You can also build the mod from this
@@ -51,7 +53,7 @@ At cluster and system level:
 | Click the left mouse button | selects what is highlighted |
 | Click the Enter Orbit button | does what the button says |
 | Left stick | steers the Normandy in manual flight |
-| B, P or Destinations in system view | leaves the ship in place while you choose where to go |
+| Y, P or Destinations in your system or cluster | leaves the ship in place while you choose where to go |
 | A, Enter or Travel when the time appears | starts the flight |
 
 A click is a press shorter than 0.25 s. When the ship is on something to select, it waits that long before it flies.

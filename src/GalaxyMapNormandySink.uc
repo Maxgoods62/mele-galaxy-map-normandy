@@ -17,6 +17,7 @@ Class GalaxyMapNormandySink extends BioSFHandler;
 // InGameGuiExit sound, and plan mode leaves X to the game.
 
 var transient GalaxyMapNormandyDirector Director;
+var transient int LastYRelease;
 
 public event function HandleEvent(byte nCommand, const out array<string> lstArguments)
 {
@@ -32,6 +33,23 @@ public event function HandleInputEvent(BioGuiEvents Event, optional float fValue
     {
         return;
     }
+    // P is a pair of adjacent Y releases in one input dispatch. Neither can
+    // fire Scan. The GUI handles the binding before PlayerInput can report P
+    // as pressed. A real Y tap has one release, and its next press resets us.
+    if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_Y_RELEASE && Director.bPlanKeyTaken)
+    {
+        if (LastYRelease == Director.TickCount && LastYRelease != 0)
+        {
+            Director.SinkCommand(Director.SinkPlanKey);
+            LastYRelease = 0;
+        }
+        else
+        {
+            LastYRelease = Director.TickCount;
+        }
+        return;
+    }
+    LastYRelease = 0;
     if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_B)
     {
         Director.NoteBackInput(TRUE);

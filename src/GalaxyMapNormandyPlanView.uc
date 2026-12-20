@@ -474,7 +474,7 @@ public function string WayOut()
     }
     if (Plan == EPlan.PL_Returning)
     {
-        return Live.Navigation.AtSystem(Live.Navigation.Origin) ? "returned to the ship" : "";
+        return Live.Navigation.AtOrigin() ? "returned to the ship" : "";
     }
     if (Live.MapLevel < 1 || Live.MapLevel > 3 || Live.Navigation.Origin != Live.GetI(13))
     {
@@ -608,7 +608,7 @@ public function Toggle(string How)
     }
     if (Plan != EPlan.PL_Returning)
     {
-        SetPlan(Live.Navigation.AtSystem(Live.Navigation.Origin) ? EPlan.PL_Off : EPlan.PL_Returning, How);
+        SetPlan(Live.Navigation.AtOrigin() ? EPlan.PL_Off : EPlan.PL_Returning, How);
         Live.bCommandActed = TRUE;
     }
 }
@@ -1283,6 +1283,7 @@ public function UpdatePads()
     local Actor Selected;
     local string Action;
     local bool bOrbit;
+    local bool bOffer;
 
     if (Live.MapPanel != PadPanel)
     {
@@ -1293,7 +1294,9 @@ public function UpdatePads()
     Selected = Live.MapCam != None ? Live.MapCam.m_pSelectedObject : None;
     bOrbit = Live.PlanBlock == "" && Live.MapLevel == 3 && Selected != None
         && !Selected.bHidden && !Selected.bDeleteMe && !Selected.bStatic && !Selected.bTickIsDisabled;
-    if (!Live.bPadInput || (Plan == EPlan.PL_Off && Live.TripViewState() == 0 && !bOrbit))
+    bOffer = Live.PlanBlock == "" && !Live.IsBusy() && (Live.MapLevel == 2 || (Live.MapLevel == 3
+        && (Selected == None || Selected.bDeleteMe || !Selected.bHidden)));
+    if (!Live.bPadInput || (Plan == EPlan.PL_Off && Live.TripViewState() == 0 && !bOffer))
     {
         ReleasePad(0, "normal controls");
         ReleasePad(1, "normal controls");
@@ -1316,8 +1319,15 @@ public function UpdatePads()
     }
     else
     {
-        ReleasePad(0, "manual flight");
-        WantPad(1, OrbitWord, TRUE);
+        WantPad(0, PlanWord, TRUE);
+        if (bOrbit)
+        {
+            WantPad(1, OrbitWord, TRUE);
+        }
+        else
+        {
+            ReleasePad(1, "manual flight");
+        }
     }
 }
 
@@ -1440,7 +1450,7 @@ public function ReleasePad(int I, string Why)
     Selected = Live.MapCam != None ? Live.MapCam.m_pSelectedObject : None;
     if (Pads[I].Key == "Y")
     {
-        if (Selected != None && Selected.bHidden && !Selected.bDeleteMe)
+        if (Live.MapLevel == 3 && Selected != None && Selected.bHidden && !Selected.bDeleteMe)
         {
             SetPadText(Panel, "Y", PadScanId);
             SetPadActive(Panel, "Y", TRUE);

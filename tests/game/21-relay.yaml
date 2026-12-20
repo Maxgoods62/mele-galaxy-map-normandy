@@ -12,7 +12,7 @@
 suite: gmn
 id: 21-relay
 title: The mass relay over Pax
-say: What the mass relay does on the galaxy map over the Pax system. The cursor on it lights it up, a press pulls the map out to the galaxy, Back dives straight back to it, the controller's B opens Destinations in system view, and a jump to another cluster with the relay movie off plays no movie.
+say: What the mass relay does on the galaxy map over the Pax system. The cursor on it lights it up, a press pulls the map out to the galaxy, Back dives straight back to it, the controller's Y opens Destinations in system view, and a jump to another cluster with the relay movie off plays no movie.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
 restore: {bool: [4388]}
@@ -37,8 +37,8 @@ setup:
 checks:
   - id: cursor-on-relay
     row: RELAY-01
-    title: B opens Destinations on the relay without starting a jump
-    say: You move the cursor onto the mass relay over Pax. The relay lights up and its label changes. B lets you choose a destination. Return to manual flight and press Esc to close the map.
+    title: Y opens Destinations on the relay without starting a jump
+    say: You move the cursor onto the mass relay over Pax. The relay lights up and its label changes. Y lets you choose a destination. Return to manual flight and press Esc to close the map.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -63,16 +63,16 @@ checks:
             - 'Gate: G_SystemClose -> G_RelayHover'
         say: The mod saw the cursor reach the relay, then gave Back and Esc the relay's rules.
       - use: SHIP_ON_RING
-      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 5}
-        say: The controller offers Destinations even on top of the relay.
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 5}
+        say: The old B shortcut stays hidden on the relay.
       # proven in game 2026-12-07 (was inferred): the banner's frame numbers are from the code (TagHoverFrame 5, TagRestFrame 4); never read live.
       - live_get: {object: '${relay}', property: 'Clips[0].Frame', expect: 5}
         say: The relay's banner shows its lit look.
       - screenshot: relay-hovered
         say: A picture of the relay with the cursor on it.
-      - use: {macro: PAD, with: {button: B}}
+      - use: {macro: PAD, with: {button: Y}}
       - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
-        say: The controller's B opens Destinations on the relay.
+        say: The controller's Y opens Destinations on the relay.
       - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
         say: The Normandy has neither jumped nor set off on a trip.
       - use: {macro: PAD, with: {button: Y}}
@@ -345,8 +345,8 @@ checks:
 
   - id: pad-b-at-close-gates
     row: PAD-01
-    title: B opens Destinations in a system and stays hidden in manual cluster flight
-    say: Press B over Pax to see the travel map. Return to manual flight, fly past the edge, then check that B stays hidden. Pick Pax to go back.
+    title: Y opens Destinations at both scales and B stays out of manual flight
+    say: Open Destinations in Pax and then in its cluster. Check that B does nothing in manual flight and cancelling a preview keeps the ship in place.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -354,11 +354,14 @@ checks:
       - wait_until:
           all:
             - {get: {object: '${dir}', property: Gate}, expect: G_SystemClose}
-            - {get: {object: '${dir}', property: PadB}, expect: PB_Destinations}
+            - {get: {object: '${dir}', property: PadB}, expect: PB_Hidden}
           timeout: 6
           poll: 0.1
-        say: Over the system B offers Destinations.
+        say: B is hidden in the system.
       - use: {macro: PAD, with: {button: B}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, stable: 0.3, timeout: 3}
+        say: B left manual flight alone.
+      - use: {macro: PAD, with: {button: Y}}
       - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 5}
         say: One press opens the travel map.
       - use: {macro: PRESS, with: {key: p}}
@@ -390,6 +393,29 @@ checks:
       - use: {macro: SETTLED, with: {level: 2}}
       - live_get: {object: '${dir}', property: GalaxyCam, expect: {null: false}}
         say: The map is still open in the cluster view.
+      - live_get: {object: '${ship}', property: Location}
+        save_as: start_cluster
+        say: Remember where the ship is.
+      - live_call: {object: '${dir}>Handler', function: HandleButtonRefresh, args: [true]}
+        say: Show the controller bar.
+      - live_get: {object: '${dir}>Live>PlanView', property: PlanWord}
+        save_as: plan_label
+        say: Read the translated shortcut.
+      - wait_until: {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlY.Text.TextInput.text]}, expect: '${plan_label}', stable: 0.3, timeout: 4}
+        say: Y reads Destinations in the cluster.
+      - use: {macro: PAD, with: {button: Y}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
+        say: The ring can browse the cluster.
+      - use: {macro: PAD, with: {button: B}}
+      - use: {macro: SETTLED, with: {level: 1}}
+      - use: {macro: PAD, with: {button: Y}}
+      - use: {macro: SETTLED, with: {level: 2}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_ClusterClose, timeout: 5}
+        say: Y returns to manual flight at cluster level.
+      - assert: {distance: {a: '${ship}', b: '${start_cluster}', axis: xy}, expect: {max: 0.5}}
+        say: Cancelling returned to the original place in the cluster.
+      - assert_plot: {int: {13: 80100, 769: 0}}
+        say: No flight or system change took place.
       - use: PICK_OWN_SYSTEM
       - use: GMN_CLEAN
     cleanup:

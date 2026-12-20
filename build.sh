@@ -430,7 +430,7 @@ nor10_tree GalaxyMapNormandyMassRelay "$HERE/src/GalaxyMapNormandyLinesBase.uc:$
 # too; src/spike is left out: the live travel spike's copy of the director and its probe repeat enums on purpose).
 # Report: <build>/missions/enumcheck.txt.
 echo "== enum check"
-NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip ERelayLink"
+NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip ERelayLink ECabinAudio"
 LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyChart.uc")" "$(win "$HERE/src/GalaxyMapNormandyCourse.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyNavigation.uc")" "$(win "$HERE/src/GalaxyMapNormandyArrival.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
@@ -895,7 +895,7 @@ fi
 #  - lectool pkgcheck of both packages, a gate (errors 0; the director's class is an import of the startup package,
 #    which no game file holds);
 #  - the enum check (D4): every startup class and both live classes in one compile (live/enumcheck.pcc, never shipped:
-#    LEC's enum names are global to a compile), then the live classes' enums and the director's ELiveLink against every
+#    LEC's enum names are global to a compile), then the live classes' enums and the director's live and audio enums against every
 #    other enum of this mod (src/spike left out: the spike's probe declares the design's enums on purpose) and of Better
 #    Normandy Cockpit's sources (MELE_BNC_SRC, else the first of ../better-normandy-cockpit-live/src and
 #    ../better-normandy-cockpit/src beside this folder): live/enumcheck.txt.
@@ -972,7 +972,8 @@ def prefix(v):
 livefiles = [live, route, planview, tripview] + [pathlib.Path(gmn) / ('GalaxyMapNormandy' + name + '.uc')
     for name in ('Chart', 'Course', 'Navigation', 'Arrival')]
 new = [(f, e, v) for f in livefiles for e, v in enums(f)]
-new += [(director, e, v) for e, v in enums(director) if e == 'ELiveLink']
+director_enums = {'ELiveLink', 'ECabinAudio'}
+new += [(director, e, v) for e, v in enums(director) if e in director_enums]
 lines = ["new enums: " + "; ".join(f"{pathlib.Path(f).name} {e} {{{', '.join(v)}}}" for f, e, v in new)]
 clashes = []
 seen = {}
@@ -991,7 +992,7 @@ for d in [gmn] + others:
         if f.resolve() in newfiles:
             continue
         for e, vals in enums(f):
-            if f.resolve() == pathlib.Path(director).resolve() and e == 'ELiveLink':
+            if f.resolve() == pathlib.Path(director).resolve() and e in director_enums:
                 continue
             lines.append(f"  {f.name} {e}: {len(vals)} values, prefixes {' '.join(sorted({prefix(v) for v in vals}))}")
             for _, ne, _ in new:

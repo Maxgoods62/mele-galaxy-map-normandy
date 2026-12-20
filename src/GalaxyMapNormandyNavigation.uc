@@ -8,6 +8,10 @@ var transient int OriginViewing;
 var transient bool bCloseRequested;
 var transient Vector OriginPoint;
 var transient int OriginYaw;
+// The cluster map has its own scale. Never feed its cursor coordinates to the flight planner.
+var transient int LastWorld;
+var transient Vector LastPoint;
+var transient int LastYaw;
 var transient int Viewed;
 var transient float LastDelta;
 var transient int FailedMoves;
@@ -23,15 +27,52 @@ public function BioSeqEvt_GalaxyMap MapEvent(int I, string EventName)
 
 public function OpenPlan()
 {
+    local int SystemCode;
+    local int Body;
+
     Origin = Live.GetI(13);
     OriginViewing = Live.GetI(105);
     OriginPoint = Live.ShipSpotOffset;
     OriginYaw = Live.ShipSpotYaw;
+    Live.PlanOriginLevel = Live.MapLevel;
+    if (Live.MapLevel == 2)
+    {
+        if (Live.ParkedSpot(OriginPoint, OriginYaw, SystemCode) && SystemCode == Origin / 100 * 100)
+        {
+            Live.LiveLog("planning from the parked ship in cluster view");
+        }
+        else if (LastWorld == Origin)
+        {
+            OriginPoint = LastPoint;
+            OriginYaw = LastYaw;
+        }
+        else if (Live.PlanView.LoadProbe(Origin / 100 * 100))
+        {
+            // A save made in cluster view has no system cursor. Use the actual orbit,
+            // or the flight resumption point outside the planets for a free start.
+            Body = Origin % 100 != 0 ? Live.PlanView.Probe.BodyOfWorld(Origin) : -1;
+            if (Body >= 0)
+            {
+                OriginPoint = Live.PlanView.Probe.BodyPos(Body);
+                OriginYaw = Live.PlanView.Probe.YawOf(-OriginPoint);
+            }
+            else
+            {
+                Live.ResumeSpotAt(Live.PlanView.Probe, 0, OriginPoint, OriginYaw);
+            }
+        }
+    }
     Live.PlanOriginPoint = OriginPoint;
     Live.PlanOriginYaw = OriginYaw;
     Viewed = Origin / 100 * 100;
     FailedMoves = 0;
     Live.Chart.Ready();
+}
+
+public function bool AtOrigin()
+{
+    return Live.PlanOriginLevel == 2 ? Live.bMapSettled && Live.MapLevel == 2 && ClusterNumber() == Origin / 10000
+        : AtSystem(Origin);
 }
 
 public function bool Returning()
@@ -310,12 +351,19 @@ public function TickView(float DeltaTime)
     {
         return;
     }
+    if (Live.MapLevel == 3 && Live.bMapSettled && Live.PlanState() == 0 && Live.bShipSpot
+        && !Live.IsBusy() && !Live.bRelayBusy && Live.PlanBlock == "")
+    {
+        LastWorld = Live.ShipSpotWorld;
+        LastPoint = Live.ShipSpotOffset;
+        LastYaw = Live.ShipSpotYaw;
+    }
     if (Live.PlanState() != 0)
     {
         Live.PlanElsewhere = !AtSystem(Origin);
         if (Returning())
         {
-            Level = 3;
+            Level = Live.PlanView.Plan == EPlan.PL_Returning ? Live.PlanOriginLevel : 3;
             Code = Origin / 100 * 100;
             bAim = TRUE;
         }

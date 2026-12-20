@@ -5,7 +5,7 @@ became v1.0 with the changes marked v1.0 in that list. The version number is `mo
 
 ## Unreleased
 
-Manual flight stays the default. Choose **Destinations** in system view with **B**, **P** or a
+Manual flight stays the default. Choose **Destinations** in your system or cluster with **Y**, **P** or a
 click. Point the ring at a planet, station, star or relay to preview the route automatically.
 Choose **Travel** with **A**, **Enter** or a click. Zoom Out has its own button throughout.
 
@@ -19,7 +19,8 @@ of speed into the tunnel take five seconds in total. Setting a course to the rel
 
 The matching cockpit build plays the original stereo relay sound during a live jump.
 It follows the ship across the map and cockpit views and resumes after a hold.
-**Flight sound volume** also adjusts the relay.
+**Flight sound volume** also adjusts the relay and the new cockpit engine sound on local flights.
+Y keeps Scan on undiscovered objects. Move off the object to see Destinations again.
 
 Direct jumps can use the live flight with the matching cockpit build. The **Relay sequence** switch
 keeps the previous movie setting. Off still gives a quick direct jump.
@@ -96,7 +97,7 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   round the relay.
 - Tested in LE1 on 2026-12-18, on a build without live travel. By hand with an Xbox controller: on the relay the A
   prompt read Plot Mass Relay Jump and A pulled out to galaxy level; at cluster level and in system view no B prompt
-  showed (with live travel, B in system view opens Destinations); X read Exit and closed the map.
+  showed. X read Exit and closed the map.
   The in-game tests ran the Enter key, sent to the game window as key messages: on the relay it pulls out to galaxy
   level as A does, in the same time (0.51 s against 0.50 s, from the press's first log line to galaxy level); on empty
   space it does nothing; at galaxy level it goes back down to the relay on your own cluster and jumps on another. They
@@ -138,7 +139,7 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   the map in the view of a planet you picked (the controller's X), and it opens in system view with the ship at that
   planet. Tested in LE1 on 2026-11-25, docked at the Citadel and Noveria and in space, the removal of the late planet
   panel included, and on 2026-12-02 for the close in a planet's view, but not the zoom sounds or a real controller.
-- B opens Destinations in system view, including on the relay. At cluster level in manual flight, B stays hidden.
+- B stays hidden during manual flight in system and cluster views, including on the relay.
   X closes the map. At galaxy level after
   the relay, B reads Cancel and goes back to your relay, and X reads Exit. Planet view keeps B's Zoom Out. Esc and the
   mouse work as before. Cancel is the game's own string 168246, so translators need no new id for Cancel. The original

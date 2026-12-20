@@ -306,6 +306,7 @@ public function bool BNCAnswers()
 
 public function TickLive(float DeltaTime)
 {
+    CabinSpeed = 0.0;
     if (Director == None || Globals() == None || LiveStart == ELiveStart.LV_TableGone)
     {
         SetRelayAudio(ERelayAudio.RLY_Off);
@@ -723,6 +724,14 @@ public function TickFlying(float DeltaTime)
     }
     UpdatePose();
     TickRelayAudio();
+    // Use the ship's actual speed in map units per second, including Trip pace and holds.
+    // Zooming on the map and turning the view in place must not rev the engine.
+    if (bCockpitJumps && bPose && !bMapPanel && !RelaySoundActive() && PoseSpeed > 0.0
+        && Trip.Legs[Leg].Kind != 3 && Trip.Legs[Leg].Kind != 4 && (Leg != OldLeg || LegTime != OldTime)
+        && !Director.WorldInfo.bPlayersOnly && Director.WorldInfo.Pauser == None && ViewerInCockpit())
+    {
+        CabinSpeed = PoseSpeed;
+    }
     BlendT += DeltaTime;
     FrameT += DeltaTime;
     if (LiveTrip == ELiveTrip.LT_Spooling)
@@ -1027,6 +1036,10 @@ public function SetLiveTrip(ELiveTrip NewTrip, string Why)
     bParkAway = NewTrip == ELiveTrip.LT_Parked && bMapPanel && !(bTripShown && OwnsMap())
         && !(PlanView.PlanStateInt() != 0 && bShipSpot);
     LiveTrip = NewTrip;
+    if (!Flying())
+    {
+        CabinSpeed = 0.0;
+    }
     if (!Flying() || NewTrip == ELiveTrip.LT_Stopping)
     {
         SetRelayAudio(ERelayAudio.RLY_Off);

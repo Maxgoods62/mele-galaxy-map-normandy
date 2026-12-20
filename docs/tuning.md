@@ -205,6 +205,13 @@ them. `ClusterFlightSpeed` and `SystemFlightSpeed` are fractions of the game's o
 
 ## Sound
 
+The cockpit uses the same system engine and drive as the map. Flight sound volume
+controls both. While a local flight runs, `CabinPower` eases toward speed divided by
+speed plus five. A speed of five map units per second gives half power. The engine
+pitch runs from 0.76 to 1.10 and the drive pitch from 0.88 to 1.07. The two layers fade
+in over about 0.6 seconds and out over a quarter of a second. Neither plays in the
+tunnel or over the relay charge.
+
 The ship starts to fly when its speed goes above `MoveSpeedStart`. It stops after `StopDelay` seconds below
 `MoveSpeedStop`, so a short wobble neither restarts nor cuts the sound. A start plays the whoosh and starts the loops:
 the engine, and with variants 1 to 5 the drive too. The loops get higher and louder as the ship goes faster. When the
@@ -799,7 +806,7 @@ its level loads again.
 | `Undock` | Where leaving a dock is: `UD_None`, `UD_Watching`, `UD_Sent` or `UD_Away` |
 | `PadAPanel` | After a departure, the map's panel whose controller A prompt is hidden while the map zooms out of the dock planet's view; `None` when A is the game's |
 | `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover`, `G_GalaxyReturn` or `G_SystemClose` |
-| `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel`, `PB_Exit`, `PB_Plan` or `PB_Destinations` |
+| `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel`, `PB_Exit` or `PB_Plan` |
 | `BackSource` | The input of the last B, Esc or left click the sink saw: `BS_None`, `BS_Pad` or `BS_Other` |
 | `BackPending` | A Back in a close gate that waits for the director's tick, and its input; `BS_None` when none waits |
 | `bSinkProven` | `true` once the sink's self-test has passed for the map's panel |

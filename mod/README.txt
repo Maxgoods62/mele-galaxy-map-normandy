@@ -10,9 +10,10 @@ enter. On a controller, the left stick steers the Normandy.
 Live travel test build
 
 Manual flight comes first. If docked, choose Zoom Out and let the
-departure finish. Start from the star system where your ship is.
+departure finish. Start in your star system or cluster.
 
-1. Open Destinations with B, P or a click.
+1. Open Destinations with Y, P or a click. If Y reads Scan, move
+   the cursor off the undiscovered object first.
 2. Move the ring with the stick or arrow keys, or click a destination.
    The route, travel time and relay jumps appear under the system name.
 3. Choose Travel with A, Enter or a click to set off.
@@ -24,7 +25,9 @@ To cancel, choose Fly Manually (Y or P).
 
 Watch the ship fly on the map, or close the map with Esc or X once the
 ship sets off. With the matching Better Normandy Cockpit build, you can
-watch the flight through the windows. For a clear view, start at the map
+watch the flight through the windows. Click the right stick or press N
+to identify the planets. Flight sound volume also controls the engines
+in the cockpit. For a clear view, start at the map
 console on the right at the back of the cockpit. Each relay charges,
 launches the Normandy into the tunnel for eight seconds and brings it
 out at the far end. Planned flights never play a travel movie.

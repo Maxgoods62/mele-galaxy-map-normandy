@@ -807,6 +807,21 @@ checks:
         say: The ring at the edge of Strenuus is up, with its arrow.
       - live_get: {object: '${dir}', property: EdgeWorlds, expect: {contains: 80100}}
         say: The arrow points to Pax.
+      # On opening, the ship can still be far enough inside the circle that
+      # the Pax label sits below the screen. Approach the arrow from inside.
+      - live_get: {object: '${dir}', property: EdgeRelayArrow, expect: {min: 0}}
+        save_as: pax_index
+        say: Find the arrow for the relay system.
+      - live_get: {object: '${dir}', property: 'EdgeWorlds[${pax_index}]', expect: 80100}
+        say: Check that the relay system is Pax.
+      - live_get: {object: '${dir}', property: 'EdgeArrows[${pax_index}]', expect: {null: false}}
+        save_as: pax_arrow
+        say: Find the arrow on the circle.
+      - teleport: {object: '${ring}', near: '${pax_arrow}', offset: [0, -3, 0]}
+        say: Move toward the arrow until its mission line is in view.
+      - use: SHIP_ON_RING
+      - live_get: {object: '${cam}', property: m_nCurrentState, expect: 3}
+        say: The ship is still inside Strenuus.
       - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
         say: The mod has worked out which missions wait where.
       - live_get: {object: '${lines}', property: 'Lit[*].World', expect: {regex: '\b801\d\d\b'}}
@@ -841,7 +856,7 @@ checks:
   - id: plan-beside-unscanned-ship
     row: LIVE-UI-03
     title: Destinations leaves the unscanned MSV Majesty alone
-    say: Hover over the undiscovered ship in Strenuus. B and P open Destinations. Leave the preview and use Y to scan the ship in manual flight.
+    say: Hover over the undiscovered ship in Strenuus. Keep B inactive and use P to open Destinations. Leave the preview and use Y to scan the ship in manual flight.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -862,8 +877,11 @@ checks:
         save_as: discovery
         say: Remember the unscanned object.
       - use: {macro: PAD, with: {button: B}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, stable: 0.3, timeout: 4}
+        say: B leaves manual flight alone.
+      - use: {macro: PRESS, with: {key: p}}
       - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
-        say: B opens Destinations here too.
+        say: P opens Destinations without scanning.
       - live_get: {object: '${discovery}', property: bHidden, expect: true}
         say: Browsing has not scanned the ship.
       - live_get: {object: '${dir}>Live>PlanView', property: ScanFirstWord}
@@ -874,7 +892,7 @@ checks:
       - live_call: {object: '${dir}>Live', function: EnterLabel, expect: ''}
         say: There is no Travel button for an unscanned place.
       - use: {macro: PAD, with: {button: Y}}
-      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 5}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 5}
         say: Y returns to manual flight.
       - use: {macro: PRESS, with: {key: p}}
       - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 5}
@@ -882,7 +900,7 @@ checks:
       - live_get: {object: '${discovery}', property: bHidden, expect: true}
         say: P did not scan the unknown object.
       - use: {macro: PRESS, with: {key: p}}
-      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 5}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 5}
         say: Manual flight is back.
       - live_get: {object: '${cam}', property: m_pSelectedObject, expect: '${discovery}'}
         say: The ring is back at the unscanned ship.

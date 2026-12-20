@@ -91,7 +91,7 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |
 | 74220037 | its description | Size of the mass relay in system view. |
-| 74220038 | B and the left button in manual flight | Destinations |
+| 74220038 | Y and the left button in manual flight | Destinations |
 | 74220039 | Y and the left button while choosing a destination | Fly Manually |
 | 74220040 | starts the previewed trip, A or the centre button | Travel |
 | 74220041 | reserved course control | Stop Here |
@@ -149,7 +149,7 @@ wider for a long label, so 74220025 to 74220027 and 74220035 can be a little lon
 longer text to stay within the button. When a label changes the button's width, the game log
 has the line `Enter button: '<label>' is <n> units wide, art widened <x> times`.
 
-Apart from Destinations on B, the controller uses the game's own labels for B and X.
+The controller uses the game's own labels for B and X.
 Cancel is 168246, Exit is 136915 and Zoom Out is 136914. The system names beside the
 arrows also come from the game.
 

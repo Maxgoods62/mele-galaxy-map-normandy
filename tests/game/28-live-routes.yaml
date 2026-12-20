@@ -121,29 +121,29 @@ setup:
 checks:
   - id: destinations
     row: LIVE-UI-01
-    title: B opens Destinations and the ring previews a trip without a second button
-    say: Open the map in manual flight, press B, move the ring to Veles and check the time and Travel prompt. Move off the planet and return to flight. The Normandy stays put.
+    title: Y opens Destinations and the ring previews a trip without a second button
+    say: Open the map in manual flight, press Y, move the ring to Veles and check the time and Travel prompt. Move off the planet and return to flight. The Normandy stays put.
     steps:
       - snapshot: {name: before_bindings, object: '${pc}>PlayerInput', props: [StaticPCBinds]}
         say: Remember the game's keyboard and mouse controls before opening the map.
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
       - use: AUTOSAVE_OPEN_DONE
-      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 5}
-        say: The map offers Destinations on B before any planning input.
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 5}
+        say: The previous B shortcut is hidden.
       - live_get: {object: '${live}>PlanView', property: PlanWord}
         save_as: destination_label
         say: Read the name of the shortcut in the player's language.
-      - live_call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlB.Text.TextInput.text], expect: '${destination_label}'}
-        say: The controller bar actually says Destinations.
+      - wait_until: {call: {object: '${dir}', function: DestinationsAvailable}, expect: true, timeout: 4}
+        say: The ship is ready for a destination.
       - screenshot: manual-shortcut
         say: Check the shortcut beside the normal flight controls.
       - live_get: {object: '${ship}', property: Location}
         save_as: before_preview
         say: Record the Normandy's position.
-      - use: {macro: PAD, with: {button: B}}
+      - use: {macro: PAD, with: {button: Y}}
       - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
-        say: One B press opens Destinations without closing the map.
+        say: One Y press opens Destinations without closing the map.
       - use: {macro: RING_AT, with: {dx: 120, dy: -60}}
       - wait_until: {get: {object: '${live}>PlanView', property: 'Clips[4].State'}, expect: VC_Shown, timeout: 4}
         say: The map tells the player to choose a destination.
@@ -185,11 +185,11 @@ checks:
       - assert_plot: {int: {769: 0}}
         say: A cannot launch the old route.
       - use: {macro: PAD, with: {button: Y}}
-      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 6}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 6}
         say: Fly Manually restores the shortcut.
       - use: {macro: PAD, with: {button: Y}}
       - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 5}
-        say: Y still works for players who know the old shortcut when nothing needs scanning.
+        say: The same button opens a new preview.
       - use: CLOSE_MAP
       - compare: {snapshot: before_bindings}
         say: Closing from Destinations restores every keyboard and mouse binding.
@@ -199,7 +199,7 @@ checks:
 
   - id: controller-shortcut
     row: LIVE-UI-02
-    title: The controller bar follows B and a held A cannot launch the next preview
+    title: The controller bar follows Y and a held A cannot launch the next preview
     say: On a fresh map, show the game's controller bar and send controller events. Moving the ring with A held cannot turn that old press into a new trip.
     steps:
       - use: OPEN_MAP
@@ -210,16 +210,22 @@ checks:
         say: Ask the game to show the controller bar for this opening.
       - wait_until:
           all:
-            - {get: {object: '${dir}', property: PadB}, expect: PB_Destinations}
+            - {get: {object: '${dir}', property: PadB}, expect: PB_Hidden}
             - {get: {object: '${live}', property: bPadInput}, expect: true}
-            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlB._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlB._visible]}, expect: false}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlY.Text._visible]}, expect: true}
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnPlan._visible]}, expect: false}
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnEnter._visible]}, expect: false}
           timeout: 5
-        say: B is visible while still in manual flight.
+        say: Only Y has the shortcut in manual flight.
+      - live_get: {object: '${live}>PlanView', property: PlanWord}
+        save_as: pad_label
+        say: Read Destinations in the current language.
+      - wait_until: {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlY.Text.TextInput.text]}, expect: '${pad_label}', stable: 0.3, timeout: 4}
+        say: The Y label matches the action.
       - screenshot: pad-manual
         say: Check the prompt for Destinations beside the normal orbit action.
-      - use: {macro: PAD, with: {button: B}}
+      - use: {macro: PAD, with: {button: Y}}
       - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
         say: The map waits for a destination.
       - use: {macro: RING_AT, with: {dx: 120, dy: -60}}
@@ -270,7 +276,7 @@ checks:
         say: Check the galaxy view with the route still marked.
       - use: {macro: PAD, with: {button: B}}
       - use: {macro: SETTLED, with: {level: 3}}
-      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Destinations, timeout: 6}
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 6}
         say: Cancel returns to the ship and manual controls.
       - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
         say: Looking around did not start a trip.
@@ -446,7 +452,7 @@ checks:
       - wait_until:
           all:
             - {log: {regex: 'Map opened at level 3, Active_World 90700$', since: 'mark:open'}, expect: 1}
-            - {log: {regex: 'arrival CA_Pending -> CA_System at 90700', since: 'mark:open'}, expect: 1}
+            - {log: {regex: 'arrival GCA_Pending -> GCA_System at 90700', since: 'mark:open'}, expect: 1}
             - {call: {object: '${gui}', function: IsInConversation}, expect: true}
           timeout: 40
           poll: 0.25
@@ -483,7 +489,7 @@ checks:
         say: The marker and the flight agree on where the ship stopped.
       - mark: flush
         say: The game writes the last checks to the log.
-      - assert_log: {since: 'mark:course', errors: false, regex: 'arrival CA_Pending -> CA_System', expect: 1}
+      - assert_log: {since: 'mark:course', errors: false, regex: 'arrival GCA_Pending -> GCA_System', expect: 1}
         say: The game ran the destination arrival once.
       - use: MOVIES_UNCHANGED
       - use: CLOSE_MAP

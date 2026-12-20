@@ -55,6 +55,12 @@ With live travel, this branch adds two game starts, **live** (`26-live-interplay
 and runs the seven checks in `28-live-routes.yaml`. The four starts that came with the files of 2026-12-18
 (pause-zoom, focus, enter-key and locked-clusters, 29 checks) have not run on this branch yet.
 
+On 2026-12-20 the controller checks covered the relay, a manual departure from the system
+to the cluster, cancelling from the galaxy, and the unscanned MSV Majesty. The tests sent
+controller events through the game and used its own controller bar. They did not require a
+physical controller. The mission line check moves toward the Pax arrow before the screenshot
+because the label can be below the window at the starting point.
+
 On 2026-12-14, before the files of 2026-12-18 came in, the branch's 119 checks in seven game starts all passed in one
 run with Galaxy Map Trackers installed.
 Two starts needed a retry before reaching the main menu. The tests used controller events,
@@ -181,10 +187,10 @@ the window rather than minimizing it; that the game sees the same focus loss the
   SPOT-13). The director is made to read those ints again, as after a load, and takes the spot back in system view
   and in cluster view (SPOT-14, SPOT-15), but not a spot noted in another system (SPOT-16). Nobody travels in this
   file.
-- **`21-relay.yaml`**, the mass relay over Pax. The cursor on the relay lights it up. B opens Destinations.
+- **`21-relay.yaml`**, the mass relay over Pax. The cursor on the relay lights it up. Y opens Destinations.
   Back in manual flight, Esc closes the map (RELAY-01). A reopen on the relay shows Plot Mass Relay Jump on A at once (SPOT-09). Enter on the relay
-  pulls the map out to the galaxy view (RELAY-02), and B or Esc there dives straight back to the relay (DIVE-01). B opens Destinations in
-  system view and stays hidden at cluster level during manual flight (PAD-01). A lockdown that starts at the galaxy view, set in memory,
+  pulls the map out to the galaxy view (RELAY-02), and B or Esc there dives straight back to the relay (DIVE-01). Y opens Destinations in
+  system and cluster views. B stays hidden in manual flight and zooms out while planning (PAD-01). A lockdown that starts at the galaxy view, set in memory,
   stops the jump before anything is written (JUMP-10). Last, a jump to the Attican Traverse with the relay movie turned
   off in memory only: no movie plays, the map lands beside the new relay, and no second departure from Noveria plays
   (JUMP-02); the arrival autosave is decided only after the landing (SAVE-05), and the mission the arrival's call gives
@@ -212,7 +218,7 @@ the window rather than minimizing it; that the game sees the same focus loss the
   arrival's call gives gets its line (ML-05). The test save's story transmission still plays on the way, and the test
   answers it with the controller's A. It ends in Strenuus, where the edge arrow back to Pax carries Noveria's missions
   (ML-03). The two checks with mission lines turn them on for themselves, in memory only, as they are off by default.
-  At the MSV Majesty, B and P open Destinations without scanning. The normal Y scan works after
+  At the MSV Majesty, B has no effect and P opens Destinations without scanning. The normal Y scan works after
   returning to manual flight (LIVE-UI-03).
 - **`25-mission-lines.yaml`**, the blue mission boxes, in the noveria start before `21`. The lines are off by default
   (since 2026-12-11), so the setup turns them on in memory only, after noting your setting. They show at the galaxy
@@ -257,7 +263,7 @@ the window rather than minimizing it; that the game sees the same focus loss the
   Off and On are for a person to look at.
 - **`28-focus-departure.yaml`**, docked at Noveria: two Alt+Tabs made by the focus helper during the departure scene,
   after a check that the game holds itself on foot when the focus goes; one departure, undocked over Pax (UNDOCK-16).
-- **`28-live-routes.yaml`** opens Destinations with B and P. The Veles preview appears as the
+- **`28-live-routes.yaml`** opens Destinations with Y and P. The Veles preview appears as the
   ring rests on it. Moving off removes Travel. Repeating an earlier press of A cannot launch the
   flight. The tests show the controller bar with the game's own refresh function, read its labels
   and check that the mouse buttons disappear. They use controller input events and send Enter
@@ -384,8 +390,7 @@ travel across systems. The hand checks below cover part of the rest.
 On 2026-12-18, on a build without live travel, these were checked by hand with a real Xbox controller and the mouse:
 
 - On the relay, A read Plot Mass Relay Jump and pulled out to the galaxy view. At the galaxy view, B read Cancel and
-  went back to the relay. At the cluster view and in system view, no B prompt showed (with live travel, B in system view
-  opens Destinations). X read Exit and closed the map.
+  went back to the relay. At the cluster view and in system view, no B prompt showed. X read Exit and closed the map.
 - A system picked with A at the cluster view zoomed in smoothly, with no camera jump.
 - Docked at Noveria, B (Zoom Out) left the dock, and X closed the map with the ship still docked. A mouse click on the
   Zoom Out button at Noveria's dock left the dock too.
@@ -464,7 +469,7 @@ error sound heard, on the relay or on Travel; a +N more box on an edge arrow; A 
 controller; a real Steam overlay; and a real Alt+Tab key press, or any focus change with the game full screen. For live
 travel this also leaves the saving box showing while the ship flies with the mouse (checked on 2026-12-18 without live
 travel only); a loaded save whose contract serial (768) equals the running trip's (it needs an edited save); the
-Destinations button and B prompt during a save; a real controller; the Mod Settings rows in French or German; the frame
+Destinations button and Y prompt during a save; a real controller; the Mod Settings rows in French or German; the frame
 cost while a route is planned; and the controller's X closing the map during a pause (the 2026-12-05 rare case, which
 the test press cannot reach).
 

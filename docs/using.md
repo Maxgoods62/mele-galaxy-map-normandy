@@ -33,12 +33,12 @@ moving ship there instead. The game draws neither in planet view.
 ## Plan a course
 
 You start in **manual flight**. If docked, choose **Zoom Out** and let the departure finish.
-Once the map shows your star system, choose **Destinations**. The orange ring can now move
+In your system or cluster, choose **Destinations**. The orange ring can now move
 without taking the Normandy with it.
 
 | What you want to do | Controller | Keyboard | Mouse |
 |---|---|---|---|
-| Open Destinations | B | P | Click Destinations |
+| Open Destinations | Y | P | Click Destinations |
 | Preview a route | Move the stick to a destination | Move the ring with the arrow keys | Click a destination, or hold the left button to steer the ring |
 | Start the trip when Travel appears | A | Enter | Click Travel |
 | Zoom out to the cluster, then the galaxy | B | Esc | Click Zoom Out |
@@ -61,12 +61,13 @@ Leave the map open to watch the flight. Close it with **X** or **Esc** to walk a
 the ship flies. With Better Normandy Cockpit you can start at the cockpit console and return
 to the aisle behind the pilot, or walk forward from the CIC to watch through the windows.
 
-With the matching **cockpit-navigation** build of Better Normandy Cockpit, press **N** while
+With the matching build of Better Normandy Cockpit, click the right stick or press **N** while
 looking through the cockpit windows to identify planets. The grid and names follow your view.
-Press **N** again to hide them. If you already bound **N** to a game action, it keeps that action.
+Use the same control again to hide them. If you already bound **N** to a game action, it keeps that action.
 
 During manual flight, **A** still enters orbit or uses the relay. **Y** scans an unscanned
-object. Elsewhere in system view Y still works as a shortcut to Destinations. When the game
+object. Move the ring off it to bring back **Destinations** on **Y**. You can also use **P**
+or click **Destinations** without scanning. When the game
 locks the Normandy down, travel is unavailable. Once the ship sets off, you can choose
 another destination when it parks.
 
@@ -81,6 +82,9 @@ the left window. The ship turns gently and flies beside the arms. The last turn 
 take five seconds. The map follows the ship to the tips. Close it to watch the same pass
 through the cockpit windows. With the matching cockpit build you hear the original relay
 charge through either view. Its blast coincides with the start of the tunnel.
+
+On local flights the cockpit engine sound rises with speed and fades as you approach your
+stop. The **Flight sound volume** setting controls it along with the map and relay sounds.
 
 During a jump or flight between systems, two amber arcs show where the Normandy is on the map.
 The small point between the arcs shows where the ship is heading.
@@ -145,7 +149,7 @@ view, with the ship already beside the relay. Planning also lets you browse the 
 
 In system view, a thin green circle runs round the system, half as far again from the star as the widest orbit the map
 shows (in Widow, the Citadel's), as in Mass Effect 2. Fly the ship past the circle, and the map zooms out to cluster
-level with the ship on the system you left. During manual flight, Esc closes the map there and B opens Destinations
+level with the ship on the system you left. During manual flight, Esc closes the map there and Y opens Destinations
 ([Back](#back)).
 
 On the circle, a green arrow points toward each other system of the cluster that cluster level shows. Each arrow has
@@ -169,7 +173,7 @@ nearly reaches the circle, the ship parks a little round the relay, on the star'
 |---|---|---|
 | Galaxy level, after the relay | back down to your relay | back down to your relay; its prompt reads Cancel |
 | Cluster level during manual flight | closes the map | no action |
-| System view during manual flight | closes the map | opens Destinations when available |
+| System view during manual flight | closes the map | no action |
 | Destinations in a system or cluster | zooms out | zooms out |
 | Destinations at galaxy level | returns to manual flight | returns to manual flight |
 | Watching a live flight | closes the map, the ship keeps flying | closes the map, the ship keeps flying |
@@ -239,8 +243,7 @@ each size.
 
 On 2026-12-18 the relays were played by hand with an Xbox controller, on a build without live travel. On the relay, the
 A prompt read Plot Mass Relay Jump, and A pulled out to galaxy level. At galaxy level, B read Cancel and went back to
-the relay. At cluster level and in system view, no B prompt showed; with live travel, B in system view opens
-Destinations ([Back](#back)). X read Exit and closed the map. The in-game tests of the same day ran the Enter key,
+the relay. At cluster level and in system view, no B prompt showed. X read Exit and closed the map. The in-game tests of the same day ran the Enter key,
 sent to the game window as key messages (they had pressed Enter on the relay since 2026-12-07). On the relay, Enter
 pulled out to galaxy level as A does, in the same time: 0.51 s against 0.50 s, from the first line the mod logs for the
 press to galaxy level. With the cursor on empty space it did nothing. At galaxy level it went back down to the relay on
@@ -297,8 +300,7 @@ in French). With the mod's handler forced to fail ([Back at cluster level goes u
 galaxy](#back-at-cluster-level-goes-up-to-the-galaxy)), B read Exit in system view and closed the map. The
 controller's buttons were sent to the game as input events, and its bar was switched on by script. The same day the
 rule was checked by hand with a real Xbox controller, and again on 2026-12-18, both times on builds without live
-travel; with live travel, B in system view opens Destinations ([Back](#back)), so far checked only with controller
-events sent by script (2026-12-14). Not run: the close sounds and the mouse.
+travel. Not run: the close sounds and the mouse.
 
 The way down to the relay was tested in LE1 on 2026-11-25, in English, with frame captures and the mod's own trace.
 Back with B and with Esc, a pick of your own cluster with the mouse and with A, jumps with the movie off and on, a jump
@@ -606,8 +608,8 @@ Only the English and French words were seen in the game.
 
 ### Controller
 
-The controller keeps the normal game's controls, apart from the mass relays and B: A on the relay pulls out to galaxy
-level, and B works as in the [Back](#back) table. Where B does nothing, the bar at the bottom of the screen shows no B.
+Y opens Destinations in your own system or cluster. A on the relay pulls out to galaxy
+level in manual flight. B works as in the [Back](#back) table. Where B does nothing, the bar at the bottom of the screen shows no B.
 At galaxy level after the relay, B reads Cancel and X reads Exit. On the relay, the A prompt reads Plot Mass Relay Jump,
 also when the map opens again with the cursor on the relay, unless the Normandy is locked down
 ([Locked down](#locked-down)).
@@ -634,9 +636,11 @@ mouse move alone does not.
 A whoosh plays each time the ship sets off. While the ship flies, an engine and a drive play. They get higher and louder
 as the ship goes faster, and they fade out when it stops. These map sounds fade out when you close the map.
 
-During live travel with Better Normandy Cockpit, the map sounds fade for the relay charge. It continues
-when you close the map. The sound fades away inside the tunnel. Set **Flight sound volume** to
-adjust both the map sounds and the relay.
+On the command deck during a local flight, you hear the same engine and drive through the
+cockpit. The sound fades as you slow down, leave the cockpit, or return to the map.
+
+During a relay jump, the charge sound takes over. It continues when you close the map and
+fades away inside the tunnel. **Flight sound volume** adjusts the engine, drive and relay in both views.
 
 ## Settings
 
@@ -653,7 +657,7 @@ flight speed and System: flight speed. Each setting shows its value on the right
 
 | Setting | What it changes |
 |---|---|
-| Flight sound volume | how loud the map's flight sounds and the live relay charge are |
+| Flight sound volume | how loud the engines and relay charge are on the map and in the cockpit |
 | Relay sequence | On for the full travel sequence on direct jumps, Off for quick jumps |
 | Trip pace | Changes the speed of future courses within systems, from 75% to 200% |
 | Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |
