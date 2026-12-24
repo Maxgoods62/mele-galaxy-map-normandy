@@ -3,7 +3,7 @@
 The builds under "Development builds" were made for testing between 2026-10-28 and 2026-11-06. The last of them, v0.27,
 became v1.0 with the changes marked v1.0 in that list. The version number is `modver` in `mod/moddesc.ini`.
 
-## Unreleased
+## v2.0 (2026-12-24)
 
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.
 

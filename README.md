@@ -4,7 +4,7 @@ Galaxy Map Normandy is a mod for Mass Effect 1 in the Legendary Edition (LE1). O
 takes the place of the orange cursor ring, as in Mass Effect 2 and 3. It shows at cluster and system level. The ship
 follows the cursor and turns toward where it flies. Its engines glow and trail blue light as in Mass Effect 2, and its
 sound is made from the Mass Effect 3 travel sound. The mouse works as in Mass Effect 2, with its Enter Orbit button.
-The controller keeps the normal game's controls. The mass relays work as in Mass Effect 2 and 3. Small blue boxes under
+On a controller, B works as in Mass Effect 2. The mass relays work as in Mass Effect 2 and 3. Small blue boxes under
 the names on the map can list the missions waiting there, in the journal's own words, once you turn them on in the
 settings ([docs/using.md](docs/using.md#mission-lines)). The game autosaves when the map opens, when the ship reaches
 another system and when the map closes.
@@ -44,7 +44,7 @@ At cluster and system level:
 | Hold the left mouse button | the ship flies toward the arrow |
 | Click the left mouse button | selects what is highlighted |
 | Click the Enter Orbit button | does what the button says |
-| Controller | the normal game's controls |
+| Controller | the normal game's controls, but B works as in Mass Effect 2 |
 
 A click is a press shorter than 0.25 s. When the ship is on something to select, it waits that long before it flies.
 Any press counts on the Enter Orbit button, which shows at the bottom of the screen when the ship is on something you
