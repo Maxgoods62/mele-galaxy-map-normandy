@@ -151,6 +151,11 @@ public function MapClosed()
 {
 }
 
+// The dock's departure has completed and the normal map has resumed.
+public function LeftDock(int Planet)
+{
+}
+
 // A sink command the director does not know (plan mode's 14-16 and 18, design 4.2). TRUE: taken. bCommandActed says
 // whether it also did what the player asked (below).
 public function bool TakeCommand(int Command)

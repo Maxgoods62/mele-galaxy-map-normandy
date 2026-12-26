@@ -100,6 +100,8 @@ var transient GalaxyMapNormandyRoute Trip;
 var transient int TripOrigin;
 var transient int TripDest;
 var transient GalaxyMapNormandyFlightPlan FlightPlan;
+var transient GalaxyMapNormandyOrbits MovingChart;
+var transient bool bHasCalendar;
 var transient int TripSys;
 var transient int TripPace;
 var transient int PacePct;
@@ -285,6 +287,8 @@ public function Init(Actor InDirector)
     // No pace of its own (D5: GalaxyMapNormandySettings.TripPaceDefault is the one home): the director's SetPacePercent
     // follows Init at once; RequestPlan refuses while PacePct is still 0.
     PacePct = 0;
+    bHasCalendar = FindObject("BetterNormandyCockpit.BetterNormandyCockpitDirector.FlightPlanV2", Class'Function') != None;
+    MovingChart = new (self) Class'GalaxyMapNormandyOrbits';
     bCockpitJumps = FindObject("BetterNormandyCockpit.BetterNormandyCockpitLiveBase.Scenery", Class'Function') != None;
     Chart = new (self) Class'GalaxyMapNormandyChart';
     Chart.Live = self;
@@ -310,11 +314,46 @@ public function bool PilotAnswers()
     return FindObject("BetterNormandyCockpit.BetterNormandyCockpitDirector.FlightPlanV1", Class'Function') != None;
 }
 
+public function bool SolarReady()
+{
+    return bHasCalendar && LiveStart != ELiveStart.LV_TableGone;
+}
+
+public function int Calendar()
+{
+    if (!SolarReady())
+    {
+        return 0;
+    }
+    if (FlightPlan != None && !FlightPlan.bDeleteMe)
+    {
+        return FlightPlan.Calendar();
+    }
+    if (Class'GalaxyMapNormandyFlightPlan'.static.IdleDate(Globals()))
+    {
+        return GetI(763);
+    }
+    if (Class'GalaxyMapNormandyFlightPlan'.static.SavedSky(Globals()))
+    {
+        return (GetI(763) + (GetI(769) == 3 ? GetI(761) : 0)) % 86400000;
+    }
+    return 0;
+}
+
+public function Vector CurrentSpot()
+{
+    return FlightPlan != None && !FlightPlan.bDeleteMe ? FlightPlan.ParkPoint(ParkOffset) : ParkOffset;
+}
+
 public function TickLive(float DeltaTime)
 {
     CabinSpeed = 0.0;
     if (Director == None || Globals() == None || LiveStart == ELiveStart.LV_TableGone)
     {
+        if (MovingChart != None)
+        {
+            MovingChart.Release();
+        }
         SetRelayAudio(ERelayAudio.RLY_Off);
         return;
     }
@@ -386,6 +425,10 @@ public function TickLive(float DeltaTime)
             break;
     }
     // The views after the trip, so they see this tick's state (design 7.2's ways out of plan mode, the trip view).
+    if (MovingChart != None)
+    {
+        MovingChart.Update(self);
+    }
     PlanView.TickPlan(DeltaTime);
     TripView.TickView(DeltaTime);
     UpdateRelayMarker();
@@ -938,6 +981,12 @@ public function UpdatePose()
         return;
     }
     bPose = TRUE;
+    if (FlightPlan != None && !FlightPlan.bDeleteMe && FlightPlan.Route == Trip)
+    {
+        FlightPlan.Position(self);
+        P = FlightPlan.RotateFlat(P, FlightPlan.FrameAngle);
+        H = FlightPlan.RotateFlat(H, FlightPlan.FrameAngle);
+    }
     PoseOffset = P;
     PoseHeading = H;
     PoseYaw = Trip.YawOf(H);
@@ -966,6 +1015,10 @@ public function int MarkerAhead(float Ahead, int Nose)
         && TripSys != Trip.Legs[L].ToCode) || !Trip.MarkerAt(L, T, P, H, S))
     {
         return Nose;
+    }
+    if (FlightPlan != None && !FlightPlan.bDeleteMe && L >= FlightPlan.FirstSection && L <= FlightPlan.LastSection)
+    {
+        H = FlightPlan.RotateFlat(H, FlightPlan.AngleAt(Trip.Legs[L].T0 + FMin(T, Trip.Legs[L].T)));
     }
     return Nose + WrapYaw(Trip.YawOf(H) - Nose);
 }
@@ -1017,6 +1070,10 @@ public function SetLiveStart(ELiveStart NewStart, string Why)
     LiveStart = NewStart;
     if (NewStart == ELiveStart.LV_TableGone)
     {
+        if (MovingChart != None)
+        {
+            MovingChart.Release();
+        }
         ReleasePlan(FALSE);
         SetRelayAudio(ERelayAudio.RLY_Off);
     }
@@ -1073,9 +1130,9 @@ public function SetLiveTrip(ELiveTrip NewTrip, string Why)
     {
         case ELiveTrip.LT_None:
             Arrival.Cancel(Why);
-            ReleasePlan(FALSE);
             DestroyMarkers(Why);
             ClearContract(Why);
+            ReleasePlan(FALSE);
             if (Trip != None)
             {
                 Trip.Clear("the trip ended");
@@ -1161,7 +1218,8 @@ public function Park(int Kind, string Why)
     ParkOffset = PoseOffset;
     ParkOffset.Z = 0.0;
     ParkYaw = PoseYaw & 65535;
-    SetLiveTrip(ELiveTrip.LT_Parked, Why $ ", park kind " $ Kind $ " at " $ Trip.PointText(ParkOffset));
+    SetLiveTrip(ELiveTrip.LT_Parked, Why $ ", park kind " $ Kind $ " at "
+        $ Class'GalaxyMapNormandyRoute'.static.PointText(ParkOffset));
 }
 
 // The contract gone with no trip state to leave (a refused resume): the same clear as LT_None.
@@ -1255,9 +1313,17 @@ public function int AfterLeg()
 public function int Bump(BioGlobalVariableTable G)
 {
     Serial = G.GetInt(768) + 1;
-    if (FlightPlan != None && !FlightPlan.bDeleteMe && LiveTrip == ELiveTrip.LT_Parked)
+    if (FlightPlan != None && !FlightPlan.bDeleteMe && G.GetInt(769) != 0)
     {
-        FlightPlan.Serial = Serial;
+        FlightPlan.SaveRecord(G, Serial);
+        if (LiveTrip == ELiveTrip.LT_Parked)
+        {
+            FlightPlan.Serial = Serial;
+        }
+    }
+    else
+    {
+        Class'GalaxyMapNormandyFlightPlan'.static.Forget(G);
     }
     G.SetInt(768, Serial);
     CheckpointAge = 0.0;
@@ -1363,16 +1429,25 @@ public function ClearContract(string Why)
 {
     local BioGlobalVariableTable G;
     local int Id;
+    local int Day;
 
     G = Globals();
     if (G == None || !ContractMine("the clear (" $ Why $ ")"))
     {
         return;
     }
+    Day = Calendar();
     ReleasePlan(FALSE);
+    Class'GalaxyMapNormandyFlightPlan'.static.Forget(G);
     for (Id = 769; Id <= 779; Id++)
     {
         G.SetInt(Id, 0);
+    }
+    if (Day > 0)
+    {
+        G.SetInt(763, Day);
+        G.SetInt(767, 3);
+        G.SetInt(760, Class'GalaxyMapNormandyFlightPlan'.static.Stamp(Serial + 1));
     }
     Bump(G);
     LiveLog("contract cleared (" $ Why $ "): " $ Ints());
@@ -1518,6 +1593,11 @@ public function WriteMarkers(optional bool bStill)
     {
         return;
     }
+    if (FlightPlan != None && !FlightPlan.bDeleteMe && FlightPlan.Route == Trip)
+    {
+        V = FlightPlan.RotateFlat(V, FlightPlan.FrameAngle);
+        H = FlightPlan.RotateFlat(H, FlightPlan.FrameAngle);
+    }
     Nose = Trip.YawOf(H);
     if (PoseMarker != None && !PoseMarker.bDeleteMe)
     {
@@ -1553,6 +1633,10 @@ public function WriteMarkers(optional bool bStill)
         {
             Row = Trip.Bodies[L.Subject].RowId;
             V = Trip.BodyPos(L.Subject);
+        }
+        if (Row > 0 && FlightPlan != None && !FlightPlan.bDeleteMe && FlightPlan.bCelestial)
+        {
+            V = FlightPlan.RotateFlat(V, FlightPlan.NowTime * float(Role == 1 ? FlightPlan.OriginTurns : FlightPlan.TargetTurns) / 240.0);
         }
         if (SubjectMarker.Location != V)
         {
@@ -1709,8 +1793,8 @@ public function ResumeParked(string Why)
 
 // 9.3-9.5: a trip under way, re-planned from its canonical start (770's orbit) and resumed where the contract (or the
 // adopted marker) left it. A free-start trip (770 a system code) adopted from a director that went is re-planned from the
-// spot it was planned from (the handoff), so it matches the same way. With no handoff (a load: the save holds no start
-// point, the contract has no room for one) it is re-planned from the first resume spot (ResumeSpotShare widest orbits
+// spot it was planned from (the handoff), so it matches the same way. A moving-system save also has that point.
+// With neither source available it is re-planned from the first resume spot (ResumeSpotShare widest orbits
 // out on the destination's bearing turned ResumeSpotTurnDeg, facing the star), then from the next ones while the plan
 // is too short, and goes on at the time the saved trip had to go (ApplyResume).
 public function ResumeTrip(bool bAdopted, int LegAt, float Fraction, float Elapsed)
@@ -1759,9 +1843,16 @@ public function ResumeTrip(bool bAdopted, int LegAt, float Fraction, float Elaps
     // Keep the duration the player confirmed, including an old save
     // loaded with a different version of the cockpit.
     Trip.bCloseTransfer = (GetI(779) & 128) != 0;
+    Trip.bCelestial = SolarReady() && Class'GalaxyMapNormandyFlightPlan'.static.SavedSky(Globals());
+    Trip.Epoch = Trip.bCelestial ? GetI(763) : 0;
     bOrbit = TripOrigin % 100 != 0;
     bResumeEntry = FALSE;
-    if (!bOrbit && bAdopted && bResumeHandoff)
+    if (!bOrbit && Trip.bCelestial && GetI(767) == 4)
+    {
+        At = Class'GalaxyMapNormandyFlightPlan'.static.SavedPoint(Globals());
+        Yaw = GetI(762) & 65535;
+    }
+    else if (!bOrbit && bAdopted && bResumeHandoff)
     {
         At = ResumeAt;
         Yaw = ResumeYaw;
@@ -2065,6 +2156,49 @@ public function SeekTrip(float T)
 
 // ---- the map (7.3, 7.5) ----------------------------------------------------------------------------------------------
 
+// The native zoom out starts the cursor at the planet's original
+// coordinates. After an orbital visit, leave a moving dock beside its
+// current centre. The usual parked return positions both ship and cursor
+// once the game has finished the zoom. No arrival or trip is fired.
+public function LeftDock(int Planet)
+{
+    local GalaxyMapNormandyRoute Reader;
+    local int B;
+    local int Sys;
+    local Vector P;
+    local Vector Away;
+
+    Sys = Planet / 100 * 100;
+    if (!SolarReady() || LiveTrip != ELiveTrip.LT_None || Trip != None || GetI(13) != Sys
+        || GetI(45) != Sys || DockedWhy() != "" || !Class'GalaxyMapNormandyFlightPlan'.static.IdleDate(Globals())
+        || !ContractMine("the dock departure"))
+    {
+        return;
+    }
+    Reader = new (self) Class'GalaxyMapNormandyRoute';
+    Reader.bCelestial = TRUE;
+    Reader.Epoch = Calendar();
+    if (!Reader.LoadSystem(Sys))
+    {
+        return;
+    }
+    B = Reader.BodyOfWorld(Planet);
+    if (B < 0 || Reader.Bodies[B].Kind != 0 || Reader.Bodies[B].Turns <= 0)
+    {
+        return;
+    }
+    P = Reader.BodyPos(B);
+    Away = Normal(P);
+    TripOrigin = Sys;
+    TripDest = Planet;
+    TripSys = Sys;
+    TripPace = PacePct;
+    ExpectedWorld = Sys;
+    PoseOffset = P - Away * Reader.OrbitDist(B);
+    PoseYaw = (Reader.YawOf(Away) + Round(Reader.ApproachPortDeg * 65536.0 / 360.0)) & 65535;
+    Park(1, "undocked beside " $ Planet);
+}
+
 public function MapOpened()
 {
     // The opening goes to the park itself (the director's NoteParkedSpot, just before).
@@ -2275,7 +2409,7 @@ public function bool ParkedSpot(out Vector Offset, out int NoseYaw, out int Syst
     {
         return FALSE;
     }
-    Offset = ParkOffset;
+    Offset = CurrentSpot();
     NoseYaw = ParkYaw;
     SystemCode = ParkSystem;
     return TRUE;
@@ -2301,7 +2435,7 @@ public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bMoved,
     {
         return;
     }
-    D = Offset - ParkOffset;
+    D = Offset - CurrentSpot();
     D.Z = 0.0;
     Turn = Abs(float(WrapYaw(NoseYaw - ParkYaw)));
     Planet = bMoved ? PlanetAt(Offset, Viewed) : 0;
@@ -2371,6 +2505,11 @@ public function int PlanetAt(Vector Offset, int Viewed)
 // (7.7, 9); the markers stay for that reconcile, rewritten with the checkpoint's serial. Every reference let go.
 public function DirectorGone()
 {
+    if (MovingChart != None)
+    {
+        MovingChart.Release();
+        MovingChart = None;
+    }
     // The views first, while the director still answers for the map's panel (what a live movie holds goes back).
     SetRelayAudio(ERelayAudio.RLY_Off);
     Navigation.Gone();
@@ -2502,10 +2641,10 @@ public function string PlanTo(int DestCode, bool bRelayGoal)
     if (LiveTrip == ELiveTrip.LT_Parked)
     {
         Body = ParkKind == 1 && TripDest % 100 != 0 ? Plan.BodyOfWorld(TripDest) : -1;
-        At = ParkOffset;
+        At = CurrentSpot();
         Yaw = ParkYaw;
         bAt = TRUE;
-        bInPlanet = Body < 0;
+        bInPlanet = Body < 0 && (FlightPlan == None || FlightPlan.bDeleteMe || !FlightPlan.bFreeSpot);
     }
     else
     {
@@ -2795,7 +2934,7 @@ public function bool LivePose(out int SystemCode, out Vector Offset, out int Nos
     if (LiveTrip == ELiveTrip.LT_Parked)
     {
         SystemCode = ParkSystem;
-        Offset = ParkOffset;
+        Offset = CurrentSpot();
         NoseYaw = ParkYaw;
         Speed = 0.0;
         LegIndex = -1;
@@ -3105,12 +3244,16 @@ public function GalaxyMapNormandyRoute NewRoute(int FromWorld, int ToWorld, bool
     {
         R = new (self) Class'GalaxyMapNormandyRoute';
         R.bCloseTransfer = PilotAnswers();
+        R.bCelestial = SolarReady();
+        R.Epoch = Calendar();
         return R;
     }
     C = new (self) Class'GalaxyMapNormandyCourse';
     C.Chart = Chart;
     C.bRelayGoal = bRelayGoal;
     C.bCloseTransfer = PilotAnswers();
+    C.bCelestial = SolarReady();
+    C.Epoch = Calendar();
     return C;
 }
 

@@ -1056,9 +1056,15 @@ public function bool LoadProbe(int Sys)
 {
     if (Probe != None && ProbeSys == Sys)
     {
+        if (Probe.bCelestial && Probe.Epoch != Live.Calendar())
+        {
+            Probe.PlaceSystem(Live.Calendar());
+        }
         return TRUE;
     }
     Probe = new (self) Class'GalaxyMapNormandyRoute';
+    Probe.bCelestial = Live.SolarReady();
+    Probe.Epoch = Live.Calendar();
     if (!Probe.LoadSystem(Sys))
     {
         PlanLog("the bodies of " $ Sys $ " cannot be read: " $ Probe.Problem);

@@ -176,6 +176,8 @@ struct LTBody
     var int Vis;
     var bool bNever;
     var bool bRinged;
+    var Vector ChartCentre;
+    var int Turns;
 };
 
 // A spline segment: P(u) = A + B u + C u^2 + D u^3 for u = t - T0 in [0, H] (chord-length parameter t).
@@ -448,6 +450,10 @@ var transient int OriginBody;
 var transient int DestBody;
 var transient bool bOrbitStart;
 var transient bool bCloseTransfer;
+var transient bool bCelestial;
+var transient int Epoch;
+var transient float PreviewDelay;
+var transient float PreviewTime;
 var transient bool bStarDest;
 var transient Vector StartPos;
 var transient Vector StartHeading;
@@ -1032,6 +1038,8 @@ public function bool LoadSystem(int Code)
         PlanetTable.GetIntEntryIN(Row, 'ActiveWorld', B.World);
         B.X = X * MapScale - MapBias;
         B.Y = Y * MapScale - MapBias;
+        B.ChartCentre.X = B.X;
+        B.ChartCentre.Y = B.Y;
         B.R = (SLT == 1 ? ObjectR : PlanetR) * Scale;
         B.Vis = VisKind(VC, VF);
         UseKind = VisKind(UC, UF);
@@ -1080,7 +1088,61 @@ public function bool LoadSystem(int Code)
     {
         ShownOrbit = TrueOrbit;
     }
+    if (bCelestial)
+    {
+        PlaceSystem(Epoch);
+    }
     return TRUE;
+}
+
+// Co-orbit nearby objects. Only a clear radial gap separates bands.
+// In particular Luna stays with Earth and Deimos stays with Mars.
+// Periods are 24, 12 and 8 hours of game time, with the faster paths
+// nearer the star. The station, belts and placeholders stay in place.
+public function PlaceSystem(int Milliseconds)
+{
+    local array<int> Rows;
+    local int I;
+    local int J;
+    local int Rate;
+    local float Radius;
+    local float Prior;
+    local Vector P;
+
+    Epoch = Milliseconds;
+    for (I = 0; I < Bodies.Length; I++)
+    {
+        if (Bodies[I].bNever || (Bodies[I].Kind != 0 && Bodies[I].Kind != 2)
+            || Bodies[I].World % 100 == 0 || Len2(Bodies[I].ChartCentre) < 1.0)
+        {
+            continue;
+        }
+        Radius = Len2(Bodies[I].ChartCentre);
+        J = Rows.Length;
+        Rows.Length = J + 1;
+        while (J > 0 && Len2(Bodies[Rows[J - 1]].ChartCentre) < Radius)
+        {
+            Rows[J] = Rows[J - 1];
+            J--;
+        }
+        Rows[J] = I;
+    }
+    Rate = 1;
+    for (J = 0; J < Rows.Length; J++)
+    {
+        I = Rows[J];
+        Radius = Len2(Bodies[I].ChartCentre);
+        if (Prior - Radius >= 25.0)
+        {
+            Rate = Min(3, Rate + 1);
+        }
+        Bodies[I].Turns = Rate;
+        P = Class'NormandyFlightPlanV2'.static.RotateFlat(Bodies[I].ChartCentre,
+            Class'NormandyFlightPlanV2'.static.DegreesAt(Epoch, Rate));
+        Bodies[I].X = P.X;
+        Bodies[I].Y = P.Y;
+        Prior = Radius;
+    }
 }
 
 // Body I's centre; -1, the star's (the destination of a trip to a spot by the star).
@@ -1094,6 +1156,20 @@ public function Vector BodyPos(int I)
         P.Y = Bodies[I].Y;
     }
     return P;
+}
+
+// The arrival search tests 24 bearings. Rotate the test directions
+// with the planet, otherwise a rigid turn of a planet and its moon
+// can select a different approach, even a detour around the star.
+public function float ArrivalBearing(int Body, int Index)
+{
+    local float Base;
+
+    if (bCelestial && Body >= 0)
+    {
+        Base = Class'NormandyFlightPlanV2'.static.DegreesAt(Epoch, Bodies[Body].Turns);
+    }
+    return (Base + 15.0 * float(Index)) * DegToRad;
 }
 
 // The body of this system with ActiveWorld Code, -1 for none.
@@ -2021,7 +2097,7 @@ public function ApproachSpiral(int Body, Vector Prev, bool bPrevH, Vector PrevH,
     }
     for (K = 0; K < 24; K++)
     {
-        ThB = 15.0 * float(K) * DegToRad;
+        ThB = ArrivalBearing(Body, K);
         // the ship circles the planet with it to port: the spiral point Arc before the end sits Arc further on
         ThW = ThB + Arc * DegToRad;
         Wk = C + Rw * DirOf(ThW);
@@ -2577,7 +2653,7 @@ public function SwingListStep()
         NW = bOrbitStart ? 3 : 4;
         for (K = 0; K < 24; K++)
         {
-            ThB = 15.0 * float(K) * DegToRad;
+            ThB = ArrivalBearing(DestBody, K);
             ThW = ThB + Arc * DegToRad;
             W = C + Rw * DirOf(ThW);
             B = C + Ro * DirOf(ThB);
@@ -2987,7 +3063,7 @@ public function TurnListStep()
     NScan = TurnScanCount();
     for (K = 0; K < 24; K++)
     {
-        ThB = 15.0 * float(K) * DegToRad;
+        ThB = ArrivalBearing(DestBody, K);
         ThW = ThB + Arc * DegToRad;
         W = C + Rw * DirOf(ThW);
         B = C + Ro * DirOf(ThB);
@@ -5151,20 +5227,49 @@ public function AllowCloseTransfer()
 {
     local int I;
     local float Factor;
+    local float Required;
 
-    bCloseTransfer = bCloseTransfer && bOrbitStart && OriginBody >= 0 && DestBody >= 0
-        && Bodies[OriginBody].Kind == 0 && Bodies[DestBody].Kind == 0 && PlanTime > 0.0 && PlanTime < 30.0
-        && VSize2D(BodyPos(OriginBody) - BodyPos(DestBody)) < 2.0 * OrbitEnd;
+    if (bCloseTransfer && DestBody >= 0 && PlanTime > 0.0 && Bodies[DestBody].Kind == 0
+        && (!bOrbitStart || (OriginBody >= 0 && Bodies[OriginBody].Kind == 0)))
+    {
+        if (bOrbitStart && VSize2D(BodyPos(OriginBody) - BodyPos(DestBody)) < 2.0 * OrbitEnd)
+        {
+            Required = 30.0;
+        }
+        else if (bCelestial)
+        {
+            // Wider crossings and starts from rest need time to turn, accelerate
+            // and brake into the moving destination. Leave longer plans
+            // unchanged. The selected pace still sets the cruise budget.
+            Required = FMax(36.0, 30.0 + PlanLength / (12.0 * FClamp(Pace, 0.75, 1.30)));
+            // An approach from another band can come through either
+            // side of a close pair as the planets move. Reserve time
+            // for a second turn around the companion before braking.
+            if (!bOrbitStart || Bodies[OriginBody].Turns != Bodies[DestBody].Turns)
+            {
+                for (I = 0; I < Bodies.Length; I++)
+                {
+                    if (I != DestBody && Bodies[I].Kind == 0 && !Bodies[I].bNever
+                        && Bodies[I].World % 100 != 0 && VSize2D(BodyPos(I) - BodyPos(DestBody)) < 2.0 * OrbitEnd)
+                    {
+                        Required = FMax(Required, PlanTime) + 10.0;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    bCloseTransfer = Required > PlanTime;
     if (bCloseTransfer)
     {
-        Factor = 30.0 / PlanTime;
+        Factor = Required / PlanTime;
         for (I = 0; I < Legs.Length; I++)
         {
             Legs[I].T0 *= Factor;
             Legs[I].T *= Factor;
         }
-        PlanTime = 30.0;
-        AddLine("close transfer: 30 s including the turn out of orbit");
+        PlanTime = Required;
+        AddLine("transfer: " $ Tenth(Required) $ " s including the turn out of orbit");
     }
 }
 
@@ -5690,6 +5795,36 @@ public function bool MarkerAt(int Leg, float T, out Vector P, out Vector Heading
 
 // The point at arc length S along the whole plan (0 to PlanLength), for plan mode's route preview (design 4.6): the leg
 // that holds S, its arc table, and the spline. FALSE with no plan.
+// Invert the monotone time-to-distance table for a preview dot.
+// The same drift as the confirmed flight then carries that dot to
+// the point the ship will reach, including any previous jumps.
+public function float DotTime(int L, float S)
+{
+    local int Base;
+    local int A;
+    local int B;
+    local int M;
+    local float F;
+
+    Base = L * 256;
+    A = Base;
+    B = Base + 255;
+    while (A + 1 < B)
+    {
+        M = (A + B) / 2;
+        if (LegArcs[M] > S)
+        {
+            B = M;
+        }
+        else
+        {
+            A = M;
+        }
+    }
+    F = FClamp((S - LegArcs[A]) / FMax(0.000001, LegArcs[B] - LegArcs[A]), 0.0, 1.0);
+    return PreviewDelay + Legs[L].T0 + Legs[L].T * ((float(A - Base) + F) / 255.0);
+}
+
 public function bool ArcPoint(float S, out Vector P)
 {
     local Vector D1;
@@ -5720,6 +5855,13 @@ public function bool ArcPoint(float S, out Vector P)
     F = X - float(I);
     U = LegParams[Base + I] + F * (LegParams[Base + I + 1] - LegParams[Base + I]);
     EvalAt(PlanSegs, U, P, D1, D2);
+    if (bCelestial)
+    {
+        PreviewTime = DotTime(L, S);
+        P = Class'NormandyFlightPlanV2'.static.RotateFlat(P, Class'NormandyFlightPlanV2'.static.CourseTurn(
+            PreviewTime, PreviewDelay, PreviewDelay + PlanTime, OriginBody >= 0 ? Bodies[OriginBody].Turns : 0,
+            DestBody >= 0 ? Bodies[DestBody].Turns : 0));
+    }
     P.Z = 0.0;
     return TRUE;
 }
@@ -5739,7 +5881,8 @@ public function bool InsideBody(Vector P, float Gap)
         {
             continue;
         }
-        if (Len2(P - BodyPos(I)) <= Bodies[I].R + Gap)
+        if (Len2(P - Class'NormandyFlightPlanV2'.static.RotateFlat(BodyPos(I),
+            PreviewTime * float(Bodies[I].Turns) / 240.0)) <= Bodies[I].R + Gap)
         {
             return TRUE;
         }

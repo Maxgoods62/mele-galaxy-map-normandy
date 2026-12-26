@@ -203,6 +203,8 @@ public function bool Step()
     bFromRelay = Previous > 0 && Previous / 10000 != Code / 10000;
     bToRelay = Next > 0 && Next / 10000 != Code / 10000;
     R = new (self) Class'GalaxyMapNormandyRoute';
+    R.bCelestial = bCelestial;
+    R.Epoch = Epoch;
     if (!R.LoadSystem(Code))
     {
         FailCourse(R.Problem);
@@ -246,6 +248,7 @@ public function bool Step()
                 }
                 OriginAt = R.BodyPos(I);
                 OriginRow = R.Bodies[I].RowId;
+                bCloseTransfer = bCloseTransfer && R.Bodies[I].Kind == 0;
                 A = ClearStart(R, I, B, bToRelay);
             }
         }
@@ -340,6 +343,8 @@ public function bool TryApproach(GalaxyMapNormandyRoute R)
     }
     Yaw = YawOf(Rot2(EntryChord, EntryAngles[EntryTrial] * EntrySide));
     EntryTrial++;
+    R.bCelestial = bCelestial;
+    R.Epoch = Epoch;
     if (!R.Begin(DestinationSystem, Round(Pace * 100.0), FALSE, DestinationSystem, EntryPoint, Yaw, DestCode))
     {
         return FALSE;
@@ -413,6 +418,7 @@ public function FinishApproach()
     local FlightSpan F;
 
     Link = Legs.Length - 1;
+    Approach.PreviewDelay = PlanTime;
     F.LocalRoute = Approach;
     for (I = 0; I < Approach.Legs.Length; I++)
     {
@@ -1533,6 +1539,10 @@ public function bool MarkerAt(int Leg, float T, out Vector P, out Vector Heading
 public function bool ArcPoint(float S, out Vector P)
 {
     local float U;
+    local float X;
+    local float Alpha;
+    local int I;
+    local int Body;
     local FlightSpan F;
 
     U = S / FMax(PlanLength, 0.001);
@@ -1540,9 +1550,24 @@ public function bool ArcPoint(float S, out Vector P)
     {
         F = Spans[Spans.Length - 1];
         P = BowPoint(F.Start, F.Finish, F.Curve, U);
+        if (bCelestial && Spans.Length == 1 && bOrbitStart)
+        {
+            Body = BodyOfWorld(OriginCode);
+            X = FClamp(U, 0.0, 1.0) * float(F.LastKnot - F.FirstKnot);
+            I = Min(int(X) + F.FirstKnot, F.LastKnot - 1);
+            Alpha = X - float(I - F.FirstKnot);
+            PreviewTime = Lerp(KnotsForView[I].T, KnotsForView[I + 1].T, Alpha);
+            P = Class'NormandyFlightPlanV2'.static.RotateFlat(P, Class'NormandyFlightPlanV2'.static.CourseTurn(
+                PreviewTime, 0.0, PlanTime, Body >= 0 ? Bodies[Body].Turns : 0, 0));
+        }
         return TRUE;
     }
-    return Approach != None && Approach.ArcPoint(U * Approach.PlanLength, P);
+    if (Approach == None || !Approach.ArcPoint(U * Approach.PlanLength, P))
+    {
+        return FALSE;
+    }
+    PreviewTime = Approach.PreviewTime;
+    return TRUE;
 }
 
 // The side of a jump seen in the cockpit is the system of the last successful commit.

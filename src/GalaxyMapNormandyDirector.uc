@@ -9963,6 +9963,10 @@ public function EndUndock(string Why)
         LogInternal("Undock: Active_World kept at " $ BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13)
             $ ": the departure had started (" $ Why $ ")", 'GalaxyMapNormandy');
     }
+    else if (Live != None)
+    {
+        Live.LeftDock(UndockOldWorld);
+    }
     UndockLink(1, 0, Why);
     if (bLeft && !UndockRan(3))
     {

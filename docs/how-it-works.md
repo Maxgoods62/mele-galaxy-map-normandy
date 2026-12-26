@@ -31,6 +31,55 @@ seconds to brake. A moving launch reaches the same gate at the original final sp
 five-second launch and all subsequent legs keep their times. Bit 7 of integer 779 distinguishes
 the new timing on a saved trip. The original markers still work independently.
 
+### Moving planets and saved visits
+
+The matching cockpit also advertises `FlightPlanV2`. Both packages carry the same optional
+extension. The map runs one clock and owns the save fields. The cockpit can offer a numerical
+copy of its curve for the current confirmed section. This lets **Stop Here** recover the ship's
+height and heading even if the windows have since been hidden. The map checks the plan, system,
+section and duration before accepting it. No reference back to the cockpit goes into the record.
+
+At dispatch the map starts from the original chart and turns bodies around the star. Neighbours
+in the same radial band keep their separation. A gap of 25 map units allows a new band. From
+outside in, the bands make one, two or three turns in 24 hours of active time. The periods are
+for viewing. They do not measure story time. The centre, belts, stations and unavailable rows
+without a usable path keep their positions.
+
+The approach follows the departing body's motion and eases into the target's motion. It uses
+the elapsed time of the trip, including earlier systems. At the ends the position and velocity
+match the moving bodies. The same turn applies to the map preview, markers and cockpit. A relay
+approach reaches a stationary frame before the capture. The map allows a departure turn, a
+cruise at the chosen pace and time to brake. A longer original estimate still applies.
+
+The planner's 24 approach directions rotate with the destination. Otherwise a planet and its
+moon can move together and the planner still picks a different side of the planet. On a
+local journey from another band or from rest, a close neighbour within two parking radii
+adds ten seconds to the approach. This leaves room to turn past the neighbour. A transfer
+between the close pair itself still uses the short journey rules above.
+
+The original travel fields remain in integers 768–779. The optional block uses these integers.
+
+| Integer | Meaning |
+|---|---|
+| 757–759 | X, Y and height in ten-thousandths of a map unit for an open-space start or stop. Cleared on leaving that mode. |
+| 760 | Completion stamp with the low 20 bits of the trip serial. The map writes 768 last. |
+| 761 | Elapsed visit time in milliseconds, or the phase of the departure orbit while travelling. |
+| 762 | Entry or departure heading plus one. For a free position the low 16 bits hold the heading and the high 16 bits hold pitch in hundredths of a degree plus 9000. |
+| 763 | Time of dispatch or arrival in milliseconds within a day. When docked this is the stored system time. |
+| 764 | Elapsed surface rotation at the start of the visit, in milliseconds. |
+| 765–766 | Origin and destination to match against the saved trip. |
+| 767 | 1 for an earlier fixed visit, 2 for a moving system, 3 for time alone after ending a visit and 4 for a free position in a moving system. |
+
+During flight, time comes from the confirmed route. After arrival the clock advances during
+ordinary play, including time on another deck. A game pause or browsing the map holds the visit.
+Docking clears the route and keeps the date. When the game confirms takeoff, the usual parked
+return places the ship beside the moving dock. On opening a system the map moves only verified
+icons, including matching rings. It releases its changes when the camera or system changes.
+
+An unrecognised stamp or a mismatched trip leaves the original record in charge. A save without
+the extra fields begins its first orbit at the entry heading. The extra clock is active only with
+the matching pair. The old marker and stop fields keep their original units.
+
 ## What loads and when
 
 The build makes these packages (`.pcc` files, which hold the game's objects):
@@ -54,8 +103,8 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-20. The startup package takes 267,627 bytes and
-the largest talk table package, Japanese, takes 9,188 bytes. The two together take 276,815 bytes. `build.sh` checks
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-26. The startup package takes 267,775 bytes and
+the largest talk table package, Japanese, takes 9,188 bytes. The two together take 276,963 bytes. `build.sh` checks
 two limits of 300,000 bytes: the startup package alone, right after it is compiled, and the startup package plus the
 largest talk table package, after the talk tables are built (step "boot memory"). It warns above 290,000 and writes
 the three numbers to `bootmem.txt` in the build folder. The startup package holds:
@@ -1248,7 +1297,8 @@ A second landing on the planet int 13 already names keeps the spot from the firs
 in system view. That gap is accepted.
 
 On 2026-12-08, 752 to 759 were free in the game's data, in the installed mods and in the known lists of mod plot ids.
-The mod uses 752 to 756, keeps 757 to 759 free, and keeps 760 to 779 for later work. Tested on 2026-12-08 and 2026-12-09
+The kept spot uses 752 to 756. [Live travel](#moving-planets-and-saved-visits) uses 757 to 779.
+The kept spot was tested on 2026-12-08 and 2026-12-09
 in the in-game tests, by making the director read the save's values again (`bSaveRead` false) in system view and in
 cluster view, and with 753 set to another system; and in a career game, where the close and arrival autosaves wrote 752
 to 756.

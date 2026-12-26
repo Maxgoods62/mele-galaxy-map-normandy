@@ -97,6 +97,14 @@ always includes eight seconds at full warp. Planned trips never play either trav
 The game can still call you at your destination. If the map was closed, that call can wait until you open it
 again. The ship stays parked where it finished. A landing still needs you to enter orbit and choose **Land**.
 
+With the matching live travel build of **Better Normandy Cockpit**, the planets move slowly around
+their star. The ship icon stays beside your destination while the cockpit shows a twelve-minute lap.
+Opening the map after arrival holds the lap and the planets while you browse. You can leave or land
+at any point. At a relay or after **Stop Here**, the Normandy stays where it stopped.
+
+Saving in orbit keeps the part of the lap you reached. A save in flight resumes at the last
+travel update. Time away from the game does not advance the trip or the planets.
+
 ## Mass relays
 
 Each cluster has one mass relay, in one of its systems: the relay system. You leave a cluster only through its relay,
