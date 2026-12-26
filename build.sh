@@ -432,12 +432,14 @@ nor10_tree GalaxyMapNormandyMassRelay "$HERE/src/GalaxyMapNormandyLinesBase.uc:$
 echo "== enum check"
 NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip ERelayLink ECabinAudio"
 LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyChart.uc")" "$(win "$HERE/src/GalaxyMapNormandyCourse.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyFlightPlan.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyNavigation.uc")" "$(win "$HERE/src/GalaxyMapNormandyArrival.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
 ENUM_SRCS=("${STARTUP_SRCS[@]}")
 for f in "${MISSION_SRCS[@]}" "$HERE/src/GalaxyMapNormandyRelay.uc"; do ENUM_SRCS+=("$(win "$f")"); done
-ENUM_SRCS+=("${LIVE_SRCS[@]}")
+FLIGHT_API="$(win "$HERE/src/NormandyFlightPlanV1.uc")"
+ENUM_SRCS+=("${LIVE_SRCS[@]}" "$FLIGHT_API")
 rm -f "$MIS/enumcheck.pcc"
 lectool compileclass "$(win "$MIS/enumcheck.pcc")" GalaxyMapNormandy "${ENUM_SRCS[@]}" --no-referencer
 for c in GalaxyMapNormandyMissionLines GalaxyMapNormandyRelay GalaxyMapNormandyLive GalaxyMapNormandyPlanView; do
@@ -905,8 +907,9 @@ if [[ -z "$SPIKE" ]]; then
     mkdir -p "$LV"
     rm -f "$LV/LiveTravel.pcc" "$LV/enumcheck.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"
     LIVE_CLASSES=(GalaxyMapNormandyLive GalaxyMapNormandyRoute GalaxyMapNormandyPlanView GalaxyMapNormandyTripView
-        GalaxyMapNormandyChart GalaxyMapNormandyCourse GalaxyMapNormandyNavigation GalaxyMapNormandyArrival)
+        GalaxyMapNormandyChart GalaxyMapNormandyCourse GalaxyMapNormandyNavigation GalaxyMapNormandyArrival GalaxyMapNormandyFlightPlan)
     lectool compileclass "$(win "$LV/LiveTravel.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
+        --pkg=NormandyTravelAPI "$FLIGHT_API" \
         --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
     cp "$OUT" "$LV/LiveTravel.compile.txt"
     for c in "${LIVE_CLASSES[@]}"; do
@@ -917,6 +920,8 @@ if [[ -z "$SPIKE" ]]; then
         || { cat "$LV/nor10-import.json" >&2; die "could not copy the live classes into GalaxyMapNormandy_NOR10.pcc"; }
     lectool pkglist "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")"
     cp "$OUT" "$LV/nor10-pkglist.txt"
+    grep -qP '^[0-9]+\tClass\tNormandyTravelAPI\.NormandyFlightPlanV1\tF\t' "$OUT" \
+        || die "the Normandy level lacks the optional flight plan interface"
     for c in "${LIVE_CLASSES[@]}"; do
         grep -qP "^[0-9]+\tClass\tGalaxyMapNormandyLiveTravel\.$c\t-\t" "$OUT" \
             || die "no GalaxyMapNormandyLiveTravel.$c (not forced) in GalaxyMapNormandy_NOR10.pcc"
@@ -938,8 +943,10 @@ if [[ -z "$SPIKE" ]]; then
         && $3 != "GalaxyMapNormandy.GalaxyMapNormandyRelayBase" && $3 != "GalaxyMapNormandy.GalaxyMapNormandyLiveBase" { printf "%s ", $3 }' "$OUT")"
     [[ -z "$bad" ]] || die "GalaxyMapNormandy_NOR10.pcc carries a copy of the startup class(es) $bad (see $LV/nor10-pkglist.txt)"
     NOR10_SIZE="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
-    LIVE_SIZE="$(awk -F'\t' '$1 > 0 && (index($3, "GalaxyMapNormandyLiveTravel") == 1 || index($3, "GalaxyMapNormandy.GalaxyMapNormandyLiveBase") == 1 || index($3, "GalaxyMapNormandy.Default__GalaxyMapNormandyLiveBase") == 1) { s += $6 } END { print s + 0 }' "$OUT")"
+    LIVE_SIZE="$(awk -F'\t' '$1 > 0 && (index($3, "GalaxyMapNormandyLiveTravel") == 1 || index($3, "NormandyTravelAPI") == 1 \
+        || index($3, "GalaxyMapNormandy.GalaxyMapNormandyLiveBase") == 1 || index($3, "GalaxyMapNormandy.Default__GalaxyMapNormandyLiveBase") == 1) { s += $6 } END { print s + 0 }' "$OUT")"
     lectool compileclass "$(win "$BUILD/GalaxyMapNormandy_Live.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
+        --pkg=NormandyTravelAPI "$FLIGHT_API" \
         --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
     cp "$OUT" "$LV/Live.compile.txt"
     grep -qP '\tClass\tGalaxyMapNormandyLiveTravel\.GalaxyMapNormandyLive\t' "$OUT" || die "the on-demand live class did not compile"
@@ -950,13 +957,16 @@ if [[ -z "$SPIKE" ]]; then
     done > "$LV/pkgcheck.txt" || true
     cat "$LV/pkgcheck.txt"
     [[ "$(grep -cE 'pkgcheck .*, errors 0$' "$LV/pkgcheck.txt")" == 2 ]] || die "pkgcheck of the live packages is not clean: see $LV/pkgcheck.txt"
-    lectool compileclass "$(win "$LV/enumcheck.pcc")" GalaxyMapNormandy "${STARTUP_SRCS[@]}" "${LIVE_SRCS[@]}" --no-referencer
+    lectool compileclass "$(win "$LV/enumcheck.pcc")" GalaxyMapNormandy "${STARTUP_SRCS[@]}" "${LIVE_SRCS[@]}" "$FLIGHT_API" --no-referencer
     grep -qP '\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyLive\t' "$OUT" || die "the enum check compile has no live class"
     BNC_SRC="${MELE_BNC_SRC:-}"
     if [[ -z "$BNC_SRC" ]]; then
         for d in "$HERE/../better-normandy-cockpit-live/src" "$HERE/../better-normandy-cockpit/src"; do
             if [[ -d "$d" ]]; then BNC_SRC="$d"; break; fi
         done
+    fi
+    if [[ -f "$BNC_SRC/NormandyFlightPlanV1.uc" ]]; then
+        cmp "$HERE/src/NormandyFlightPlanV1.uc" "$BNC_SRC/NormandyFlightPlanV1.uc" || die "flight plan interface mismatch"
     fi
     python3 -I - "$LV/enumcheck.txt" "$HERE/src" "$HERE/src/GalaxyMapNormandyLive.uc" "$HERE/src/GalaxyMapNormandyRoute.uc" \
         "$HERE/src/GalaxyMapNormandyPlanView.uc" "$HERE/src/GalaxyMapNormandyTripView.uc" \

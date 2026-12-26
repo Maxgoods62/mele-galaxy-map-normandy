@@ -447,6 +447,7 @@ var transient float Pace;
 var transient int OriginBody;
 var transient int DestBody;
 var transient bool bOrbitStart;
+var transient bool bCloseTransfer;
 var transient bool bStarDest;
 var transient Vector StartPos;
 var transient Vector StartHeading;
@@ -4942,6 +4943,7 @@ public function Finish()
     }
     PlanTime = BestTm[BestTm.Length - 1] + Tau;
     PlanLength = BestPS[BestPS.Length - 1];
+    AllowCloseTransfer();
     PrepareMarkerTurns();
     AddLine("plan ready: candidate " $ BestCand $ " (" $ BestName $ ")" $ (BestFails >= OutFails
         ? " (out of the race as slow, as every other candidate was)" : (BestFails > 0 ? (" (fails " $ BestFails
@@ -4970,6 +4972,31 @@ public function Finish()
     BestTm.Length = 0;
     BestV.Length = 0;
     SetPlanner(EPlanner.PN_Ready, "plan ready, " $ Legs.Length $ " legs, " $ Tenth(PlanTime) $ " s");
+}
+
+// At adjacent worlds the map's two large parking circles can overlap.
+// The ship can be facing the opposite way when leaving a real orbit.
+// Allow up to 19 s for a half turn and 11 s for the close pass and
+// braking. Rescale both leg clocks before preview, including their join.
+public function AllowCloseTransfer()
+{
+    local int I;
+    local float Factor;
+
+    bCloseTransfer = bCloseTransfer && bOrbitStart && OriginBody >= 0 && DestBody >= 0
+        && Bodies[OriginBody].Kind == 0 && Bodies[DestBody].Kind == 0 && PlanTime > 0.0 && PlanTime < 30.0
+        && VSize2D(BodyPos(OriginBody) - BodyPos(DestBody)) < 2.0 * OrbitEnd;
+    if (bCloseTransfer)
+    {
+        Factor = 30.0 / PlanTime;
+        for (I = 0; I < Legs.Length; I++)
+        {
+            Legs[I].T0 *= Factor;
+            Legs[I].T *= Factor;
+        }
+        PlanTime = 30.0;
+        AddLine("close transfer: 30 s including the turn out of orbit");
+    }
 }
 
 public function Vector PosAtSample(int K)

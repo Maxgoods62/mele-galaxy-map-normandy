@@ -99,6 +99,7 @@ var transient GalaxyMapNormandyRoute Trip;
 // system and the pace in %.
 var transient int TripOrigin;
 var transient int TripDest;
+var transient GalaxyMapNormandyFlightPlan FlightPlan;
 var transient int TripSys;
 var transient int TripPace;
 var transient int PacePct;
@@ -302,6 +303,11 @@ public function Init(Actor InDirector)
 public function bool BNCAnswers()
 {
     return FindObject(BNCProbePath, Class'Function') != None;
+}
+
+public function bool PilotAnswers()
+{
+    return FindObject("BetterNormandyCockpit.BetterNormandyCockpitDirector.FlightPlanV1", Class'Function') != None;
 }
 
 public function TickLive(float DeltaTime)
@@ -1011,6 +1017,7 @@ public function SetLiveStart(ELiveStart NewStart, string Why)
     LiveStart = NewStart;
     if (NewStart == ELiveStart.LV_TableGone)
     {
+        ReleasePlan(FALSE);
         SetRelayAudio(ERelayAudio.RLY_Off);
     }
     LiveLog("start " $ GetEnum(Enum'ELiveStart', OldStart) $ " -> " $ GetEnum(Enum'ELiveStart', NewStart) $ " (" $ Why
@@ -1066,6 +1073,7 @@ public function SetLiveTrip(ELiveTrip NewTrip, string Why)
     {
         case ELiveTrip.LT_None:
             Arrival.Cancel(Why);
+            ReleasePlan(FALSE);
             DestroyMarkers(Why);
             ClearContract(Why);
             if (Trip != None)
@@ -1124,6 +1132,10 @@ public function ResetClock()
 // Departing to flying: the 45 watch, the display blend from the ship's spot on the open map, the framing point.
 public function StartFlying()
 {
+    if (ContractMine("the confirmed flight") && EnsurePlan())
+    {
+        FlightPlan.Depart(self);
+    }
     Watch45 = GetI(45);
     CheckpointAge = 0.0;
     PoseLogAge = 1.0;
@@ -1219,6 +1231,10 @@ public function int Flags(int Legs)
     {
         F = F | 32;
     }
+    if (Flying() && Trip != None && Trip.bCloseTransfer)
+    {
+        F = F | 128;
+    }
     return F | (Clamp(TripPace, 0, 255) << 8) | (Clamp(Legs, 0, 255) << 16);
 }
 
@@ -1239,6 +1255,10 @@ public function int AfterLeg()
 public function int Bump(BioGlobalVariableTable G)
 {
     Serial = G.GetInt(768) + 1;
+    if (FlightPlan != None && !FlightPlan.bDeleteMe && LiveTrip == ELiveTrip.LT_Parked)
+    {
+        FlightPlan.Serial = Serial;
+    }
     G.SetInt(768, Serial);
     CheckpointAge = 0.0;
     return Serial;
@@ -1320,6 +1340,10 @@ public function WriteParked(string Why)
     {
         return;
     }
+    if (EnsurePlan())
+    {
+        FlightPlan.Arrive(self);
+    }
     G.SetInt(769, 3);
     G.SetInt(770, TripOrigin);
     G.SetInt(771, TripDest);
@@ -1345,12 +1369,56 @@ public function ClearContract(string Why)
     {
         return;
     }
+    ReleasePlan(FALSE);
     for (Id = 769; Id <= 779; Id++)
     {
         G.SetInt(Id, 0);
     }
     Bump(G);
     LiveLog("contract cleared (" $ Why $ "): " $ Ints());
+}
+
+// The optional course and clock live in the current world, like the two
+// markers. The old markers and the saved trip stay usable on their own.
+public function bool EnsurePlan()
+{
+    local GalaxyMapNormandyFlightPlan Candidate;
+
+    if (FlightPlan != None && !FlightPlan.bDeleteMe)
+    {
+        return TRUE;
+    }
+    if (!PilotAnswers())
+    {
+        return FALSE;
+    }
+    foreach Director.DynamicActors(Class'GalaxyMapNormandyFlightPlan', Candidate)
+    {
+        if (!Candidate.bDeleteMe && Candidate.Matches(Globals()))
+        {
+            FlightPlan = Candidate;
+            return TRUE;
+        }
+    }
+    FlightPlan = Director.Spawn(Class'GalaxyMapNormandyFlightPlan', None, 'GMN_FlightPlan', Director.Location,
+        rot(0,0,0), , , TRUE);
+    return FlightPlan != None;
+}
+
+public function ReleasePlan(bool bHandoff)
+{
+    if (FlightPlan != None && !FlightPlan.bDeleteMe)
+    {
+        if (!bHandoff)
+        {
+            FlightPlan.SetRecord(EFlightRecord.FR_Empty);
+        }
+        else if (FlightPlan.Route != None)
+        {
+            FlightPlan.SetRecord(EFlightRecord.FR_Away);
+        }
+    }
+    FlightPlan = None;
 }
 
 // ---- the markers (8.4, D1) -----------------------------------------------------------------------------------------
@@ -1496,6 +1564,10 @@ public function WriteMarkers(optional bool bStill)
         SubjectMarker.Acceleration.X = Now();
         SubjectMarker.Acceleration.Y = Grab;
         SubjectMarker.Acceleration.Z = float(MarkerAhead(1.0, Nose));
+    }
+    if (FlightPlan != None && !FlightPlan.bDeleteMe)
+    {
+        FlightPlan.Publish(self);
     }
 }
 
@@ -1684,6 +1756,9 @@ public function ResumeTrip(bool bAdopted, int LegAt, float Fraction, float Elaps
     }
     ExpectedWorld = W;
     Trip = NewRoute(TripOrigin, TripDest, (GetI(779) & 64) != 0);
+    // Keep the duration the player confirmed, including an old save
+    // loaded with a different version of the cockpit.
+    Trip.bCloseTransfer = (GetI(779) & 128) != 0;
     bOrbit = TripOrigin % 100 != 0;
     bResumeEntry = FALSE;
     if (!bOrbit && bAdopted && bResumeHandoff)
@@ -2346,6 +2421,7 @@ public function DirectorGone()
         WriteHandoff();
     }
     // The last checkpoint must still see an arrival awaiting the next opening.
+    ReleasePlan(TRUE);
     Arrival.Gone();
     DropResumeLongest("the director is destroyed");
     if (Plan != None)
@@ -3023,10 +3099,13 @@ public function UpdateRelayMarker()
 public function GalaxyMapNormandyRoute NewRoute(int FromWorld, int ToWorld, bool bRelayGoal)
 {
     local GalaxyMapNormandyCourse C;
+    local GalaxyMapNormandyRoute R;
 
     if (!bRelayGoal && FromWorld / 100 == ToWorld / 100)
     {
-        return new (self) Class'GalaxyMapNormandyRoute';
+        R = new (self) Class'GalaxyMapNormandyRoute';
+        R.bCloseTransfer = PilotAnswers();
+        return R;
     }
     C = new (self) Class'GalaxyMapNormandyCourse';
     C.Chart = Chart;

@@ -5,6 +5,25 @@ This page is for modders. The player guide is [using.md](using.md).
 The mod replaces no game file or class. It adds the DLC folder `DLC_MOD_GalaxyMapNormandy` (mount 7422), and its
 code is UnrealScript, the game's script language.
 
+## Optional view of a confirmed flight
+
+The matching live travel cockpit advertises `FlightPlanV1`. Its pilot can ask for points on the
+confirmed route from the invisible `GMN_FlightPlan` actor. The map is the sole writer.
+Both mods include the same small `NormandyTravelAPI.NormandyFlightPlanV1` class in their
+on-demand packages. A change to its layout or calls requires a new class name. When both
+source trees are present the build compares the two copies.
+
+The actor identifies the current game, trip and marker. An updated checkpoint keeps the trip
+identity. `ChartAt` uses the smoothed marker curve and only accepts times in the current system.
+Its direction gives the ship's heading. The displacement between nearby positions gives its
+actual travel direction. The record releases the route on arrival, keeps the orbit clock through
+deck changes and holds it during a pause or while browsing the map. A preview never replaces it.
+
+For two overlapping planet stops, the new pilot needs time to turn away from the globe.
+The local route allows at least 30 seconds before the estimate appears. Both leg times scale
+by the same factor. Bit 7 of integer 779 records this change while flying, so an old save
+retains its previous timing on a replan. The ordinary markers still work independently.
+
 ## What loads and when
 
 The build makes these packages (`.pcc` files, which hold the game's objects):
