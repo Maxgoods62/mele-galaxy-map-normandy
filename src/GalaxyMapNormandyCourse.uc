@@ -204,6 +204,7 @@ public function bool Step()
     bToRelay = Next > 0 && Next / 10000 != Code / 10000;
     R = new (self) Class'GalaxyMapNormandyRoute';
     R.bCelestial = bCelestial;
+    R.bLunar = bLunar;
     R.Epoch = Epoch;
     if (!R.LoadSystem(Code))
     {
@@ -324,6 +325,7 @@ public function FinishAtRelay(GalaxyMapNormandyRoute R, Vector A, Vector Relay, 
     }
     EndPos = B;
     Bodies = R.Bodies;
+    Moon = R.Moon;
     StarR = R.StarR;
     ShownOrbit = R.ShownOrbit;
     SetPlanner(EPlanner.PN_Ready, "berth beside the mass relay in " $ R.SysCode);
@@ -344,6 +346,7 @@ public function bool TryApproach(GalaxyMapNormandyRoute R)
     Yaw = YawOf(Rot2(EntryChord, EntryAngles[EntryTrial] * EntrySide));
     EntryTrial++;
     R.bCelestial = bCelestial;
+    R.bLunar = bLunar;
     R.Epoch = Epoch;
     if (!R.Begin(DestinationSystem, Round(Pace * 100.0), FALSE, DestinationSystem, EntryPoint, Yaw, DestCode))
     {
@@ -435,6 +438,7 @@ public function FinishApproach()
     JoinTransit(Link);
     // Subject indices of the local arrival legs now refer to this table.
     Bodies = Approach.Bodies;
+    Moon = Approach.Moon;
     StarR = Approach.StarR;
     ShownOrbit = Approach.ShownOrbit;
     EndPos = Spans[Spans.Length - 1].Finish;
@@ -1559,6 +1563,11 @@ public function bool ArcPoint(float S, out Vector P)
             PreviewTime = Lerp(KnotsForView[I].T, KnotsForView[I + 1].T, Alpha);
             P = Class'NormandyFlightPlanV2'.static.RotateFlat(P, Class'NormandyFlightPlanV2'.static.CourseTurn(
                 PreviewTime, 0.0, PlanTime, Body >= 0 ? Bodies[Body].Turns : 0, 0));
+            if (Moon.ParentTurns > 0 && OriginCode == 30110)
+            {
+                P += PreviewShift(-1, PreviewTime, PlanTime);
+                P.Z = 0.0;
+            }
         }
         return TRUE;
     }

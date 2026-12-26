@@ -102,6 +102,7 @@ var transient int TripDest;
 var transient GalaxyMapNormandyFlightPlan FlightPlan;
 var transient GalaxyMapNormandyOrbits MovingChart;
 var transient bool bHasCalendar;
+var transient bool bHasLunar;
 var transient int TripSys;
 var transient int TripPace;
 var transient int PacePct;
@@ -288,6 +289,7 @@ public function Init(Actor InDirector)
     // follows Init at once; RequestPlan refuses while PacePct is still 0.
     PacePct = 0;
     bHasCalendar = FindObject("BetterNormandyCockpit.BetterNormandyCockpitDirector.FlightPlanV2", Class'Function') != None;
+    bHasLunar = FindObject("BetterNormandyCockpit.BetterNormandyCockpitDirector.FlightPlanV3", Class'Function') != None;
     MovingChart = new (self) Class'GalaxyMapNormandyOrbits';
     bCockpitJumps = FindObject("BetterNormandyCockpit.BetterNormandyCockpitLiveBase.Scenery", Class'Function') != None;
     Chart = new (self) Class'GalaxyMapNormandyChart';
@@ -317,6 +319,15 @@ public function bool PilotAnswers()
 public function bool SolarReady()
 {
     return bHasCalendar && LiveStart != ELiveStart.LV_TableGone;
+}
+
+// Preserve an old visit to Sol through its departure. The next
+// journey into Sol will use the new chart. An older cockpit never
+// receives an orbit that it cannot predict.
+public function bool LunarReady()
+{
+    return bHasLunar && SolarReady() && (FlightPlan == None || FlightPlan.bDeleteMe
+        || FlightPlan.bLunar || FlightPlan.SystemCode != 30100);
 }
 
 public function int Calendar()
@@ -969,6 +980,17 @@ public function LegChanged()
     WriteTrip("leg change");
 }
 
+// Map positions and pose markers are flat projections. ChartAt stays
+// in the original course frame for the cockpit's three-dimensional solve.
+public function Vector MapPosition(Vector P)
+{
+    local Vector Speed;
+
+    P = FlightPlan.RotateFlat(P, FlightPlan.FrameAngle) + FlightPlan.Carry(FlightPlan.NowTime, Speed);
+    P.Z = 0.0;
+    return P;
+}
+
 public function UpdatePose()
 {
     local Vector P;
@@ -984,7 +1006,7 @@ public function UpdatePose()
     if (FlightPlan != None && !FlightPlan.bDeleteMe && FlightPlan.Route == Trip)
     {
         FlightPlan.Position(self);
-        P = FlightPlan.RotateFlat(P, FlightPlan.FrameAngle);
+        P = MapPosition(P);
         H = FlightPlan.RotateFlat(H, FlightPlan.FrameAngle);
     }
     PoseOffset = P;
@@ -1430,6 +1452,7 @@ public function ClearContract(string Why)
     local BioGlobalVariableTable G;
     local int Id;
     local int Day;
+    local bool bHasDate;
 
     G = Globals();
     if (G == None || !ContractMine("the clear (" $ Why $ ")"))
@@ -1437,13 +1460,15 @@ public function ClearContract(string Why)
         return;
     }
     Day = Calendar();
+    // Midnight is a valid departure date too.
+    bHasDate = FlightPlan != None && !FlightPlan.bDeleteMe && FlightPlan.bLunar && FlightPlan.SystemCode == 30100;
     ReleasePlan(FALSE);
     Class'GalaxyMapNormandyFlightPlan'.static.Forget(G);
     for (Id = 769; Id <= 779; Id++)
     {
         G.SetInt(Id, 0);
     }
-    if (Day > 0)
+    if (Day > 0 || bHasDate)
     {
         G.SetInt(763, Day);
         G.SetInt(767, 3);
@@ -1583,6 +1608,7 @@ public function WriteMarkers(optional bool bStill)
     local int Nose;
     local int Row;
     local int Role;
+    local int Index;
 
     if (Trip == None || !bPose || Leg >= Trip.Legs.Length)
     {
@@ -1595,7 +1621,7 @@ public function WriteMarkers(optional bool bStill)
     }
     if (FlightPlan != None && !FlightPlan.bDeleteMe && FlightPlan.Route == Trip)
     {
-        V = FlightPlan.RotateFlat(V, FlightPlan.FrameAngle);
+        V = MapPosition(V);
         H = FlightPlan.RotateFlat(H, FlightPlan.FrameAngle);
     }
     Nose = Trip.YawOf(H);
@@ -1636,7 +1662,16 @@ public function WriteMarkers(optional bool bStill)
         }
         if (Row > 0 && FlightPlan != None && !FlightPlan.bDeleteMe && FlightPlan.bCelestial)
         {
-            V = FlightPlan.RotateFlat(V, FlightPlan.NowTime * float(Role == 1 ? FlightPlan.OriginTurns : FlightPlan.TargetTurns) / 240.0);
+            Index = FlightPlan.RowIndex(Row);
+            if (Index >= 0)
+            {
+                V = FlightPlan.AtTime(Index, FlightPlan.Calendar());
+                V.Z = 0.0;
+            }
+            else
+            {
+                V = FlightPlan.RotateFlat(V, FlightPlan.NowTime * float(Role == 1 ? FlightPlan.OriginTurns : FlightPlan.TargetTurns) / 240.0);
+            }
         }
         if (SubjectMarker.Location != V)
         {
@@ -1674,6 +1709,14 @@ public function FirstTick()
     State = GetI(769);
     if (State == 0)
     {
+        // A return in the Mako goes straight back to the Normandy.
+        // Unlike a port there is no undocking event. Both world fields
+        // still point at Luna. Start the new orbit on the saved date
+        // before the windows are shown, even if the map stays closed.
+        if (GetI(13) == 30110 && GetI(45) == 30110 && LunarReady())
+        {
+            OrbitAfterLanding(30110, 30110);
+        }
         return;
     }
     if (GetI(778) != ContractVersion)
@@ -1844,10 +1887,11 @@ public function ResumeTrip(bool bAdopted, int LegAt, float Fraction, float Elaps
     // loaded with a different version of the cockpit.
     Trip.bCloseTransfer = (GetI(779) & 128) != 0;
     Trip.bCelestial = SolarReady() && Class'GalaxyMapNormandyFlightPlan'.static.SavedSky(Globals());
+    Trip.bLunar = Trip.bCelestial && bHasLunar && Class'GalaxyMapNormandyFlightPlan'.static.LunarSave(GetI(767));
     Trip.Epoch = Trip.bCelestial ? GetI(763) : 0;
     bOrbit = TripOrigin % 100 != 0;
     bResumeEntry = FALSE;
-    if (!bOrbit && Trip.bCelestial && GetI(767) == 4)
+    if (!bOrbit && Trip.bCelestial && Class'GalaxyMapNormandyFlightPlan'.static.FreeSave(GetI(767)))
     {
         At = Class'GalaxyMapNormandyFlightPlan'.static.SavedPoint(Globals());
         Yaw = GetI(762) & 65535;
@@ -2162,6 +2206,11 @@ public function SeekTrip(float T)
 // once the game has finished the zoom. No arrival or trip is fired.
 public function LeftDock(int Planet)
 {
+    OrbitAfterLanding(Planet, Planet / 100 * 100);
+}
+
+public function OrbitAfterLanding(int Planet, int Active)
+{
     local GalaxyMapNormandyRoute Reader;
     local int B;
     local int Sys;
@@ -2169,21 +2218,23 @@ public function LeftDock(int Planet)
     local Vector Away;
 
     Sys = Planet / 100 * 100;
-    if (!SolarReady() || LiveTrip != ELiveTrip.LT_None || Trip != None || GetI(13) != Sys
-        || GetI(45) != Sys || DockedWhy() != "" || !Class'GalaxyMapNormandyFlightPlan'.static.IdleDate(Globals())
+    if (!SolarReady() || LiveTrip != ELiveTrip.LT_None || Trip != None || GetI(13) != Active
+        || GetI(45) != Active || DockedWhy() != "" || !Class'GalaxyMapNormandyFlightPlan'.static.IdleDate(Globals())
         || !ContractMine("the dock departure"))
     {
         return;
     }
     Reader = new (self) Class'GalaxyMapNormandyRoute';
     Reader.bCelestial = TRUE;
+    Reader.bLunar = LunarReady();
     Reader.Epoch = Calendar();
     if (!Reader.LoadSystem(Sys))
     {
         return;
     }
     B = Reader.BodyOfWorld(Planet);
-    if (B < 0 || Reader.Bodies[B].Kind != 0 || Reader.Bodies[B].Turns <= 0)
+    if (B < 0 || Reader.Bodies[B].Kind != 0 || Reader.Bodies[B].Turns <= 0
+        || (Active == 30110 && (Reader.Moon.ParentTurns == 0 || !Chart.CanOrbit(Reader, B))))
     {
         return;
     }
@@ -2193,7 +2244,7 @@ public function LeftDock(int Planet)
     TripDest = Planet;
     TripSys = Sys;
     TripPace = PacePct;
-    ExpectedWorld = Sys;
+    ExpectedWorld = Active;
     PoseOffset = P - Away * Reader.OrbitDist(B);
     PoseYaw = (Reader.YawOf(Away) + Round(Reader.ApproachPortDeg * 65536.0 / 360.0)) & 65535;
     Park(1, "undocked beside " $ Planet);
@@ -2219,6 +2270,10 @@ public function MapOpened()
 
 public function MapClosed()
 {
+    if (MovingChart != None)
+    {
+        MovingChart.Release();
+    }
     if (LiveStart == ELiveStart.LV_Started && GetI(13) > 0 && (PlanState() != 0 || InTransit())
         && GetI(105) / 100 != GetI(13) / 100 && ContractMine("map close"))
     {
@@ -2247,6 +2302,10 @@ public function EndTick()
     local int W;
     local int A;
 
+    if (LiveStart == ELiveStart.LV_Started && MovingChart != None)
+    {
+        MovingChart.SelectNearest(self);
+    }
     if (LiveStart != ELiveStart.LV_Started || !Flying() || (bMapPanel && !bMapSettled))
     {
         return;
@@ -3055,6 +3114,27 @@ public function PlanTick(float DeltaTime)
     TripView.UiTick(DeltaTime);
 }
 
+public function RestoreSelection()
+{
+    if (MovingChart != None)
+    {
+        MovingChart.RestoreSelection();
+    }
+}
+
+public function Vector SymbolShift(Vector Place, float Size)
+{
+    if (MovingChart == None || MovingChart.Code != 30100)
+    {
+        return vect(0,0,0);
+    }
+    if (MapLevel != 3 || !bMapSettled || !bMapPanel || !LunarReady() || MapWorld / 100 != 301)
+    {
+        Size = 0.0;
+    }
+    return MovingChart.Separate(Place, Size);
+}
+
 public function DrawMap(Canvas C)
 {
     PlanView.DrawMap(C);
@@ -3245,6 +3325,7 @@ public function GalaxyMapNormandyRoute NewRoute(int FromWorld, int ToWorld, bool
         R = new (self) Class'GalaxyMapNormandyRoute';
         R.bCloseTransfer = PilotAnswers();
         R.bCelestial = SolarReady();
+        R.bLunar = LunarReady();
         R.Epoch = Calendar();
         return R;
     }
@@ -3253,6 +3334,7 @@ public function GalaxyMapNormandyRoute NewRoute(int FromWorld, int ToWorld, bool
     C.bRelayGoal = bRelayGoal;
     C.bCloseTransfer = PilotAnswers();
     C.bCelestial = SolarReady();
+    C.bLunar = LunarReady();
     C.Epoch = Calendar();
     return C;
 }

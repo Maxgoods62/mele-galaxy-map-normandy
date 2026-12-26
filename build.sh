@@ -438,7 +438,7 @@ LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyChart.uc")" "$(win "$HERE/src/Gala
     "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
 ENUM_SRCS=("${STARTUP_SRCS[@]}")
 for f in "${MISSION_SRCS[@]}" "$HERE/src/GalaxyMapNormandyRelay.uc"; do ENUM_SRCS+=("$(win "$f")"); done
-FLIGHT_API=("$(win "$HERE/src/NormandyFlightPlanV1.uc")" "$(win "$HERE/src/NormandyFlightPlanV2.uc")")
+FLIGHT_API=("$(win "$HERE/src/NormandyFlightPlanV1.uc")" "$(win "$HERE/src/NormandyFlightPlanV2.uc")" "$(win "$HERE/src/NormandyFlightPlanV3.uc")")
 ENUM_SRCS+=("${LIVE_SRCS[@]}" "${FLIGHT_API[@]}")
 rm -f "$MIS/enumcheck.pcc"
 lectool compileclass "$(win "$MIS/enumcheck.pcc")" GalaxyMapNormandy "${ENUM_SRCS[@]}" --no-referencer
@@ -925,6 +925,8 @@ if [[ -z "$SPIKE" ]]; then
         || die "the Normandy level lacks the optional flight plan interface"
     grep -qP '^[0-9]+\tClass\tNormandyTravelAPI\.NormandyFlightPlanV2\tF\t' "$OUT" \
         || die "the Normandy level lacks the system clock interface"
+    grep -qP '^[0-9]+\tClass\tNormandyTravelAPI\.NormandyFlightPlanV3\tF\t' "$OUT" \
+        || die "the Normandy level lacks the lunar orbit interface"
     for c in "${LIVE_CLASSES[@]}"; do
         grep -qP "^[0-9]+\tClass\tGalaxyMapNormandyLiveTravel\.$c\t-\t" "$OUT" \
             || die "no GalaxyMapNormandyLiveTravel.$c (not forced) in GalaxyMapNormandy_NOR10.pcc"
@@ -968,7 +970,7 @@ if [[ -z "$SPIKE" ]]; then
             if [[ -d "$d" ]]; then BNC_SRC="$d"; break; fi
         done
     fi
-    for api in NormandyFlightPlanV1 NormandyFlightPlanV2; do
+    for api in NormandyFlightPlanV1 NormandyFlightPlanV2 NormandyFlightPlanV3; do
         if [[ -n "$BNC_SRC" && -f "$BNC_SRC/$api.uc" ]]; then
             cmp "$HERE/src/$api.uc" "$BNC_SRC/$api.uc" || die "flight plan interface mismatch ($api)"
         fi

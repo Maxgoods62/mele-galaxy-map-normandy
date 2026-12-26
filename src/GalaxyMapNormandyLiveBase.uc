@@ -211,6 +211,17 @@ public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bMoved,
 {
 }
 
+// Release a temporary selection adjustment before the director reads
+// the native selection radius for pointer motion or relay clearance.
+public function RestoreSelection()
+{
+}
+
+public function Vector SymbolShift(Vector Place, float Size)
+{
+    return vect(0,0,0);
+}
+
 // While the map draws, show the route, jump count and time in the same camera as the markers.
 public function DrawMap(Canvas C)
 {

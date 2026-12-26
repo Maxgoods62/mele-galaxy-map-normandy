@@ -752,7 +752,8 @@ public function bool PointAt(Vector Point)
     {
         return FALSE;
     }
-    Best = Sqrt(float(Cam.m_nScanRange));
+    Best = Sqrt(float(Live.MovingChart != None && Live.MovingChart.AppliedRange > 0
+        && Live.MovingChart.Camera == Cam ? Live.MovingChart.SavedRange : Cam.m_nScanRange));
     Prefix = Live.MapLevel == 1 ? "Cluster" : "System";
     foreach Cam.m_pDynamicObjects(Item)
     {
@@ -834,6 +835,11 @@ public function Confirm(string How)
         PlanLog("Set Course (" $ How $ ") in " $ PlanName(Plan) $ ": nothing done");
         return;
     }
+    if (!SameSelection())
+    {
+        SetPlan(EPlan.PL_Browsing, "the selected world changed before confirmation");
+        return;
+    }
     if (Live.Plan == None || Live.PlanDest != MarkWorld)
     {
         PlanLog("Set Course (" $ How $ "): no plan for the mark " $ MarkWorld);
@@ -878,10 +884,24 @@ public function Confirm(string How)
     }
 }
 
+// The destination is an identity, regardless of how close the two
+// symbols or the delayed hover from the previous frame are.
+public function bool SameSelection()
+{
+    local int NameRef;
+
+    if ((MarkWorld != 30103 && MarkWorld != 30110) || Live.MapLevel != 3 || !Live.LunarReady())
+    {
+        return TRUE;
+    }
+    return Live.MapCam != None && Live.MapCam.m_pSelectedObject == MarkActor
+        && MarkRefusal(MarkActor) == "" && WorldOfActor(MarkActor, NameRef) == MarkWorld;
+}
+
 public function bool CanConfirm()
 {
     return Plan == EPlan.PL_Marked && Live.Plan != None && Live.PlanDest == MarkWorld && Live.Plan.IsReady()
-        && EtaShown >= ConfirmDelay && Live.TravelLock == "";
+        && EtaShown >= ConfirmDelay && Live.TravelLock == "" && SameSelection();
 }
 
 // Optional places without a planet actor. The camera's centre is the star. The relay uses
@@ -1054,7 +1074,7 @@ public function string MarkRefusal(Actor Selected)
 // The bodies of system Sys (cluster x 10000 + system x 100), read once per system.
 public function bool LoadProbe(int Sys)
 {
-    if (Probe != None && ProbeSys == Sys)
+    if (Probe != None && ProbeSys == Sys && Probe.bLunar == Live.LunarReady())
     {
         if (Probe.bCelestial && Probe.Epoch != Live.Calendar())
         {
@@ -1064,6 +1084,7 @@ public function bool LoadProbe(int Sys)
     }
     Probe = new (self) Class'GalaxyMapNormandyRoute';
     Probe.bCelestial = Live.SolarReady();
+    Probe.bLunar = Live.LunarReady();
     Probe.Epoch = Live.Calendar();
     if (!Probe.LoadSystem(Sys))
     {
@@ -2084,6 +2105,10 @@ public function DrawMap(Canvas C)
     if (C.SizeX <= 0 || C.SizeY <= 0)
     {
         return;
+    }
+    if (Live.MovingChart != None)
+    {
+        Live.MovingChart.Draw(Live, C);
     }
     DrawDots(C);
     DrawRouteLinks(C);

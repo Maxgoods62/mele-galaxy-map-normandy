@@ -1,4 +1,4 @@
-Class GalaxyMapNormandyFlightPlan extends NormandyFlightPlanV2;
+Class GalaxyMapNormandyFlightPlan extends NormandyFlightPlanV3;
 
 // A small world-owned clock survives the lift. The route is borrowed only
 // during flight. No reference to the director or its level survives a handoff.
@@ -29,6 +29,19 @@ public static function int Stamp(int Revision)
     return 5242880 + (Revision & 1048575);
 }
 
+// 5 and 6 are the lunar equivalents of 2 (orbit or route) and 4
+// (free position). An older Sol visit keeps its original ephemeris
+// until the player leaves. All other systems retain the V2 encoding.
+public static function bool LunarSave(int Mode)
+{
+    return Mode == 5 || Mode == 6;
+}
+
+public static function bool FreeSave(int Mode)
+{
+    return Mode == 4 || Mode == 6;
+}
+
 public static function bool Saved(BioGlobalVariableTable G)
 {
     if (G == None || G.GetInt(778) != 1 || G.GetInt(769) < 1 || G.GetInt(769) > 3
@@ -38,7 +51,7 @@ public static function bool Saved(BioGlobalVariableTable G)
     {
         return FALSE;
     }
-    if (G.GetInt(767) == 4)
+    if (FreeSave(G.GetInt(767)))
     {
         // A free start or stop. High half of 762 is the nose elevation
         // in hundredths of a degree, biased so the integer stays positive.
@@ -55,7 +68,14 @@ public static function bool Saved(BioGlobalVariableTable G)
             && Abs(float(G.GetInt(757)) * 0.001 - float(G.GetInt(776))) <= 0.501
             && Abs(float(G.GetInt(758)) * 0.001 - float(G.GetInt(777))) <= 0.501;
     }
-    return (G.GetInt(767) == 1 || G.GetInt(767) == 2) && G.GetInt(762) >= 0 && G.GetInt(762) <= 65536
+    // On a reflected approach the parked map tangent and the orbital
+    // entry have different headings. Keep both in the existing block.
+    if (G.GetInt(767) == 5 && G.GetInt(769) == 3 && G.GetInt(775) == 1 && G.GetInt(774) == 30100)
+    {
+        return G.GetInt(762) >= 1 && G.GetInt(762) <= 65536;
+    }
+    return (G.GetInt(767) == 1 || G.GetInt(767) == 2 || G.GetInt(767) == 5)
+        && G.GetInt(762) >= 0 && G.GetInt(762) <= 65536
         && (G.GetInt(769) != 3 || G.GetInt(762) == (G.GetInt(772) & 65535) + 1);
 }
 
@@ -80,7 +100,7 @@ public static function Forget(BioGlobalVariableTable G)
 
     if (G.GetInt(760) == Stamp(G.GetInt(768)))
     {
-        for (I = (G.GetInt(767) == 4 ? 757 : 760); I <= 767; I++)
+        for (I = (FreeSave(G.GetInt(767)) ? 757 : 760); I <= 767; I++)
         {
             G.SetInt(I, 0);
         }
@@ -103,6 +123,7 @@ public function int AgeMillis()
 public function SaveRecord(BioGlobalVariableTable G, int Revision)
 {
     local bool bPark;
+    local bool bSol;
     local int Yaw;
     local int Pitch;
 
@@ -113,9 +134,10 @@ public function SaveRecord(BioGlobalVariableTable G, int Revision)
         Forget(G);
         return;
     }
-    Yaw = bPark ? EntryYaw : StartYaw;
+    bSol = bLunar && (bPark ? SystemCode == 30100 : (OriginWorld / 100 == 301 || TargetWorld / 100 == 301));
+    Yaw = bPark ? (bSol && InOrbit() ? OrbitYaw : EntryYaw) : StartYaw;
     G.SetInt(760, 0);
-    if (bFreeSpot || G.GetInt(767) == 4)
+    if (bFreeSpot || FreeSave(G.GetInt(767)))
     {
         G.SetInt(757, bFreeSpot ? Round(FreePoint.X * 10000.0) : 0);
         G.SetInt(758, bFreeSpot ? Round(FreePoint.Y * 10000.0) : 0);
@@ -128,7 +150,7 @@ public function SaveRecord(BioGlobalVariableTable G, int Revision)
     G.SetInt(764, SpinStart);
     G.SetInt(765, OriginWorld);
     G.SetInt(766, TargetWorld);
-    G.SetInt(767, bFreeSpot ? 4 : (bCelestial ? 2 : 1));
+    G.SetInt(767, bSol ? (bFreeSpot ? 6 : 5) : (bFreeSpot ? 4 : (bCelestial ? 2 : 1)));
     G.SetInt(760, Stamp(Revision));
 }
 
@@ -185,6 +207,7 @@ public function TakeStop(GalaxyMapNormandyLive L)
     local int I;
     local float T;
     local ShipPoint Q;
+    local Vector Speed;
 
     FreePoint = L.ParkOffset;
     FreePitch = 0.0;
@@ -196,7 +219,7 @@ public function TakeStop(GalaxyMapNormandyLive L)
     T = (NowTime - BeginTime) / GuideStep;
     I = Clamp(int(T), 0, Guide.Length - 2);
     Q = Interpolate(Guide[I], Guide[I + 1], GuideStep, FClamp(T - float(I), 0.0, 1.0));
-    FreePoint = RotateFlat(Q.P, FrameAngle);
+    FreePoint = RotateFlat(Q.P, FrameAngle) + Carry(NowTime, Speed);
     FreePitch = Q.Aim.Y;
     L.ParkYaw = Round((Q.Aim.X + FrameAngle) * 65536.0 / 360.0) & 65535;
 }
@@ -230,6 +253,7 @@ public function LoadSky(int Code)
         SpinStart = 0;
     }
     SystemCode = Code;
+    Moon.ParentTurns = 0;
     Paths.Length = 0;
     if (!bCelestial)
     {
@@ -237,6 +261,7 @@ public function LoadSky(int Code)
     }
     Reader = new (self) Class'GalaxyMapNormandyRoute';
     Reader.bCelestial = TRUE;
+    Reader.bLunar = TRUE;
     if (!Reader.LoadSystem(Code))
     {
         return;
@@ -249,6 +274,7 @@ public function LoadSky(int Code)
         Body.World = Reader.Bodies[I].World;
         Paths.AddItem(Body);
     }
+    Moon = Reader.Moon;
 }
 
 // Carry the berth with its centre. The local orbital plane and entry
@@ -263,7 +289,9 @@ public function Vector ParkPoint(Vector BasePoint)
         {
             if (Paths[I].World == TargetWorld)
             {
-                return BasePoint + (AtTime(I, Calendar()) - AtTime(I, Epoch));
+                BasePoint += AtTime(I, Calendar()) - AtTime(I, Epoch);
+                BasePoint.Z = 0.0;
+                return BasePoint;
             }
         }
     }
@@ -312,6 +340,7 @@ public function Depart(GalaxyMapNormandyLive L)
     local Vector H;
     local float Speed;
     local bool bReturn;
+    local int Body;
 
     bReturn = Record == EFlightRecord.FR_Away && Matches(L.Globals());
     if (!bReturn)
@@ -320,11 +349,11 @@ public function Depart(GalaxyMapNormandyLive L)
         StartPhase = 0.0;
         if (Record == EFlightRecord.FR_Empty && Saved(L.Globals()) && L.GetI(769) != 3)
         {
-            StartYaw = L.GetI(767) == 4 ? (L.GetI(762) & 65535) : L.GetI(762) - 1;
+            StartYaw = FreeSave(L.GetI(767)) ? (L.GetI(762) & 65535) : L.GetI(762) - 1;
             StartPhase = float(L.GetI(761) % 720000) / 1000.0;
             Epoch = L.GetI(763);
             SpinStart = L.GetI(764);
-            if (L.Trip.bCelestial && L.GetI(767) == 4)
+            if (L.Trip.bCelestial && FreeSave(L.GetI(767)))
             {
                 ReadFree(L.Globals());
                 bFreeSpot = TRUE;
@@ -332,7 +361,7 @@ public function Depart(GalaxyMapNormandyLive L)
         }
         else if (InOrbit() && TargetWorld == L.TripOrigin && Matches(L.Globals()))
         {
-            StartYaw = EntryYaw;
+            StartYaw = bLunar ? OrbitYaw : EntryYaw;
             StartPhase = OrbitTime;
         }
         else if (Record == EFlightRecord.FR_Stopped && GoalKind == 2 && SystemCode == L.TripOrigin
@@ -362,6 +391,7 @@ public function Depart(GalaxyMapNormandyLive L)
         SpinStart = Round(SurfaceSeconds * 1000.0) % 86400000;
     }
     bCelestial = L.Trip.bCelestial;
+    bLunar = bCelestial && L.Trip.bLunar;
     Epoch = L.Trip.Epoch;
     PlanId = L.Serial + 1;
     SessionTable = L.Globals();
@@ -375,6 +405,17 @@ public function Depart(GalaxyMapNormandyLive L)
     if (Route.PoseAt(FinalSection, Route.Legs[FinalSection].T, P, H, Speed))
     {
         EntryYaw = Route.YawOf(H);
+        OrbitYaw = EntryYaw;
+        if (bLunar && TargetWorld / 100 == 301 && GoalKind == 1)
+        {
+            Body = Route.BodyOfWorld(TargetWorld);
+            if (Body >= 0 && VSize2D(Route.BodyPos(Body) - P) > 0.01)
+            {
+                // Circle reads the standard approach yaw. Encode the
+                // actual inward vector in that convention on either bend.
+                OrbitYaw = Route.YawOf(Route.Rot2(Route.BodyPos(Body) - P, Route.ApproachPortDeg));
+            }
+        }
     }
     SetRecord(EFlightRecord.FR_Flying);
     UpdateSurface();
@@ -383,6 +424,7 @@ public function Depart(GalaxyMapNormandyLive L)
 public function Arrive(GalaxyMapNormandyLive L)
 {
     local bool bSame;
+    local int VisitDate;
     local BioGlobalVariableTable G;
 
     G = L.Globals();
@@ -395,7 +437,9 @@ public function Arrive(GalaxyMapNormandyLive L)
     {
         LoadVisit(G);
         bCelestial = L.SolarReady() && SavedSky(G);
-        bFreeSpot = bCelestial && G.GetInt(767) == 4;
+        bLunar = bCelestial && L.bHasLunar && LunarSave(G.GetInt(767));
+        OrbitYaw = bLunar && L.ParkKind == 1 ? G.GetInt(762) - 1 : L.ParkYaw;
+        bFreeSpot = bCelestial && FreeSave(G.GetInt(767));
         if (bFreeSpot)
         {
             ReadFree(G);
@@ -403,13 +447,24 @@ public function Arrive(GalaxyMapNormandyLive L)
     }
     else if (!bSame || Record == EFlightRecord.FR_Flying)
     {
-        Epoch = Calendar();
+        // TakeStop still needs the old dispatch date when converting
+        // the saved curve to a position beside the moving Moon.
+        VisitDate = Calendar();
+        if (Record == EFlightRecord.FR_Flying && bLunar && L.ParkKind == 1 && L.ParkSystem == 30100)
+        {
+            OrbitYaw = (OrbitYaw + Round(FrameAngle * 65536.0 / 360.0)) & 65535;
+        }
+        else
+        {
+            OrbitYaw = L.ParkYaw & 65535;
+        }
         if (Record == EFlightRecord.FR_Empty)
         {
             bCelestial = L.SolarReady();
+            bLunar = bCelestial && L.bHasLunar && L.ParkSystem == 30100;
             if (bCelestial && IdleDate(G))
             {
-                Epoch = G.GetInt(763);
+                VisitDate = G.GetInt(763);
             }
         }
         if (InOrbit() || Record == EFlightRecord.FR_Stopped)
@@ -421,6 +476,7 @@ public function Arrive(GalaxyMapNormandyLive L)
         {
             TakeStop(L);
         }
+        Epoch = VisitDate;
         OrbitTime = 0.0;
         Remainder = 0.0;
         Orbits = 0;
@@ -438,6 +494,10 @@ public function Arrive(GalaxyMapNormandyLive L)
     SpotX = Round(L.ParkOffset.X * 10.0);
     SpotY = Round(L.ParkOffset.Y * 10.0);
     EntryYaw = L.ParkYaw & 65535;
+    if (SystemCode != 30100 || !bLunar)
+    {
+        OrbitYaw = EntryYaw;
+    }
     OriginTurns = 0;
     TargetTurns = GoalKind == 1 ? TurnsOf(TargetWorld) : 0;
     FrameAngle = 0.0;
@@ -579,6 +639,29 @@ public function bool Browsing()
     return Mode != None && Mode.bIsActive && Mode.GalaxyCam != None;
 }
 
+// A ship left at rest does not follow a passing moon. Hold the same
+// clock in both views before the next inward step can take Luna inside
+// the departure reserve. An outward pass or an actual flight can leave.
+public function bool HoldForLuna(float Dt)
+{
+    local Vector Here;
+    local Vector Ahead;
+    local int Stamp;
+
+    if (!bLunar || !bFreeSpot || Record != EFlightRecord.FR_Stopped || Moon.ParentTurns <= 0)
+    {
+        return FALSE;
+    }
+    Stamp = Calendar();
+    Here = LunarCentre(Moon, Stamp) - FreePoint;
+    if (VSize(Here) > 1.0 + 0.03 * Dt)
+    {
+        return FALSE;
+    }
+    Ahead = LunarCentre(Moon, (Stamp + Max(100, Round(Dt * 1000.0))) % 86400000) - FreePoint;
+    return VSize(Ahead) < VSize(Here);
+}
+
 public event function Tick(float Dt)
 {
     local BioWorldInfo W;
@@ -599,6 +682,10 @@ public event function Tick(float Dt)
     if (SessionTable.GetInt(13) / 100 != SystemCode / 100)
     {
         SetRecord(EFlightRecord.FR_Empty);
+        return;
+    }
+    if (HoldForLuna(Dt))
+    {
         return;
     }
     // Compensated addition preserves the fractions lost late in the lap.

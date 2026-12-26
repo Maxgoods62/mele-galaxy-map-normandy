@@ -102,8 +102,19 @@ their star. The ship icon stays beside your destination while the cockpit shows 
 Opening the map after arrival holds the lap and the planets while you browse. You can leave or land
 at any point. At a relay or after **Stop Here**, the Normandy stays where it stopped.
 
+In Sol, look for the small orbit line around Earth. Luna follows it once every 90 minutes
+relative to the Sun. Pick Luna as before. The preview leads to the place the ship will
+meet it. The trip between Earth and Luna usually takes 30 to 34 seconds. The map rounds
+the time it shows to the nearest five seconds.
+
+When the parked Normandy symbol would cover either world, a short line points back to its
+position. Move the cursor onto the world you want and check its name before choosing
+**Travel** or **Land**. At a stop in open space the clock holds if Luna gets too close.
+Choose a new course to leave the stop.
+
 Saving in orbit keeps the part of the lap you reached. A save in flight resumes at the last
-travel update. Time away from the game does not advance the trip or the planets.
+travel update. Time away from the game does not advance the trip or the planets. An older
+saved flight or visit in Sol keeps the earlier motion until the next visit.
 
 ## Mass relays
 

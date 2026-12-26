@@ -40,7 +40,7 @@ height and heading even if the windows have since been hidden. The map checks th
 section and duration before accepting it. No reference back to the cockpit goes into the record.
 
 At dispatch the map starts from the original chart and turns bodies around the star. Neighbours
-in the same radial band keep their separation. A gap of 25 map units allows a new band. From
+in the same radial band share a year. A gap of 25 map units allows a new band. From
 outside in, the bands make one, two or three turns in 24 hours of active time. The periods are
 for viewing. They do not measure story time. The centre, belts, stations and unavailable rows
 without a usable path keep their positions.
@@ -57,6 +57,44 @@ local journey from another band or from rest, a close neighbour within two parki
 adds ten seconds to the approach. This leaves room to turn past the neighbour. A transfer
 between the close pair itself still uses the short journey rules above.
 
+### A selectable moon
+
+The new pair advertises `FlightPlanV3`. Both packages keep the two previous interfaces.
+The new calculation needs the Sol system, Earth and Luna with their original world codes,
+row numbers, a shared year, a separation close to nine and a usable plane. It starts with
+the installed chart. The horizontal map uses the projection of the same inclined circle
+as the sky. A missed check leaves the original paired motion in place.
+
+One revolution relative to the Sun takes 5,400 seconds. Sixteen fit in the saved day.
+The plane contains the initial Earth–Sun line and turns with Earth. This deliberately
+gives both a solar and a lunar alignment every cycle. Heights of 6.9 and 6.6 chart
+units at the start match the cockpit. The map and markers always stay flat.
+
+The earlier calculation keeps the Earth–Luna line fixed in the frame that turns with
+Earth's year.
+`LunarDelta` supplies the extra displacement and its derivative since dispatch. `Carry`
+blends that motion in for arrivals and out for departures. The blend has zero first and
+second derivatives at both ends. Include earlier jumps in elapsed time, and use only
+the local section to compute the blend. The dots, flight markers and **Stop Here** use
+the same correction. `ChartAt` stays in the original frame for the cockpit to solve.
+
+If a short transfer would take a long detour or more than 34 seconds, try both sides
+before keeping the longer plan. The orbit entry comes from the actual end point and
+centre. The map can keep its own tangent on the opposite bend. Allow the same ten
+extra seconds to approach either member of this moving pair from a third world within
+the same band. A longer local departure from Luna gets eight seconds to clear the pair.
+
+The map camera tests objects in table order. Its normal selection radius can cover
+Earth and Luna at once, or Luna and Mercury near takeoff. While the cursor is near
+the pair and two icons are in reach, limit the native check to the nearer one.
+Restore the original range before the director's next reads and on exit. Only the
+mesh and its exhausts move aside when the parked symbol overlaps a globe. A line leads back to
+the unmodified ship actor. The camera, orbit and cursor retain their real positions.
+A route confirmation rechecks the selected world. The guide and temporary placements
+are limited to the current camera and menu.
+
+### Save fields
+
 The original travel fields remain in integers 768–779. The optional block uses these integers.
 
 | Integer | Meaning |
@@ -64,17 +102,24 @@ The original travel fields remain in integers 768–779. The optional block uses
 | 757–759 | X, Y and height in ten-thousandths of a map unit for an open-space start or stop. Cleared on leaving that mode. |
 | 760 | Completion stamp with the low 20 bits of the trip serial. The map writes 768 last. |
 | 761 | Elapsed visit time in milliseconds, or the phase of the departure orbit while travelling. |
-| 762 | Entry or departure heading plus one. For a free position the low 16 bits hold the heading and the high 16 bits hold pitch in hundredths of a degree plus 9000. |
+| 762 | Orbit entry or departure heading plus one. In mode 5 the orbit entry can differ from the map tangent in 772. For a free position the low 16 bits hold the heading and the high 16 bits hold pitch in hundredths of a degree plus 9000. |
 | 763 | Time of dispatch or arrival in milliseconds within a day. When docked this is the stored system time. |
 | 764 | Elapsed surface rotation at the start of the visit, in milliseconds. |
 | 765–766 | Origin and destination to match against the saved trip. |
-| 767 | 1 for an earlier fixed visit, 2 for a moving system, 3 for time alone after ending a visit and 4 for a free position in a moving system. |
+| 767 | 1 for a fixed visit, 2 for a moving system, 3 for time alone after ending a visit and 4 for a free position. On lunar courses and visits, 5 and 6 replace 2 and 4. |
 
 During flight, time comes from the confirmed route. After arrival the clock advances during
 ordinary play, including time on another deck. A game pause or browsing the map holds the visit.
 Docking clears the route and keeps the date. When the game confirms takeoff, the usual parked
 return places the ship beside the moving dock. On opening a system the map moves only verified
 icons, including matching rings. It releases its changes when the camera or system changes.
+
+A free stop holds the clock before an inward pass by Luna gets within one map unit.
+A new course can depart. Returning from Luna by Mako leaves the active and previous
+worlds at 30110. With a saved date and no active trip, the map resumes an orbit beside
+Luna as the Normandy loads. A port still waits for the game's undocking event.
+A saved V2 flight finishes on its original plan. A V2 visit to Sol keeps its old
+motion until the next visit.
 
 An unrecognised stamp or a mismatched trip leaves the original record in charge. A save without
 the extra fields begins its first orbit at the entry heading. The extra clock is active only with
@@ -103,17 +148,17 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-26. The startup package takes 267,775 bytes and
-the largest talk table package, Japanese, takes 9,188 bytes. The two together take 276,963 bytes. `build.sh` checks
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-26. The startup package takes 268,770 bytes and
+the largest talk table package, Japanese, takes 9,188 bytes. The two together take 277,958 bytes. `build.sh` checks
 two limits of 300,000 bytes: the startup package alone, right after it is compiled, and the startup package plus the
 largest talk table package, after the talk tables are built (step "boot memory"). It warns above 290,000 and writes
 the three numbers to `bootmem.txt` in the build folder. The startup package holds:
 
 | Part | Bytes |
 |---|---|
-| The director, with its defaults | 245,403 |
+| The director, with its defaults | 246,158 |
 | The settings helper | 6,161 |
-| Live travel's base class | 7,745 |
+| Live travel's base class | 8,133 |
 | The mission lines' base class | 3,562 |
 | The mass relay's base class | 1,865 |
 | The sink handler | 1,813 |

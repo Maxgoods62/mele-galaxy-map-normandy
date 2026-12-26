@@ -451,6 +451,8 @@ var transient int DestBody;
 var transient bool bOrbitStart;
 var transient bool bCloseTransfer;
 var transient bool bCelestial;
+var transient bool bLunar;
+var transient LunarPath Moon;
 var transient int Epoch;
 var transient float PreviewDelay;
 var transient float PreviewTime;
@@ -1096,7 +1098,8 @@ public function bool LoadSystem(int Code)
 }
 
 // Co-orbit nearby objects. Only a clear radial gap separates bands.
-// In particular Luna stays with Earth and Deimos stays with Mars.
+// A selectable moon inherits its parent's year. Its local motion
+// is applied afterwards and cannot change the bands of other planets.
 // Periods are 24, 12 and 8 hours of game time, with the faster paths
 // nearer the star. The station, belts and placeholders stay in place.
 public function PlaceSystem(int Milliseconds)
@@ -1143,6 +1146,36 @@ public function PlaceSystem(int Milliseconds)
         Bodies[I].Y = P.Y;
         Prior = Radius;
     }
+    Moon.ParentTurns = 0;
+    if (bLunar && SysCode == 30100)
+    {
+        I = BodyOfWorld(30103);
+        J = BodyOfWorld(30110);
+        if (I >= 0 && J >= 0 && Bodies[I].RowId == 6 && Bodies[J].RowId == 13
+            && Bodies[I].Kind == 0 && Bodies[J].Kind == 0 && Bodies[I].Turns == Bodies[J].Turns)
+        {
+            Moon = Class'NormandyFlightPlanV3'.static.LunarPlane(
+                Bodies[I].ChartCentre, Bodies[J].ChartCentre, Bodies[I].Turns);
+            if (Moon.ParentTurns > 0)
+            {
+                P = Class'NormandyFlightPlanV3'.static.LunarCentre(Moon, Epoch);
+                Bodies[J].X = P.X;
+                Bodies[J].Y = P.Y;
+            }
+        }
+    }
+}
+
+// The preview and the flight use the same local duration and the
+// same elapsed time since dispatch, including any earlier jumps.
+public function Vector PreviewShift(int Side, float T, float Span)
+{
+    local Vector Speed;
+    local float W;
+    local float Slope;
+
+    W = Class'NormandyFlightPlanV3'.static.LunarWeight(Side, T, PreviewDelay, Span, Slope);
+    return Class'NormandyFlightPlanV3'.static.LunarDelta(Moon, Epoch, T, Speed) * W;
 }
 
 // Body I's centre; -1, the star's (the destination of a trip to a spot by the star).
@@ -4965,6 +4998,23 @@ public static function string Hundredth(float X)
 // short plan (including its original arrival side) unchanged.
 public function bool CloseArc()
 {
+    if (!bCloseTransfer || !bOrbitStart || OriginBody < 0 || DestBody < 0 || Bodies[OriginBody].Kind != 0
+        || Bodies[DestBody].Kind != 0 || (BestPS[BestPS.Length - 1] <= 4.0 * OrbitEnd
+            && (Moon.ParentTurns <= 0 || BestTime + FMax(JerkSeconds, 0.0) <= 34.0)))
+    {
+        return FALSE;
+    }
+    if (TryCloseArc(1.0))
+    {
+        return TRUE;
+    }
+    // Mercury can block the usual bend. Retain the longer plan when
+    // neither side gives the clearance and turn rates the map needs.
+    return Moon.ParentTurns > 0 && TryCloseArc(-1.0);
+}
+
+public function bool TryCloseArc(float Side)
+{
     local Vector From;
     local Vector To;
     local Vector Dir;
@@ -5000,11 +5050,6 @@ public function bool CloseArc()
     local array<float> Speeds;
     local array<float> Arcs;
 
-    if (!bCloseTransfer || !bOrbitStart || OriginBody < 0 || DestBody < 0 || Bodies[OriginBody].Kind != 0
-        || Bodies[DestBody].Kind != 0 || BestPS[BestPS.Length - 1] <= 4.0 * OrbitEnd)
-    {
-        return FALSE;
-    }
     // Include four seconds to level out after the tighter turn.
     Seconds = 34.0;
     From = BodyPos(OriginBody);
@@ -5016,10 +5061,10 @@ public function bool CloseArc()
     Dir = Unit2(To - From);
     Ro = OrbitDist(OriginBody);
     Rd = OrbitDist(DestBody);
-    A = From + Rot2(Dir, 90.0 + DepartTurnDeg) * Ro;
-    B = A + Rot2(Dir, DepartTurnDeg) * (0.5 * Ro);
-    D = To + Rot2(Dir, 90.0) * Rd;
-    C = D - Rot2(Dir, ApproachPortDeg - 90.0) * (0.5 * Rd);
+    A = From + Rot2(Dir, Side * (90.0 + DepartTurnDeg)) * Ro;
+    B = A + Rot2(Dir, Side * DepartTurnDeg) * (0.5 * Ro);
+    D = To + Rot2(Dir, Side * 90.0) * Rd;
+    C = D - Rot2(Dir, Side * (ApproachPortDeg - 90.0)) * (0.5 * Rd);
     if (Len2(A - To) < KeepOut(DestBody) || Len2(D - From) < KeepOut(OriginBody))
     {
         return FALSE;
@@ -5114,7 +5159,7 @@ public function bool CloseArc()
         BestPY[I] = Points[I].Y;
         BestTm[I] = float(I) * (Seconds / 256.0);
     }
-    BestName = "close orbit transfer";
+    BestName = Side > 0.0 ? "close orbit transfer" : "opposite orbit transfer";
     BestFails = 0;
     BestMinRadius = MinRadius;
     BestMinRadiusT = PeakTime;
@@ -5245,7 +5290,8 @@ public function AllowCloseTransfer()
             // An approach from another band can come through either
             // side of a close pair as the planets move. Reserve time
             // for a second turn around the companion before braking.
-            if (!bOrbitStart || Bodies[OriginBody].Turns != Bodies[DestBody].Turns)
+            if (!bOrbitStart || Bodies[OriginBody].Turns != Bodies[DestBody].Turns
+                || (Moon.ParentTurns > 0 && (DestCode == 30103 || DestCode == 30110)))
             {
                 for (I = 0; I < Bodies.Length; I++)
                 {
@@ -5256,6 +5302,12 @@ public function AllowCloseTransfer()
                         break;
                     }
                 }
+            }
+            // Let the ship get clear of the moving Earth-Moon pair
+            // before joining the chart for a more distant destination.
+            if (Moon.ParentTurns > 0 && OriginCode == 30110)
+            {
+                Required = FMax(Required, PlanTime) + 8.0;
             }
         }
     }
@@ -5861,6 +5913,10 @@ public function bool ArcPoint(float S, out Vector P)
         P = Class'NormandyFlightPlanV2'.static.RotateFlat(P, Class'NormandyFlightPlanV2'.static.CourseTurn(
             PreviewTime, PreviewDelay, PreviewDelay + PlanTime, OriginBody >= 0 ? Bodies[OriginBody].Turns : 0,
             DestBody >= 0 ? Bodies[DestBody].Turns : 0));
+        if (Moon.ParentTurns > 0 && (OriginCode == 30110 || DestCode == 30110))
+        {
+            P += PreviewShift(DestCode == 30110 ? 1 : -1, PreviewTime, PlanTime);
+        }
     }
     P.Z = 0.0;
     return TRUE;
@@ -5870,6 +5926,8 @@ public function bool ArcPoint(float S, out Vector P)
 public function bool InsideBody(Vector P, float Gap)
 {
     local int I;
+    local Vector At;
+    local Vector Speed;
 
     if (Len2(P) <= StarR + Gap)
     {
@@ -5881,8 +5939,12 @@ public function bool InsideBody(Vector P, float Gap)
         {
             continue;
         }
-        if (Len2(P - Class'NormandyFlightPlanV2'.static.RotateFlat(BodyPos(I),
-            PreviewTime * float(Bodies[I].Turns) / 240.0)) <= Bodies[I].R + Gap)
+        At = Class'NormandyFlightPlanV2'.static.RotateFlat(BodyPos(I), PreviewTime * float(Bodies[I].Turns) / 240.0);
+        if (Moon.ParentTurns > 0 && Bodies[I].World == 30110)
+        {
+            At += Class'NormandyFlightPlanV3'.static.LunarDelta(Moon, Epoch, PreviewTime, Speed);
+        }
+        if (Len2(P - At) <= Bodies[I].R + Gap)
         {
             return TRUE;
         }

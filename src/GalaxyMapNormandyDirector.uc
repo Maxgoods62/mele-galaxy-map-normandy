@@ -1064,12 +1064,48 @@ public event function Tick(float DeltaTime)
             $ " s: focus lost, or a stall");
     }
     ArrowTickTime = WorldInfo.RealTimeSeconds;
+    if (Live != None)
+    {
+        Live.RestoreSelection();
+    }
     LiveTick(DeltaTime);
     MapTick(DeltaTime);
+    PlaceShipIcon();
     UpdateCabinAudio(DeltaTime);
     if (Live != None)
     {
         Live.EndTick();
+    }
+}
+
+// Keep the cursor and the actor at their real positions. Only displace
+// the visible model and its attached exhausts when parked or planning.
+public function PlaceShipIcon()
+{
+    local Vector Shift;
+    local float Size;
+    local int I;
+
+    if (Ship == None || Ship.bDeleteMe || Ship.StaticMeshComponent == None)
+    {
+        return;
+    }
+    if (Live != None)
+    {
+        if (!Ship.bHidden && (!bShipMoved || PlanOn()) && !bLiveWatched && Ship.DrawScale > 0.0)
+        {
+            Size = SystemSizeScale;
+        }
+        Shift = Live.SymbolShift(Ship.Location, Size);
+        Shift = (Shift << Ship.Rotation) / FMax(0.0001, Ship.DrawScale);
+    }
+    if (Shift != Ship.StaticMeshComponent.Translation)
+    {
+        Ship.StaticMeshComponent.SetTranslation(Shift);
+        for (I = 0; I < EngineTrails.Length && I < EngineNozzles.Length; I++)
+        {
+            EngineTrails[I].SetTranslation(EngineNozzles[I] + Shift);
+        }
     }
 }
 
