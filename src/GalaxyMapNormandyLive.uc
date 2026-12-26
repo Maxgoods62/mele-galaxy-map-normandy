@@ -3110,6 +3110,7 @@ public function GalaxyMapNormandyRoute NewRoute(int FromWorld, int ToWorld, bool
     C = new (self) Class'GalaxyMapNormandyCourse';
     C.Chart = Chart;
     C.bRelayGoal = bRelayGoal;
+    C.bCloseTransfer = PilotAnswers();
     return C;
 }
 

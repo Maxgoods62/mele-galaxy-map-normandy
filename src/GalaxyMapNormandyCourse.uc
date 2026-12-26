@@ -142,6 +142,7 @@ public function bool Begin(int Code, int PacePct, bool bOrbit, int FromWorld, Ve
         return FailCourse("invalid number of systems");
     }
     bOrbitStart = bOrbit;
+    bCloseTransfer = bCloseTransfer && bOrbitStart;
     StartPos = At;
     StartHeading = HeadingOfYaw(Yaw);
     BuildIndex = 0;
@@ -545,6 +546,14 @@ public function Vector EdgePoint(GalaxyMapNormandyRoute R, int Other, bool bInwa
 }
 
 // Pick a bowed path for a drive leg or a visit to a relay.
+// A departure can start with the target directly astern. Reserve turn
+// and braking time as well as a distance-dependent cruise. Preserve
+// longer plans, including slower travel settings.
+public function float FromOrbitSeconds(float Distance)
+{
+    return FMax(33.0, 27.0 + Distance / (12.0 * FClamp(Pace, 0.75, 1.30)));
+}
+
 public function Vector BowPoint(Vector A, Vector B, float Curve, float T)
 {
     return A + (B - A) * T + Rot2(Unit2(B - A), 90.0) * (4.0 * Curve * T * (1.0 - T));
@@ -695,6 +704,13 @@ public function AddOpen(GalaxyMapNormandyRoute R, Vector A, Vector B, int Kind)
     }
     F.FinishDir = H;
     L.T = FMax(T, 5.5);
+    // The cockpit has to leave a moving orbit even when the map draws
+    // just a short arc to the berth. Quote the full turn before Travel.
+    if (bCloseTransfer && Legs.Length == 0)
+    {
+        // A berth needs a final brake to rest, unlike a launch.
+        L.T = FMax(L.T, FromOrbitSeconds(Total) + (Kind == 6 ? 3.0 : 0.0));
+    }
     if (Kind == 6)
     {
         // Preserve the bend that avoided the other worlds. Allow time to face the hub
@@ -1095,6 +1111,21 @@ public function TimeRun(out FlightSpan F, out LTLeg L)
         Run[I].T = Run[I-1].T + 2.0 * Ds / FMax(0.001, Run[I].Limit + V);
     }
     L.T = Run[J].T;
+    if (bCloseTransfer && L.Kind == 1 && L.T > 0.1 && L.T < FromOrbitSeconds(Run[J].S))
+    {
+        // Allow a departure from the far side of the planet. Stretch
+        // the beginning, keeping dt'/dt = 1 at the gate. The approach
+        // still reaches RunPose with the original velocity, and the
+        // five-second launch and all subsequent legs keep their times.
+        Extra = FromOrbitSeconds(Run[J].S) - L.T;
+        for (I = F.FirstPoint + 1; I <= J; I++)
+        {
+            U = Run[I].T / L.T;
+            Run[I].T += Extra * U * (2.0 - U);
+            Run[I].Limit /= 1.0 + 2.0 * (1.0 - U) * Extra / L.T;
+        }
+        L.T = Run[J].T;
+    }
     if (L.Kind == 5 && L.T > 0.1)
     {
         // Preserve the minimum crossing time at normal pace. Ease only

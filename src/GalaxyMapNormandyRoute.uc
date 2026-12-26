@@ -4883,6 +4883,170 @@ public static function string Hundredth(float X)
 
 // ---- the winner into legs (5.2, 5.11) --------------------------------------------------------------------------------
 
+// When adjacent parking circles overlap, a normal approach can send
+// the ship all the way around the system to catch a tangent. Try a
+// single cubic on the outside of both circles instead. Keep a working
+// short plan (including its original arrival side) unchanged.
+public function bool CloseArc()
+{
+    local Vector From;
+    local Vector To;
+    local Vector Dir;
+    local Vector A;
+    local Vector B;
+    local Vector C;
+    local Vector D;
+    local Vector P;
+    local Vector H;
+    local Vector Prev;
+    local Vector D2;
+    local LTSeg Seg;
+    local int I;
+    local int J;
+    local float Ro;
+    local float Rd;
+    local float Bound;
+    local float X;
+    local float U;
+    local float K;
+    local float V;
+    local float Speed;
+    local float YawRate;
+    local float LastRate;
+    local float Curvature;
+    local float Peak;
+    local float MinRadius;
+    local float PeakTime;
+    local float Length;
+    local float Seconds;
+    local array<Vector> Points;
+    local array<float> Params;
+    local array<float> Speeds;
+    local array<float> Arcs;
+
+    if (!bCloseTransfer || !bOrbitStart || OriginBody < 0 || DestBody < 0 || Bodies[OriginBody].Kind != 0
+        || Bodies[DestBody].Kind != 0 || BestPS[BestPS.Length - 1] <= 4.0 * OrbitEnd)
+    {
+        return FALSE;
+    }
+    // Include four seconds to level out after the tighter turn.
+    Seconds = 34.0;
+    From = BodyPos(OriginBody);
+    To = BodyPos(DestBody);
+    if (Len2(To - From) < 1.0 || Len2(To - From) >= 2.0 * OrbitEnd)
+    {
+        return FALSE;
+    }
+    Dir = Unit2(To - From);
+    Ro = OrbitDist(OriginBody);
+    Rd = OrbitDist(DestBody);
+    A = From + Rot2(Dir, 90.0 + DepartTurnDeg) * Ro;
+    B = A + Rot2(Dir, DepartTurnDeg) * (0.5 * Ro);
+    D = To + Rot2(Dir, 90.0) * Rd;
+    C = D - Rot2(Dir, ApproachPortDeg - 90.0) * (0.5 * Rd);
+    if (Len2(A - To) < KeepOut(DestBody) || Len2(D - From) < KeepOut(OriginBody))
+    {
+        return FALSE;
+    }
+    Seg.A = A;
+    Seg.B = 3.0 * (B - A);
+    Seg.C = 3.0 * (C - 2.0 * B + A);
+    Seg.D = D - A + 3.0 * (B - C);
+    Seg.H = 1.0;
+    // Max derivative of a cubic Bezier is at most three times the
+    // longest control edge. Smoothstep contributes a further 1.5.
+    // Include half a sample of travel in every clearance check.
+    Bound = (2.25 / 256.0) * FMax(Len2(B - A), FMax(Len2(C - B), Len2(D - C)));
+    MinRadius = 1000000.0;
+    for (I = 0; I <= 256; I++)
+    {
+        X = float(I) / 256.0;
+        U = X * X * (3.0 - 2.0 * X);
+        P = Seg.A + U * (Seg.B + U * (Seg.C + U * Seg.D));
+        H = Seg.B + U * (2.0 * Seg.C + 3.0 * U * Seg.D);
+        D2 = 2.0 * Seg.C + 6.0 * U * Seg.D;
+        V = 6.0 * X * (1.0 - X) / Seconds;
+        Speed = V * Len2(H);
+        if (Len2(H) < 0.1 || Len2(P - From) < 0.98 * Ro + Bound || Len2(P - To) < 0.98 * Rd + Bound
+            || Len2(P) < StarKeep() + Bound || (bRelayKeep && Len2(P - RelayPos) < RelayHoverR + Bound))
+        {
+            return FALSE;
+        }
+        for (J = 0; J < Bodies.Length; J++)
+        {
+            if (J != OriginBody && J != DestBody)
+            {
+                K = KeepOut(J);
+                if (K > 0.0 && Len2(P - BodyPos(J)) < K + Bound)
+                {
+                    return FALSE;
+                }
+            }
+        }
+        Curvature = Cross2(H, D2) / Dot2(H, H);
+        YawRate = V * Curvature * RadToDeg;
+        if (Abs(YawRate) > YawCapDeg || Abs(YawRate - LastRate) * (256.0 / Seconds) > YawAccCapDeg
+            || Speed > VMax * Pace)
+        {
+            return FALSE;
+        }
+        LastRate = YawRate;
+        if (Abs(Curvature) > 0.00001 && Len2(H) / Abs(Curvature) < MinRadius)
+        {
+            MinRadius = Len2(H) / Abs(Curvature);
+            PeakTime = X * Seconds;
+        }
+        if (I > 0)
+        {
+            Length += Len2(P - Prev);
+        }
+        Prev = P;
+        Peak = FMax(Peak, Speed);
+        Points.AddItem(P);
+        Params.AddItem(U);
+        Speeds.AddItem(Speed);
+        Arcs.AddItem(Length);
+    }
+    if (Length >= 2.0 * OrbitEnd)
+    {
+        return FALSE;
+    }
+    // Adopt only after the entire curve passed. Both views, preview
+    // dots, map camera, markers and the saved leg use the usual tables.
+    BestSegs.Length = 1;
+    BestSegs[0] = Seg;
+    BestStart = A;
+    BestHeading = Unit2(B - A);
+    BestW = Points[128];
+    BestPts.Length = 3;
+    BestPts[0] = A;
+    BestPts[1] = BestW;
+    BestPts[2] = D;
+    BestKnots.Length = 3;
+    BestKnots[0] = 0.0;
+    BestKnots[1] = 0.5;
+    BestKnots[2] = 1.0;
+    BestPS = Arcs;
+    BestPT = Params;
+    BestV = Speeds;
+    BestPX.Length = 257;
+    BestPY.Length = 257;
+    BestTm.Length = 257;
+    for (I = 0; I <= 256; I++)
+    {
+        BestPX[I] = Points[I].X;
+        BestPY[I] = Points[I].Y;
+        BestTm[I] = float(I) * (Seconds / 256.0);
+    }
+    BestName = "close orbit transfer";
+    BestFails = 0;
+    BestMinRadius = MinRadius;
+    BestMinRadiusT = PeakTime;
+    BestTop = Peak;
+    BestTime = Seconds;
+    return TRUE;
+}
+
 // The winning curve cut at the approach spiral's first point (the interior knot nearest it) into a depart or cruise leg
 // and an arrive leg, or kept whole for a spot by the star; each leg's tables.
 public function Finish()
@@ -4894,9 +5058,11 @@ public function Finish()
     local float D;
     local float TW;
     local float Tau;
+    local bool bDirect;
 
     // the winner flown as its profile averaged over the last Tau s (EaseAt; 0: the profile as it is)
-    Tau = FMax(JerkSeconds, 0.0);
+    bDirect = CloseArc();
+    Tau = bDirect ? 0.0 : FMax(JerkSeconds, 0.0);
     // the trip leaves from the winner's start (a fallback or a swing may leave its orbit from another spot)
     StartPos = BestStart;
     StartHeading = BestHeading;
@@ -4943,7 +5109,10 @@ public function Finish()
     }
     PlanTime = BestTm[BestTm.Length - 1] + Tau;
     PlanLength = BestPS[BestPS.Length - 1];
-    AllowCloseTransfer();
+    if (!bDirect)
+    {
+        AllowCloseTransfer();
+    }
     PrepareMarkerTurns();
     AddLine("plan ready: candidate " $ BestCand $ " (" $ BestName $ ")" $ (BestFails >= OutFails
         ? " (out of the race as slow, as every other candidate was)" : (BestFails > 0 ? (" (fails " $ BestFails

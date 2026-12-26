@@ -70,6 +70,13 @@ public function Depart(GalaxyMapNormandyLive L)
             StartYaw = EntryYaw;
             StartPhase = OrbitTime;
         }
+        else if (Record == EFlightRecord.FR_Stopped && GoalKind == 2 && SystemCode == L.TripOrigin
+            && Matches(L.Globals()))
+        {
+            // Opening the map releases the model of the relay. The
+            // same berth heading is still needed for a direct launch.
+            StartYaw = EntryYaw;
+        }
     }
     PlanId = L.Serial + 1;
     SessionTable = L.Globals();

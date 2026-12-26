@@ -19,10 +19,17 @@ Its direction gives the ship's heading. The displacement between nearby position
 actual travel direction. The record releases the route on arrival, keeps the orbit clock through
 deck changes and holds it during a pause or while browsing the map. A preview never replaces it.
 
-For two overlapping planet stops, the new pilot needs time to turn away from the globe.
-The local route allows at least 30 seconds before the estimate appears. Both leg times scale
-by the same factor. Bit 7 of integer 779 records this change while flying, so an old save
-retains its previous timing on a replan. The ordinary markers still work independently.
+Overlapping planet stops allow at least 30 seconds for the turn and transfer. Both legs scale
+by the same factor. If the normal curve detours more than four parking radii, the map also tries
+a direct 34-second bend. It starts tangent to the first circle and finishes 35° past the direction
+to the second planet. The map checks clearance along the entire curve before adopting it. If that
+fails the ordinary route remains available.
+
+On a course leaving orbit for a relay or another system the map includes time for the initial
+turn and for cruising at the selected pace. An approach ending at a berth has three additional
+seconds to brake. A moving launch reaches the same gate at the original final speed. The fixed
+five-second launch and all subsequent legs keep their times. Bit 7 of integer 779 distinguishes
+the new timing on a saved trip. The original markers still work independently.
 
 ## What loads and when
 
