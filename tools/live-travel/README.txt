@@ -36,8 +36,8 @@ the same initial heading choices as the live planner. It tests the paths to the 
 planets, stations and scan targets for tight turns and crossings of solid surfaces. It skips
 the plot marker for Liara (F1671 is false when viewing Artemis Tau) and zero-scale labels.
 On 2026-12-12 this covered 634 approaches on the original map and 753 on the expanded map.
-Use --all-paces to repeat the arrival check with every Trip pace in the menu (about nine
-minutes for five paces, 6,935 approaches). The fast check skips the arrival sweeps.
+Use --all-paces to repeat the arrival check with every Trip pace up to 100%. Faster steps fly
+the 100% plan with a faster clock, so they add no routes. The fast check skips the arrival sweeps.
 
 The game reads its installed charts, checks the player's unlocked destinations and plans from
 there. The offline checks cover the supplied layouts. For actual map input and arrival events,

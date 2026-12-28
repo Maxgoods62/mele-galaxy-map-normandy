@@ -412,7 +412,9 @@ def main():
     menu = (SRC / 'ModSettingsSubmenu_GalaxyMapNormandyStep.uc').read_text(encoding='utf-8')
     sizes = array(menu, 'RelaySteps') / 100.
     settings = (SRC / 'GalaxyMapNormandySettings.uc').read_text(encoding='utf-8')
-    paces = array(settings, 'PaceSteps') / 100. if args.all_paces else [1.]
+    # Above 100% the map flies the plan of 100% on a faster clock.
+    steps = array(settings, 'PaceSteps')
+    paces = steps[steps <= 100] / 100. if args.all_paces else [1.]
     base, _ = read_director(SRC / 'GalaxyMapNormandyDirector.uc')
     for layout in ('vanilla', 'sem'):
         g = Galaxy(str(HERE / 'data'), layout, base)

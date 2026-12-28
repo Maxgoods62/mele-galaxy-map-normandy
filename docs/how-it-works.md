@@ -311,6 +311,16 @@ For short crossings the clock eases through the wide turn among the planets to k
 30-second minimum at normal pace. That adjustment leaves the speeds at both ends unchanged.
 Trip pace affects travel to the relay. The final five seconds always run at the same speed.
 
+### Fast trips
+
+Up to 100% the pace is part of the plan. A faster plan would gain little, because its turns, its shortest times and the
+cockpit's curve need their seconds. Above 100% the map plans at 100% and runs the clock of the trip up
+to 1.25 to 12 times as fast. `PlanAhead` turns a frame into plan seconds. The rate rises evenly from 1 over `HurrySeconds` at the start of a
+stretch of local flight and falls back to 1 before its end, or before the relay takes hold. Tunnels, launches and their
+sound always run at the normal rate. The sum is exact at any frame time, and `TripSeconds` uses it for the travel time
+and the time left. The moving planets, the markers and the cockpit read the same clock. A stop from full rate takes half
+a second, so the ship parks near the place where the player asked for it.
+
 ### Choosing an arrival
 
 The far end of a tunnel gives the planner a choice of heading. The first approach starts 22 degrees
@@ -358,7 +368,8 @@ tenths of a second. When parked, 772 is yaw, 773 is zero, 774 is the system, 775
 (1 orbit, 2 relay, 3 free spot), and 776 and 777 the XY offset in tenths. Int 778 is version 1.
 In 779 the low bits record a planet destination (1), a fallback path (2), a pending arrival (8),
 waiting for the cockpit (16), a jump ahead (32), and an in-flight relay destination (64).
-The next three bytes hold pace, leg count and an estimate of seconds after the current leg, capped at
+The next three bytes hold pace (above 200%: 200 plus the hundreds, or 212 plus the steps of 25
+over 200), leg count and an estimate of seconds after the current leg, capped at
 127. The estimate is for the local resume fallback. A longer route must match its leg number, kind,
 host systems and leg count to resume. The checkpoint distinguishes the two sides of the midpoint
 even if rounding would otherwise give them the same fraction.

@@ -263,6 +263,8 @@ def main():
     if args.all_paces:
         menu = (SRC / 'GalaxyMapNormandySettings.uc').read_text(encoding='utf-8')
         paces = array(menu, 'PaceSteps')
+        # Above 100% the map flies the plan of 100% on a faster clock.
+        paces = paces[paces <= 100]
         require(len(paces) > 0 and (paces > 0).all(), 'no valid pace steps')
     spots = check_tables(settings, code, paces)
     if args.cockpit:

@@ -24,6 +24,10 @@ It follows the ship across the map and cockpit views and resumes after a hold.
 **Flight sound volume** also adjusts the relay and the new cockpit engine sound on local flights.
 Y keeps Scan on undiscovered objects. Move off the object to see Destinations again.
 
+**Trip pace** has nine new steps: 175, 225, 250, 275, 400, 600, 800, 1000 and 1200%.
+Above 100% the ship flies the same course as at 100%, up to that many times as fast, so 125, 150 and 200% are now
+as fast as they say. It still starts, stops and meets a relay gently, and tunnels and relay jumps keep their length.
+
 Direct jumps can use the live flight with the matching cockpit build. The **Relay sequence** switch
 keeps the previous movie setting. Off still gives a quick direct jump.
 

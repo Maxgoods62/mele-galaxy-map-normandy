@@ -12123,7 +12123,7 @@ public function string LiveDebugStatus()
         $ ", automation blocked " $ AutomationBlocked() $ "; " $ Live.StatusText();
 }
 
-// The pace of the next plan, in % (50-255); 0 or less: the Trip pace setting again (its default when none is chosen).
+// The pace of the next plan, in % (50 to 200, then steps of 25 to 1200); 0 or less: the Trip pace setting again (its default when none is chosen).
 public function string LiveDebugPace(int Percent)
 {
     if (!LiveReady())

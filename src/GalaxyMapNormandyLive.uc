@@ -142,6 +142,10 @@ var transient float RateTo;
 var transient float RateT;
 var transient float RateDur;
 var transient bool bEaseIn;
+// The fast steps of Trip pace (over 100 %): Hurry, how many seconds of the plan pass in one of the player's now;
+// HurryFrom, the plan time the pick-up counts from (the end of a departure wait; 0 for the start of the stretch).
+var transient float Hurry;
+var transient float HurryFrom;
 var transient bool bOpenHold;
 var transient float OpenHold;
 var transient bool bPose;
@@ -190,7 +194,8 @@ var transient Vector ParkOffset;
 // star, on the destination's bearing turned this far (the first is geometry.py entry's rule; the second the same ray
 // near the system edge, EdgeShare 1.5; then the ray across the star). ResumeSlack: a re-plan this many s shorter than the
 // saved time to go (less half the ease-in) still holds it. FastForwardMin: the reconcile's least elapsed time that
-// advances the trip.
+// advances the trip. HurrySeconds: a fast trip's time to pick up full speed after a stop, a jump or a tunnel, and to lose
+// it again before one. HurryStopSeconds: the least time the clock takes to stop from there.
 // DockCodes: the world codes of a dock (DockedWhy): the Citadel, Noveria, the cut Caleston and Feros, the list of the
 // game's conditional 1042 (Normandy_is_docked).
 var float DepartTimeout;
@@ -198,6 +203,8 @@ var float SpoolSeconds;
 var float SpoolLegSeconds;
 var float SpoolRate;
 var float RateEaseSeconds;
+var float HurrySeconds;
+var float HurryStopSeconds;
 var float EaseInSeconds;
 var float OpenHoldSeconds;
 var float CheckpointSeconds;
@@ -550,9 +557,11 @@ public function GoUnderway(string Why)
     }
 }
 
+// SpoolLegSeconds are the player's: a fast trip gives as long to close the map as any other, again after a wait.
 public function bool WantsSpool()
 {
-    return Trip != None && Leg == 0 && Trip.Legs.Length > 0 && Trip.Legs[0].Kind == 1 && LegTime < SpoolLegSeconds
+    return Trip != None && Leg == 0 && Trip.Legs.Length > 0 && Trip.Legs[0].Kind == 1
+        && TripSeconds(Trip, TripPace, HurryFrom) - TripSeconds(Trip, TripPace, LegTime) < SpoolLegSeconds
         && BNCAnswers() && !ViewerInCockpit()
         && (LegTime == 0.0 || RelayClipTime() < -RateEaseSeconds * 0.5);
 }
@@ -792,8 +801,8 @@ public function TickFlying(float DeltaTime)
     {
         CabinSpeed = PoseSpeed;
     }
-    BlendT += DeltaTime;
-    FrameT += DeltaTime;
+    BlendT += DeltaTime * Hurry;
+    FrameT += DeltaTime * Hurry;
     if (LiveTrip == ELiveTrip.LT_Spooling)
     {
         if (ViewerInCockpit())
@@ -870,6 +879,11 @@ public function StepRate(float DeltaTime)
                 RateDur = FMin(RateDur, 1.4 * ToFlash / RateFrom);
             }
         }
+        if (Target < RateFrom && Hurry > 1.0)
+        {
+            // Stop near the place it was asked for. A full ease would carry a fast ship far past it.
+            RateDur = FMax(FMin(RateDur, HurryStopSeconds), RateDur / Hurry);
+        }
     }
     if (ClockRate == RateTo)
     {
@@ -893,7 +907,11 @@ public function AdvanceClock(float DeltaTime)
     local GalaxyMapNormandyCourse C;
 
     C = GalaxyMapNormandyCourse(Trip);
-    Next = LegTime + DeltaTime * ClockRate;
+    if (LiveTrip == ELiveTrip.LT_Spooling && HurryOf(TripPace) > 1.0)
+    {
+        HurryFrom = Trip.LegStart(Leg) + LegTime;
+    }
+    Next = LegTime + PlanAhead(DeltaTime * ClockRate);
     while (TRUE)
     {
         L = Trip.Legs[Leg];
@@ -962,6 +980,201 @@ public function AdvanceClock(float DeltaTime)
     }
 }
 
+// ---- fast trips (the steps of Trip pace over 100 %) -----------------------------------------------------------------
+// A faster plan would not make a shorter trip: its turns, its least times and the cockpit's own curve need their seconds.
+// So a fast trip is the plan of 100 %, flown on a clock that runs up to 1.25 to 12 times as fast. That clock changes only
+// over the local flight. Every stretch of it starts and ends at the plan's own speed, HurrySeconds away from full speed:
+// a departure and an arrival are met at rest, a tunnel, a relay's capture and its sound at their normal time.
+
+// The most plan seconds in one of the player's at a pace; 1 up to 100 %, where the plan itself holds the pace.
+public static function float HurryOf(int Pace)
+{
+    return Pace > 100 ? float(Pace) / 100.0 : 1.0;
+}
+
+// The pace a trip is planned at.
+public static function int PlanPercent(int Pace)
+{
+    return Pace > 100 ? 100 : Pace;
+}
+
+// The pace in one byte of int 779: up to 200 as it is, whole hundreds over it as 200 plus the hundreds (203 to 212), and
+// the steps of 25 between them as 212 plus the steps over 200 (225 is 213).
+public static function int PaceByte(int Pace)
+{
+    if (Pace <= 200)
+    {
+        return Max(Pace, 0);
+    }
+    return Pace / 100 * 100 == Pace ? 200 + Min(Pace / 100, 12) : 212 + Min((Pace - 200) / 25, 43);
+}
+
+public static function int PaceOfByte(int Stored)
+{
+    if (Stored > 212)
+    {
+        return 200 + (Stored - 212) * 25;
+    }
+    return Stored > 200 ? (Stored - 200) * 100 : Stored;
+}
+
+// The stretch of local flight around leg At of R, in plan seconds: from its first leg to its last, or to where the relay
+// takes hold. FALSE in a tunnel and once the relay has the ship.
+public function bool FastStretch(GalaxyMapNormandyRoute R, int At, out float From, out float To)
+{
+    local GalaxyMapNormandyCourse C;
+    local int First;
+    local int Last;
+
+    if (R == None || At < 0 || At >= R.Legs.Length || R.Legs[At].FromCode != R.Legs[At].ToCode)
+    {
+        return FALSE;
+    }
+    First = At;
+    while (First > 0 && R.Legs[First - 1].FromCode == R.Legs[First - 1].ToCode)
+    {
+        First--;
+    }
+    Last = At;
+    while (Last + 1 < R.Legs.Length && R.Legs[Last + 1].FromCode == R.Legs[Last + 1].ToCode)
+    {
+        Last++;
+    }
+    From = R.Legs[First].T0;
+    To = R.Legs[Last].T0 + R.Legs[Last].T;
+    C = GalaxyMapNormandyCourse(R);
+    while (C != None && First <= Last)
+    {
+        if (C.Spans[First].Grab > 0.0)
+        {
+            To = R.Legs[First].T0 + C.Spans[First].TurnAt;
+            break;
+        }
+        First++;
+    }
+    if (R == Trip)
+    {
+        From = FMax(From, HurryFrom);
+    }
+    return To > From;
+}
+
+// The player's seconds from the edge of a stretch to X plan seconds inside it, picking up speed evenly to Most.
+public function float PickUpSeconds(float X, float Most)
+{
+    local float Full;
+
+    X = FMax(X, 0.0);
+    Full = 0.5 * HurrySeconds * (Most + 1.0);
+    if (X >= Full)
+    {
+        return HurrySeconds + (X - Full) / Most;
+    }
+    return HurrySeconds * (Sqrt(1.0 + 2.0 * (Most - 1.0) * X / HurrySeconds) - 1.0) / (Most - 1.0);
+}
+
+// The other way: the plan seconds inside the stretch after T of the player's.
+public function float PickUpPlan(float T, float Most)
+{
+    if (T >= HurrySeconds)
+    {
+        return 0.5 * HurrySeconds * (Most + 1.0) + Most * (T - HurrySeconds);
+    }
+    return T + 0.5 * (Most - 1.0) * T * T / HurrySeconds;
+}
+
+// The player's seconds from the start of the stretch From..To to plan time P, and Whole, to its end.
+public function float StretchSeconds(float P, float From, float To, float Most, out float Whole)
+{
+    P = FClamp(P, From, To);
+    Whole = 2.0 * PickUpSeconds(0.5 * (To - From), Most);
+    return P - From <= To - P ? PickUpSeconds(P - From, Most) : Whole - PickUpSeconds(To - P, Most);
+}
+
+// The plan seconds the trip covers from now in Seconds of the player's at full clock rate. Exact at any frame time.
+public function float PlanAhead(float Seconds)
+{
+    local float Most;
+    local float From;
+    local float To;
+    local float P;
+    local float T;
+    local float Whole;
+
+    Most = HurryOf(TripPace);
+    if (Most <= 1.0 || Seconds <= 0.0 || LiveTrip == ELiveTrip.LT_Spooling || !FastStretch(Trip, Leg, From, To))
+    {
+        return Seconds;
+    }
+    P = Trip.LegStart(Leg) + LegTime;
+    if (P >= To)
+    {
+        return Seconds;
+    }
+    T = StretchSeconds(P, From, To, Most, Whole) + Seconds;
+    if (T >= Whole)
+    {
+        return To - P + T - Whole;
+    }
+    T = T <= 0.5 * Whole ? From + PickUpPlan(T, Most) : To - PickUpPlan(Whole - T, Most);
+    return FMax(T - P, Seconds);
+}
+
+// The only reader of the rate itself: UpdatePose keeps it in Hurry for the speeds, the map's frame and the stop.
+public function float HurryNow()
+{
+    local float Most;
+    local float From;
+    local float To;
+    local float P;
+
+    Most = HurryOf(TripPace);
+    if (Most <= 1.0 || LiveTrip == ELiveTrip.LT_Spooling || !FastStretch(Trip, Leg, From, To))
+    {
+        return 1.0;
+    }
+    P = Trip.LegStart(Leg) + LegTime;
+    P = FMax(FMin(P - From, To - P), 0.0);
+    return FMin(Most, Sqrt(1.0 + 2.0 * (Most - 1.0) * P / HurrySeconds));
+}
+
+// The player's seconds from plan time P of R to its end at a pace. Holds and the clock's own eases are left out.
+public function float TripSeconds(GalaxyMapNormandyRoute R, int Pace, float P)
+{
+    local float Most;
+    local float From;
+    local float To;
+    local float Left;
+    local float Whole;
+    local int I;
+
+    Left = FMax(R.PlanTime - P, 0.0);
+    Most = HurryOf(Pace);
+    if (Most <= 1.0)
+    {
+        return Left;
+    }
+    while (I < R.Legs.Length)
+    {
+        if (FastStretch(R, I, From, To) && P < To)
+        {
+            Left -= To - FMax(P, From);
+            Left -= StretchSeconds(P, From, To, Most, Whole);
+            Left += Whole;
+        }
+        // The next tunnel, then the first local leg after it.
+        while (I < R.Legs.Length && R.Legs[I].FromCode == R.Legs[I].ToCode)
+        {
+            I++;
+        }
+        while (I < R.Legs.Length && R.Legs[I].FromCode != R.Legs[I].ToCode)
+        {
+            I++;
+        }
+    }
+    return FMax(Left, 0.0);
+}
+
 public function AbortTransit(string Why)
 {
     LegTime = TripSys == Trip.Legs[Leg].FromCode ? 0.0 : Trip.Legs[Leg].T;
@@ -1012,7 +1225,8 @@ public function UpdatePose()
     PoseOffset = P;
     PoseHeading = H;
     PoseYaw = Trip.YawOf(H);
-    PoseSpeed = S * ClockRate;
+    Hurry = HurryNow();
+    PoseSpeed = S * ClockRate * Hurry;
 }
 
 // Look along the same curve as the cockpit, even across a leg boundary.
@@ -1073,7 +1287,8 @@ public function string PoseText()
     return "leg " $ Leg $ "/" $ Trip.Legs.Length $ " kind " $ Trip.Legs[Leg].Kind $ " " $ Trip.Tenth(LegTime) $ "/"
         $ Trip.Tenth(Trip.Legs[Leg].T) $ " s (" $ Trip.Hundredth(LegFraction()) $ ") at " $ Trip.PointText(PoseOffset)
         $ " yaw " $ (float(Round(float(PoseYaw & 65535) * 3600.0 / 65536.0)) / 10.0) $ " deg, speed "
-        $ Trip.Tenth(PoseSpeed) $ " u/s, clock " $ Trip.Hundredth(ClockRate) $ " -> " $ Trip.Hundredth(RateTo);
+        $ Trip.Tenth(PoseSpeed) $ " u/s, clock " $ Trip.Hundredth(ClockRate) $ " -> " $ Trip.Hundredth(RateTo)
+        $ (Hurry > 1.0 ? (" x" $ Trip.Hundredth(Hurry)) : "");
 }
 
 // ---- the lifecycle ---------------------------------------------------------------------------------------------------
@@ -1195,6 +1410,8 @@ public function SetLiveTrip(ELiveTrip NewTrip, string Why)
 public function ResetClock()
 {
     ClockRate = 0.0;
+    Hurry = 1.0;
+    HurryFrom = 0.0;
     RateFrom = 0.0;
     RateTo = 0.0;
     RateT = 0.0;
@@ -1315,7 +1532,7 @@ public function int Flags(int Legs)
     {
         F = F | 128;
     }
-    return F | (Clamp(TripPace, 0, 255) << 8) | (Clamp(Legs, 0, 255) << 16);
+    return F | (PaceByte(TripPace) << 8) | (Clamp(Legs, 0, 255) << 16);
 }
 
 // Round 4: the seconds of the trip after its current leg, whole, 0 to 127 (779 bits 24-30: a resume that re-plans
@@ -1633,7 +1850,7 @@ public function WriteMarkers(optional bool bStill)
         PoseMarker.SetRotation(R);
         PoseMarker.Velocity.X = float(TripSys);
         PoseMarker.Velocity.Y = LegFraction();
-        PoseMarker.Velocity.Z = bStill || Arrival.Holding() || LegTime >= L.T ? 0.0 : Speed * ClockRate;
+        PoseMarker.Velocity.Z = bStill || Arrival.Holding() || LegTime >= L.T ? 0.0 : Speed * ClockRate * Hurry;
         PoseMarker.Acceleration.X = float(Leg);
         PoseMarker.Acceleration.Y = float(L.Kind);
         PoseMarker.Acceleration.Z = float(Serial);
@@ -1824,7 +2041,7 @@ public function ResumeParked(string Why)
     TripOrigin = GetI(770);
     TripDest = GetI(771);
     TripSys = GetI(774);
-    TripPace = (GetI(779) >> 8) & 255;
+    TripPace = PaceOfByte((GetI(779) >> 8) & 255);
     ParkKind = GetI(775);
     ParkYaw = GetI(772) & 65535;
     ParkOffset.X = float(GetI(776)) / 10.0;
@@ -1876,7 +2093,7 @@ public function ResumeTrip(bool bAdopted, int LegAt, float Fraction, float Elaps
     TripOrigin = GetI(770);
     TripDest = GetI(771);
     TripSys = Expected / 100 * 100;
-    TripPace = (GetI(779) >> 8) & 255;
+    TripPace = PaceOfByte((GetI(779) >> 8) & 255);
     if (TripPace <= 0)
     {
         TripPace = PacePct;
@@ -1910,7 +2127,7 @@ public function ResumeTrip(bool bAdopted, int LegAt, float Fraction, float Elaps
     }
     At.Z = 0.0;
     GiveRelay(Trip, TripSys);
-    if (!Trip.Begin(TripOrigin / 100 * 100, TripPace, bOrbit, TripOrigin, At, Yaw, TripDest))
+    if (!Trip.Begin(TripOrigin / 100 * 100, PlanPercent(TripPace), bOrbit, TripOrigin, At, Yaw, TripDest))
     {
         EndContract("the saved trip cannot be planned again: " $ Trip.Problem);
         Trip = None;
@@ -2066,7 +2283,7 @@ public function bool NextResumeSpot(float Want)
         {
             ResumeSpotAt(R, ResumeSpot, At, Yaw);
             GiveRelay(R, TripSys);
-            if (R.Begin(TripSys, TripPace, FALSE, TripOrigin, At, Yaw, TripDest))
+            if (R.Begin(TripSys, PlanPercent(TripPace), FALSE, TripOrigin, At, Yaw, TripDest))
             {
                 LiveLog("resume: the re-plan from spot " $ (ResumeSpot - 1) $ " is " $ Trip.Tenth(Total) $ " s, under the "
                     $ Trip.Tenth(Want) $ " s the saved time to go wants: again from spot " $ ResumeSpot $ " "
@@ -2165,14 +2382,14 @@ public function bool ApplyResume()
     }
     if (ResumeElapsed > FastForwardMin && GalaxyMapNormandyCourse(Trip) == None)
     {
-        Ahead = ResumeElapsed;
+        Ahead = PlanAhead(ResumeElapsed);
         LegTime += Ahead;
         while (Leg + 1 < Trip.Legs.Length && LegTime >= Trip.Legs[Leg].T)
         {
             LegTime -= Trip.Legs[Leg].T;
             Leg++;
         }
-        LiveLog("resume: fast-forwarded " $ Trip.Tenth(Ahead) $ " s to leg " $ Leg $ " at " $ Trip.Tenth(LegTime) $ " s");
+        LiveLog("resume: fast-forwarded " $ Trip.Tenth(Ahead) $ " s of the plan to leg " $ Leg $ " at " $ Trip.Tenth(LegTime) $ " s");
         if (LegTime >= Trip.Legs[Leg].T)
         {
             LegTime = Trip.Legs[Leg].T;
@@ -2755,7 +2972,7 @@ public function string PlanTo(int DestCode, bool bRelayGoal)
     }
     GiveRelay(Plan, Sys);
     bAlreadyHere = bOrbit && From == DestCode;
-    if (!Plan.Begin(Sys, PacePct, bOrbit, From, At, Yaw, DestCode))
+    if (!Plan.Begin(Sys, PlanPercent(PacePct), bOrbit, From, At, Yaw, DestCode))
     {
         How = Plan.Problem;
         Plan = None;
@@ -2780,7 +2997,7 @@ public function int PlannerState()
 
 public function float PlanSeconds()
 {
-    return Plan != None && Plan.IsReady() ? Plan.PlanTime : 0.0;
+    return Plan != None && Plan.IsReady() ? TripSeconds(Plan, PlanPace, 0.0) : 0.0;
 }
 
 public function int PlanLegCount()
@@ -2871,7 +3088,7 @@ public function bool RelayFlight(int Target)
         return FALSE;
     }
     C = GalaxyMapNormandyCourse(NewRoute(Origin, Target, TRUE));
-    if (C == None || !C.Begin(Origin, PacePct, FALSE, Origin, ChartSpot, C.YawOf(ChartSpot), Target))
+    if (C == None || !C.Begin(Origin, PlanPercent(PacePct), FALSE, Origin, ChartSpot, C.YawOf(ChartSpot), Target))
     {
         return FALSE;
     }
@@ -3032,7 +3249,7 @@ public function string StatusText()
 }
 
 // The director always gives a pace (the setting's step or GalaxyMapNormandySettings.TripPaceDefault, D5): 0 or less
-// changes nothing.
+// changes nothing. Over 200 % it holds steps of 25, as int 779 does.
 public function SetPacePercent(int Percent)
 {
     if (Percent <= 0)
@@ -3041,7 +3258,7 @@ public function SetPacePercent(int Percent)
             $ " % (the director gives the setting or its default)");
         return;
     }
-    PacePct = Clamp(Percent, 50, 255);
+    PacePct = Percent > 200 ? Clamp((Percent + 12) / 25, 9, 48) * 25 : Max(Percent, 50);
     LiveLog("pace " $ PacePct $ " % for the next plan");
 }
 
@@ -3076,14 +3293,14 @@ public function DropPlan(string Why)
     LiveLog("plan dropped (" $ Why $ ")");
 }
 
-// The trip's time still to fly, in trip seconds (the pace is in the plan's times).
+// The trip's time still to fly, in the player's seconds.
 public function float RemainingSeconds()
 {
     if (Trip == None || !Flying() || Leg < 0 || Leg >= Trip.Legs.Length)
     {
         return 0.0;
     }
-    return FMax(Trip.PlanTime - Trip.LegStart(Leg) - LegTime, 0.0);
+    return TripSeconds(Trip, TripPace, Trip.LegStart(Leg) + LegTime);
 }
 
 // ---- Map views: what the director calls (GalaxyMapNormandyLiveBase), passed on --------------------------------
@@ -3389,6 +3606,9 @@ defaultproperties
     SpoolLegSeconds = 4.0
     SpoolRate = 0.1
     RateEaseSeconds = 2.0
+    Hurry = 1.0
+    HurrySeconds = 1.0
+    HurryStopSeconds = 0.5
     EaseInSeconds = 2.5
     OpenHoldSeconds = 1.0
     CheckpointSeconds = 1.0

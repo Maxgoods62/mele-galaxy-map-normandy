@@ -1217,12 +1217,12 @@ public function UpdateEta(float DeltaTime)
         }
         else if (Live.Plan.IsReady())
         {
-            EtaText = Repl(TravelPattern, "{0}", TimeText(Live.Plan.PlanTime));
+            EtaText = Repl(TravelPattern, "{0}", TimeText(Live.PlanSeconds()));
             if (!bEtaLogged)
             {
                 bEtaLogged = TRUE;
                 PlanLog("travel time to " $ MarkWorld $ " '" $ MarkName $ "': '" $ EtaText $ "' ("
-                    $ Live.Plan.Tenth(Live.Plan.PlanTime) $ " s, " $ Live.Plan.Legs.Length $ " legs, pace " $ Live.PlanPace
+                    $ Live.Plan.Tenth(Live.PlanSeconds()) $ " s, " $ Live.Plan.Legs.Length $ " legs, pace " $ Live.PlanPace
                     $ " %); Set Course takes once it has shown " $ ConfirmDelay $ " s");
             }
         }

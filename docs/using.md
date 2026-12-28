@@ -92,7 +92,9 @@ The small point between the arcs shows where the ship is heading.
 The estimate rounds to five seconds. The map counts down the remaining time during a long trip.
 The estimate includes the approach and every crossing. It excludes time waiting for
 the player to reach the cockpit, pauses and incoming calls. **Trip pace** changes the speed in systems. A jump
-always includes eight seconds at full warp. Planned trips never play either travel movie.
+always includes eight seconds at full warp. Above 100% the ship picks up speed for a second at the start of each
+stretch and slows for a second before its end, so a 40-second trip takes about 22 seconds at 200%,
+12 at 400% and 5 at 1200%. Planned trips never play either travel movie.
 
 The game can still call you at your destination. If the map was closed, that call can wait until you open it
 again. The ship stays parked where it finished. A landing still needs you to enter orbit and choose **Land**.
@@ -678,7 +680,7 @@ flight speed and System: flight speed. Each setting shows its value on the right
 |---|---|
 | Flight sound volume | how loud the engines and relay charge are on the map and in the cockpit |
 | Relay sequence | On for the full travel sequence on direct jumps, Off for quick jumps |
-| Trip pace | Changes the speed of future courses within systems, from 75% to 200% |
+| Trip pace | Changes the speed of future courses within systems, from 75% to 275% in steps of 25, then 400%, 600%, 800%, 1000% and 1200% |
 | Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |
 | Mass relay size | the size of the mass relay in system view |
 | Flight speed | how fast the ship and the map cursor move |
