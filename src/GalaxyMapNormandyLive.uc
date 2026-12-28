@@ -12,6 +12,7 @@ Class GalaxyMapNormandyLive extends GalaxyMapNormandyLiveBase;
 // GalaxyMapNormandyRoute: Plan is the plan being built or ready (RequestPlan), Trip the plan being flown (SetCourse).
 // The local route and the multi-system course use the same poses. During a transit, commit the
 // next system once while the cockpit has full tunnel cover. Arrival is deferred with the map closed.
+// A trip to the Citadel's port parks like any other, then lands (GalaxyMapNormandyLanding).
 
 enum ELiveTrip
 {
@@ -65,6 +66,7 @@ var transient GalaxyMapNormandyTripView TripView;
 var transient GalaxyMapNormandyChart Chart;
 var transient GalaxyMapNormandyNavigation Navigation;
 var transient GalaxyMapNormandyArrival Arrival;
+var transient GalaxyMapNormandyLanding Landing;
 var transient DynamicSMActor_Spawnable RelayMarker;
 var transient int RelaySystem;
 var transient float LastClearance;
@@ -305,6 +307,8 @@ public function Init(Actor InDirector)
     Navigation.Live = self;
     Arrival = new (self) Class'GalaxyMapNormandyArrival';
     Arrival.Live = self;
+    Landing = new (self) Class'GalaxyMapNormandyLanding';
+    Landing.Live = self;
     PlanView = new (self) Class'GalaxyMapNormandyPlanView';
     PlanView.Init(self);
     TripView = new (self) Class'GalaxyMapNormandyTripView';
@@ -393,7 +397,11 @@ public function TickLive(float DeltaTime)
     }
     MapField = 0.0;
     Navigation.TickView(DeltaTime);
-    Arrival.TickArrival(DeltaTime);
+    Landing.TickLanding(DeltaTime);
+    if (!Landing.Acting())
+    {
+        Arrival.TickArrival(DeltaTime);
+    }
     StateTime += DeltaTime;
     if (!bMapPanel)
     {
@@ -1313,6 +1321,7 @@ public function SetLiveStart(ELiveStart NewStart, string Why)
         }
         ReleasePlan(FALSE);
         SetRelayAudio(ERelayAudio.RLY_Off);
+        Landing.Drop("the plot table was replaced");
     }
     LiveLog("start " $ GetEnum(Enum'ELiveStart', OldStart) $ " -> " $ GetEnum(Enum'ELiveStart', NewStart) $ " (" $ Why
         $ ")");
@@ -1367,6 +1376,7 @@ public function SetLiveTrip(ELiveTrip NewTrip, string Why)
     {
         case ELiveTrip.LT_None:
             Arrival.Cancel(Why);
+            Landing.Drop(Why);
             DestroyMarkers(Why);
             ClearContract(Why);
             ReleasePlan(FALSE);
@@ -1447,11 +1457,17 @@ public function StartFlying()
         $ (bBlend ? (", the map eases from the ship's spot " $ Trip.PointText(ShipSpotOffset)) : "") $ "; " $ Ints());
 }
 
+// A trip that reached the Citadel itself goes on to the dock, unless it was told to stop: then 769 is still 2, also for
+// a saved trip that ends here. An undocked ship also parks beside it, but with no trip.
 public function Park(int Kind, string Why)
 {
     if (Trip != None && TripSys != TripOrigin / 100 * 100 && GetI(45) / 100 != TripSys / 100 && !Arrival.Pending())
     {
         Arrival.Arm(TripSys, TripOrigin);
+    }
+    if (Trip != None && Kind == 1 && TripDest == Landing.City && GetI(769) != 2)
+    {
+        Landing.Arm("the trip reached the Citadel");
     }
     ParkKind = Kind;
     ParkOffset = PoseOffset;
@@ -1470,6 +1486,7 @@ public function EndContract(string Why)
         return;
     }
     Arrival.Cancel(Why);
+    Landing.Drop(Why);
     LiveLog("contract ended (" $ Why $ ")");
     DestroyMarkers(Why);
     ClearContract(Why);
@@ -1511,6 +1528,10 @@ public function int Flags(int Legs)
     if (LiveTrip == ELiveTrip.LT_Spooling)
     {
         F = F | 16;
+    }
+    if (Landing.Promised())
+    {
+        F = F | 4;
     }
     if (Arrival.Pending())
     {
@@ -1947,6 +1968,10 @@ public function FirstTick()
     }
     if (State == 3)
     {
+        if ((GetI(779) & 4) != 0)
+        {
+            Landing.Arm("the contract's landing");
+        }
         ResumeParked("the contract's parked trip");
     }
     else if (State == 1 || State == 2)
@@ -2593,9 +2618,15 @@ public function MapMoved()
     TripView.TickView(0.0);
 }
 
+// A landing that has begun counts too: no save may be made between its start and the change of level.
 public function bool IsBusy()
 {
-    return LiveTrip != ELiveTrip.LT_None && LiveTrip != ELiveTrip.LT_Parked;
+    return (LiveTrip != ELiveTrip.LT_None && LiveTrip != ELiveTrip.LT_Parked) || Landing.Acting();
+}
+
+public function NoteBusy()
+{
+    bArrivalBusy = Arrival.Pending() || Landing.Acting();
 }
 
 public function bool MapPose(out Vector Offset, out int NoseYaw, out Vector Frame, out float Speed)
@@ -2735,6 +2766,7 @@ public function NoteShipSpot(Vector Offset, int NoseYaw, int World, bool bMoved,
         return;
     }
     ParkKind = Planet != 0 ? 1 : 3;
+    Landing.Drop("the player moved the ship");
     LiveLog(Why $ ", park kind " $ Before $ " -> " $ ParkKind $ ": the player moved the ship from "
         $ Class'GalaxyMapNormandyRoute'.static.PointText(ParkOffset) $ " to "
         $ Class'GalaxyMapNormandyRoute'.static.PointText(Offset) $ " (" $ Class'GalaxyMapNormandyRoute'.static.Tenth(VSize(D))
@@ -2838,6 +2870,7 @@ public function DirectorGone()
     // The last checkpoint must still see an arrival awaiting the next opening.
     ReleasePlan(TRUE);
     Arrival.Gone();
+    Landing.Drop("the director is gone");
     DropResumeLongest("the director is destroyed");
     if (Plan != None)
     {
@@ -3106,8 +3139,11 @@ public function bool RelayFlight(int Target)
     return TRUE;
 }
 
+// A landing still due goes first, while the parked block can still be written as it was: the player has
+// other plans, even when this departure falls back to the park.
 public function string BeginCourse(string Why)
 {
+    Landing.Cancel("a new course");
     if (Trip != None)
     {
         Trip.Clear("a new course");
@@ -3189,9 +3225,11 @@ public function string HoldTrip(bool bHold, string Why)
     return "nothing to do (" $ TripName(LiveTrip) $ ")";
 }
 
+// Int 13 ends the park as the landing asks for the new level. Until that comes the trip still counts as
+// parked, so the director keeps a live object loaded on demand for the landing's own time limit.
 public function int TripState()
 {
-    return int(LiveTrip);
+    return Landing.Stage == ECitadelLanding.LND_Moving ? int(ELiveTrip.LT_Parked) : int(LiveTrip);
 }
 
 public function bool LivePose(out int SystemCode, out Vector Offset, out int NoseYaw, out float Speed, out int LegIndex,
@@ -3239,7 +3277,7 @@ public function string StatusText()
         S = S $ ", parked kind " $ ParkKind $ " in " $ ParkSystem $ " at "
             $ Class'GalaxyMapNormandyRoute'.static.PointText(ParkOffset) $ " yaw " $ ParkYaw;
     }
-    S = S $ "; plan: " $ PlanText() $ "; " $ PlanView.StatusText() $ "; " $ TripView.StatusText() $ "; pace " $ PacePct
+    S = S $ "; " $ Landing.StatusText() $ "; plan: " $ PlanText() $ "; " $ PlanView.StatusText() $ "; " $ TripView.StatusText() $ "; pace " $ PacePct
         $ " %; map panel " $ bMapPanel $ " active " $ bMapActive
         $ " settled " $ bMapSettled $ " level " $ MapLevel $ " world " $ MapWorld $ (bOpenHold ? " (opening hold)" : "")
         $ "; owns map " $ OwnsMap() $ "; markers " $ MarkerText(PoseMarker) $ ", " $ MarkerText(SubjectMarker)

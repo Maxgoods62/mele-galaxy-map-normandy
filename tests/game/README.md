@@ -38,7 +38,7 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-On this branch the folder holds 148 checks in eleven game starts. Relay-placement's own 120 checks in nine starts,
+On this branch the folder holds 157 checks in twelve game starts. Relay-placement's own 120 checks in nine starts,
 without live travel, last ran in full on 2026-12-18: that run took 46 minutes, install and restore included, with a
 build it made itself (`--build`): 118 of the 120 passed. One failure was a mistake in the test:
 `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other, the on-foot check of
@@ -53,7 +53,8 @@ of four starts 30 minutes.
 With live travel, this branch adds two game starts, **live** (`26-live-interplay.yaml`) and **routes**
 (`28-live-routes.yaml`). To check the new routes on their own, add `--runs routes`. That starts at Noveria, undocks
 and runs the seven checks in `28-live-routes.yaml`. The four starts that came with the files of 2026-12-18
-(pause-zoom, focus, enter-key and locked-clusters, 29 checks) have not run on this branch yet.
+(pause-zoom, focus, enter-key and locked-clusters, 29 checks) have not run on this branch yet. **citadel-landing**
+(`31-citadel-landing.yaml`, 9 checks with the departure before it) passed 9 of 9 on 2026-12-28, in 5 minutes.
 
 On 2026-12-20 the controller checks covered the relay, a manual departure from the system
 to the cluster, cancelling from the galaxy, and the unscanned MSV Majesty. The tests sent
@@ -107,9 +108,9 @@ finish).
 
 ## The game starts
 
-`e2e.yaml` lists them, eleven on this branch, with 48, 12, 11, 16, 10, 16, 6, 10, 4, 8 and 7 checks in the order below
-(148 in all). Within one start the files run in order, in the same game, and each goes on from where the one before it
-left the game.
+`e2e.yaml` lists them, twelve on this branch, with 48, 12, 11, 16, 10, 16, 9, 6, 10, 4, 8 and 7 checks in the order
+below (157 in all). Within one start the files run in order, in the same game, and each goes on from where the one
+before it left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
   `25-mission-lines.yaml`, `21-relay.yaml`. `22` and `25` run before `21` because `21` ends with a jump out of the Pax
@@ -124,6 +125,10 @@ left the game.
 - **citadel** (slot 98): `29-citadel-refusals.yaml`, then `30-citadel-dock.yaml`. A Citadel save is loaded only when
   the game starts: loading it again in a running game crashed about 4 times in 10. `29` never leaves the dock, so `30`
   still has the departure to test. The Citadel files are numbered 29 and 30 so that they sort after the Noveria files.
+- **citadel-landing** (slot 98): `30-citadel-dock.yaml`, then `31-citadel-landing.yaml`, which goes on from the
+  undocked ship. Its landing loads the Citadel's level a second time in the same game. By hand, such a landing crashed
+  the game once ([how-it-works.md](../../docs/how-it-works.md#what-was-tested)), so it has a start of its own and runs
+  last in it.
 - **settings** (slot 99): `27-settings-page.yaml` alone, so a Mod Settings menu left open, or a crash in the mod's
   settings code, harms no other file. It never opens the galaxy map. It is numbered 27 because the live-travel branch
   has its own `26-live-interplay.yaml`.
@@ -284,6 +289,14 @@ the window rather than minimizing it; that the game sees the same focus loss the
 - **`30-citadel-dock.yaml`**, docked at the Citadel, after `29` in the citadel start. The same two use cases at the
   Citadel (OPEN-02 and the departure part of UNDOCK-01, back over the Widow system). Then the map, opened again, comes
   back over Widow at the spot the ship was left, and no longer offers to leave a dock.
+- **`31-citadel-landing.yaml`**, after the departure of `30`, in the citadel-landing start. A planned trip to Widow's
+  relay parks there and never lands (LIVE-LAND-01). A trip to the Citadel then arrives with the landing held back by a
+  long `CalmSeconds`, in memory only: the ship waits in orbit, saves and the map are not blocked, and a new course ends
+  the landing for good (LIVE-LAND-02). Last, a trip with the map closed lands: one step after the other in the log, int
+  13 at 10101 when the level is asked for, the docking scene, then ints 13 and 45 at 10101 with no trip left in 769 to
+  779 (LIVE-LAND-03), and the map opens on the Citadel, docked (LIVE-LAND-04). The game saves by itself after a docking
+  scene, so the test turns that event off in memory. If that step fails (a warning), the game's own autosave may be
+  written, and `e2e.py` puts the save folder back.
 - **`31-enter-key-relay.yaml`**, after the Noveria departure: Enter, posted to the game window, does nothing off the
   relay, does what A does on it, dives back on your own cluster and jumps on another (KEY-01 to KEY-04).
 - **`32-locked-clusters.yaml`**, after the Noveria departure: the five clusters the test save has not opened are hidden
@@ -374,6 +387,9 @@ travel across systems. The hand checks below cover part of the rest.
 - **The Citadel cases that leave the dock** (UNDOCK-11 with the movie off, a refusal through the departure's last
   link) and the refusals no test round has seen (a relay trip running, a message box open, no pawn): only one
   departure fits in a game start, and `30` uses it.
+- **The Citadel landing in its other forms**: with the map open, after a load of a save made while it was due, broken
+  off by a conversation in the middle of the fade, and from Better Normandy Cockpit's seat. Each needs a landing of its
+  own, a real save or the other mod.
 - **JUMP-02 from a dock** (a jump with the relay movie off while the Normandy is docked and the dock departure is off):
   the noveria start jumps only after its departure.
 - **The edge arrow in two pictures to look at** (`25`'s lines on the arrow to Strenuus, `23`'s arrow back to Pax): the
@@ -553,6 +569,12 @@ Added on 2026-12-18:
 - `28-focus-departure`: seven steps on what the game does while the window is away during the departure (the scene's
   position read live, no hold during the scene or at its end, the end's black taken off). All held in the first run
   with real focus changes, and stay optional until a second such run agrees.
+
+Added on 2026-12-28:
+
+- `31-citadel-landing`: the event of the game's autosave after a docking (its path, and that turning it off stops the
+  save), how the Kismet log names the start and the end of the docking scene, and the fly-by loading movie's line. All
+  held in the first run, and stay optional until a second run agrees.
 
 ## The mission lines' cost
 

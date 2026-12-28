@@ -1,0 +1,271 @@
+# A trip to the Citadel lands there by itself, in the "citadel-landing" game start: 30-citadel-dock leaves the Normandy
+# undocked over Widow (plot ints 13 and 45 = 10100, the map closed, a spot kept beside the Citadel), then this file.
+# Use cases: LIVE-LAND-01 (a trip to Widow's own relay never lands), LIVE-LAND-02 (a landing that is due waits for a
+# calm second and a new course ends it for good), LIVE-LAND-03 (the landing with the map closed: black screen, int 13,
+# the Citadel's level, the docking scene), LIVE-LAND-04 (docked again afterwards), ROBUST-01.
+#
+# The landing loads BIOA_STA00 a second time in the same game, as the Land button does after an undock. A Land crashed
+# once about 6 s after such a load (docs/how-it-works.md), so this file lands once, last, in a game start of its own.
+#
+# Plot ints 768-779 are live travel's contract: the test only reads them. Bit 2 of int 779 (value 4) says that the trip
+# ends with a landing. The runner has no bit arithmetic, so the test asks Promised(), which the bit is written from.
+#
+# About 20 s after a landing the game makes its own autosave (re_autosave, BioSeqAct_AutoSave_1). A test never saves, so
+# LIVE-LAND-03 turns that event off in the level that just loaded, in memory only. The level before it holds the same object
+# at the same path: the test turns the old one off before the landing, so the event reads on again only once the new
+# level is there.
+#
+# Names this file reads (src/GalaxyMapNormandyLanding.uc): Landing on the live object, its Stage (LND_), CalmSeconds,
+# Promised() and Forbidden().
+suite: gmn
+id: 31-citadel-landing
+title: A trip to the Citadel lands by itself
+say: You plan a trip to the Citadel and let the Normandy fly it. When it arrives, the ship docks by itself, with the game's own docking scene. A trip to the mass relay next to the Citadel does not dock, and a new course keeps the ship out of the dock.
+game: LE1
+include: [_gmn.yaml, _gmn_travel.yaml]
+
+vars:
+  live: '${dir}>Live'
+  landing: '${dir}>Live>Landing'
+  plan_view: '${dir}>Live>PlanView'
+  citadel: 10101
+  # The game's autosave after a docking scene, in the Citadel's level.
+  dock_autosave: BIOA_STA00.TheWorld.PersistentLevel.Main_Sequence.SequenceReference_4.Sequence_375.SequenceReference_1.Sequence_393.SeqEvent_RemoteEvent_0
+  # KismetLogger's name for the step of the Citadel's level that asks for the docking scene, and for the end of the scene.
+  docking_asked: PrepDockingCutscene.BioSeqAct_PMExecuteTransition_4
+  docking_over: PlanetDockingCutscene.BioSeqAct_BlackScreen_3
+
+macros:
+  # Opens the map over Widow and waits until a course can be planned.
+  WIDOW_MAP:
+    - use: OPEN_MAP
+    - use: {macro: SETTLED, with: {level: 3}}
+    - live_call: {object: '${dir}', function: LiveDebugPace, args: [200], expect: {contains: 'pace 200 %'}}
+      say: The test sets the next trip's pace to twice the normal one, in memory only, so the trip takes less time.
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 10, poll: 0.1}
+      say: Plan mode can open here.
+    - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
+      say: The test opens plan mode, as the controller shortcut does.
+
+  # From the open map: sets a course to Widow's mass relay. Sets mark course.
+  COURSE_RELAY:
+    - use: WIDOW_MAP
+    - wait_until: {get: {object: '${relay}', property: View}, expect: RV_System, timeout: 8, poll: 0.1}
+      say: The mass relay is drawn over Widow.
+    - live_get: {object: '${relay}', property: RelaySpot}
+      save_as: widow_relay
+      say: The test reads where the mod draws the relay.
+    - teleport: {object: '${ring}', near: '${widow_relay}'}
+      say: The planning cursor moves onto the relay.
+    - wait_until:
+        all:
+          - {get: {object: '${plan_view}', property: bMarkRelay}, expect: true}
+          - {call: {object: '${plan_view}', function: CanConfirm}, expect: true}
+        timeout: 30
+        poll: 0.25
+      say: A course to the relay is ready.
+    - mark: course
+      say: The test notes where the game's logs are now, just before it sets the course.
+    - use: {macro: PAD, with: {button: A}}
+    - use: UNDER_WAY
+
+  # From the open map: sets a course to the Citadel. Sets mark course.
+  COURSE_CITADEL:
+    - use: WIDOW_MAP
+    - live_call: {object: '${dir}', function: LiveDebugMark, args: ['${citadel}'], expect: {contains: 'plan PL_Marked'}}
+      say: The test marks the Citadel as the destination, as the controller's A on it does.
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 30, poll: 0.5}
+      say: The route to the Citadel is ready.
+    - mark: course
+      say: The test notes where the game's logs are now, just before it sets the course.
+    - use: {macro: PRESS, with: {key: enter}}
+    - use: UNDER_WAY
+
+  UNDER_WAY:
+    - wait_until: {log: {regex: 'Live: trip \w+ -> LT_Underway \(', since: 'mark:course'}, expect: 1, timeout: 30, poll: 0.25}
+      say: The Normandy is under way.
+
+  # The trip of mark course stops beside its destination.
+  PARKED:
+    - wait_until: {log: {regex: 'Live: trip LT_\w+ -> LT_Parked \(', since: 'mark:course'}, expect: 1, timeout: 150, poll: 0.5}
+      say: The Normandy reaches its destination and stops there.
+
+setup:
+  - use: GMN_NO_SAVE
+  - assert: {status: map, expect: BIOA_STA00}
+    say: The game is still in the Citadel's level, where the Normandy left the dock.
+  - assert_plot: {int: {13: 10100, 45: 10100, 769: 0}}
+    say: The Normandy is out of the dock over Widow, with no planned trip.
+  - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
+    say: The galaxy map is closed.
+  - live_get: {object: '${dir}', property: LiveLink, expect: LK_Level}
+    say: The mod found the code for planned trips in the Normandy's level.
+  - live_get: {object: '${landing}', property: Stage, expect: LND_Off}
+    say: No landing is due.
+  - live_call: {object: '${landing}', function: Forbidden, expect: ''}
+    say: The story lets the Normandy land at the Citadel.
+
+checks:
+  - id: relay-trip-does-not-land
+    row: LIVE-LAND-01
+    title: A trip to the mass relay beside the Citadel ends at the relay
+    say: You plan a trip to the mass relay of the Citadel's own star system. The Normandy stops beside the relay and does not dock.
+    steps:
+      - use: COURSE_RELAY
+      - live_call: {object: '${landing}', function: Promised, expect: false}
+        say: The trip does not promise a landing.
+      - use: PARKED
+      - assert_plot: {int: {13: 10100, 45: 10100, 769: 3, 775: 2}}
+        say: The story values say that the ship waits beside the relay over Widow.
+      - sleep: 5
+        say: The test waits longer than a landing would need to start.
+      - live_get: {object: '${landing}', property: Stage, expect: LND_Off}
+        say: No landing is due.
+      - use: CLOSE_MAP
+      - assert_log: {since: 'mark:course', errors: false, regex: 'Live: (landing|no landing) ', expect: 0}
+        say: The mod said nothing about a landing.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # A calm time that never comes (CalmSeconds) keeps the landing due for as long as the check needs it.
+  - id: new-course-ends-the-landing
+    row: LIVE-LAND-02
+    title: A landing that is due does not block the map, and a new course ends it
+    say: The Normandy arrives at the Citadel, and the test holds the docking back. The map still opens and works. You set a course back to the relay, and the ship flies there and stays out of the dock.
+    steps:
+      - live_set: {object: '${landing}', property: CalmSeconds, value: 600}
+        say: The test makes the landing wait for ten quiet minutes, in memory only, so it stays due.
+      - use: COURSE_CITADEL
+      - live_call: {object: '${landing}', function: Promised, expect: true}
+        say: The trip under way promises a landing.
+      - use: CLOSE_MAP
+      - use: PARKED
+      - live_get: {object: '${landing}', property: Stage, expect: LND_Due}
+        say: The landing is due.
+      - assert_plot: {int: {13: 10100, 45: 10100, 769: 3, 771: 10101, 775: 1}}
+        say: The ship waits in orbit of the Citadel, and is not docked yet.
+      - live_call: {object: '${landing}', function: Promised, expect: true}
+        say: The parked ship still promises the landing.
+      - live_call: {object: '${live}', function: IsBusy, expect: false}
+        say: A landing that only waits does not count as a trip, so the game may still save.
+      - live_get: {object: '${live}', property: bArrivalBusy, expect: false}
+        say: The map's own automatic steps are not held back either.
+      - use: COURSE_RELAY
+      - assert_log:
+          since: 'mark:course'
+          errors: false
+          order: ['Live: landing LND_Due -> LND_Off \(a new course\)', 'Live: contract parked \(no landing: a new course\)', 'Live: trip \w+ -> LT_Underway \(']
+          only: 'Live: landing LND_'
+        say: The new course ended the landing first, and only then did the ship leave.
+      - live_call: {object: '${landing}', function: Promised, expect: false}
+        say: The trip back to the relay promises no landing.
+      - use: PARKED
+      - assert_plot: {int: {13: 10100, 45: 10100, 769: 3, 775: 2}}
+        say: The ship waits beside the relay again, out of the dock.
+      - use: CLOSE_MAP
+      - live_set: {object: '${landing}', property: CalmSeconds, value: 1}
+        say: The test puts the landing's own waiting time back.
+      - use: GMN_CLEAN
+    cleanup:
+      - live_call: {object: '${live}>Landing', function: Drop, args: ['e2e: test cleanup']}
+        say: The test makes sure no landing is due any more.
+      - live_set: {object: '${landing}', property: CalmSeconds, value: 1}
+        say: The test puts the landing's own waiting time back.
+      - use: CLOSE_MAP
+
+  # The only check that loads a level. Everything after it runs docked.
+  - id: citadel-trip-lands
+    row: LIVE-LAND-03
+    title: A trip to the Citadel with the map closed ends in the dock
+    say: You plan a trip to the Citadel and close the map. When the Normandy arrives, the screen fades to black, the game loads the Citadel with its docking scene, and the ship is docked.
+    steps:
+      - live_get: {object: '${landing}', property: CalmSeconds, expect: 1}
+        say: The landing waits for one quiet second, as in normal play.
+      # inferred: the event's path and its bEnabled come from the package, for this step and the two below.
+      - live_set: {object: '${dock_autosave}', property: bEnabled, value: false}
+        optional: true
+        say: The test turns off the game's own autosave after a docking, in memory only.
+      - use: COURSE_CITADEL
+      - live_call: {object: '${landing}', function: Promised, expect: true}
+        say: The trip promises a landing.
+      - use: CLOSE_MAP
+      - wait_until: {log: {regex: 'Live: landing LND_Off -> LND_Due \(the trip reached the Citadel\)', since: 'mark:course'}, expect: 1, timeout: 150, poll: 0.5}
+        say: The Normandy reaches the Citadel, and the landing is due.
+      - wait_until: {log: {regex: 'Live: landing at BIOA_STA00, start_NOR10_03: ', since: 'mark:course'}, expect: 1, timeout: 30, poll: 0.25}
+        say: The screen goes black, and the mod asks the game for the Citadel's dock.
+      - wait_until: {log: {regex: 'Loading package synchronously: BIOA_STA00(\s|$)', since: 'mark:course'}, expect: {min: 1}, timeout: 60, poll: 0.25}
+        say: The game loads the Citadel's level again.
+      - wait_until: {get: {object: '${dock_autosave}', property: bEnabled}, expect: true, timeout: 60, poll: 0.25}
+        optional: true
+        say: The new level is there.
+      - live_set: {object: '${dock_autosave}', property: bEnabled, value: false}
+        optional: true
+        say: The test turns off the autosave after the docking in the new level too, in memory only.
+      # inferred: how the Kismet log spells these two steps is taken from the package.
+      - wait_until: {kismet: {contains: '${docking_asked}', since: 'mark:course'}, expect: {min: 1}, timeout: 60, poll: 0.5}
+        optional: true
+        say: The Citadel's level asks for the docking scene, as after the Land button.
+      - wait_until: {kismet: {contains: '${docking_over}', since: 'mark:course'}, expect: {min: 1}, timeout: 120, poll: 0.5}
+        optional: true
+        say: The docking scene plays to its end.
+      - wait_loaded: {map: BIOA_STA00, expect_load: false, timeout: 120}
+        say: The game has loaded everything and Shepard is in the Normandy.
+      - wait_until: {get: {object: '${pc}', property: bCinematicMode}, expect: false, stable: 1, timeout: 30, poll: 0.25}
+        say: The player has control again.
+      - assert_log:
+          since: 'mark:course'
+          errors: false
+          order:
+            - 'Live: trip \w+ -> LT_Underway \('
+            - 'Live: landing LND_Off -> LND_Due \(the trip reached the Citadel\)'
+            - 'Live: trip LT_\w+ -> LT_Parked \('
+            - 'Live: landing LND_Due -> LND_Fading \(all calm with the map closed\)'
+            - 'Live: landing LND_Fading -> LND_Moving \(the screen is black\)'
+          only: 'Live: landing LND_'
+        say: The landing went through its steps once, in order, and nothing sent it back.
+      - assert_log: {since: 'mark:course', errors: false, regex: 'Live: landing at BIOA_STA00, start_NOR10_03: 13 10101, 45 10100, ', expect: 1}
+        say: The mod wrote the dock into the story values as it asked for the level, and left the place the ship came from alone.
+      # inferred: the name of the game's one loading movie manager is read from its code, not from a run.
+      - assert_log: {since: 'mark:course', errors: false, regex: 'Live: landing: loading movie UCW_Loading_Flyby', expect: 1}
+        optional: true
+        say: The loading screen shows the fly-by, as after the Land button, and not the mass relay movie.
+      - assert_plot: {int: {13: 10101, 45: 10101}}
+        say: The game places the Normandy docked at the Citadel.
+      - assert_plot: {int: {769: 0, 770: 0, 771: 0, 772: 0, 773: 0, 774: 0, 775: 0, 776: 0, 777: 0, 778: 0, 779: 0}}
+        say: No planned trip is left in the story values.
+      - count: {find: director, expect: 1}
+        say: The mod is loaded once in the new level.
+      - live_get: {object: '${landing}', property: Stage, expect: LND_Off}
+        say: No landing is due any more.
+      - screenshot: docked-at-the-citadel
+        say: A picture right after the docking scene.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: GMN_NO_SAVE
+
+  - id: map-shows-the-dock
+    row: LIVE-LAND-04
+    title: After the landing, the map opens on the Citadel, docked
+    say: You open the galaxy map after the landing. It shows the Citadel up close and waits for a zoom out to leave the dock, as after any docking.
+    steps:
+      - use: GMN_NO_SAVE
+      - assert: {plot: {int: 13}, expect: 10101}
+        say: The Normandy is docked at the Citadel.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: The mod gets ready to leave the dock if the player zooms out.
+      - use: CLOSE_MAP
+      - assert_plot: {int: {13: 10101, 45: 10101, 769: 0}}
+        say: Opening and closing the map changed nothing, and the ship is still docked.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  - id: no-script-errors
+    row: ROBUST-01
+    title: The mod wrote no failure line and caused no script error in this whole file
+    say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
+    steps:
+      - use: GMN_FILE_CLEAN

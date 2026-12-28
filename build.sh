@@ -434,6 +434,7 @@ NEW_ENUMS="EAutoSave EMissionLink EMissionData EMissionClip ERelayLink ECabinAud
 LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyChart.uc")" "$(win "$HERE/src/GalaxyMapNormandyCourse.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyFlightPlan.uc")" "$(win "$HERE/src/GalaxyMapNormandyOrbits.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyNavigation.uc")" "$(win "$HERE/src/GalaxyMapNormandyArrival.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyLanding.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
 ENUM_SRCS=("${STARTUP_SRCS[@]}")
@@ -908,7 +909,7 @@ if [[ -z "$SPIKE" ]]; then
     rm -f "$LV/LiveTravel.pcc" "$LV/enumcheck.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"
     LIVE_CLASSES=(GalaxyMapNormandyLive GalaxyMapNormandyRoute GalaxyMapNormandyPlanView GalaxyMapNormandyTripView
         GalaxyMapNormandyChart GalaxyMapNormandyCourse GalaxyMapNormandyNavigation GalaxyMapNormandyArrival
-        GalaxyMapNormandyFlightPlan GalaxyMapNormandyOrbits)
+        GalaxyMapNormandyLanding GalaxyMapNormandyFlightPlan GalaxyMapNormandyOrbits)
     lectool compileclass "$(win "$LV/LiveTravel.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
         --pkg=NormandyTravelAPI "${FLIGHT_API[@]}" \
         --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
@@ -987,7 +988,7 @@ def enums(path):
 def prefix(v):
     return v.split('_')[0] + '_'
 livefiles = [live, route, planview, tripview] + [pathlib.Path(gmn) / ('GalaxyMapNormandy' + name + '.uc')
-    for name in ('Chart', 'Course', 'Navigation', 'Arrival')]
+    for name in ('Chart', 'Course', 'Navigation', 'Arrival', 'Landing')]
 new = [(f, e, v) for f in livefiles for e, v in enums(f)]
 director_enums = {'ELiveLink', 'ECabinAudio'}
 new += [(director, e, v) for e, v in enums(director) if e in director_enums]

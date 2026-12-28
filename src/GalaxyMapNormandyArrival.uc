@@ -58,7 +58,7 @@ public function SetStage(ECourseArrival Next, string Why)
     }
     Stage = Next;
     Age = 0.0;
-    Live.bArrivalBusy = Pending();
+    Live.NoteBusy();
     if (!Holding())
     {
         Panel = None;

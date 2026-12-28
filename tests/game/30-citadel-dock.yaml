@@ -3,7 +3,8 @@
 # Normandy's airlock, so the setup walks Shepard into the command deck first.
 # Use cases: OPEN-02, then UNDOCK-01 (the departure, the close and the reopen at the kept spot). UNDOCK-01's relay
 # jump after the departure is not here yet: see README.md. Numbered 30 so it sorts after the Noveria files: it runs in
-# the citadel game start after 29-citadel-refusals (e2e.yaml), never inside a Noveria one.
+# the citadel game start after 29-citadel-refusals, and first in the citadel-landing one, where 31-citadel-landing goes
+# on from the undocked ship (e2e.yaml), never inside a Noveria one.
 suite: gmn
 id: 30-citadel-dock
 title: Docked at the Citadel

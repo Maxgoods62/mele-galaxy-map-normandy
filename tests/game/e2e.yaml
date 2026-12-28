@@ -13,6 +13,9 @@ runs:
   - {name: live, slot: 99, map: BIOA_ICE00, suites: [10-noveria-dock.yaml, 26-live-interplay.yaml]}
   - {name: routes, slot: 99, map: BIOA_ICE00, suites: [10-noveria-dock.yaml, 28-live-routes.yaml]}
   - {name: citadel, slot: 98, map: BIOA_STA00, suites: [29-citadel-refusals.yaml, 30-citadel-dock.yaml]}
+  # A planned trip to the Citadel that lands by itself, after the departure of 30. Its landing loads the Citadel's level
+  # a second time in the same game, which crashed once by hand, so it harms no other file here.
+  - {name: citadel-landing, slot: 98, map: BIOA_STA00, suites: [30-citadel-dock.yaml, 31-citadel-landing.yaml]}
   # Mod Settings' Galaxy Map Normandy page alone, so a menu left open, or a crash in the settings code, harms no other
   # file.
   - {name: settings, slot: 99, map: BIOA_ICE00, suites: [27-settings-page.yaml]}

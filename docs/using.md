@@ -97,12 +97,22 @@ stretch and slows for a second before its end, so a 40-second trip takes about 2
 12 at 400% and 5 at 1200%. Planned trips never play either travel movie.
 
 The game can still call you at your destination. If the map was closed, that call can wait until you open it
-again. The ship stays parked where it finished. A landing still needs you to enter orbit and choose **Land**.
+again, or until a later arrival when the trip ended at the Citadel, where the ship docks first. The ship stays parked where it finished. A landing still needs you to enter orbit and choose **Land**,
+except at the Citadel.
+
+**A trip to the Citadel docks by itself.** When the ship arrives and nothing else is going on, the map closes if it is
+open, the screen fades to black and the game's docking scene plays, as after **Land**. The game autosaves after that
+scene, as it always does. The landing waits while you talk, look through a menu or have **Destinations** open. A trip
+to the Citadel cannot be called off on the way. With the map open you have about a second after the ship arrives to open
+**Destinations** and pick another place, or to fly the ship away. With the map closed there is no such choice. To visit
+Widow without docking, choose its star or its mass relay as the destination. Until the first Citadel story is over and
+while the Normandy is locked down, the ship stays in orbit instead. The docking was tested in the game on 28 December
+2026, on foot, from a chair, with the map open and from a loaded save. Those two story limits have not been tested.
 
 With the matching live travel build of **Better Normandy Cockpit**, the planets move slowly around
 their star. The ship icon stays beside your destination while the cockpit shows a twelve-minute lap.
 Opening the map after arrival holds the lap and the planets while you browse. You can leave or land
-at any point. At a relay or after **Stop Here**, the Normandy stays where it stopped.
+at any point. At a relay or a star, the Normandy stays where it stopped.
 
 In Sol, look for the small orbit line around Earth. Luna follows it once every 90 minutes
 relative to the Sun. Pick Luna as before. The preview leads to the place the ship will

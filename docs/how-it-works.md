@@ -171,7 +171,7 @@ director. This saved 23,086 bytes while keeping the original source and compiler
 
 The classes that do the work load with the Normandy's levels, in `GalaxyMapNormandy_NOR10`: the mission lines' class
 and table (89,306 bytes with the copies of their bases), the mass relay's class (52,917 bytes with its bases' copies)
-and live travel's classes (379,674 bytes). At its first tick the director finds each by its path in that package and
+and live travel's classes (466,724 bytes). At its first tick the director finds each by its path in that package and
 holds the class for the rest of its life. A class it cannot find leaves that part out (a `-> ML_Missing`,
 `-> RL_Missing` or `-> LK_Missing` line): no mission lines, the game's own relay travel, or no live travel. The relay
 class moved there from the startup package on 2026-12-09, which took it out of the boot set.
@@ -366,13 +366,82 @@ Plot ints 768 to 779 retain the existing format. Int 768 is written last. Int 76
 to 777 are the leg number, kind, from and to systems, fraction in ten-thousandths and duration in
 tenths of a second. When parked, 772 is yaw, 773 is zero, 774 is the system, 775 the kind of stop
 (1 orbit, 2 relay, 3 free spot), and 776 and 777 the XY offset in tenths. Int 778 is version 1.
-In 779 the low bits record a planet destination (1), a fallback path (2), a pending arrival (8),
-waiting for the cockpit (16), a jump ahead (32), and an in-flight relay destination (64).
+In 779 the low bits record a planet destination (1), a fallback path (2), a landing at the end (4),
+a pending arrival (8), waiting for the cockpit (16), a jump ahead (32), and an in-flight relay destination (64).
+Bit 4 in flight means that this trip ends in the Citadel's dock. On a parked ship it means that the landing is due.
 The next three bytes hold pace (above 200%: 200 plus the hundreds, or 212 plus the steps of 25
 over 200), leg count and an estimate of seconds after the current leg, capped at
 127. The estimate is for the local resume fallback. A longer route must match its leg number, kind,
 host systems and leg count to resume. The checkpoint distinguishes the two sides of the midpoint
 even if rounding would otherwise give them the same fraction.
+
+### The landing at the Citadel
+
+A trip whose destination is the Citadel itself (10101) parks in its orbit like any other, then lands by itself.
+`GalaxyMapNormandyLanding` does what the Land button does: int 13 becomes 10101 and the game moves to `BIOA_STA00`,
+start point `start_NOR10_03`. Int 45 keeps the place the ship came from, since the Citadel's level plays the docking
+scene only when the two differ. The game's own scene and autosave follow. A course to Widow's relay or star, a trip
+told to stop (`StopTrip`, 769 = 2), a course that only passes through Widow and an undocked ship beside the Citadel
+never land.
+
+The story has to allow it: conditional 836 (the Land button's own test), bool 3214 (the first visit is over), neither
+conditional 791 (the lockdown) nor 898 (the forced trip home), and int 45 neither 0 nor 10101. If it does not, the
+ship stays in orbit and the log says why.
+
+| State | What happens |
+|---|---|
+| `LND_Off` | no landing |
+| `LND_Due` | the ship is parked, and the landing waits for `CalmSeconds` (1 s) in a row with nothing in the way |
+| `LND_ClosingMap` | the map was open: it is closed as with Esc, and the game's own close turns the screen black |
+| `LND_Fading` | the map was down: a fade to black, then cinematic mode as in the game's close for `BlackSeconds` (0.1 s) |
+| `LND_Moving` | the screen is black: int 13 and the move, in one tick. The level goes, or `MoveSeconds` (10 s) pass |
+
+In the way are a pause, a conversation, a scene, a menu or a message box, a black or fading screen, a save or its
+notice, a moment when the game allows no save, a level on its way in or out (for 10 s at most), plan mode, an arrival
+that is still running, and a map that shows anything but the settled system view of the parked ship. A reason that
+lasts 2 s gets one line, `Live: landing waits: a conversation`. When the calm ends before the screen is black, the
+fade and the cinematic mode are undone and the landing is due again. `SetStage` is the only writer of the state and
+gives the screen back on every way out.
+
+The cinematic mode comes only under full black. It cuts to another camera in one frame, and Better Normandy Cockpit's
+view from a chair ends as soon as it is on. Shepard can walk and act during the fade, so a scene, a menu, a message box
+or the opening map sends the landing back to waiting. The same goes for a screen that is not black after `FadeSeconds`
+(4 s). The pause menu stays shut meanwhile, by the timer the game itself uses for a second after a scene
+(`StartNoBrowserWheelTimer`). The 0.1 s lets a quicksave asked for at the end of the fade finish before int 13 changes.
+Cinematic mode allows no new one.
+
+From the start of the closing to the change of level `IsBusy` answers yes, so the director writes no save and starts
+nothing on the map. A landing that is only due blocks nothing: the map opens and works, and the open, arrival and
+close autosaves run as usual. They come half a second after the map stands still, before the calm second is over.
+
+| While the landing is due | Answer |
+|---|---|
+| The player opens the map | it waits for one calm second in the system view, then closes the map and lands. A pending arrival runs first |
+| The player opens Destinations or looks at another level of the map | it waits, and goes on once the map is back on the parked ship |
+| A new course | it is cancelled for good, even if that departure fails |
+| `StopTrip` on the way (debug calls and the lockdown; the map has no control for it) | the ship parks where it is, or in orbit when the stop comes in the last second, with no landing |
+| The player flies the ship away on the map (more than `AwayUnits`, 3 map units; the ship parks 14.6 from the Citadel, so flying up to it to open its own view counts too) | cancelled |
+| The player lands by hand, or another writer changes int 13 | the park ends, and the landing with it |
+| The elevator takes the director's level away | bit 4 stays in the contract, and the next director takes the landing up again |
+| A quicksave or an autosave | the save holds bit 4, and the load arms the landing again |
+| Shepard dies | no landing, and the load decides |
+| The story starts to forbid it | cancelled, and the parked block is written again without bit 4 |
+| The level never changes | int 13 goes back to 10100, the screen comes back, and the ship is parked in the same orbit with no second try |
+
+When Better Normandy Cockpit's seat console opened the map, its camera cover goes black as the map closes and the
+level changes before it brings Shepard back. If the landing goes back to waiting at that point, the console first ends
+its normal return.
+
+The loading screen shows the fly-by movie, `UCW_Loading_Flyby`. The game prepares it when the map opens, but any
+loading screen since then puts the relay movie back, so the landing prepares it again.
+
+With the map closed the landing comes first, and an arrival event still waiting for the map is dropped with the park. Its
+messages stay due for a later arrival.
+
+Tested in LE1 on 28 December 2026: landings at 175, 400 and 1200 %, on foot and from a chair, with the map open and
+closed, from a save made while the landing was due, and after a conversation. A trip to Widow's star did not land. Not
+tested: the story's refusals, a calm that ends in the middle of the fade, and a level that never changes.
+`tests/game/31-citadel-landing.yaml` tests the landing with the map closed, and passed the same day.
 
 ### Cockpit data
 
@@ -1685,7 +1754,7 @@ itself, so no state has anything to undo.
 A settled tick (`MapSettled`) has no pause, no zoom, no message box, no relay trip, no departure sent or under way, no
 edge being built, left, entered or landed on, no kept spot waiting or being placed, the mouse's left button up
 (`LeftButtonDown`, read from `PressedKeys` in the same frame), and live travel holding nothing (`AutomationBlocked`: no
-busy trip, plan mode off, the trip view off). An unsettled tick starts the wait again. So an arrival's
+busy trip, no landing under way, plan mode off, the trip view off). An unsettled tick starts the wait again. So an arrival's
 save comes after the landing, after the relay movie, and after the system's own Kismet, such as a call, which pauses the
 map. It never comes during the movie: the jump writes int 13 before the movie, and in the study a save made then loaded
 with no music. A move out past the edge and back into the same system keeps int 13, and a departure from a dock keeps

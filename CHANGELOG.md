@@ -28,6 +28,11 @@ Y keeps Scan on undiscovered objects. Move off the object to see Destinations ag
 Above 100% the ship flies the same course as at 100%, up to that many times as fast, so 125, 150 and 200% are now
 as fast as they say. It still starts, stops and meets a relay gently, and tunnels and relay jumps keep their length.
 
+A trip to the Citadel now ends in the dock. When the ship arrives, the screen fades to black and the game's docking
+scene plays, whether the map is open or closed. The landing waits for a conversation, a menu or a pause to end. With
+the map open, opening **Destinations** in the first second and choosing another place keeps the ship in space. Saves
+made on the way or in orbit keep the landing. If the story does not let you land, the ship stays in orbit.
+
 Direct jumps can use the live flight with the matching cockpit build. The **Relay sequence** switch
 keeps the previous movie setting. Off still gives a quick direct jump.
 
