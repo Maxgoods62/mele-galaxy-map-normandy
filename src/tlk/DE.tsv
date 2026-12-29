@@ -20,7 +20,7 @@
 74220018	Setzt alle Einstellungen dieser Seite auf ihren Standardwert zurück.
 74220019	Gilt ab dem nächsten Öffnen der Karte.
 74220021	Aktuell
-74220022	Lege Flugverhalten und Aussehen der Normandy auf der Karte fest. Passe Reisetempo, Lautstärke, Missionsanzeigen, Portalgröße und Sprungsequenz an. Gilt für alle Spielstände.
+74220022	Lege Flugverhalten und Aussehen der Normandy auf der Karte fest. Passe Reisetempo, Lautstärke, Missionsanzeigen sowie Größe und Video der Massenportale an. Gilt für alle Spielstände.
 74220023	Fluggeräusch: Lautstärke
 74220024	Legt fest, wie laut das Fluggeräusch des Schiffs auf der Galaxie-Karte ist, auf beiden Ebenen: das Zischen beim Start, das Triebwerk und der Antrieb. Bei 0% ist es aus.
 74220025	System anfliegen
@@ -29,8 +29,8 @@
 # Number patterns: {0} is the number, which the code puts in. 74220028 is a percent, 74220029 the default step.
 74220028	{0}%
 74220029	{0}% (Standard)
-74220030	Portalsprung
-74220031	Bei einem direkten Sprung sehen Sie mit Better Normandy Cockpit den Flug in Echtzeit, sonst das Originalvideo. Aus für schnelle Sprünge. Geplante Routen laufen immer in Echtzeit.
+74220030	Massenportal-Video
+74220031	Spielt das Massenportal-Video ab, wenn auf der Galaxie-Karte ein anderer Cluster gewählt wird. Bei Aus springt das Schiff ohne Video dorthin.
 74220032	Ein
 74220033	Aus
 74220034	Massenportal

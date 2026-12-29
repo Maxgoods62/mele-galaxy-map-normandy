@@ -9212,12 +9212,6 @@ public function FireJump(float DeltaTime)
             'GalaxyMapNormandy');
         return;
     }
-    if (bRelayMovie && Live != None && Live.RelayFlight(Target))
-    {
-        GalaxyCam.m_fZoomTime = 0.0;
-        SetTrip(ERelayTrip.RT_None, "the live course takes the relay to " $ Target);
-        return;
-    }
     JumpWorld = Target;
     JumpCluster = Cluster;
     JumpOldCluster = GalaxyCam.m_pSelectedCluster;
@@ -10229,8 +10223,7 @@ public function UpdateTravelLinks(bool bVanilla)
         }
         return;
     }
-    SetRowLinks(MovieRow, Movie, (bVanilla || (bRelayMovie && (Live == None || !Live.bCockpitJumps)))
-        ? Movie : BlackOff, BlackOff, "relay cinematic");
+    SetRowLinks(MovieRow, Movie, (bVanilla || bRelayMovie) ? Movie : BlackOff, BlackOff, "relay cinematic");
     SetRowLinks(FlybyRow, Flyby, (bVanilla || !RelayWantedAtOpening()) ? Flyby : BlackOff, BlackOff, "flyby");
     if (bVanilla)
     {

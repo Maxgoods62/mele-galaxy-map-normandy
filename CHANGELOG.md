@@ -33,11 +33,13 @@ scene plays, whether the map is open or closed. The landing waits for a conversa
 the map open, opening **Destinations** in the first second and choosing another place keeps the ship in space. Saves
 made on the way or in orbit keep the landing. If the story does not let you land, the ship stays in orbit.
 
-Direct jumps can use the live flight with the matching cockpit build. The **Relay sequence** switch
-keeps the previous movie setting. Off still gives a quick direct jump.
+Only a trip from **Destinations** flies live. In manual flight, Plot Mass Relay Jump and a pick of another cluster
+jump as in v2.0, with or without the cockpit mod: the relay movie plays, or no movie with **Mass relay movie** off.
+A pick of another system in your cluster takes you there at once, also as in v2.0.
 
 Translators can find the planning controls, time, jump count and pace strings in the range 74220038
-to 74220057. This build changes 74220038 to 74220040 and adds 74220080 to 74220092. The relay setting uses revised text at 74220030 and 74220031.
+to 74220057. This build changes 74220038 to 74220040 and adds 74220080 to 74220092. The description of
+the mod's row in Mod Settings, 74220022, has new text.
 See [the full list](docs/translating.md).
 
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.

@@ -53,7 +53,6 @@ var transient float DefaultShare;
 var transient int TurnLimit;
 var transient float RelayClearance;
 var transient bool bChartRelays;
-var transient bool bCockpitJumps;
 var transient bool PlanElsewhere;
 var transient int PlanOriginLevel;
 var transient Vector PlanOriginPoint;
@@ -270,12 +269,6 @@ public function bool PointAt(Vector Point)
 public function string PlanDebug(int Command, int World)
 {
     return "no live code";
-}
-
-// A cluster picked at galaxy view through the ordinary relay command.
-public function bool RelayFlight(int Target)
-{
-    return FALSE;
 }
 
 // The director is being destroyed: the checkpoint, and every reference let go.

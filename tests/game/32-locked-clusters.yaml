@@ -541,6 +541,14 @@ checks:
         say: 'No second departure from Noveria played: a jump is not a dock departure.'
       - assert_log: {since: 'mark:jump', errors: false, regex: 'Jump: Active_World ', expect: 1}
         say: The mod sent one jump, not two.
+      # Only Destinations flies live (user, 2026-12-29), whatever cockpit mod is installed.
+      # The old build flew this pick live only with Better Normandy Cockpit installed: the run's record says which case ran.
+      - live_get: {object: '${dir}>Live', property: bCockpitJumps}
+        say: The test notes whether the cockpit mod that shows live flights is installed.
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Live: trip LT_', expect: 0}
+        say: No live flight started. A pick on the map outside Destinations takes the ship there at once.
+      - assert_plot: {int: {769: 0}}
+        say: The story values hold no planned trip.
       - assert:
           elapsed:
             from: {log: 'Jump: Active_World 80100 to 110300 ', since: 'mark:jump'}

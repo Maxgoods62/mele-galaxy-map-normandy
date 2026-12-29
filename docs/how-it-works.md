@@ -284,8 +284,8 @@ turn. The planner checks the actual star, planets and stations on the installed 
 the precomputed paths that ended at the hub. A forward and backward pass over the chosen curve
 limits speed according to the heading change and available braking distance.
 
-Every launch ends the same way. A direct pick or a start very close to the ring enters here,
-using the map's usual two-second transition from the old spot. The five seconds from capture
+Every launch ends the same way. A trip that starts very close to the ring, such as from a ship
+parked beside the relay, enters here, using the map's usual two-second transition from the old spot. The five seconds from capture
 to the tunnel are split across the local leg and the start of the jump. The last 3.65 seconds
 of the local leg include a 3.4-second turn to the right, then a quarter second straight.
 The ship then accelerates along the same line for the first 1.35 seconds of the jump. Its speed rises
@@ -459,8 +459,8 @@ marker holds the serial. The subject marker holds the same writer and the time o
 fraction where the relay begins charging and the heading one second ahead. The receiver reads these
 values in the later tick group. Only the plot fields go into a save.
 
-With the matching cockpit interface loaded, an ordinary relay pick can use the same path to the
-receiving relay. Turning **Relay sequence** off still allows a quick direct jump. The following
+Only plan mode (Destinations) starts a live trip. A relay pick in manual flight is always the direct jump
+(`FireJump`), with or without the cockpit mod. The following
 sections describe the original map controls and the direct travel code used outside a live trip.
 
 ## Each frame while the map is open
@@ -599,7 +599,7 @@ or opens again with a new panel. Each way out leaves the map as the game would h
 
 A map that opens at galaxy level, because the game found no cluster for the Normandy, stays as in the normal game for
 that whole opening: no relay, no gate, no jump and no edge round a system (`NoteOpening`, not tested). With
-`bClusterJump` off, the map travels as in the normal game, apart from the Relay sequence setting.
+`bClusterJump` off, the map travels as in the normal game, apart from the Mass relay movie setting.
 
 #### Moving between levels
 
@@ -990,7 +990,7 @@ outputs 1 and 3 of each:
 
 | Row | Vanilla target | The director's target |
 |---|---|---|
-| `SeqCond_CompareInt_1`, clusters | `BioSeqAct_BioToggleCinematicMode_1`, the relay movie | `BioSeqAct_BlackScreen_2` when Relay sequence is off or the cockpit supports live jumps |
+| `SeqCond_CompareInt_1`, clusters | `BioSeqAct_BioToggleCinematicMode_1`, the relay movie | `BioSeqAct_BlackScreen_2` while the Mass relay movie setting is off |
 | `SeqCond_CompareInt_0`, systems | `BioSeqAct_BioToggleCinematicMode_4`, the flyby movie | `BioSeqAct_BlackScreen_2` while relays are on |
 
 `BlackScreen_2` is the step after the movies. It turns off the black screen an undock leaves on, so neither row ever

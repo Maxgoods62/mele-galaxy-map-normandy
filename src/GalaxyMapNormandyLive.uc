@@ -72,6 +72,7 @@ var transient int RelaySystem;
 var transient float LastClearance;
 var transient Vector ChartSpot;
 var transient bool bChartSpot;
+var transient bool bCockpitJumps;
 var transient bool bExactSpot;
 var transient bool bPublishedRelays;
 // Real seconds in the current trip state.
@@ -422,7 +423,7 @@ public function TickLive(float DeltaTime)
     }
     if (Trip != None && Trip.IsBuilding() && Trip.Step())
     {
-        PlanDone(Trip, bResume ? "resume plan" : "direct relay plan");
+        PlanDone(Trip, "resume plan");
     }
     // The Normandy locked down while a trip is busy (only a forced lock reaches this): a trip in flight stops and parks, a
     // departure ends (back to its park, if it left one); a stop already under way goes on.
@@ -3102,47 +3103,8 @@ public function string SetCourse(string Why)
         LiveLog("refused: " $ DockedWhy() $ " (Set Course, " $ Why $ ")");
         return "refused: " $ DockedWhy();
     }
-    return BeginCourse(Why);
-}
-
-// Invoked by the director while a normal relay pick is still at galaxy view. The camera
-// has not entered the other cluster yet and nothing has written an active world.
-// Use the same relay graph and final parking rule as planning a course to the far relay.
-public function bool RelayFlight(int Target)
-{
-    local int Origin;
-    local GalaxyMapNormandyCourse C;
-
-    Origin = GetI(13) / 100 * 100;
-    if (!bCockpitJumps || !bChartSpot || RelaySystem != Origin || Origin / 10000 == Target / 10000
-        || !bMapActive || MapLevel != 1 || IsBusy() || Arrival.Pending() || PlanState() != 0
-        || TravelLock != "" || DockedWhy() != "" || PacePct <= 0 || !Chart.Ready() || Chart.Host(Target) != Target)
-    {
-        return FALSE;
-    }
-    C = GalaxyMapNormandyCourse(NewRoute(Origin, Target, TRUE));
-    if (C == None || !C.Begin(Origin, PlanPercent(PacePct), FALSE, Origin, ChartSpot, C.YawOf(ChartSpot), Target))
-    {
-        return FALSE;
-    }
-    DropPlan("ordinary relay pick");
-    Plan = C;
-    PlanSys = Origin;
-    PlanOrigin = Origin;
-    PlanDest = Target;
-    PlanPace = PacePct;
-    bPlanFree = TRUE;
-    PlanAt = ChartSpot;
-    PlanYaw = C.YawOf(ChartSpot);
-    BeginCourse("direct relay selection");
-    TripView.SetTripView(ETripView.TV_Waiting, "the route from the local relay");
-    return TRUE;
-}
-
-// A landing still due goes first, while the parked block can still be written as it was: the player has
-// other plans, even when this departure falls back to the park.
-public function string BeginCourse(string Why)
-{
+    // A landing still due goes first, while the parked block can still be written as it was: the player has
+    // other plans, even when this departure falls back to the park.
     Landing.Cancel("a new course");
     if (Trip != None)
     {
@@ -3169,7 +3131,7 @@ public function string BeginCourse(string Why)
         Serial = GetI(768);
     }
     SetLiveTrip(ELiveTrip.LT_Departing, "Set Course (" $ Why $ "): " $ TripOrigin $ " -> " $ TripDest
-        $ (Trip.IsReady() ? (", " $ Trip.Legs.Length $ " legs, " $ Trip.Tenth(Trip.PlanTime) $ " s") : ", planning"));
+        $ ", " $ Trip.Legs.Length $ " legs, " $ Trip.Tenth(Trip.PlanTime) $ " s");
     return "course set: " $ TripOrigin $ " -> " $ TripDest $ ", " $ Trip.Legs.Length $ " legs, " $ Trip.Tenth(Trip.PlanTime)
         $ " s";
 }

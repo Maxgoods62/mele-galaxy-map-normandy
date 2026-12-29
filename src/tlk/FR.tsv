@@ -20,7 +20,7 @@
 74220018	Rétablit tous les paramètres de cette page à leur valeur par défaut.
 74220019	Effet à la prochaine ouverture de la carte.
 74220021	Actuel
-74220022	Réglez le pilotage et l’apparence du Normandy sur la carte, la vitesse de croisière, le volume, les missions affichées, la taille des relais et la séquence de saut. Ces réglages valent pour toutes les sauvegardes.
+74220022	Réglez le pilotage et l'apparence du Normandy sur la carte, la vitesse de croisière, le volume, les missions affichées, la taille et la cinématique des relais. Ces réglages valent pour toutes les sauvegardes.
 74220023	Volume du son de vol
 74220024	Règle le volume du son du vaisseau sur la carte de la galaxie, aux deux niveaux : le souffle, le moteur et la propulsion. À 0 %, le son est coupé.
 74220025	Entrer dans le système
@@ -29,8 +29,8 @@
 # Number patterns: {0} is the number, which the code puts in. 74220028 is a percent, 74220029 the default step.
 74220028	{0} %
 74220029	{0} % (par défaut)
-74220030	Séquence de saut
-74220031	Pour un saut direct, voyez le voyage en temps réel avec Better Normandy Cockpit ou la cinématique d’origine sans ce mod. Désactivez pour un saut rapide. Les trajets planifiés restent en temps réel.
+74220030	Cinématique du relais cosmodésique
+74220031	Lance la cinématique du relais cosmodésique quand un autre secteur est choisi sur la carte de la galaxie. Sur Non, le vaisseau s'y rend sans elle.
 74220032	Oui
 74220033	Non
 74220034	Relais cosmodésique

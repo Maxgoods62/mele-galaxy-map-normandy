@@ -58,17 +58,16 @@ At cluster and system level:
 
 A click is a press shorter than 0.25 s. When the ship is on something to select, it waits that long before it flies.
 Any press counts on the Enter Orbit button, which shows at the bottom of the screen when the ship is on something you
-can enter. The 2D locator shows your cluster at galaxy level while browsing. A live jump shows the ship moving
-across the galaxy. The normal controls are in
+can enter. The 2D locator shows your cluster at galaxy level while browsing. A trip from **Destinations** shows the
+ship moving across the galaxy. The normal controls are in
 [docs/using.md](docs/using.md#controls).
 
 ## Mass relays
 
 Each cluster has one mass relay, in one of its systems, and it is the only way out of the cluster. In that system's
 view, put the cursor on the relay and select it: the map pulls out to galaxy level. Pick another cluster to jump
-there. With the matching cockpit build you can watch the jumps live. A direct jump uses the original movie
-when the cockpit mod is absent. Back, or a pick of your own
-cluster, takes you back down to your relay.
+there. The relay movie plays, and you arrive in system view beside that cluster's relay. Only a trip you start from
+**Destinations** flies live. Back, or a pick of your own cluster, takes you back down to your relay.
 
 In system view, a thin green circle marks the system's edge, as in Mass Effect 2. Fly the ship past it to go up to
 cluster level. Green arrows on it point to the cluster's other systems.
@@ -82,8 +81,8 @@ zooming out of the planet's view leaves the dock, with the game's departure scen
 
 Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate, response
 and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system view have
-separate settings, except for the volume. **Trip pace** controls flights you plan. Turn **Relay sequence** off
-for quick direct jumps. The mission boxes are off by default. **Mission lines** turns them on. The
+separate settings, except for the volume. **Trip pace** controls flights you plan. Turn **Mass relay movie** off
+to jump to another cluster with no movie. The mission boxes are off by default. **Mission lines** turns them on. The
 Mass relay size row makes the relay smaller or bigger, from 50% to 200%. Your choices hold for every save and apply the
 next time the map opens. Details:
 [docs/using.md](docs/using.md#settings).

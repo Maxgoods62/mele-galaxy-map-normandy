@@ -38,7 +38,7 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-On this branch the folder holds 157 checks in twelve game starts. Relay-placement's own 120 checks in nine starts,
+On this branch the folder holds 158 checks in twelve game starts. Relay-placement's own 120 checks in nine starts,
 without live travel, last ran in full on 2026-12-18: that run took 46 minutes, install and restore included, with a
 build it made itself (`--build`): 118 of the 120 passed. One failure was a mistake in the test:
 `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other, the on-foot check of
@@ -52,9 +52,11 @@ of four starts 30 minutes.
 
 With live travel, this branch adds two game starts, **live** (`26-live-interplay.yaml`) and **routes**
 (`28-live-routes.yaml`). To check the new routes on their own, add `--runs routes`. That starts at Noveria, undocks
-and runs the seven checks in `28-live-routes.yaml`. The four starts that came with the files of 2026-12-18
-(pause-zoom, focus, enter-key and locked-clusters, 29 checks) have not run on this branch yet. **citadel-landing**
-(`31-citadel-landing.yaml`, 9 checks with the departure before it) passed 9 of 9 on 2026-12-28, in 5 minutes.
+and runs the seven checks in `28-live-routes.yaml`. Of the four starts that came with the files of 2026-12-18,
+enter-key and locked-clusters passed here on 2026-12-29, with live, routes and settings: 48 of 48 checks, over three
+runs of one build, because the EA app hung between some game starts. Pause-zoom and focus have not run on this branch
+yet. **citadel-landing** (`31-citadel-landing.yaml`, 9 checks with the departure before it) passed 9 of 9 on
+2026-12-28, in 5 minutes.
 
 On 2026-12-20 the controller checks covered the relay, a manual departure from the system
 to the cluster, cancelling from the galaxy, and the unscanned MSV Majesty. The tests sent
@@ -108,8 +110,8 @@ finish).
 
 ## The game starts
 
-`e2e.yaml` lists them, twelve on this branch, with 48, 12, 11, 16, 10, 16, 9, 6, 10, 4, 8 and 7 checks in the order
-below (157 in all). Within one start the files run in order, in the same game, and each goes on from where the one
+`e2e.yaml` lists them, twelve on this branch, with 48, 12, 11, 17, 10, 16, 9, 6, 10, 4, 8 and 7 checks in the order
+below (158 in all). Within one start the files run in order, in the same game, and each goes on from where the one
 before it left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
@@ -119,7 +121,8 @@ before it left the game.
   needs its own game start: the Pax files need the Normandy in Pax.
 - **robust** (slot 99): `24-robust.yaml` alone, so a crash from its button mashing harms no other file.
 - **live** (slot 99): `10-noveria-dock.yaml`, then `26-live-interplay.yaml`, the planned trips. Its trips move the
-  ship and park it at Pax's planets, so it gets its own game start, as `23` does.
+  ship and park it at Pax's planets, and its last travel jumps out of the Pax cluster, so it gets its own game start,
+  as `23` does.
 - **routes** (slot 99) starts where **live** starts. It runs `10-noveria-dock.yaml` followed by
   `28-live-routes.yaml`. The Normandy leaves the Horse Head Nebula on this trip.
 - **citadel** (slot 98): `29-citadel-refusals.yaml`, then `30-citadel-dock.yaml`. A Citadel save is loaded only when
@@ -246,7 +249,7 @@ the window rather than minimizing it; that the game sees the same focus loss the
   must all go at each close; the teardown puts your setting back.
 - **`26-live-interplay.yaml`**, planned trips (live travel) beside the map's own features, in the live start: its
   autosaves, its kept spot, the lockdown, the mission boxes and the controller's A. Every trip is planned through the
-  director's test calls to Veles or Svarog at 200 % pace, then started with Enter. Its 13 checks,
+  director's test calls to Veles or Svarog at 200 % pace, then started with Enter. Its 14 checks,
   what each proves and their first results are under [The live travel checks](#the-live-travel-checks). The setup
   turns the mission lines on, in memory only, so every trip runs beside the full lines object and LIVE-LINES-01 has
   boxes to hide; the teardown puts your setting back.
@@ -256,7 +259,7 @@ the window rather than minimizing it; that the game sees the same focus loss the
   without it (ROBUST-12, CLOSE-05, DIVE-07).
 - **`27-settings-page.yaml`**, the mod's page in Mod Settings, in its own game start. Mod Settings opens without the
   pause wheel, its first page has the Galaxy Map Normandy row, and the row opens the page. The page lists Flight sound
-  volume, Relay sequence, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows and
+  volume, Mass relay movie, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows and
   Restore defaults, in that order, and Mission lines reads Off with its setting at 0 (SETTINGS-01). Its button turns
   the lines on (stored 1, the row reads On) and off (stored 0, Off); with a stray 101 in its place the row reads Off,
   and one press turns the lines on (ML-09). Restore defaults puts 0 in all twelve of the mod's settings, so the lines
@@ -300,7 +303,8 @@ the window rather than minimizing it; that the game sees the same focus loss the
 - **`31-enter-key-relay.yaml`**, after the Noveria departure: Enter, posted to the game window, does nothing off the
   relay, does what A does on it, dives back on your own cluster and jumps on another (KEY-01 to KEY-04).
 - **`32-locked-clusters.yaml`**, after the Noveria departure: the five clusters the test save has not opened are hidden
-  and unusable, Enter, A and a click there start nothing, and Enter on an open cluster jumps (LOCK-01 to 03, JUMP-01).
+  and unusable, Enter, A and a click there start nothing, and Enter on an open cluster jumps at once with the
+  relay movie, with no live flight (LOCK-01 to 03, JUMP-01).
 - **`_gmn.yaml`** holds what the files share: the mod's object names, the one list of log lines that mean the mod
   failed (`gmn_failed`), and the steps to open the map, wait until it stands still, close it, press a key or a
   controller button, and check that the mod logged nothing that failed, in a check (`GMN_CLEAN`) or in a whole file
@@ -352,6 +356,9 @@ that day's full run, and all passed. The times are from that run, with every tri
   The map then opens at the park. Passed, 85 s.
 - **LIVE-PAD-01**: on the relay, A reads Plot Mass Relay Jump. Plan mode takes the label away, and leaving plan mode
   gives it back within 3 s, with at most 5 repairs of the label. Passed, 16 s.
+- **LIVE-MANUAL-01** (added 2026-12-29): after a planned trip to Veles, a plain pick of another cluster with A is the
+  direct jump with the relay movie. No live flight starts, ints 13 and 45 hold Attican Beta's relay system, and 769 is 0 (no trip). Passed with
+  Better Normandy Cockpit installed.
 - **ROBUST-01**: over the whole file, no failure line and no script error. Passed.
 
 The file puts back every story value it changes (ints 752 to 756 and 74, bools 4388 and 2606); in that run each one
@@ -425,7 +432,8 @@ The two mods ran together on the expanded map. These flights used the test slots
   and direction marks at 50, 100 and 200 percent ship size.
 
 - Selected the relay and a star as destinations. Parked at Charon. Selected Arcturus using the normal
-  relay command with **Relay sequence** on. Also tested a quick direct jump with it off.
+  relay command, which still flew live on that build (since 2026-12-29 it is the direct jump of v2.0). Also tested a
+  direct jump with no movie.
 - Opened and closed the map during the tunnel. Reopened the map after arriving, including a flight to
   Earth through Arcturus. A restart of the flight code in memory during a jump resumed the same leg.
 - With all charts open for this test, set a single course from Hoc to Palaven. The game log recorded the eight

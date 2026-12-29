@@ -5,13 +5,16 @@
 # 03 (the lockdown, conditional 791: no plan mode, Travel refused, a trip under way stopped), LIVE-SPOT-01 and 02
 # (the park is the map's kept spot, and it wins over a spot read from the plot as after a load), LIVE-LINES-01 (no
 # mission boxes while the trip owns the map), LIVE-LOAD-01 (the director's read of the game's state, as after a load,
-# repairs the music and leaves the park alone), LIVE-PAD-01 (plan mode on the relay and the controller's A), ROBUST-01.
+# repairs the music and leaves the park alone), LIVE-PAD-01 (plan mode on the relay and the controller's A),
+# LIVE-MANUAL-01 (a plain pick of another cluster is never a live flight), ROBUST-01.
 #
 # Every trip uses the director's test calls to set the pace and preview the target, then a real Enter key
 # to confirm. The lockdown test calls LiveDebugConfirm directly. Each trip goes from the ship's spot to a
 # planet of Pax at 200 % pace. The destinations alternate between Veles (80104) and Svarog (80102), so no trip starts at
 # its own destination. No trip starts from the relay: a route from the relay's arrival spot to Veles failed its checks
-# in round 3 of live travel (ai-docs/60 08), so LIVE-PAD-01, which leaves the ship on the relay, comes last.
+# in round 3 of live travel (ai-docs/60 08), so LIVE-PAD-01, which leaves the ship on the relay, comes after them.
+# LIVE-MANUAL-01 is last: it moves the ship off the relay, flies a trip, then jumps out of the Pax cluster. It turns the
+# mass relay movie on (gamer profile slot 108), in memory only, and its cleanup puts the setting back.
 #
 # Plot ints 768-779 are live travel's contract: the test never writes them. Every trip is ended through the live
 # object (LIVE_CLEAN: StopTrip(true)), which clears 769-779 itself; a hand-written value would be a foreign write the
@@ -804,7 +807,7 @@ checks:
       - use: LIVE_CLEAN
 
   # D7: plan mode takes A for its own label and gives the relay's back when it closes (KeepPadA repairs at most
-  # PadARepairsMax times per hover). Last: it leaves the ship on the relay, where no trip of this file starts.
+  # PadARepairsMax times per hover). It leaves the ship on the relay, where no trip of this file starts.
   - id: plan-mode-and-relay-pad-a
     row: LIVE-PAD-01
     title: On the relay, plan mode takes the controller's A and gives back Plot Mass Relay Jump when it closes
@@ -854,6 +857,98 @@ checks:
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP
+
+  # Only Destinations flies live (user, 2026-12-29): a pick in manual flight is the direct jump of v2.0, also right after
+  # a planned trip, whose park (int 769 = LT_Parked) ends when the jump moves int 13. The relay check before left the
+  # ship on the relay, where no trip of this file starts, so the ship first flies back near the centre. Last of the
+  # travels: it leaves the Pax cluster.
+  - id: direct-jump-after-a-trip-is-not-live
+    row: LIVE-MANUAL-01
+    title: After a planned trip, a plain pick of another cluster jumps at once with the relay movie, not as a live flight
+    say: You fly a planned trip to Veles and stay in its orbit. You leave Destinations alone, press the relay over Pax and pick Attican Beta. The mass relay movie plays and the map lands beside Attican Beta's relay. No live flight starts, and the finished trip is forgotten.
+    steps:
+      - live_call: {object: '${settings}', function: GetPercent, args: [108]}
+        save_as: live_movie_setting
+        say: The test notes the mass relay movie setting as it is now.
+      - live_call: {object: '${settings}', function: SetPercent, args: [108, 0], expect: true}
+        say: The test turns the mass relay movie on, in memory only.
+      - live_get: {object: '${relay_movie}', property: ActivateCount}
+        save_as: live_relay_movie
+        say: The test notes how many times the mass relay movie has played.
+      # The old build flew this pick live only with Better Normandy Cockpit installed: the run's record says which case ran.
+      - live_get: {object: '${live}', property: bCockpitJumps}
+        say: The test notes whether the cockpit mod that shows live flights is installed.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - use: {macro: RING_AT, with: {dx: -100, dy: 60}}
+      - use: SHIP_ON_RING
+      - use: {macro: LIVE_TRIP, with: {dest: '${veles}'}}
+      - use: LIVE_PARKED_OPEN
+      - live_call: {object: '${live}', function: TripState, expect: 6}
+        say: The trip is over and the ship is parked over Veles.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - live_get: {object: '${movie_row}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
+        say: The travel scene will play the relay movie, as in the game without the mod.
+      - use: HOVER_RELAY
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until: {get: {object: '${dir}', property: Trip}, expect: RT_Galaxy, timeout: 8, poll: 0.05}
+        say: The relay press pulls the map out to the galaxy view.
+      - use: {macro: SETTLED, with: {level: 1}}
+      - teleport: {object: '${ring}', near: '${jump_cluster}'}
+        say: The test moves the map's cursor onto Attican Beta.
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_pSelectedObject}, expect: {contains: '${jump_cluster}'}}
+            - {get: {object: '${cam}', property: m_pSelectedSystem}, expect: {null: true}}
+          stable: 0.3
+          timeout: 6
+          poll: 0.1
+        say: The map highlights Attican Beta.
+      - mark: jump
+        say: The test notes where the game's logs are now, just before the pick.
+      - use: {macro: PAD, with: {button: A}}
+      - wait_until:
+          log: {regex: 'Jump: Active_World 80100 to 110300 \(\d+\), relay cinematic on', since: 'mark:jump'}
+          expect: 1
+          timeout: 5
+          poll: 0.1
+        say: The controller's A sends the direct jump to Attican Beta, with the relay movie on.
+      # The waits press A only while a conversation is on screen, as JUMP-02 in 21-relay does.
+      - wait_until:
+          any:
+            - all:
+                - {log: {regex: 'Trip: RT_(Landing|Parking) -> RT_None \((landed|parked|re-parked)', since: 'mark:jump'}, expect: {min: 1}}
+                - {call: {object: '${gui}', function: IsInConversation}, expect: false}
+            - all:
+                - {call: {object: '${gui}', function: IsInConversation}, expect: true}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A]}, expect: {ne: no-such-value}}
+                - {call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A_RELEASE]}, expect: {ne: no-such-value}}
+                - {status: map, expect: no-such-map}
+          timeout: 180
+          poll: 2
+        say: The relay movie plays, the test answers a waiting crew message with the controller's A, and the map lands beside the new relay.
+      - use: {macro: SETTLED, with: {level: 3}}
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:jump', errors: false, regex: 'Live: trip LT_\w+ -> LT_(Departing|Spooling|Underway)', expect: 0}
+        say: No live flight started.
+      - live_get: {object: '${relay_movie}', property: ActivateCount, expect: {gt: '${live_relay_movie}'}}
+        say: The mass relay movie played for this jump.
+      - assert_plot: {int: {13: 110300, 45: 110300, 769: 0}}
+        say: The game places the Normandy in Attican Beta's relay system, and the finished trip is gone from the story values.
+      - live_get: {object: '${live}', property: LiveTrip, expect: LT_None}
+        say: The mod holds no trip either.
+      - use: SHIP_BY_RELAY
+      - screenshot: after-direct-jump
+        say: A picture of the map after the jump, beside Attican Beta's relay.
+      - use: CLOSE_MAP
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - use: LIVE_CLEAN
+      - live_call: {object: '${settings}', function: SetPercent, args: [108, '${live_movie_setting.return}'], expect: true}
+        say: The test puts the mass relay movie setting back as it was, in memory.
 
   - id: no-script-errors
     row: ROBUST-01

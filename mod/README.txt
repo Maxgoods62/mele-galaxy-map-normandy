@@ -33,10 +33,9 @@ launches the Normandy into the tunnel for eight seconds and brings it
 out at the far end. Planned flights never play a travel movie.
 
 Each cluster has one mass relay. Outside planning mode, select that
-relay and choose another cluster to jump directly. With the matching
-cockpit build you can watch this flight live too. Without it the normal
-relay movie plays on a direct jump. Turn off Relay sequence for quick
-direct jumps.
+relay and choose another cluster to jump there: the relay movie plays,
+and you arrive beside that cluster's relay. Turn off Mass relay movie to
+jump with no movie. Only a trip from Destinations flies live.
 
 You need:
 - Mass Effect Legendary Edition

@@ -20,7 +20,7 @@
 74220018	Riporta tutte le impostazioni di questa pagina al valore predefinito.
 74220019	Attive dalla prossima apertura della mappa.
 74220021	Attuale
-74220022	Regola il volo e l’aspetto della Normandy sulla mappa, la velocità di viaggio, il volume, le missioni mostrate, le dimensioni dei portali e la sequenza del salto. Vale per tutti i salvataggi.
+74220022	Regola il volo e l'aspetto della Normandy sulla mappa, la velocità di viaggio, il volume, le missioni mostrate, le dimensioni e il filmato dei portali. Vale per tutti i salvataggi.
 74220023	Volume suono di volo
 74220024	Regola il volume del suono della nave sulla mappa galattica, in entrambe le visuali: il soffio alla partenza, il motore e la propulsione. Allo 0% il suono è disattivato.
 74220025	Entra nel sistema
@@ -29,8 +29,8 @@
 # Number patterns: {0} is the number, which the code puts in. 74220028 is a percent, 74220029 the default step.
 74220028	{0}%
 74220029	{0}% (predefinito)
-74220030	Sequenza del salto
-74220031	Nei salti diretti vedrai il viaggio in tempo reale con Better Normandy Cockpit o il filmato originale senza la mod. Disattiva per saltare subito. Le rotte pianificate si percorrono sempre in tempo reale.
+74220030	Filmato del portale galattico
+74220031	Riproduce il filmato del portale galattico quando si sceglie un altro ammasso sulla mappa galattica. Con No, la nave salta lì senza filmato.
 74220032	Sì
 74220033	No
 74220034	Portale galattico

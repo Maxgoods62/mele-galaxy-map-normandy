@@ -23,7 +23,7 @@ them again from the new version's files. Files made from v1.1 or earlier lack 74
 volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
 74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5.1 or
 earlier also 74220034 to 74220037 (the mass relay) and 74220070 to 74220072 (the mission lines).
-The live travel build adds the course and timing ids listed below and changes 74220030 and 74220031.
+The live travel build adds the course and timing ids listed below and changes the text of 74220022.
 
 ## The files
 
@@ -75,7 +75,7 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220019 | the subtitle of the settings page | Changes show the next time the map opens. |
 | 74220020 | no longer used: leave it out | |
 | 74220021 | right of the step in use | Current |
-| 74220022 | the description of the mod's row in Mod Settings | Set how the Normandy flies and looks on the map. Adjust trip pace, flight volume, mission labels, relay size and the jump sequence. Applies to all saves. |
+| 74220022 | the description of the mod's row in Mod Settings | Set how the Normandy flies and looks on the map. Adjust trip pace, flight sound volume, mission lines, and the size and movie of the mass relays. Applies to all saves. |
 | 74220023 | a setting's name | Flight sound volume |
 | 74220024 | its description | How loud the ship's flight sound is on the galaxy map, at both levels: the whoosh, the engine and the drive. 0% turns it off. |
 | 74220025 | the Enter button at cluster level | Enter System |
@@ -83,10 +83,10 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220027 | the Enter button on something still to scan | Scan |
 | 74220028 | a percent: the value of each setting that has steps, and each step | {0}% |
 | 74220029 | the 100% step, the default | {0}% (default) |
-| 74220030 | a setting | Relay sequence |
-| 74220031 | its description | On a direct jump, use live travel with Better Normandy Cockpit or the original movie without it. Turn off to jump quickly. Planned courses always fly live. |
-| 74220032 | the value of Relay sequence when it plays, and of Mission lines when the lines show | On |
-| 74220033 | the value of Relay sequence when it does not, and of Mission lines when the lines do not show | Off |
+| 74220030 | a setting's name | Mass relay movie |
+| 74220031 | its description | Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it. |
+| 74220032 | the value of Mass relay movie when it plays, and of Mission lines when the lines show | On |
+| 74220033 | the value of Mass relay movie when it does not, and of Mission lines when the lines do not show | Off |
 | 74220034 | the mass relay's name: the banner beside the relay in system view; in the cluster's other systems, the box under the relay system's name on the banner of the arrow that points to it; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |

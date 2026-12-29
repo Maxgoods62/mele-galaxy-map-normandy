@@ -27,7 +27,7 @@ levels, and the way you travel from one cluster to another:
 - While the Normandy is locked down, the map takes the ship nowhere ([Locked down](#locked-down)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
-ship flies. The name labels stay. The locator returns at galaxy level while browsing. A live jump shows the
+ship flies. The name labels stay. The locator returns at galaxy level while browsing. A trip from Destinations shows the
 moving ship there instead. The game draws neither in planet view.
 
 ## Plan a course
@@ -167,10 +167,12 @@ any other planet, Zoom Out works as in the normal game.
    button reads Plot Mass Relay Jump.
 3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
    second, with the cursor on your cluster.
-4. Pick another cluster. With the latest Better Normandy Cockpit and **Relay sequence** on, the Normandy
-   flies to that cluster's relay. Close the map to watch the jump from the cockpit or stay on the map to
-   follow the ship. With **Relay sequence** off, the jump is quick. The docking and arrival events still
-   belong to the game.
+4. Pick another cluster, and the relay movie plays. If the Normandy is still docked, which happens only when Zoom Out
+   did not leave the dock ([Zoom Out did not leave the dock](#zoom-out-did-not-leave-the-dock)), the scene of it leaving
+   plays first. The map comes back in system view, with the ship parked beside that cluster's relay. With **Mass relay
+   movie** off, the jump has no movie. To fly there live instead, plan the trip in **Destinations**
+   ([Plan a course](#plan-a-course)). The first time you reach the Armstrong Nebula, the map stops at cluster level for
+   Hackett's call first, as in the normal game.
 
 At galaxy level, Esc, B on a controller or a pick of your own cluster takes you back down to your relay, with no movie.
 The map zooms toward your cluster for half a second, as in Mass Effect 2, then goes straight into the relay system's
@@ -248,12 +250,13 @@ relay, as LE1's banners do. The banners of the green arrows are the same banner,
 A cluster that another mod adds gets its relay in its first system, the one with the lowest number. Tested with one
 cluster of the Spectre Expansion Mod.
 
-### The Relay sequence setting
+### The Mass relay movie setting
 
-This is the former **Mass relay movie** switch. Your setting is kept. It affects direct jumps through
-**Plot Mass Relay Jump**. With the matching cockpit build, On gives you the live flight. Without it, On
-uses the original relay movie. Off gives a quick jump in either case. **Travel** in Destinations always flies the
-course live, whatever this setting says. Leaving a dock still plays the departure scene.
+The setting turns off the movie of a jump to another cluster. The jump still happens. It works the same with and
+without Better Normandy Cockpit. The scene of the Normandy leaving
+a dock still plays when you zoom out at the dock ([Leave a dock](#leave-a-dock)), with the setting off too (tested on
+2026-12-05). Moves inside a cluster have no flyby movie, whatever the setting. **Travel** in Destinations always flies
+the course live and plays no movie, whatever the setting.
 
 ### The Mass relay size setting
 
@@ -459,7 +462,7 @@ Relay line. The words are the game's own: each box reads the journal's title for
 boxes follow your language with no translation.
 
 The boxes are off by default. To turn them on, open the mod's settings page ([Settings](#settings)) and pick the
-Mission lines row, right under Relay sequence, so that it reads On. The boxes show the next time you open the map.
+Mission lines row, right under Mass relay movie, so that it reads On. The boxes show the next time you open the map.
 
 - At galaxy level, the boxes hang under the name of each cluster where a mission waits.
 - At cluster level, they hang under the name of each system where a mission waits. Under the relay system they come
@@ -670,8 +673,8 @@ as the ship goes faster, and they fade out when it stops. These map sounds fade 
 On the command deck during a local flight, you hear the same engine and drive through the
 cockpit. The sound fades as you slow down, leave the cockpit, or return to the map.
 
-During a relay jump, the charge sound takes over. It continues when you close the map and
-fades away inside the tunnel. **Flight sound volume** adjusts the engine, drive and relay in both views.
+During a relay jump of a trip from **Destinations**, with the matching cockpit build, the charge
+sound takes over. It continues when you close the map and fades away inside the tunnel. **Flight sound volume** adjusts the engine, drive and relay in both views.
 
 ## Settings
 
@@ -682,14 +685,14 @@ Community Patch, and the mod's row is on its first page.
 
 ### The settings page
 
-The page has Flight sound volume first, then Relay sequence, Mission lines, Mass relay size, Trip pace, four settings for cluster
+The page has Flight sound volume first, then Mass relay movie, Mission lines, Mass relay size, Trip pace, four settings for cluster
 level, the same four for system view, and Restore defaults. The rows carry the level in their names, such as Cluster:
 flight speed and System: flight speed. Each setting shows its value on the right, such as 100% or On.
 
 | Setting | What it changes |
 |---|---|
 | Flight sound volume | how loud the engines and relay charge are on the map and in the cockpit |
-| Relay sequence | On for the full travel sequence on direct jumps, Off for quick jumps |
+| Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster at galaxy level |
 | Trip pace | Changes the speed of future courses within systems, from 75% to 275% in steps of 25, then 400%, 600%, 800%, 1000% and 1200% |
 | Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |
 | Mass relay size | the size of the mass relay in system view |
@@ -713,8 +716,8 @@ Flight sound volume has its own list, from 0% to 140% in steps of 10%. 0% turns 
 
 Mass relay size has its own list too, from 50% to 200% in steps of 25%.
 
-**Relay sequence** and **Mission lines** switch between On and Off. **Restore defaults** sets the speed,
-size, response, sound volume and trip pace to 100%, turns the relay sequence on and turns mission lines off.
+**Mass relay movie** and **Mission lines** switch between On and Off. **Restore defaults** sets the speed,
+size, response, sound volume and trip pace to 100%, turns the mass relay movie on and turns mission lines off.
 
 ### Languages of the pages
 
@@ -731,7 +734,7 @@ files are in [translating.md](translating.md).
 
 The mod keeps your choices in the game's gamer profile. This is the file `Save\ME1\PROFILE\GamerProfile.pcsav` in
 `Documents\BioWare\Mass Effect Legendary Edition`. So your choices are the same for every career and every save. The mod
-writes the file as soon as you pick a step, the Relay sequence row, the Mission lines row or Restore defaults. It does
+writes the file as soon as you pick a step, the Mass relay movie row, the Mission lines row or Restore defaults. It does
 not write it when the game in play has no career in the profile, as with a game loaded from a developer save: the choice
 then holds until the game closes.
 

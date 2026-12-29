@@ -20,7 +20,7 @@
 74220018	Todos los ajustes de esta página vuelven a su valor predeterminado.
 74220019	Verás los cambios al volver a abrir el mapa.
 74220021	Actual
-74220022	Configura el vuelo y el aspecto de la Normandía en el mapa, la velocidad de viaje, el volumen, las misiones visibles, el tamaño de los relés y la secuencia de salto. Para todas las partidas.
+74220022	Configura el vuelo y el aspecto de la Normandía en el mapa, la velocidad de viaje, el volumen, las misiones visibles, y el tamaño y el vídeo de los relés. Para todas las partidas.
 74220023	Volumen del sonido de vuelo
 74220024	Volumen del sonido de la nave en el mapa de la galaxia, en ambos niveles: el silbido al arrancar, el motor y la propulsión. Al 0% se desactiva.
 74220025	Entrar en el sistema
@@ -29,8 +29,8 @@
 # Number patterns: {0} is the number, which the code puts in. 74220028 is a percent, 74220029 the default step.
 74220028	{0}%
 74220029	{0}% (predeterminado)
-74220030	Salto por relé
-74220031	En un salto directo verás el viaje en tiempo real con Better Normandy Cockpit o el vídeo original sin él. Desactiva esta opción para saltar rápido. Las rutas planeadas siempre se recorren en tiempo real.
+74220030	Vídeo del relé de masa
+74220031	Reproduce el vídeo del relé de masa al elegir otro cúmulo en el mapa de la galaxia. Con No, la nave salta allí sin él.
 74220032	Sí
 74220033	No
 74220034	Relé de masa
