@@ -20,7 +20,7 @@
 74220018	Todos los ajustes de esta página vuelven a su valor predeterminado.
 74220019	Verás los cambios al volver a abrir el mapa.
 74220021	Actual
-74220022	Configura el vuelo y el aspecto de la Normandía en el mapa, la velocidad de viaje, el volumen, las misiones visibles, y el tamaño y el vídeo de los relés. Para todas las partidas.
+74220022	Configura el vuelo y el aspecto de la Normandía en el mapa, el volumen, las misiones visibles, y el tamaño y el vídeo de los relés. Para todas las partidas.
 74220023	Volumen del sonido de vuelo
 74220024	Volumen del sonido de la nave en el mapa de la galaxia, en ambos niveles: el silbido al arrancar, el motor y la propulsión. Al 0% se desactiva.
 74220025	Entrar en el sistema
@@ -37,26 +37,26 @@
 74220035	Fijar destino en el relé
 74220036	Tamaño del relé de masa
 74220037	Tamaño del relé de masa en el nivel del sistema.
-# Live travel. The three actions open Destinations, return to manual flight and depart.
-# 74220041-44 and 74220053 are reserved. 74220045-46 take a duration (74220047-48).
-# 74220047 takes minutes and two digits of seconds. 74220048 takes seconds. 74220050 takes a jump count.
-74220038	Destinos
-74220039	Vuelo manual
-74220040	Viajar
-74220041	Stop Here
-74220042	Resume Course
-74220043	Arrive Now
-74220044	Set Course and Go to the Cockpit
-74220045	Duración {0}
-74220046	Tiempo restante {0}
+# Live travel: the two tabs at the top centre of the galaxy map. 74220038 to 74220051 and 74220080 to 74220090 show
+# only with Better Normandy Cockpit installed.
+# 74220038 and 74220039 are the tabs' names: keep them to about 16 letters. 74220040 is the centre button on the screen
+# and the controller's A prompt in the Live Travel tab. 74220043 is the button and the Y prompt that end a flight at
+# once at its destination.
+# 74220045 is the line under the picked place: {0} is a time, built from 74220047 or 74220048. 74220046 is the box under
+# the tabs during a flight: {0} is the place's name, {1} the time left, built the same way.
+# In 74220047, {0} is the minutes and {1} two digits of seconds. In 74220048, {0} is the seconds of a time under a
+# minute. 74220051 shows when no route leads to the picked place.
+74220038	Viaje inmediato
+74220039	Tiempo real
+74220040	Fijar rumbo
+74220043	Llegar ahora
+74220045	Tiempo de vuelo {0}
+74220046	{0} {1}
 74220047	{0}:{1}
 74220048	{0} s
-74220050	Saltos por relé {0}
 74220051	Sin ruta
-74220052	Calculando ruta
-74220053	Arrived: {0}
-# The Trip pace row of the settings page: its name and its description. Its value and steps are 74220028 and
-# 74220029.
+# The Trip pace row of the settings page, which shows only with Better Normandy Cockpit: its name and its description.
+# Its value and steps are 74220028 and 74220029.
 74220056	Velocidad de viaje
 74220057	Cambia la velocidad en los sistemas estelares para los próximos viajes planificados. La duración de los vuelos superlumínicos y de los saltos por relé no cambia.
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
@@ -64,18 +64,15 @@
 74220070	Mission lines
 74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
 74220072	+{0} more
-# Destinations. 74220088 and 74220089 take an action label in {0}.
-74220080	Ver cúmulo
-74220081	Ver sistema
-74220082	Mueve el anillo para ver la ruta
-74220083	Elige un sistema
-74220084	Elige un cúmulo
-74220085	Ya estás aquí
+# Live travel again. 74220080 (the controller's Y prompt too) goes into the picked cluster or system, 74220081
+# goes one view back. 74220085 and 74220090 are lines under the picked place. 74220086 shows while the story locks the
+# Normandy down.
+# 74220088 and 74220089 put a key after the name of a tab or a button, which is {0}. In 74220088, {1} is a single letter
+# that the code puts in (Live Travel [F]). 74220089 is for the centre button and holds the word for the Enter key.
+74220080	Acercar cámara
+74220081	Alejar cámara
+74220085	Estás aquí
 74220086	Viaje bloqueado
-74220087	Alejar [Esc]
-74220088	{0} [P]
+74220088	{0} [{1}]
 74220089	{0} [Intro]
-74220090	Escanea en vuelo manual
-74220091	Haz clic en el destino o usa las flechas
-# 74220092 takes the game name of the destination in {0}.
-74220092	Ruta a {0}
+74220090	Aún sin explorar

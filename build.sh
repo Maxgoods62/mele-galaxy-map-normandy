@@ -436,7 +436,8 @@ LIVE_SRCS=("$(win "$HERE/src/GalaxyMapNormandyChart.uc")" "$(win "$HERE/src/Gala
     "$(win "$HERE/src/GalaxyMapNormandyNavigation.uc")" "$(win "$HERE/src/GalaxyMapNormandyArrival.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyLanding.uc")"
     "$(win "$HERE/src/GalaxyMapNormandyRoute.uc")" "$(win "$HERE/src/GalaxyMapNormandyLive.uc")"
-    "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")")
+    "$(win "$HERE/src/GalaxyMapNormandyPlanView.uc")" "$(win "$HERE/src/GalaxyMapNormandyTripView.uc")"
+    "$(win "$HERE/src/GalaxyMapNormandyTabs.uc")" "$(win "$HERE/src/GalaxyMapNormandyKeys.uc")")
 ENUM_SRCS=("${STARTUP_SRCS[@]}")
 for f in "${MISSION_SRCS[@]}" "$HERE/src/GalaxyMapNormandyRelay.uc"; do ENUM_SRCS+=("$(win "$f")"); done
 FLIGHT_API=("$(win "$HERE/src/NormandyFlightPlanV1.uc")" "$(win "$HERE/src/NormandyFlightPlanV2.uc")" "$(win "$HERE/src/NormandyFlightPlanV3.uc")")
@@ -884,24 +885,19 @@ EOF
     [[ -n "$BNC_SRC" ]] || echo "note: no Better Normandy Cockpit sources found: the enum check read only this mod's"
 fi
 
-# 6c. Live travel (ai-docs/60-live-travel, design 7.1, lead decision D2; not in the spike build; work files in
-# <build>/live):
-#  - GalaxyMapNormandyLive, GalaxyMapNormandyRoute and the two views of Stage 1 (GalaxyMapNormandyPlanView: plan mode;
-#    GalaxyMapNormandyTripView: a trip on the open map) compiled into a package of their own, under the Package export
-#    GalaxyMapNormandyLiveTravel (not forced), with a forced copy of their base GalaxyMapNormandyLiveBase (the game
-#    resolves it to the startup package's class, already in memory);
-#  - that tree copied into GalaxyMapNormandy_NOR10.pcc (mele-mcp export_import): the classes load with the Normandy, as
-#    GalaxyMapNormandy_NOR10.GalaxyMapNormandyLiveTravel.GalaxyMapNormandyLive (the director's LiveClassPath), and
-#    nothing of them at boot;
-#  - fallback 1, GalaxyMapNormandy_Live.pcc, the same classes in a package the director loads by its path only when the
-#    level's class is not found (LiveClassFallbackPath);
-#  - lectool pkgcheck of both packages, a gate (errors 0; the director's class is an import of the startup package,
-#    which no game file holds);
-#  - the enum check (D4): every startup class and both live classes in one compile (live/enumcheck.pcc, never shipped:
+# 6c. Live travel (not in the spike build; work files in <build>/live):
+#  - its classes compiled into GalaxyMapNormandy_Live.pcc, under the Package export GalaxyMapNormandyLiveTravel (not
+#    forced), with a forced copy of their base GalaxyMapNormandyLiveBase (the game resolves it to the startup package's
+#    class, already in memory). The director loads that package by its path (LiveClassPath), and only where Better
+#    Normandy Cockpit is installed: nothing of live travel is in the startup package or in the Normandy's level;
+#  - lectool pkgcheck of the level and of the live package, a gate (errors 0; the director's class is an import of the
+#    startup package, which no game file holds);
+#  - the enum check (D4): every startup class and the live classes in one compile (live/enumcheck.pcc, never shipped:
 #    LEC's enum names are global to a compile), then the live classes' enums and the director's live and audio enums against every
 #    other enum of this mod (src/spike left out: the spike's probe declares the design's enums on purpose) and of Better
 #    Normandy Cockpit's sources (MELE_BNC_SRC, else the first of ../better-normandy-cockpit-live/src and
-#    ../better-normandy-cockpit/src beside this folder): live/enumcheck.txt.
+#    ../better-normandy-cockpit/src beside this folder): live/enumcheck.txt;
+#  - the lock: Better Normandy Cockpit's sources hold the function that GalaxyMapNormandySettings.CockpitThere looks for.
 if [[ -z "$SPIKE" ]]; then
     echo "== live travel"
     LV="$BUILD/live"
@@ -909,53 +905,47 @@ if [[ -z "$SPIKE" ]]; then
     rm -f "$LV/LiveTravel.pcc" "$LV/enumcheck.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"
     LIVE_CLASSES=(GalaxyMapNormandyLive GalaxyMapNormandyRoute GalaxyMapNormandyPlanView GalaxyMapNormandyTripView
         GalaxyMapNormandyChart GalaxyMapNormandyCourse GalaxyMapNormandyNavigation GalaxyMapNormandyArrival
-        GalaxyMapNormandyLanding GalaxyMapNormandyFlightPlan GalaxyMapNormandyOrbits)
-    lectool compileclass "$(win "$LV/LiveTravel.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
-        --pkg=NormandyTravelAPI "${FLIGHT_API[@]}" \
-        --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
-    cp "$OUT" "$LV/LiveTravel.compile.txt"
-    for c in "${LIVE_CLASSES[@]}"; do
-        grep -qP "\tClass\tGalaxyMapNormandyLiveTravel\.$c\t" "$OUT" || die "the live class $c did not compile"
-    done
-    mcp export_import "$(json game LE1 sourcePackage "$(win "$LV/LiveTravel.pcc")" export GalaxyMapNormandyLiveTravel \
-        targetPackage "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")")" > "$LV/nor10-import.json" \
-        || { cat "$LV/nor10-import.json" >&2; die "could not copy the live classes into GalaxyMapNormandy_NOR10.pcc"; }
+        GalaxyMapNormandyLanding GalaxyMapNormandyFlightPlan GalaxyMapNormandyOrbits GalaxyMapNormandyTabs
+        GalaxyMapNormandyKeys)
     lectool pkglist "$(win "$BUILD/GalaxyMapNormandy_NOR10.pcc")"
     cp "$OUT" "$LV/nor10-pkglist.txt"
-    grep -qP '^[0-9]+\tClass\tNormandyTravelAPI\.NormandyFlightPlanV1\tF\t' "$OUT" \
-        || die "the Normandy level lacks the optional flight plan interface"
-    grep -qP '^[0-9]+\tClass\tNormandyTravelAPI\.NormandyFlightPlanV2\tF\t' "$OUT" \
-        || die "the Normandy level lacks the system clock interface"
-    grep -qP '^[0-9]+\tClass\tNormandyTravelAPI\.NormandyFlightPlanV3\tF\t' "$OUT" \
-        || die "the Normandy level lacks the lunar orbit interface"
-    for c in "${LIVE_CLASSES[@]}"; do
-        grep -qP "^[0-9]+\tClass\tGalaxyMapNormandyLiveTravel\.$c\t-\t" "$OUT" \
-            || die "no GalaxyMapNormandyLiveTravel.$c (not forced) in GalaxyMapNormandy_NOR10.pcc"
-    done
-    grep -qP '^[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyLiveBase\tF\t' "$OUT" \
-        || die "the live classes' base is not a forced copy in GalaxyMapNormandy_NOR10.pcc"
+    ! grep -qP '^[0-9]+\t\S+\t(GalaxyMapNormandyLiveTravel|NormandyTravelAPI)\b' "$OUT" \
+        || die "GalaxyMapNormandy_NOR10.pcc holds live travel's classes: they load only from GalaxyMapNormandy_Live.pcc"
     grep -qP '^[0-9]+\tGalaxyMapNormandyDirector\tTheWorld\.PersistentLevel\.GalaxyMapNormandyDirector_0\t' "$OUT" \
         || die "the director actor is gone from GalaxyMapNormandy_NOR10.pcc"
     grep -qP '^-[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyDirector$' "$OUT" \
         || die "the director's class is no longer an import of GalaxyMapNormandy_NOR10.pcc"
     ! grep -qP '^[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyDirector\t' "$OUT" \
         || die "GalaxyMapNormandy_NOR10.pcc carries a copy of the director's class"
-    # The level with its three trees: one forced copy each of the three bases they build on, and no other startup class.
-    for c in GalaxyMapNormandyLinesBase GalaxyMapNormandyRelayBase GalaxyMapNormandyLiveBase; do
+    # The level with its two trees: one forced copy each of the two bases they build on, and no other startup class.
+    for c in GalaxyMapNormandyLinesBase GalaxyMapNormandyRelayBase; do
         [[ "$(grep -cP "^[0-9]+\tClass\tGalaxyMapNormandy\.$c\tF\t" "$OUT")" == 1 ]] \
             || die "GalaxyMapNormandy_NOR10.pcc does not hold exactly one forced copy of $c (see $LV/nor10-pkglist.txt)"
     done
     bad="$(awk -F'\t' '$1 > 0 && $2 == "Class" && index($3, "GalaxyMapNormandy.") == 1 && $3 != "GalaxyMapNormandy.GalaxyMapNormandyLinesBase" \
-        && $3 != "GalaxyMapNormandy.GalaxyMapNormandyRelayBase" && $3 != "GalaxyMapNormandy.GalaxyMapNormandyLiveBase" { printf "%s ", $3 }' "$OUT")"
+        && $3 != "GalaxyMapNormandy.GalaxyMapNormandyRelayBase" { printf "%s ", $3 }' "$OUT")"
     [[ -z "$bad" ]] || die "GalaxyMapNormandy_NOR10.pcc carries a copy of the startup class(es) $bad (see $LV/nor10-pkglist.txt)"
     NOR10_SIZE="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
-    LIVE_SIZE="$(awk -F'\t' '$1 > 0 && (index($3, "GalaxyMapNormandyLiveTravel") == 1 || index($3, "NormandyTravelAPI") == 1 \
-        || index($3, "GalaxyMapNormandy.GalaxyMapNormandyLiveBase") == 1 || index($3, "GalaxyMapNormandy.Default__GalaxyMapNormandyLiveBase") == 1) { s += $6 } END { print s + 0 }' "$OUT")"
     lectool compileclass "$(win "$BUILD/GalaxyMapNormandy_Live.pcc")" GalaxyMapNormandyLiveTravel "${LIVE_SRCS[@]}" \
         --pkg=NormandyTravelAPI "${FLIGHT_API[@]}" \
         --pkg=GalaxyMapNormandy "$(win "$LIVE_BASE_SRC")" --unforce=GalaxyMapNormandyLiveTravel --no-referencer
     cp "$OUT" "$LV/Live.compile.txt"
-    grep -qP '\tClass\tGalaxyMapNormandyLiveTravel\.GalaxyMapNormandyLive\t' "$OUT" || die "the on-demand live class did not compile"
+    for c in "${LIVE_CLASSES[@]}"; do
+        grep -qP "\tClass\tGalaxyMapNormandyLiveTravel\.$c\t" "$OUT" || die "the live class $c did not compile"
+    done
+    lectool pkglist "$(win "$BUILD/GalaxyMapNormandy_Live.pcc")"
+    cp "$OUT" "$LV/live-pkglist.txt"
+    for c in NormandyFlightPlanV1 NormandyFlightPlanV2 NormandyFlightPlanV3; do
+        grep -qP "^[0-9]+\tClass\tNormandyTravelAPI\.$c\tF\t" "$OUT" || die "the live package lacks the flight plan interface $c"
+    done
+    for c in "${LIVE_CLASSES[@]}"; do
+        grep -qP "^[0-9]+\tClass\tGalaxyMapNormandyLiveTravel\.$c\t-\t" "$OUT" \
+            || die "no GalaxyMapNormandyLiveTravel.$c (not forced) in GalaxyMapNormandy_Live.pcc"
+    done
+    [[ "$(grep -cP '^[0-9]+\tClass\tGalaxyMapNormandy\.\S+\t' "$OUT")" == 1 ]] \
+        && grep -qP '^[0-9]+\tClass\tGalaxyMapNormandy\.GalaxyMapNormandyLiveBase\tF\t' "$OUT" \
+        || die "GalaxyMapNormandy_Live.pcc must hold the forced live base and no other startup class (see $LV/live-pkglist.txt)"
+    LIVE_SIZE="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
     for f in "$BUILD/GalaxyMapNormandy_NOR10.pcc" "$BUILD/GalaxyMapNormandy_Live.pcc"; do
         MELE_LE_DIR="$LE_DIR" WSLENV="MELE_LE_DIR${WSLENV:+:$WSLENV}" "$MELE_LECTOOL_EXE" pkgcheck "$(win "$f")" \
             --allow-import GalaxyMapNormandy.GalaxyMapNormandyDirector --allow-import GalaxyMapNormandy.Default__GalaxyMapNormandyDirector \
@@ -971,11 +961,17 @@ if [[ -z "$SPIKE" ]]; then
             if [[ -d "$d" ]]; then BNC_SRC="$d"; break; fi
         done
     fi
-    for api in NormandyFlightPlanV1 NormandyFlightPlanV2 NormandyFlightPlanV3; do
-        if [[ -n "$BNC_SRC" && -f "$BNC_SRC/$api.uc" ]]; then
+    if [[ -n "$BNC_SRC" ]]; then
+        for api in NormandyFlightPlanV1 NormandyFlightPlanV2 NormandyFlightPlanV3; do
             cmp "$HERE/src/$api.uc" "$BNC_SRC/$api.uc" || die "flight plan interface mismatch ($api)"
-        fi
-    done
+        done
+        grep -q 'function LiveTravelV1()' "$BNC_SRC/BetterNormandyCockpitDirector.uc" \
+            || die "Better Normandy Cockpit's director has no LiveTravelV1: its players would never see live travel"
+    elif [[ -n "${MELE_NEED_BNC:-}" ]]; then
+        die "no Better Normandy Cockpit sources (MELE_BNC_SRC): live travel's lock and flight plan interfaces cannot be checked"
+    else
+        echo "note: no Better Normandy Cockpit sources found: the lock and the interfaces were not compared, the enum check read only this mod's"
+    fi
     python3 -I - "$LV/enumcheck.txt" "$HERE/src" "$HERE/src/GalaxyMapNormandyLive.uc" "$HERE/src/GalaxyMapNormandyRoute.uc" \
         "$HERE/src/GalaxyMapNormandyPlanView.uc" "$HERE/src/GalaxyMapNormandyTripView.uc" \
         "$HERE/src/GalaxyMapNormandyDirector.uc" ${BNC_SRC:+"$BNC_SRC"} <<'PYEOF' || die "enum check failed: see $LV/enumcheck.txt"
@@ -988,7 +984,7 @@ def enums(path):
 def prefix(v):
     return v.split('_')[0] + '_'
 livefiles = [live, route, planview, tripview] + [pathlib.Path(gmn) / ('GalaxyMapNormandy' + name + '.uc')
-    for name in ('Chart', 'Course', 'Navigation', 'Arrival', 'Landing')]
+    for name in ('Chart', 'Course', 'Navigation', 'Arrival', 'Landing', 'Tabs', 'Keys')]
 new = [(f, e, v) for f in livefiles for e, v in enums(f)]
 director_enums = {'ELiveLink', 'ECabinAudio'}
 new += [(director, e, v) for e, v in enums(director) if e in director_enums]
@@ -1024,8 +1020,7 @@ pathlib.Path(out).write_text("\n".join(lines) + "\n")
 print("\n".join(lines[:2] + lines[-1:]))
 sys.exit(1 if clashes else 0)
 PYEOF
-    [[ -n "$BNC_SRC" ]] || echo "note: no Better Normandy Cockpit sources found: the enum check read only this mod's"
-    echo "live travel: GalaxyMapNormandy_NOR10.pcc DataSize $NOR10_SIZE bytes, of which the live classes $LIVE_SIZE"
+    echo "live travel: GalaxyMapNormandy_NOR10.pcc DataSize $NOR10_SIZE bytes, GalaxyMapNormandy_Live.pcc $LIVE_SIZE"
     echo "$NOR10_SIZE $LIVE_SIZE" > "$LV/nor10-datasize.txt"
 fi
 

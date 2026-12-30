@@ -58,7 +58,10 @@ public function bool OnRefreshMenu(Object outerMenu)
     Mission.srDescriptionText = $74220071;
     menuItems.AddItem(Mission);
     AddSetting(S.default.RelaySizeId, $74220036, $74220037, Pattern);
-    AddSetting(S.default.TripPaceId, $74220056, $74220057, Pattern);
+    if (S.static.CockpitThere())
+    {
+        AddSetting(S.default.TripPaceId, $74220056, $74220057, Pattern);
+    }
     AddSetting(S.default.ClusterSpeedId, $74220001, $74220002, Pattern);
     AddSetting(S.default.ClusterTurnId, $74220003, $74220004, Pattern);
     AddSetting(S.default.ClusterResponseId, $74220005, $74220006, Pattern);

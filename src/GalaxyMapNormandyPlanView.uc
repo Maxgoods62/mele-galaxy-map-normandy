@@ -1,16 +1,18 @@
 Class GalaxyMapNormandyPlanView extends Object;
 
-// Planning controls on the open galaxy map. Compiled with the live classes in
-// GalaxyMapNormandy_NOR10.pcc and made by GalaxyMapNormandyLive (Init), which
+// The Live Travel tab on the open galaxy map: the player browses the galaxy, picks a place, sees the route and its flight
+// time, and sets the course. This class also draws the two tabs and the buttons of a flight. Compiled with the live
+// classes into GalaxyMapNormandy_Live.pcc and made by GalaxyMapNormandyLive (Init), which
 // is the only caller, and it never names the director: the map's facts come through the live object's fields
-// (GalaxyMapNormandyLiveBase), and the director follows PlanState for its own part (the gate G_Plan, the game's ring
-// shown, the game's cursor speed and orbit clamp, no edge, the ship and the kept spot held, the key P row).
+// (GalaxyMapNormandyLiveBase), and the director follows PlanState for its own part (the gate G_Plan,
+// the game's cursor speed and orbit clamp, no edge, the ship and the kept spot held).
 // What it owns: EPlan (SetPlan is its only writer), the mark and its plan (GalaxyMapNormandyLive.RequestPlan), the
-// route summary and instructions under the title (copies of the native PlanetName box),
-// the route preview (Canvas dots), the Destinations and Zoom Out buttons (copies of the game's Back button),
-// and the controller bar's Y and A labels (X stays the game's Exit). Every way out of plan mode goes through
+// flight time under the picked place's name and the place and time left at the top (copies of the native PlanetName box),
+// the orange ring and the route preview (Canvas), the tabs and the two side buttons (copies of the game's Back button),
+// and the controller bar's Y and A labels (X stays the game's Exit). GalaxyMapNormandyTabs opens and closes the plan. Every
+// way out goes through
 // SetPlan(PL_Off), which puts back what plan mode changed here; Leave and Gone also drop what a closed map took with it.
-// Back climbs the map, then returns to the ship. The last mark survives a change of level.
+// A pick is made at every level: a cluster, a system, a planet, a station or a relay. Zooming never sets a course.
 // All player-visible words come from the mod's or the game's talk tables.
 
 enum EPlan
@@ -33,13 +35,22 @@ enum EPlanButton
     PK_Shrinking
 };
 
-// A full copy of the game's Back button. The two side buttons have independent animation
-// and hit boxes. Travel can never take the place of Zoom Out under the mouse.
+// A full copy of the game's Back button: 0 the bottom row's left one, 1 its right one, 2 the Instant Travel tab, 3 the
+// Live Travel tab. Each has its own animation and hit box, so Set Course can never take the place of Zoom Out under the
+// mouse. bFlip: drawn upside down with its words the right way up, so that it hangs from the top of the screen like a
+// tab. Alpha (percent) and Ink (0: the button's own) are what SetTone last wrote; TextY and TextScale the place and
+// height scale of its words before the flip.
 struct SideButton
 {
     var string ClipName;
     var int Depth;
     var float CentreX;
+    var float Y;
+    var bool bFlip;
+    var float Alpha;
+    var int Ink;
+    var float TextY;
+    var float TextScale;
     var EPlanButton State;
     var int Attaches;
     var float RetryAt;
@@ -68,8 +79,8 @@ struct PlanClip
     var float NextAttachTime;
     var int Frame;
     var string Text;
-    var float Alpha;
-    var float LastY;
+    // The width of its blue box on the stage.
+    var float Box;
 };
 
 // Record a label while borrowing it. Keep the last text the game tried to put
@@ -93,43 +104,50 @@ var transient float PlanAge;
 // The map's panel plan mode opened in: a new panel is a new opening, and plan mode closes.
 var transient BioSFPanel PlanPanel;
 // The focus follows the ring. A short rest requests one preview, never a departure.
-// Star and relay use the same centre actor, so distinguish the relay explicitly.
+// The relay has no actor of its own, so its focus is the centre actor with bFocusRelay. FocusWorld is the place's code
+// (a planet, cc ss 00 for a system, cc 00 00 for a cluster), bHere says that the ship is there already.
 var transient Actor FocusTarget;
 var transient bool bFocusRelay;
 var transient float FocusAge;
 var transient string FocusNotice;
+var transient int FocusWorld;
+var transient bool bHere;
 var float PreviewDelay;
-// The mark: the map actor, its world code, its name's string id and text. EtaShown counts
-// how long the travel time has been visible. A new press after ConfirmDelay can start a trip.
+// The map level the picks were made at (0: none yet in this plan).
+var transient int ViewLevel;
+// The mark: the map actor, its world code, its name's text and the level it was picked at. bGo: the player asked for the
+// course before the route was ready, and it goes as soon as it is. bKept: the mark is the place a stopped flight was
+// going to, and stands without the ring until the player moves the ring from KeptAt. BackDest and bBackRelay: that place,
+// from the tab's opening to the first settled tick.
+var transient bool bGo;
+var transient bool bKept;
+var transient Vector KeptAt;
+var transient int BackDest;
+var transient bool bBackRelay;
+var transient int MarkLevel;
 var transient Actor MarkActor;
 var transient int MarkWorld;
 var transient bool bMarkRelay;
 var transient int PreviewSystem;
 var transient float PreviewClearance;
-var transient int MarkNameRef;
 var transient string MarkName;
 var transient string EtaText;
-var transient float EtaShown;
-var transient bool bEtaDrawn;
 var transient bool bEtaLogged;
 // The bodies of the Normandy's system (GalaxyMapNormandyRoute.LoadSystem), to find a map actor's world code.
 var transient GalaxyMapNormandyRoute Probe;
 var transient int ProbeSys;
 // The words, read once from the string table (ReadWords).
 var transient bool bWordsRead;
-var transient string PlanWord;
-var transient string CloseWord;
+var transient string InstantWord;
+var transient string LiveWord;
 var transient string CourseWord;
-var transient string ClusterWord;
-var transient string SystemWord;
-var transient string ZoomWord;
-var transient string ShortcutPattern;
+var transient string OrbitWord;
+var transient string ArriveWord;
+var transient string ZoomInWord;
+var transient string ZoomOutWord;
+var transient string RelayWord;
+var transient string KeyPattern;
 var transient string AcceptPattern;
-var transient string DestinationHint;
-var transient string PointerHint;
-var transient string RoutePattern;
-var transient string SystemHint;
-var transient string ClusterHint;
 var transient string HereWord;
 var transient string LockedWord;
 var transient string ScanFirstWord;
@@ -138,24 +156,26 @@ var transient string LeftPattern;
 var transient string ClockPattern;
 var transient string SecondsPattern;
 var transient string NoRouteWord;
-var transient string JumpPattern;
-var transient string Computing;
-// The route, travel time, time left, jump count, hint and notice use depths
-// 1042200 to 1042205, above the mission lines (1042000 to 1042199).
+// The line under the picked place's name (0) and the place and time left under the tabs (1) use depths 1042200 and
+// 1042201, above the mission lines (1042000 to 1042199).
 var transient BioSFPanel ClipPanel;
 var transient BioSFPanel AttachPanel;
 var array<PlanClip> Clips;
-// The trip's time left box (GalaxyMapNormandyTripView asks for it each tick: WantTimeLeft).
+// The trip's box (GalaxyMapNormandyTripView asks for it each tick: WantTimeLeft): LeftName is the place LeftFor.
 var transient bool bLeftWanted;
 var transient string LeftText;
-var transient float LeftAlpha;
-// Button 0 switches between flight and destinations. Button 1 zooms out.
+var transient string LeftName;
+var transient int LeftFor;
+// The four buttons (SideButton), and the controller's LB and RB pictures beside the tabs. LastHover: the tab the arrow
+// was on last tick, for the hover sound.
+var transient int LastHover;
+var transient EViewClip IconState;
+var transient int IconTries;
 var transient BioSFPanel ButtonPanel;
 var array<SideButton> Buttons;
 // The controller's Y and A (pads 0, 1). The director handles B and X.
 var transient BioSFPanel PadPanel;
 var array<PlanPad> Pads;
-var transient string OrbitWord;
 // The route preview: points along the plan in the map's frame, every DotSample units, flagged inside a body (1).
 var transient GalaxyMapNormandyRoute DotRoute;
 var transient array<Vector> DotPoints;
@@ -166,13 +186,23 @@ var transient int DotsDrawn;
 const FrameDotLimit = 1024;
 
 // ---- tuning (live_set on this object; its path is in the "Plan: plan view" line) ---------------------------------
-// ConfirmDelay: seconds the travel time is drawn before Travel appears. EtaRound: the travel time is
-// shown to this many seconds.
-var float ConfirmDelay;
+// EtaRound: the flight time is shown to this many seconds.
 var float EtaRound;
-// Side buttons: LE1's Back button (backAnim) again, at PlanButtonY. The art's
+// The buttons: LE1's Back button (backAnim) again. The art's
 // numbers are the Enter button's (the director's ButtonArt*, ButtonField*, measured in 0.26).
-var float PlanButtonY;
+// IdleAlpha, HoverAlpha and OffAlpha: the tab that is not lit, under the arrow, and when it cannot be chosen.
+var float IdleAlpha;
+var float HoverAlpha;
+var float OffAlpha;
+var int LitInk;
+var int PlainInk;
+// The controller's LB and RB, the console library's own pictures, which the map's movie links to: their middles on the
+// stage and their height there.
+var array<string> IconSymbols;
+var array<string> IconNames;
+var array<float> IconX;
+var float IconY;
+var float IconSize;
 var string ButtonSymbol;
 var float ButtonArtLeft;
 var float ButtonArtTop;
@@ -188,16 +218,33 @@ var int ButtonMouseOffFrame;
 var int ButtonAttachTries;
 var float ButtonAttachDelay;
 var string HoverSound;
-// The route summary below the title and the timer use the blue box from PlanetName.
+// The line under a name and the box under the tabs use the blue box from PlanetName.
 var float ClipScale;
 var float StageWidth;
 var float StageHeight;
 var int ClipAttachTries;
 var float ClipAttachDelay;
 var int BoxFrame;
-// The trip's time left box: this far from the ship on the stage.
-var float LeftOffsetX;
-var float LeftOffsetY;
+// The trip's box: its middle on the stage. Frame 3 draws its words TextRight and TextUp from the clip's origin.
+var float LeftX;
+var float LeftY;
+var float TextRight;
+var float TextUp;
+// Where a box hangs under a banner of the map's on frame F, in the banner's own scale (the relay's SubOffsets). Over
+// OffStage the map keeps the banners it does not draw.
+var array<Vector2D> UnderFrame;
+// The same under our own banner on the mass relay in system view, which hangs below its point (the relay's bFlip).
+var Vector2D UnderRelay;
+var float OffStage;
+// The orange ring around the pick: its radius in stage units at system view, around the relay, and at the two wider views;
+// CursorRadius the faint one where the cursor is while nothing is picked.
+var float PickRadius;
+var float RelayRadius;
+var float WideRadius;
+var float CursorRadius;
+var float KeptReach;
+var float KeptSeconds;
+var Color PickColor;
 // The route preview (design 4.6): a dot every DotSpacing pixels at 1080p, DotSize pixels, drifting along the route at
 // DotDrift pixels a second, DotColor (the ring's orange is not captured yet: a guess); none within DotGap map units of a
 // body's disc or the star's. DotSample: the map units between the stored points; at most DotMax points.
@@ -214,14 +261,6 @@ var float BracketRadius;
 // The game's Scan for the way back.
 var string PadScanId;
 // English for an empty string table answer; ReadWords logs it.
-var string EnglishPlan;
-var string EnglishClose;
-var string EnglishCourse;
-var string EnglishTravel;
-var string EnglishLeft;
-var string EnglishClock;
-var string EnglishSeconds;
-var string EnglishNoRoute;
 
 // ---- small helpers -------------------------------------------------------------------------------------------------
 
@@ -255,29 +294,23 @@ public function ReadWords()
     }
     bWordsRead = TRUE;
     OrbitWord = Word(string($74220026), "Enter Orbit", 74220026, "");
-    PlanWord = Word(string($74220038), EnglishPlan, 74220038, "");
-    CloseWord = Word(string($74220039), EnglishClose, 74220039, "");
-    CourseWord = Word(string($74220040), EnglishCourse, 74220040, "");
-    ClusterWord = Word(string($74220080), "View Cluster", 74220080, "");
-    SystemWord = Word(string($74220081), "View System", 74220081, "");
-    DestinationHint = Word(string($74220082), "Move the ring to preview a route", 74220082, "");
-    SystemHint = Word(string($74220083), "Choose a system", 74220083, "");
-    ClusterHint = Word(string($74220084), "Choose a cluster", 74220084, "");
-    HereWord = Word(string($74220085), "Already here", 74220085, "");
+    RelayWord = Word(string($74220034), "Mass Relay", 74220034, "");
+    InstantWord = Word(string($74220038), "Instant Travel", 74220038, "");
+    LiveWord = Word(string($74220039), "Live Travel", 74220039, "");
+    CourseWord = Word(string($74220040), "Set Course", 74220040, "");
+    ArriveWord = Word(string($74220043), "Arrive Now", 74220043, "");
+    ZoomInWord = Word(string($74220080), "Zoom In", 74220080, "");
+    ZoomOutWord = Word(string($74220081), "Zoom Out", 74220081, "");
+    HereWord = Word(string($74220085), "You are here", 74220085, "");
     LockedWord = Word(string($74220086), "Travel locked", 74220086, "");
-    ZoomWord = Word(string($74220087), "Zoom Out [Esc]", 74220087, "");
-    ShortcutPattern = Word(string($74220088), "{0} [P]", 74220088, "{0}");
+    KeyPattern = Word(string($74220088), "{0} [{1}]", 74220088, "{1}");
     AcceptPattern = Word(string($74220089), "{0} [Enter]", 74220089, "{0}");
-    ScanFirstWord = Word(string($74220090), "Scan in manual flight", 74220090, "");
-    RoutePattern = Word(string($74220092), "Route to {0}", 74220092, "{0}");
-    PointerHint = Word(string($74220091), "Click a destination or use the arrow keys", 74220091, "");
-    TravelPattern = Word(string($74220045), EnglishTravel, 74220045, "{0}");
-    LeftPattern = Word(string($74220046), EnglishLeft, 74220046, "{0}");
-    ClockPattern = Word(string($74220047), EnglishClock, 74220047, "{1}");
-    SecondsPattern = Word(string($74220048), EnglishSeconds, 74220048, "{0}");
-    JumpPattern = Word(string($74220050), "Relay jumps {0}", 74220050, "{0}");
-    Computing = Word(string($74220052), "Plotting course", 74220052, "");
-    NoRouteWord = Word(string($74220051), EnglishNoRoute, 74220051, "");
+    ScanFirstWord = Word(string($74220090), "Not scanned yet", 74220090, "");
+    TravelPattern = Word(string($74220045), "Flight time {0}", 74220045, "{0}");
+    LeftPattern = Word(string($74220046), "{0} {1}", 74220046, "{1}");
+    ClockPattern = Word(string($74220047), "{0}:{1}", 74220047, "{1}");
+    SecondsPattern = Word(string($74220048), "{0} s", 74220048, "{0}");
+    NoRouteWord = Word(string($74220051), "No route", 74220051, "");
 }
 
 public function string Word(string Text, string English, int Id, string Needs)
@@ -305,6 +338,55 @@ public function string TimeText(float Seconds, optional bool bRemaining)
         return Repl(SecondsPattern, "{0}", string(R));
     }
     return Repl(Repl(ClockPattern, "{0}", string(R / 60)), "{1}", Class'GalaxyMapNormandyRoute'.static.TwoDigits(R % 60));
+}
+
+// The name the map gives a place: a planet's or a station's, a system's, or for a flight to a relay the far cluster's
+// ("Mass Relay" for the one in the cluster the ship is in). Empty when a table has none.
+public function string PlaceName(int World, bool bRelay)
+{
+    local int NameRef;
+    local int I;
+
+    ReadWords();
+    if (bRelay && World / 10000 == Live.GetI(13) / 10000)
+    {
+        return RelayWord;
+    }
+    if (World <= 0 || !Live.Chart.Ready())
+    {
+        return "";
+    }
+    if (bRelay)
+    {
+        I = Live.Chart.FindStop(World / 10000);
+        if (I >= 0)
+        {
+            Live.Chart.Clusters.GetIntEntryIN(Live.Chart.Stops[I].Index, 'Name', NameRef);
+        }
+    }
+    else if (World % 100 == 0)
+    {
+        I = Live.Chart.SystemIndex(World);
+        if (I >= 0)
+        {
+            Live.Chart.Systems.GetIntEntryIN(I, 'Name', NameRef);
+        }
+    }
+    else if (LoadProbe(World / 100 * 100))
+    {
+        I = Probe.BodyOfWorld(World);
+        if (I >= 0 && Probe.PlanetTable != None)
+        {
+            Probe.PlanetTable.GetIntEntryIN(Probe.Bodies[I].Index, 'Name', NameRef);
+        }
+    }
+    return NameRef > 0 ? string(stringref(NameRef)) : "";
+}
+
+// A word with the key that does the same. The code adds only single letters.
+public function string WithKey(string Label, string Key)
+{
+    return Repl(Repl(KeyPattern, "{0}", Label), "{1}", Key);
 }
 
 // A panel the game still runs (the relay's IsLivePanel): a closed map's panel object can outlive its movie, and a call
@@ -352,6 +434,7 @@ public function SetPlan(EPlan NewPlan, string Why)
     if (OldPlan == EPlan.PL_Off)
     {
         PlanPanel = Live.MapPanel;
+        ViewLevel = Live.MapLevel;
         Live.Navigation.OpenPlan();
     }
     if (NewPlan == EPlan.PL_Off || NewPlan == EPlan.PL_Browsing)
@@ -362,10 +445,7 @@ public function SetPlan(EPlan NewPlan, string Why)
     {
         ResetFocus();
         HideClip(0);
-        HideClip(1);
-        HideClip(3);
-        HideClip(4);
-        HideClip(5);
+        BackDest = 0;
         DotRoute = None;
         DotPoints.Length = 0;
         DotHidden.Length = 0;
@@ -376,7 +456,6 @@ public function SetPlan(EPlan NewPlan, string Why)
         Live.bPreviewRelay = FALSE;
         Live.bPreviewStar = FALSE;
         PreviewSystem = 0;
-        ReleasePad(1, "plan mode closed");
         PlanPanel = None;
     }
 }
@@ -384,14 +463,14 @@ public function SetPlan(EPlan NewPlan, string Why)
 // The mark goes, and the plan for it (never a course already set: SetCourse took it from Live.Plan).
 public function ClearMark(string Why)
 {
+    bGo = FALSE;
+    bKept = FALSE;
+    MarkLevel = 0;
     MarkActor = None;
     MarkWorld = 0;
     bMarkRelay = FALSE;
-    MarkNameRef = 0;
     MarkName = "";
     EtaText = "";
-    EtaShown = 0.0;
-    bEtaDrawn = FALSE;
     bEtaLogged = FALSE;
     DotRoute = None;
     DotPoints.Length = 0;
@@ -429,7 +508,7 @@ public function TickPlan(float DeltaTime)
     {
         return;
     }
-    if (MarkWorld % 100 != 0 && Live.Navigation.AtSystem(MarkWorld)
+    if (MarkWorld % 100 != 0 && MarkLevel == 3 && !bKept && Live.Navigation.AtSystem(MarkWorld)
         && (MarkActor == None || MarkActor.bDeleteMe || MarkActor.bHidden))
     {
         MarkActor = ActorOfWorld(MarkWorld);
@@ -529,9 +608,13 @@ public function DropViews(string Why)
     {
         SetClip(I, EViewClip.VC_None);
     }
-    SetButton(0, EPlanButton.PK_None);
-    SetButton(1, EPlanButton.PK_None);
+    for (I = 0; I < Buttons.Length; I++)
+    {
+        SetButton(I, EPlanButton.PK_None);
+    }
+    SetIcons(EViewClip.VC_None);
     bLeftWanted = FALSE;
+    LeftFor = 0;
     ClipPanel = None;
     AttachPanel = None;
     ButtonPanel = None;
@@ -551,141 +634,255 @@ public function HideViews()
     {
         HideClip(I);
     }
-    HideButton(0, TRUE);
-    HideButton(1, TRUE);
+    for (I = 0; I < Buttons.Length; I++)
+    {
+        HideButton(I, TRUE);
+    }
+    SetIcons(EViewClip.VC_Hidden);
 }
 
-// ---- the commands (14 switch mode, 15 A / Enter, 16 zoom out, 18 centre button) --------------------------------
+// ---- the commands (GalaxyMapNormandyLiveBase.TakeCommand lists them) ----------------------------------------------
 // The controller's X stays the game's Close (its
-// InGameGuiExit sound with it), so it closes the map and plan mode with it. A command that does what the player asked
-// (plan mode opened or closed, a mark set or moved, the course set) sets Live.bCommandActed, which the director's click
-// waits for; a refusal leaves it FALSE and plays nothing.
+// InGameGuiExit sound with it), so it closes the map and the plan with it. A command that does what the player asked
+// (a zoom, the course set) sets Live.bCommandActed, which the click sound waits for; a refusal plays the map's own
+// refusal sound, or nothing where there was nothing to refuse.
+
+public function bool Browsing()
+{
+    return Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked;
+}
 
 public function bool TakeCommand(int Command)
 {
+    if (Command < 14 || Command > 26)
+    {
+        return FALSE;
+    }
+    if (Command == 24)
+    {
+        if (Plan == EPlan.PL_Committing || Plan == EPlan.PL_Returning)
+        {
+            Live.Navigation.bCloseRequested = TRUE;
+        }
+        return TRUE;
+    }
+    if (!Browsing() || !Live.bMapSettled || Live.MapCam == None)
+    {
+        return TRUE;
+    }
     switch (Command)
     {
         case 14:
-            Toggle("Destinations or manual flight");
-            return TRUE;
+        case 20:
+            ZoomIn();
+            break;
         case 15:
-            SelectDestination("A or Enter");
-            return TRUE;
-        case 16:
-            Back("B or Esc");
-            return TRUE;
+            Go("A or Enter");
+            break;
         case 18:
-            SelectDestination("the centre button");
-            return TRUE;
+            Go("the centre button");
+            break;
+        case 16:
+        case 21:
+            ZoomOut();
+            break;
         default:
             break;
     }
-    return FALSE;
+    return TRUE;
 }
 
-public function Toggle(string How)
+// The Live Travel tab opens the plan (GalaxyMapNormandyTabs.Tick, once the map can take it). Dest: the place a flight
+// stopped by the other tab was going to, 0 for none.
+public function Open(string Why, int Dest, bool bRelay)
 {
-    if (Plan == EPlan.PL_Off)
+    if (Plan != EPlan.PL_Off || Live.IsBusy() || Live.PlanBlock != "")
     {
-        if (Live.IsBusy())
-        {
-            PlanLog(How $ " ignored while a trip is in progress");
-            return;
-        }
-        if (Live.PlanBlock != "")
-        {
-            PlanLog(How $ ": plan mode cannot open here: " $ Live.PlanBlock);
-            return;
-        }
-        SetPlan(EPlan.PL_Browsing, How);
-        Live.bCommandActed = TRUE;
         return;
     }
-    if (Plan == EPlan.PL_Committing)
+    SetPlan(EPlan.PL_Browsing, Why);
+    BackDest = Dest;
+    bBackRelay = bRelay;
+}
+
+// The Instant Travel tab closes it: at once when the view is at the ship, else on the way back there.
+public function Close(string Why)
+{
+    if (Browsing())
     {
-        PlanLog(How $ " while the course is being set: nothing done");
-        return;
-    }
-    if (Plan != EPlan.PL_Returning)
-    {
-        SetPlan(Live.Navigation.AtOrigin() ? EPlan.PL_Off : EPlan.PL_Returning, How);
-        Live.bCommandActed = TRUE;
+        SetPlan(Live.Navigation.AtOrigin() ? EPlan.PL_Off : EPlan.PL_Returning, Why);
     }
 }
 
-// Back climbs one level with the ship still parked. At galaxy view it cancels and returns.
-public function Back(string How)
+public function bool CanZoomIn()
 {
-    if (Plan == EPlan.PL_Committing)
+    return Live.MapCam != None && Live.MapLevel < 3 && Pickable(Live.MapCam.m_pSelectedObject);
+}
+
+public function ZoomIn()
+{
+    if (Live.MapLevel >= 3)
     {
-        Live.Navigation.bCloseRequested = TRUE;
         return;
     }
-    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled)
+    if (CanZoomIn() && Live.Navigation.Browse(0))
     {
-        return;
+        ResetFocus();
+        Live.bCommandActed = TRUE;
     }
-    if (Live.MapLevel == 1)
+    else
     {
-        Toggle(How);
-        return;
+        Live.Refuse();
     }
-    if (Live.Navigation.Up())
+}
+
+public function ZoomOut()
+{
+    if (Live.MapLevel > 1 && Live.Navigation.Up())
     {
         ResetFocus();
         Live.bCommandActed = TRUE;
     }
 }
 
-// The primary action follows the highlighted place. A press never commits a different
-// destination, even if the native selection changed between drawing and this tick.
-public function SelectDestination(string How)
+// A, Enter and the centre button: the course to the place under the ring. A press never commits a different
+// destination, even if the native selection changed between drawing and this tick. At the planet the ship is parked at it
+// is the game's own Enter Orbit: the plan closes, and the director sends the Select.
+public function Go(string How)
 {
-    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled || Live.MapCam == None)
+    if (AtShip())
+    {
+        SetPlan(EPlan.PL_Off, "Enter Orbit (" $ How $ ")");
+        Live.Tabs.LetGo();
+        Live.bOrbitWanted = TRUE;
+        Live.bCommandActed = TRUE;
+        return;
+    }
+    if (Plan == EPlan.PL_Browsing && FocusTarget != None && FocusNotice == "" && Live.TravelLock == "")
+    {
+        MarkFocus(How);
+    }
+    if (Plan != EPlan.PL_Marked || !OnMark(Live.MapCam.m_pSelectedObject))
+    {
+        if (FocusTarget != None)
+        {
+            Live.Refuse();
+        }
+        return;
+    }
+    if (Live.Plan != None && Live.Plan.IsBuilding() && Live.TravelLock == "")
+    {
+        bGo = TRUE;
+        Live.bCommandActed = TRUE;
+        return;
+    }
+    Confirm(How);
+}
+
+// The press that came before the route was ready.
+public function KeepPress()
+{
+    if (!bGo)
     {
         return;
     }
-    if (Live.MapLevel < 3)
+    if (CanConfirm())
     {
-        Live.bCommandActed = Live.Navigation.Browse(0);
+        bGo = FALSE;
+        Confirm("the press kept until the route was ready");
     }
-    else if (OnMark(Live.MapCam.m_pSelectedObject))
+    else if (Plan != EPlan.PL_Marked || Live.Plan == None || !Live.Plan.IsBuilding() || Live.TravelLock != "")
     {
-        Confirm(How);
+        bGo = FALSE;
+        Live.Refuse();
     }
+}
+
+// The ring is on the planet the ship is parked at.
+public function bool AtShip()
+{
+    return Browsing() && bHere && Live.MapLevel == 3 && !bFocusRelay && FocusTarget != None && Live.MapCam != None
+        && Live.MapCam.m_pSelectedObject == FocusTarget && Left(string(FocusTarget.Tag), 6) ~= "Planet"
+        && Live.Navigation.AtSystem(Live.Navigation.Origin);
 }
 
 public function ResetFocus()
 {
     FocusTarget = None;
     bFocusRelay = FALSE;
+    FocusWorld = 0;
+    bHere = FALSE;
     FocusAge = 0.0;
     FocusNotice = "";
 }
 
-// Keep a preview while zoomed out so the player can trace the jumps. On returning
-// to system view only the place under the ring can own a Travel action. A flyover
-// doesn't start a route search, and staying on a failed route never retries per tick.
+// An object the ring can pick in this view: a cluster, a system, or a planet or station, scanned or not (an unscanned one
+// says so and sets no course).
+public function bool Pickable(Actor Item)
+{
+    if (Item == None || Item.bDeleteMe || (Item.bHidden && Live.MapLevel < 3))
+    {
+        return FALSE;
+    }
+    if (Live.MapLevel < 3)
+    {
+        return Live.MapLevel == 1 ? Left(string(Item.Tag), 7) ~= "Cluster" : Left(string(Item.Tag), 6) ~= "System";
+    }
+    return Item.bHidden ? Left(string(Item.Tag), 6) ~= "Planet" : MarkRefusal(Item) == "";
+}
+
+// Only the place under the ring can own a Set Course. A flyover
+// doesn't start a route search, and staying on a failed route never retries per tick. A change of view starts over.
 public function FollowRing(float DeltaTime)
 {
+    local BioCameraBehaviorGalaxy Cam;
     local Actor Target;
     local bool bRelay;
 
-    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled
-        || Live.MapLevel != 3 || Live.MapCam == None)
+    Cam = Live.MapCam;
+    if (!Browsing() || !Live.bMapSettled || Cam == None)
     {
         return;
     }
-    Target = Live.MapCam.m_pSelectedObject;
+    if (Live.MapLevel != ViewLevel)
+    {
+        ViewLevel = Live.MapLevel;
+        ResetFocus();
+        SetPlan(EPlan.PL_Browsing, "another view");
+    }
+    if (BackDest != 0)
+    {
+        TakeBack();
+        return;
+    }
+    if (bKept)
+    {
+        if (Cam.m_pCrossHairObject == None)
+        {
+            return;
+        }
+        // The game holds the ring inside the system, so it moves a ring put on a ship beyond that by itself.
+        if (PlanAge < KeptSeconds)
+        {
+            KeptAt = Cam.m_pCrossHairObject.Location;
+            return;
+        }
+        if (VSize2D(Cam.m_pCrossHairObject.Location - KeptAt) <= KeptReach)
+        {
+            return;
+        }
+        SetPlan(EPlan.PL_Browsing, "the ring moved on");
+    }
+    Target = Cam.m_pSelectedObject;
     if (Target == None)
     {
         bRelay = OverRelay();
-        if (bRelay || Live.bPreviewStar)
+        if (bRelay)
         {
-            Target = Live.MapCam.m_pCenterObject;
+            Target = Cam.m_pCenterObject;
         }
     }
-    else if (MarkRefusal(Target) != "")
+    else if (!Pickable(Target))
     {
         Target = None;
     }
@@ -697,15 +894,14 @@ public function FollowRing(float DeltaTime)
     }
     if (Plan == EPlan.PL_Marked)
     {
-        if (Target != None && OnMark(Live.MapCam.m_pSelectedObject))
+        if (OnMark(Cam.m_pSelectedObject))
         {
             return;
         }
         // A test or a scripted selection can place the ring and request its
         // route together. Let the camera catch up for one update in that case.
-        if (PlanAge <= DeltaTime && MarkActor != None && MarkWorld % 100 != 0
-            && Live.MapCam.m_pCrossHairObject != None
-            && VSize2D(Live.MapCam.m_pCrossHairObject.Location - MarkActor.Location) < 0.01)
+        if (PlanAge <= DeltaTime && MarkActor != None && MarkLevel == Live.MapLevel && Cam.m_pCrossHairObject != None
+            && VSize2D(Cam.m_pCrossHairObject.Location - MarkActor.Location) < 0.01)
         {
             return;
         }
@@ -716,17 +912,37 @@ public function FollowRing(float DeltaTime)
         return;
     }
     FocusAge += FMin(DeltaTime, 0.05);
-    if (FocusAge < PreviewDelay)
+    if (FocusAge >= PreviewDelay)
     {
-        return;
+        MarkFocus("ring");
     }
-    if (Target == Live.MapCam.m_pCenterObject)
+}
+
+// The place under the ring becomes the mark, or FocusNotice says why it cannot.
+public function MarkFocus(string How)
+{
+    local int NameRef;
+
+    if (bFocusRelay)
     {
-        MarkPoint(bRelay, "ring");
+        FocusWorld = Live.Navigation.ViewedSystem();
+        MarkPoint(TRUE, How);
+    }
+    else if (Live.MapLevel < 3)
+    {
+        MarkWide(FocusTarget, How);
     }
     else
     {
-        Mark(Target, "ring");
+        FocusWorld = WorldOfActor(FocusTarget, NameRef);
+        if (FocusTarget.bHidden)
+        {
+            FocusNotice = ScanFirstWord;
+        }
+        else
+        {
+            Mark(FocusTarget, How);
+        }
     }
     if (Plan != EPlan.PL_Marked && FocusNotice == "")
     {
@@ -734,9 +950,75 @@ public function FollowRing(float DeltaTime)
     }
 }
 
+// A system in cluster view is a course into that system, a cluster in galaxy view one to its relay.
+public function MarkWide(Actor Item, string How)
+{
+    local int Host;
+
+    if (Live.MapLevel == 1)
+    {
+        FocusWorld = int(Mid(string(Item.Tag), 7)) * 10000;
+    }
+    else
+    {
+        FocusWorld = Live.Navigation.ClusterNumber() * 10000 + int(Mid(string(Item.Tag), 6)) * 100;
+    }
+    if (FocusWorld == (Live.MapLevel == 1 ? Live.Navigation.Origin / 10000 * 10000 : Live.Navigation.Origin / 100 * 100))
+    {
+        FocusNotice = HereWord;
+    }
+    else if (Live.Chart.Ready() && Live.Chart.Reachable(FocusWorld))
+    {
+        Host = Live.MapLevel == 1 ? Live.Chart.Host(FocusWorld) : FocusWorld;
+        if (Host > 0)
+        {
+            MarkPlace(Item, Host, Live.MapLevel == 1, How);
+        }
+    }
+}
+
+// Back in the Live Travel tab after Instant Travel stopped a flight: the ring goes on the place it was going to when the
+// map shows it, and FollowRing marks it. A place out of view is marked by itself (bKept).
+public function TakeBack()
+{
+    local BioCameraBehaviorGalaxy Cam;
+    local Actor Item;
+    local Vector At;
+    local int Dest;
+
+    Cam = Live.MapCam;
+    Dest = BackDest;
+    BackDest = 0;
+    if (Cam.m_pCrossHairObject == None || Cam.m_pCenterObject == None)
+    {
+        return;
+    }
+    if (Live.MapLevel == 3 && Live.Navigation.AtSystem(Dest))
+    {
+        ReadPreview();
+        if (bBackRelay && Live.bPreviewRelay && MapPoint(Live.PreviewOffset, At))
+        {
+            Cam.m_pCrossHairObject.SetLocation(At);
+            return;
+        }
+        Item = Dest % 100 != 0 ? ActorOfWorld(Dest) : None;
+        if (Item != None && MapPoint(Item.Location - Cam.m_pCenterObject.Location, At))
+        {
+            Cam.m_pCrossHairObject.SetLocation(At);
+            return;
+        }
+    }
+    MarkPlace(None, Dest, bBackRelay, "the flight that stopped");
+    if (Plan == EPlan.PL_Marked)
+    {
+        bKept = TRUE;
+        KeptAt = Cam.m_pCrossHairObject.Location;
+    }
+}
+
 // The click's point comes from the same camera plane as the orange ring. Pick the
-// nearest visible place within native selection range. A click on a planet moves
-// the ring, never the Normandy. In the two wider views a hit zooms straight in.
+// nearest visible place within native selection range. A click on a place moves
+// the ring, never the Normandy. In the two wider views a second click on the same place zooms in.
 public function bool PointAt(Vector Point)
 {
     local BioCameraBehaviorGalaxy Cam;
@@ -744,33 +1026,33 @@ public function bool PointAt(Vector Point)
     local Actor Pick;
     local float D;
     local float Best;
-    local string Prefix;
 
     Cam = Live.MapCam;
-    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled
+    if (!Browsing() || !Live.bMapSettled
         || Cam == None || Cam.m_pCrossHairObject == None || Cam.m_pCenterObject == None)
     {
         return FALSE;
     }
     Best = Sqrt(float(Live.MovingChart != None && Live.MovingChart.AppliedRange > 0
         && Live.MovingChart.Camera == Cam ? Live.MovingChart.SavedRange : Cam.m_nScanRange));
-    Prefix = Live.MapLevel == 1 ? "Cluster" : "System";
     foreach Cam.m_pDynamicObjects(Item)
     {
-        if (Item == None || Item.bDeleteMe || Item.bHidden)
+        if (!Pickable(Item))
         {
             continue;
         }
         D = VSize2D(Point - Item.Location);
-        if (D < Best && (Live.MapLevel == 3 ? MarkRefusal(Item) == "" : Left(string(Item.Tag), Len(Prefix)) ~= Prefix))
+        if (D < Best)
         {
             Best = D;
             Pick = Item;
         }
     }
-    if (Pick != None && Live.MapLevel < 3)
+    if (Pick != None && Live.MapLevel < 3 && Pick == Cam.m_pSelectedObject)
     {
-        return Live.Navigation.Browse(0, Pick);
+        Live.bCommandActed = FALSE;
+        ZoomIn();
+        return Live.bCommandActed;
     }
     if (Pick != None)
     {
@@ -786,7 +1068,7 @@ public function DebugMark(int World, string How)
 {
     local Actor Selected;
 
-    if (Plan == EPlan.PL_Off || Plan == EPlan.PL_Committing || Plan == EPlan.PL_Returning || !Live.bMapSettled)
+    if (!Browsing() || !Live.bMapSettled)
     {
         PlanLog(How $ " in " $ PlanName(Plan) $ ": nothing done");
         return;
@@ -794,6 +1076,7 @@ public function DebugMark(int World, string How)
     if (Live.MapLevel < 3)
     {
         Live.bCommandActed = Live.Navigation.Browse(World);
+        ResetFocus();
         return;
     }
     if (World == 0 && Live.MapCam != None && Live.MapCam.m_pSelectedObject == None)
@@ -825,7 +1108,7 @@ public function DebugMark(int World, string How)
     Mark(Selected, How);
 }
 
-// Travel takes the ready route once the player has had time to see the estimate.
+// The ready route becomes the course.
 public function Confirm(string How)
 {
     local string Answer;
@@ -853,6 +1136,7 @@ public function Confirm(string How)
     if (!Live.Plan.IsReady())
     {
         PlanLog("Set Course (" $ How $ "): no route to " $ MarkWorld $ " (" $ Live.Plan.Problem $ ")");
+        Live.Refuse();
         return;
     }
     // The Normandy is locked down: refused as the relay's press is, with the refusal sound and no click. Plan mode, the
@@ -860,16 +1144,7 @@ public function Confirm(string How)
     if (Live.TravelLock != "")
     {
         PlanLog("Travel refused (Set Course, " $ How $ "): " $ Live.TravelLock);
-        if (Live.RefuseSound != "" && Live.MapHandler != None)
-        {
-            Live.MapHandler.PlayGuiSoundString(Live.RefuseSound);
-        }
-        return;
-    }
-    if (EtaShown < ConfirmDelay)
-    {
-        PlanLog("Set Course (" $ How $ "): the travel time has been shown " $ EtaShown $ " s of " $ ConfirmDelay
-            $ ": nothing done");
+        Live.Refuse();
         return;
     }
     Answer = Live.SetCourse("plan mode, " $ How);
@@ -890,7 +1165,7 @@ public function bool SameSelection()
 {
     local int NameRef;
 
-    if ((MarkWorld != 30103 && MarkWorld != 30110) || Live.MapLevel != 3 || !Live.LunarReady())
+    if (bKept || (MarkWorld != 30103 && MarkWorld != 30110) || Live.MapLevel != 3 || !Live.LunarReady())
     {
         return TRUE;
     }
@@ -901,7 +1176,7 @@ public function bool SameSelection()
 public function bool CanConfirm()
 {
     return Plan == EPlan.PL_Marked && Live.Plan != None && Live.PlanDest == MarkWorld && Live.Plan.IsReady()
-        && EtaShown >= ConfirmDelay && Live.TravelLock == "" && SameSelection();
+        && Live.TravelLock == "" && SameSelection();
 }
 
 // Optional places without a planet actor. The camera's centre is the star. The relay uses
@@ -945,11 +1220,19 @@ public function bool OverRelay()
 
 public function bool OnMark(Actor A)
 {
-    if (Plan != EPlan.PL_Marked || !Live.Navigation.AtSystem(MarkWorld))
+    if (Plan != EPlan.PL_Marked)
     {
         return FALSE;
     }
-    if (MarkWorld % 100 == 0)
+    if (bKept)
+    {
+        return TRUE;
+    }
+    if (MarkLevel != Live.MapLevel || (MarkLevel == 3 && !Live.Navigation.AtSystem(MarkWorld)))
+    {
+        return FALSE;
+    }
+    if (MarkLevel == 3 && MarkWorld % 100 == 0)
     {
         return bMarkRelay ? OverRelay() : Live.bPreviewStar;
     }
@@ -977,44 +1260,35 @@ public function Mark(Actor Selected, string How)
         PlanLog("no mark (" $ How $ "): " $ Why);
         return;
     }
-    MarkPlace(Selected, World, NameRef, FALSE, How);
+    MarkPlace(Selected, World, FALSE, How);
 }
 
 public function MarkPoint(bool bRelay, string How)
 {
-    local int Code;
-    local int I;
-    local int NameRef;
-
-    Code = Live.Navigation.ViewedSystem();
-    I = Live.Chart.SystemIndex(Code);
-    if (I < 0 || !Live.Chart.Systems.GetIntEntryIN(I, 'Name', NameRef))
-    {
-        return;
-    }
-    MarkPlace(Live.MapCam.m_pCenterObject, Code, bRelay ? 74220034 : NameRef, bRelay, How);
+    MarkPlace(Live.MapCam.m_pCenterObject, Live.Navigation.ViewedSystem(), bRelay, How);
 }
 
-public function MarkPlace(Actor Selected, int World, int NameRef, bool bRelay, string How)
+public function MarkPlace(Actor Selected, int World, bool bRelay, string How)
 {
     local string Answer;
 
+    bGo = FALSE;
+    bKept = FALSE;
     Answer = Live.PlanTo(World, bRelay);
     if (Left(Answer, 7) == "refused")
     {
         PlanLog("no mark of " $ World $ " (" $ How $ "): " $ Answer);
-        FocusNotice = Live.bAlreadyHere ? HereWord : NoRouteWord;
+        bHere = Live.bAlreadyHere;
+        FocusNotice = bHere ? HereWord : NoRouteWord;
         SetPlan(EPlan.PL_Browsing, "the mark was refused");
         return;
     }
     MarkActor = Selected;
     bMarkRelay = bRelay;
     MarkWorld = World;
-    MarkNameRef = NameRef;
-    MarkName = NameRef > 0 ? string(stringref(NameRef)) : "";
+    MarkLevel = Live.MapLevel;
+    MarkName = PlaceName(World, bRelay);
     EtaText = "";
-    EtaShown = 0.0;
-    bEtaDrawn = FALSE;
     bEtaLogged = FALSE;
     DotRoute = None;
     DotPoints.Length = 0;
@@ -1195,7 +1469,8 @@ public function UiTick(float DeltaTime)
     }
     ReadWords();
     FollowRing(DeltaTime);
-    UpdateEta(DeltaTime);
+    UpdateEta();
+    KeepPress();
     UpdateButtons(DeltaTime);
     if (Plan == EPlan.PL_Marked && Live.Plan != None && Live.Plan.IsReady() && DotRoute != Live.Plan)
     {
@@ -1203,94 +1478,97 @@ public function UiTick(float DeltaTime)
     }
 }
 
-// The time, the work in progress or why departure isn't available. Only frames
-// showing the final time count towards the delay before Travel appears.
-public function UpdateEta(float DeltaTime)
+// The one line under the picked place's name: its flight time, or why there is none. Nothing while the route is built,
+// which takes a few frames.
+public function UpdateEta()
+{
+    ReadEta();
+    Live.LineWorld = EtaText != "" && !bKept && FocusTarget != None && Browsing() ? FocusWorld : 0;
+}
+
+public function ReadEta()
 {
     EtaText = "";
-    if (Plan == EPlan.PL_Marked && Live.Plan != None && Live.PlanDest == MarkWorld)
+    if (!Browsing())
     {
-        if (Live.TravelLock != "")
+        return;
+    }
+    if (Live.TravelLock != "")
+    {
+        EtaText = LockedWord;
+        return;
+    }
+    if (Plan == EPlan.PL_Browsing)
+    {
+        EtaText = FocusNotice;
+        return;
+    }
+    if (Live.Plan == None || Live.PlanDest != MarkWorld || Live.Plan.IsBuilding())
+    {
+        return;
+    }
+    if (Live.Plan.IsReady())
+    {
+        EtaText = Repl(TravelPattern, "{0}", TimeText(Live.PlanSeconds()));
+        if (!bEtaLogged)
         {
-            EtaText = LockedWord;
-            EtaShown = 0.0;
-        }
-        else if (Live.Plan.IsReady())
-        {
-            EtaText = Repl(TravelPattern, "{0}", TimeText(Live.PlanSeconds()));
-            if (!bEtaLogged)
-            {
-                bEtaLogged = TRUE;
-                PlanLog("travel time to " $ MarkWorld $ " '" $ MarkName $ "': '" $ EtaText $ "' ("
-                    $ Live.Plan.Tenth(Live.PlanSeconds()) $ " s, " $ Live.Plan.Legs.Length $ " legs, pace " $ Live.PlanPace
-                    $ " %); Set Course takes once it has shown " $ ConfirmDelay $ " s");
-            }
-        }
-        else if (Live.Plan.IsBuilding())
-        {
-            EtaText = Computing;
-            bEtaDrawn = FALSE;
-        }
-        else
-        {
-            EtaText = NoRouteWord;
-            if (!bEtaLogged)
-            {
-                bEtaLogged = TRUE;
-                PlanLog("no route to " $ MarkWorld $ " '" $ MarkName $ "': " $ Live.Plan.Problem);
-            }
+            PlanLog("flight time to " $ MarkWorld $ " '" $ MarkName $ "': '" $ EtaText $ "' ("
+                $ Live.Plan.Tenth(Live.PlanSeconds()) $ " s, " $ Live.Plan.Legs.Length $ " legs, pace " $ Live.PlanPace
+                $ " %)");
         }
     }
-    // A movie that refuses the box (its attaches used up) would never let Set Course take: the wait then counts on a
-    // settled map from the plan's ready time, and the log says so once.
-    if (Live.bMapSettled && Live.TravelLock == "" && Live.Plan != None && Live.Plan.IsReady() && EtaText != ""
-        && (bEtaDrawn || (MapSettled() && Clips[1].State == EViewClip.VC_None && Clips[1].Attaches >= ClipAttachTries)))
+    else
     {
-        if (!bEtaDrawn && EtaShown == 0.0)
+        EtaText = NoRouteWord;
+        if (!bEtaLogged)
         {
-            PlanLog("the travel time box cannot be drawn in this map: Set Course waits " $ ConfirmDelay
-                $ " settled s from the plan's ready time");
+            PlanLog("no route to " $ MarkWorld $ " '" $ MarkName $ "': " $ Live.Plan.Problem);
         }
-        EtaShown += FMin(DeltaTime, 0.1);
     }
+    bEtaLogged = TRUE;
 }
 
-// The trip's time left box (GalaxyMapNormandyTripView), at Alpha (0 to 1).
-public function WantTimeLeft(bool bWanted, float Seconds, float Alpha)
+// The trip's box (GalaxyMapNormandyTripView): where the ship is going and the time left.
+public function WantTimeLeft(bool bWanted, float Seconds)
 {
     bLeftWanted = bWanted;
-    if (bWanted)
+    if (!bWanted)
     {
-        ReadWords();
-        LeftText = Repl(LeftPattern, "{0}", TimeText(Seconds, TRUE));
-        LeftAlpha = FClamp(Alpha, 0.0, 1.0);
+        LeftFor = 0;
+        return;
     }
+    ReadWords();
+    if (LeftFor != Live.TripDest)
+    {
+        LeftFor = Live.TripDest;
+        LeftName = PlaceName(LeftFor, Live.GoingToRelay());
+    }
+    LeftText = BoxText(LeftName, TimeText(Seconds, TRUE));
 }
 
-// A, Enter and the centre button share one action. A route on the wider maps
-// is for inspection only. Selecting a system or cluster always zooms in.
+public function string BoxText(string Place, string Time)
+{
+    return Place == "" ? Time : Repl(Repl(LeftPattern, "{0}", Place), "{1}", Time);
+}
+
+// What A, Enter and the centre button do now, "" for nothing. Set Course shows as soon as the pick stands: a press before
+// the route is ready is kept (Go).
 public function string PrimaryLabel()
 {
-    local Actor Selected;
-
-    if ((Plan != EPlan.PL_Browsing && Plan != EPlan.PL_Marked) || !Live.bMapSettled || Live.MapCam == None)
+    if (!Browsing() || !Live.bMapSettled || Live.MapCam == None)
     {
         return "";
     }
-    Selected = Live.MapCam.m_pSelectedObject;
-    if (Live.MapLevel == 3)
+    if (AtShip())
     {
-        return CanConfirm() && OnMark(Selected) ? CourseWord : "";
+        return OrbitWord;
     }
-    if (Selected == None || Selected.bHidden || Selected.bDeleteMe)
+    if (Plan != EPlan.PL_Marked || Live.TravelLock != "" || Live.Plan == None || Live.PlanDest != MarkWorld
+        || !(Live.Plan.IsBuilding() || Live.Plan.IsReady()) || !OnMark(Live.MapCam.m_pSelectedObject) || !SameSelection())
     {
         return "";
     }
-    if (Live.MapLevel == 1 && Left(string(Selected.Tag), 7) ~= "Cluster")
-    {
-        return ClusterWord;
-    }
-    return Live.MapLevel == 2 && Left(string(Selected.Tag), 6) ~= "System" ? SystemWord : "";
+    return CourseWord;
 }
 
 public function string EnterLabel()
@@ -1302,15 +1580,12 @@ public function string EnterLabel()
 
 // ---- the controller bar (design 4.2: Y and A, kept as the director's KeepPadB keeps B) -------------------------------
 
-// The camera can rewrite Travel and hide Y on every frame, even when the
+// The camera can rewrite the game's A label and hide Y on every frame, even when the
 // selection has not changed. Check the borrowed labels after the camera update
-// in DrawMap. Write only differences. Leave the bar alone outside these actions.
+// in DrawMap. Write only differences. In the Instant Travel tab the bar is the game's own.
 public function UpdatePads()
 {
-    local Actor Selected;
     local string Action;
-    local bool bOrbit;
-    local bool bOffer;
 
     if (Live.MapPanel != PadPanel)
     {
@@ -1318,12 +1593,7 @@ public function UpdatePads()
         Pads[1].bTaken = FALSE;
         PadPanel = Live.MapPanel;
     }
-    Selected = Live.MapCam != None ? Live.MapCam.m_pSelectedObject : None;
-    bOrbit = Live.PlanBlock == "" && Live.MapLevel == 3 && Selected != None
-        && !Selected.bHidden && !Selected.bDeleteMe && !Selected.bStatic && !Selected.bTickIsDisabled;
-    bOffer = Live.PlanBlock == "" && !Live.IsBusy() && (Live.MapLevel == 2 || (Live.MapLevel == 3
-        && (Selected == None || Selected.bDeleteMe || !Selected.bHidden)));
-    if (!Live.bPadInput || (Plan == EPlan.PL_Off && Live.TripViewState() == 0 && !bOffer))
+    if (!Live.bPadInput || (Plan == EPlan.PL_Off && Live.TripViewState() == 0 && !Live.bPlanDue))
     {
         ReleasePad(0, "normal controls");
         ReleasePad(1, "normal controls");
@@ -1333,29 +1603,15 @@ public function UpdatePads()
     {
         return;
     }
-    if (Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked)
+    if (Browsing())
     {
         Action = PrimaryLabel();
-        WantPad(0, CloseWord, TRUE);
+        WantPad(0, ZoomInWord, CanZoomIn());
         WantPad(1, Action, Action != "");
+        return;
     }
-    else if (Plan != EPlan.PL_Off || Live.TripViewState() != 0)
-    {
-        WantPad(0, "", FALSE);
-        WantPad(1, "", FALSE);
-    }
-    else
-    {
-        WantPad(0, PlanWord, TRUE);
-        if (bOrbit)
-        {
-            WantPad(1, OrbitWord, TRUE);
-        }
-        else
-        {
-            ReleasePad(1, "manual flight");
-        }
-    }
+    WantPad(0, ArriveWord, Plan == EPlan.PL_Off && Live.ArriveOffered());
+    WantPad(1, "", FALSE);
 }
 
 // The bar's clip for a button, found as the movie's controller finds it (the director's PadClip).
@@ -1496,14 +1752,12 @@ public function ReleasePad(int I, string Why)
     PlanLog("pad " $ Pads[I].Key $ " given back (" $ Why $ "; " $ Pads[I].Rewrites $ " writes over the game's)");
 }
 
-// ---- the two side buttons ------------------------------------------------------------------------------------
+// ---- the tabs and the two side buttons ----------------------------------------------------------------------------
 
 public function UpdateButtons(float DeltaTime)
 {
     local int I;
-    local bool bBrowsing;
-    local bool bVisible;
-    local string Label;
+    local bool bMouse;
 
     if (ButtonPanel != Live.MapPanel)
     {
@@ -1513,31 +1767,176 @@ public function UpdateButtons(float DeltaTime)
             Buttons[I].Attaches = 0;
             Buttons[I].RetryAt = 0.0;
         }
+        SetIcons(EViewClip.VC_None);
+        IconTries = 0;
         ButtonPanel = Live.MapPanel;
     }
-    bBrowsing = Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked;
-    bVisible = !Live.bPadInput && Live.bPointerLive && Live.bMapSettled && ButtonPanel != None;
-    if (bVisible && (bBrowsing || (Plan == EPlan.PL_Off && Live.PlanBlock == "" && !Live.IsBusy())))
+    bMouse = !Live.bPadInput && Live.bPointerLive && ButtonPanel != None;
+    if (bMouse && Live.bMapSettled && Browsing() && CanZoomIn())
     {
-        Label = bBrowsing ? CloseWord : PlanWord;
-        if (Live.bPlanShortcut)
-        {
-            Label = Repl(ShortcutPattern, "{0}", Label);
-        }
-        UpdateButton(0, Label, Live.bPlanButtonHover, DeltaTime);
+        UpdateButton(0, ZoomInWord, Live.SideHover == 0, DeltaTime);
     }
     else
     {
-        HideButton(0, !bVisible);
+        HideButton(0, !bMouse || !Live.bMapSettled);
     }
-    if (bVisible && bBrowsing && Live.MapLevel > 1)
+    if (bMouse && Live.bMapSettled && Browsing() && Live.MapLevel > 1)
     {
-        UpdateButton(1, ZoomWord, Live.bZoomButtonHover, DeltaTime);
+        UpdateButton(1, ZoomOutWord, Live.SideHover == 1, DeltaTime);
+    }
+    else if (bMouse && Plan == EPlan.PL_Off && Live.TripViewState() != 0 && Live.ArriveOffered())
+    {
+        UpdateButton(1, Live.Keys.Has('R') ? WithKey(ArriveWord, "R") : ArriveWord, Live.SideHover == 1, DeltaTime);
     }
     else
     {
         HideButton(1, TRUE);
     }
+    UpdateTabs(DeltaTime);
+}
+
+// The lit tab is gold (Live Travel) or blue (Instant Travel) with white words, the other one dimmed; it names its key
+// where the keyboard has one, and the controller's LB and RB stand beside the two.
+public function UpdateTabs(float DeltaTime)
+{
+    local int I;
+    local bool bLit;
+    local bool bCan;
+    local string Label;
+
+    if (ButtonPanel == None || !Live.Tabs.Visible())
+    {
+        HideButton(2, TRUE);
+        HideButton(3, TRUE);
+        SetIcons(EViewClip.VC_Hidden);
+        LastHover = -1;
+        return;
+    }
+    for (I = 2; I <= 3; I++)
+    {
+        bLit = (I == 3) == (Live.Tabs.Tab == ELiveTab.TB_Live);
+        bCan = I == 2 || Live.Tabs.LiveOffered();
+        Label = I == 2 ? InstantWord : LiveWord;
+        if (!bLit && bCan && !Live.bPadInput && Live.Keys.Has('F'))
+        {
+            Label = WithKey(Label, "F");
+        }
+        UpdateButton(I, Label, bLit && I == 3, DeltaTime);
+        SetTone(I, bLit ? 100.0 : (!bCan ? OffAlpha : (Live.SideHover == I ? HoverAlpha : IdleAlpha)),
+            bLit ? LitInk : PlainInk);
+        if (!bLit && bCan && Live.SideHover == I && LastHover != I && Live.MapHandler != None)
+        {
+            Live.MapHandler.PlayGuiSoundString(HoverSound);
+        }
+    }
+    LastHover = Live.SideHover;
+    SetIcons(Live.bPadInput ? EViewClip.VC_Shown : EViewClip.VC_Hidden);
+}
+
+// A tab's strength and the colour of its words, written on a change only.
+public function SetTone(int I, float Alpha, int Ink)
+{
+    if (Buttons[I].State == EPlanButton.PK_None || !IsLivePanel(ButtonPanel))
+    {
+        return;
+    }
+    if (Buttons[I].Alpha != Alpha)
+    {
+        ButtonPanel.SetVariableFloat(ButtonPath(I) $ "._alpha", Alpha);
+        Buttons[I].Alpha = Alpha;
+    }
+    if (Buttons[I].Ink != Ink)
+    {
+        ButtonPanel.SetVariableInt(ButtonPath(I) $ ".backBtn.buttonText.text.textColor", Ink);
+        Buttons[I].Ink = Ink;
+    }
+}
+
+// The only writer of IconState: the LB and RB pictures beside the tabs, together. None: not in the movie, tried at most
+// ButtonAttachTries times in each opening.
+public function SetIcons(EViewClip NewState)
+{
+    local BioSFPanel Panel;
+    local int I;
+
+    if (NewState == IconState)
+    {
+        return;
+    }
+    Panel = IsLivePanel(ButtonPanel) ? ButtonPanel : None;
+    if (NewState == EViewClip.VC_None || Panel == None)
+    {
+        for (I = 0; Panel != None && I < IconNames.Length; I++)
+        {
+            // Hidden first: removeMovieClip does nothing at a depth over 1048575.
+            if (Panel.IsAvailable("_root." $ IconNames[I]))
+            {
+                Panel.SetClipVisibility("_root." $ IconNames[I], FALSE);
+                Panel.InvokeMethod("_root." $ IconNames[I] $ ".removeMovieClip");
+            }
+        }
+        IconState = EViewClip.VC_None;
+        return;
+    }
+    if (IconState == EViewClip.VC_None)
+    {
+        if (NewState != EViewClip.VC_Shown || !Panel.bInitialized || IconTries >= ButtonAttachTries)
+        {
+            return;
+        }
+        IconTries++;
+        for (I = 0; I < IconNames.Length; I++)
+        {
+            if (!AttachIcon(I, Panel))
+            {
+                return;
+            }
+        }
+    }
+    for (I = 0; I < IconNames.Length; I++)
+    {
+        Panel.SetClipVisibility("_root." $ IconNames[I], NewState == EViewClip.VC_Shown);
+    }
+    IconState = NewState;
+}
+
+// One picture, scaled to IconSize and placed by its middle, where the console library has its origin.
+public function bool AttachIcon(int I, BioSFPanel Panel)
+{
+    local array<ASParams> Args;
+    local string Path;
+    local float Tall;
+    local float Wide;
+
+    Path = "_root." $ IconNames[I];
+    Args.Length = 3;
+    Args[0].Type = ASParamTypes.ASParam_String;
+    Args[0].sVar = IconSymbols[I];
+    Args[1].Type = ASParamTypes.ASParam_String;
+    Args[1].sVar = IconNames[I];
+    Args[2].Type = ASParamTypes.ASParam_Integer;
+    Args[2].nVar = 1500010 + I;
+    if (!Panel.IsAvailable(Path))
+    {
+        Panel.InvokeMethodArgs("_root.attachMovie", Args);
+    }
+    if (!Panel.IsAvailable(Path) || Panel.GetVariableString(Path $ "._name") != IconNames[I])
+    {
+        PlanLog("the picture " $ IconSymbols[I] $ " is not in the map's movie (try " $ IconTries $ ")");
+        return FALSE;
+    }
+    Panel.SetClipVisibility(Path, FALSE);
+    Tall = Panel.GetVariableFloat(Path $ "._height");
+    Wide = Panel.GetVariableFloat(Path $ "._width");
+    if (Tall > 0.0)
+    {
+        Panel.SetVariableFloat(Path $ "._xscale", 100.0 * IconSize / Tall);
+        Panel.SetVariableFloat(Path $ "._yscale", 100.0 * IconSize / Tall);
+        Wide *= IconSize / Tall;
+    }
+    Panel.SetClipLocation(Path, IconX[I], IconY);
+    PlanLog("the picture " $ IconSymbols[I] $ " is on the map: " $ Wide $ " wide, native height " $ Tall);
+    return TRUE;
 }
 
 public function UpdateButton(int I, string Label, bool bHover, float DeltaTime)
@@ -1676,7 +2075,7 @@ public function SetButton(int I, EPlanButton NewState)
             ShowButton(I, Panel);
         }
         Panel.GotoLabelAndPlay(ButtonPath(I) $ ".backBtn", "grow");
-        if (OldState != EPlanButton.PK_Shrinking && Live.MapHandler != None)
+        if (I < 2 && OldState != EPlanButton.PK_Shrinking && Live.MapHandler != None)
         {
             Live.MapHandler.PlayGuiSoundString(HoverSound);
         }
@@ -1738,12 +2137,30 @@ public function bool AttachButton(int I, BioSFPanel Panel)
         Buttons[I].FieldMid = ButtonFieldMid;
     }
     Panel.SetVariableString(Field $ ".autoSize", "center");
+    Buttons[I].TextY = Panel.GetVariableFloat(ButtonPath(I) $ ".backBtn.buttonText._y");
+    Buttons[I].TextScale = Panel.GetVariableFloat(ButtonPath(I) $ ".backBtn.buttonText._yscale");
     Buttons[I].Label = "";
     Buttons[I].Widen = 1.0;
+    Buttons[I].Alpha = 100.0;
+    Buttons[I].Ink = 0;
     PlaceButton(I, Panel);
     PlanLog("the button " $ ButtonPath(I) $ " attached at depth " $ Buttons[I].Depth $ ", centre " $ Buttons[I].CentreX
-        $ ", " $ PlanButtonY);
+        $ ", " $ Buttons[I].Y);
     return TRUE;
+}
+
+// The words of an upside down button the right way up: their clip mirrored about the art's middle.
+public function FlipLabel(int I, BioSFPanel Panel)
+{
+    local string Words;
+
+    if (!Buttons[I].bFlip || Buttons[I].TextScale <= 0.0)
+    {
+        return;
+    }
+    Words = ButtonPath(I) $ ".backBtn.buttonText";
+    Panel.SetVariableFloat(Words $ "._yscale", -Buttons[I].TextScale);
+    Panel.SetVariableFloat(Words $ "._y", ButtonArtHeight - Buttons[I].TextY);
 }
 
 public function ShowButton(int I, BioSFPanel Panel)
@@ -1758,8 +2175,8 @@ public function ShowButton(int I, BioSFPanel Panel)
 public function PlaceButton(int I, BioSFPanel Panel)
 {
     Panel.SetVariableFloat(ButtonPath(I) $ "._xscale", 100.0 * Buttons[I].Widen);
-    Panel.SetVariableFloat(ButtonPath(I) $ "._yscale", ButtonYScale);
-    Panel.SetClipLocation(ButtonPath(I), ButtonX(I), PlanButtonY);
+    Panel.SetVariableFloat(ButtonPath(I) $ "._yscale", Buttons[I].bFlip ? -ButtonYScale : ButtonYScale);
+    Panel.SetClipLocation(ButtonPath(I), ButtonX(I), Buttons[I].Y);
 }
 
 // The clip's x: its origin is the art's right edge.
@@ -1776,7 +2193,8 @@ public function SetButtonLabel(int I, BioSFPanel Panel, string Label)
     }
 }
 
-// As the director's LayoutEnterLabel: plain text, autoSize, a long word widens the art up to ButtonMaxWiden.
+// As the director's LayoutEnterLabel: plain text, autoSize, a long word widens the art up to ButtonMaxWiden (never a
+// tab's, whose neighbour touches it), then narrows its letters.
 public function LayoutButtonLabel(int I, BioSFPanel Panel, string Label)
 {
     local string Field;
@@ -1788,7 +2206,7 @@ public function LayoutButtonLabel(int I, BioSFPanel Panel, string Label)
     Panel.SetVariableString(Field $ ".text", Label);
     Width = Panel.GetVariableFloat(Field $ ".textWidth") * Buttons[I].FieldScale / 100.0;
     Fit = ButtonLabelRoom > 0.0 ? FMax(Width / ButtonLabelRoom, 1.0) : 1.0;
-    Widen = FMin(Fit, FMax(ButtonMaxWiden, 1.0));
+    Widen = I >= 2 ? 1.0 : FMin(Fit, FMax(ButtonMaxWiden, 1.0));
     Panel.SetVariableFloat(Field $ "._xscale", Buttons[I].FieldScale / Fit);
     Panel.SetVariableFloat(Field $ "._x", Buttons[I].FieldMid - Panel.GetVariableFloat(Field $ "._width") / 2.0);
     Buttons[I].Label = Label;
@@ -1806,6 +2224,8 @@ public function RestoreButtonLabel(int I, BioSFPanel Panel)
     {
         LayoutButtonLabel(I, Panel, Buttons[I].Label);
     }
+    FlipLabel(I, Panel);
+    Buttons[I].Ink = 0;
 }
 
 // The art in stage units while it is drawn (the director's arrow tests it every frame).
@@ -1816,7 +2236,8 @@ public function bool ButtonRect(int I, out float Left, out float Top, out float 
         return FALSE;
     }
     Left = ButtonX(I) + Buttons[I].Widen * ButtonArtLeft;
-    Top = PlanButtonY + ButtonYScale / 100.0 * ButtonArtTop;
+    Top = Buttons[I].bFlip ? Buttons[I].Y - ButtonYScale / 100.0 * (ButtonArtTop + ButtonArtHeight)
+        : Buttons[I].Y + ButtonYScale / 100.0 * ButtonArtTop;
     Width = Buttons[I].Widen * ButtonArtWidth;
     Height = ButtonYScale / 100.0 * ButtonArtHeight;
     return TRUE;
@@ -1901,7 +2322,6 @@ public function SetClip(int I, EViewClip NewState)
         Clips[I].State = EViewClip.VC_None;
         Clips[I].Frame = 0;
         Clips[I].Text = "";
-        Clips[I].Alpha = 1.0;
         return;
     }
     if (OldState == EViewClip.VC_None)
@@ -1975,7 +2395,6 @@ public function bool AttachClip(BioSFPanel Panel, int I)
     Panel.SetVariableFloat(Path $ "._yscale", ClipScale);
     Clips[I].Frame = 0;
     Clips[I].Text = "";
-    Clips[I].Alpha = 1.0;
     return TRUE;
 }
 
@@ -2018,15 +2437,7 @@ public function ApplyClip(BioSFPanel Panel, int I, int Frame, string Text)
     }
     Clips[I].Frame = Frame;
     Clips[I].Text = Text;
-}
-
-public function SetClipAlpha(int I, float Alpha)
-{
-    if (ClipPanel != None && Clips[I].State != EViewClip.VC_None && Abs(Alpha - Clips[I].Alpha) > 0.01)
-    {
-        ClipPanel.SetVariableFloat(ClipPath(I) $ "._alpha", 100.0 * Alpha);
-        Clips[I].Alpha = Alpha;
-    }
+    Clips[I].Box = (222.0 + 64.0 * float(Banner - 1)) * ClipScale / 100.0;
 }
 
 // A map point (offset from the star) on the cursor's plane, as the director's LivePlanePoint.
@@ -2080,8 +2491,8 @@ public function bool ToStage(Canvas C, Vector World, out float X, out float Y)
     return ((World - ViewLocation) Dot Vector(ViewRotation)) > 0.0;
 }
 
-// Drawn every frame while the map draws (the director's DrawMap): the mark's banner and travel time, the trip's time
-// left, the route preview.
+// Drawn every frame while the map draws (the director's DrawMap): the line under the pick, the trip's box, the ring and
+// the route preview.
 public function DrawMap(Canvas C)
 {
     local BioSFPanel Panel;
@@ -2098,9 +2509,8 @@ public function DrawMap(Canvas C)
     }
     UpdatePads();
     BindClips(Panel);
-    PlaceHint(Panel);
-    PlaceMark(Panel);
-    PlaceTimeLeft(C, Panel);
+    PlaceLine(C, Panel);
+    PlaceBox(Panel);
     DotsDrawn = 0;
     if (C.SizeX <= 0 || C.SizeY <= 0)
     {
@@ -2112,61 +2522,113 @@ public function DrawMap(Canvas C)
     }
     DrawDots(C);
     DrawRouteLinks(C);
+    DrawPick(C);
 }
 
-// A short instruction below the map title, in the same blue strip as mission
-// text. The estimate beside the destination takes over once the route is known.
-public function PlaceHint(BioSFPanel Panel)
+// The banner the map itself draws for Item: its place, frame and scale. The map gives its clips PlanetName0 to n-1 to the
+// objects of m_pScaleformObjects in order, and keeps the ones it does not draw far off the stage (the relay's
+// MainNativeBanner).
+public function bool NativeBanner(BioSFPanel Panel, Actor Item, out float X, out float Y, out int Frame, out float Scale)
 {
-    local string Line;
-    local string Notice;
+    local string Path;
+    local int K;
 
-    if (Live.bMapSettled && (Plan == EPlan.PL_Browsing || Plan == EPlan.PL_Marked))
+    for (K = 0; K < Live.MapCam.m_pScaleformObjects.Length; K++)
     {
-        if (Live.MapLevel == 1)
+        Path = "_root.PlanetName" $ K;
+        if (Live.MapCam.m_pScaleformObjects[K] != Item || !Panel.IsAvailable(Path) || !Panel.GetVariableBool(Path $ "._visible"))
         {
-            Line = ClusterHint;
+            continue;
         }
-        else if (Live.MapLevel == 2)
+        X = Panel.GetVariableFloat(Path $ "._x");
+        if (Abs(X) >= OffStage)
         {
-            Line = SystemHint;
+            continue;
         }
-        else if (Plan == EPlan.PL_Browsing)
-        {
-            Line = Live.bPadInput ? DestinationHint : PointerHint;
-            if (Live.TravelLock != "")
-            {
-                Notice = LockedWord;
-            }
-            else if (Live.MapCam != None && Live.MapCam.m_pSelectedObject != None && Live.MapCam.m_pSelectedObject.bHidden)
-            {
-                Notice = ScanFirstWord;
-            }
-            else
-            {
-                Notice = FocusNotice;
-            }
-        }
+        Y = Panel.GetVariableFloat(Path $ "._y");
+        Frame = Panel.GetVariableInt(Path $ "._currentframe");
+        Scale = Panel.GetVariableFloat(Path $ "._xscale");
+        return TRUE;
     }
-    PlaceHintLine(Panel, 4, Line, 135.0);
-    PlaceHintLine(Panel, 5, Notice, 156.0);
+    return FALSE;
 }
 
-public function PlaceHintLine(BioSFPanel Panel, int I, string Line, float Y)
+// The line in the blue strip right under the picked place's name, where the map hangs a mission's name
+// (Live.LineWorld has the mission lines leave that row free), or under our "Mass Relay" there. Without a banner of the
+// map's (the relay in system view, an unscanned planet) it hangs from the place itself.
+public function PlaceLine(Canvas C, BioSFPanel Panel)
 {
-    if (Line == "")
+    local Vector World;
+    local float X;
+    local float Y;
+    local float Scale;
+    local int Frame;
+    local Vector2D Under;
+
+    if (EtaText == "" || !Browsing() || !Live.bMapSettled || bKept || FocusTarget == None || Live.MapCam == None
+        || Live.MapCam.m_pCenterObject == None)
     {
-        HideClip(I);
+        HideClip(0);
         return;
     }
-    WantClip(I, BoxFrame, Line);
-    if (Clips[I].State == EViewClip.VC_Hidden || (Clips[I].State == EViewClip.VC_Shown && Clips[I].LastY != Y))
+    if (Live.bLineStack && Live.LineWorld != 0)
     {
-        // Frame 3 draws its text 84 units right and 34 up from the clip origin.
-        Panel.SetClipLocation(ClipPath(I), -4.0, Y);
-        Clips[I].LastY = Y;
-        SetClip(I, EViewClip.VC_Shown);
+        X = Live.LineX;
+        Y = Live.LineY;
+        Frame = Live.LineFrame;
+        Scale = Live.LineScale;
     }
+    else if (bFocusRelay || !NativeBanner(Panel, FocusTarget, X, Y, Frame, Scale))
+    {
+        Frame = 4;
+        Scale = ClipScale;
+        if (!MapPoint(bFocusRelay ? Live.PreviewOffset : (FocusTarget.Location - Live.MapCam.m_pCenterObject.Location), World)
+            || !ToStage(C, World, X, Y))
+        {
+            HideClip(0);
+            return;
+        }
+    }
+    WantClip(0, BoxFrame, EtaText);
+    if (Clips[0].State == EViewClip.VC_None || Clips[0].Frame == 0)
+    {
+        return;
+    }
+    Under = UnderFrame[Clamp(Frame, 1, UnderFrame.Length) - 1];
+    if (bFocusRelay && !(Live.bLineStack && Live.LineWorld != 0))
+    {
+        Under = UnderRelay;
+    }
+    Panel.SetClipLocation(ClipPath(0), float(int(X + Under.X * Scale / 100.0)), float(int(Y + Under.Y * Scale / 100.0)));
+    SetClip(0, EViewClip.VC_Shown);
+}
+
+// Under the tabs, one box for the whole flight: the place and the time left. The same box shows a course still to be set
+// to a place that is out of view (bKept).
+public function PlaceBox(BioSFPanel Panel)
+{
+    local string Text;
+
+    if (bLeftWanted)
+    {
+        Text = LeftText;
+    }
+    else if (bKept && Browsing() && Live.bMapSettled && EtaText != "")
+    {
+        Text = BoxText(MarkName, Live.Plan != None && Live.Plan.IsReady() ? TimeText(Live.PlanSeconds()) : EtaText);
+    }
+    if (Text == "" || !Live.Tabs.Visible())
+    {
+        HideClip(1);
+        return;
+    }
+    WantClip(1, BoxFrame, Text);
+    if (Clips[1].State == EViewClip.VC_None || Clips[1].Frame == 0)
+    {
+        return;
+    }
+    Panel.SetClipLocation(ClipPath(1), float(int(LeftX - TextRight - Clips[1].Box / 2.0)), LeftY + TextUp);
+    SetClip(1, EViewClip.VC_Shown);
 }
 
 // Near the eye plane Project can return an infinite or undefined coordinate.
@@ -2323,77 +2785,90 @@ public function DrawLocator(Canvas C, Vector Centre, Vector Forward, float Px)
     }
 }
 
-// Keep the route together under the title. Planet-name banners may already
-// carry mission names, and a route can cross those banners on its way in.
-// While looking at the links leave the first line for the navigation hint.
-public function PlaceMark(BioSFPanel Panel)
+// The ring: orange on the cursor's plane around the pick, and small and faint at the cursor itself while there is none.
+// The game's own ring stays hidden, so the ring never stands beside the place it picked.
+public function DrawPick(Canvas C)
 {
-    local GalaxyMapNormandyCourse Route;
-    local float Y;
-
-    bEtaDrawn = FALSE;
-    if (Plan != EPlan.PL_Marked || EtaText == "" || !Live.bMapSettled)
-    {
-        HideClip(0);
-        HideClip(1);
-        HideClip(3);
-        return;
-    }
-    Y = Live.MapLevel == 3 ? 135.0 : 166.0;
-    if (MarkName != "")
-    {
-        PlaceHintLine(Panel, 0, Repl(RoutePattern, "{0}", MarkName), Y);
-        Y += 21.0;
-    }
-    else
-    {
-        HideClip(0);
-    }
-    PlaceHintLine(Panel, 1, EtaText, Y);
-    bEtaDrawn = Clips[1].State == EViewClip.VC_Shown && Live.TravelLock == ""
-        && Live.Plan != None && Live.Plan.IsReady();
-    Route = GalaxyMapNormandyCourse(Live.Plan);
-    if (bEtaDrawn && Route != None && Route.JumpCount > 0)
-    {
-        PlaceHintLine(Panel, 3, Repl(JumpPattern, "{0}", string(Route.JumpCount)), Y + 21.0);
-    }
-    else
-    {
-        HideClip(3);
-    }
-}
-
-// A single-system trip briefly shows the clock beside the ship. Longer routes
-// keep it in one corner of the map through every change of coordinate system.
-public function PlaceTimeLeft(Canvas C, BioSFPanel Panel)
-{
+    local Actor Item;
     local Vector World;
-    local float X;
-    local float Y;
+    local Vector Centre;
+    local Vector P;
+    local Vector Q;
+    local Vector X;
+    local Vector Y;
+    local Vector A;
+    local Vector B;
+    local float Radius;
+    local float Px;
+    local float Scale;
+    local float Angle;
+    local int J;
+    local int K;
+    local Color Ink;
 
-    if (!bLeftWanted || LeftText == "" || !Live.bMapSettled || !Live.bPose)
-    {
-        HideClip(2);
-        return;
-    }
-    if (GalaxyMapNormandyCourse(Live.Trip) != None)
-    {
-        X = 28.0 - LeftOffsetX;
-        Y = StageHeight - 76.0 - LeftOffsetY;
-    }
-    else if (!MapSettled() || !MapPoint(Live.PoseOffset, World) || !ToStage(C, World, X, Y))
-    {
-        HideClip(2);
-        return;
-    }
-    WantClip(2, BoxFrame, LeftText);
-    if (Clips[2].State == EViewClip.VC_None || Clips[2].Frame == 0)
+    if (!Browsing() || !Live.bMapSettled || Live.MapCam == None || Live.MapCam.m_pCenterObject == None
+        || Live.MapCam.m_pCrossHairObject == None)
     {
         return;
     }
-    Panel.SetClipLocation(ClipPath(2), float(int(X + LeftOffsetX)), float(int(Y + LeftOffsetY)));
-    SetClipAlpha(2, LeftAlpha);
-    SetClip(2, EViewClip.VC_Shown);
+    Centre = Live.MapCam.m_pCenterObject.Location;
+    Item = bKept ? None : FocusTarget;
+    if (bFocusRelay)
+    {
+        World = Live.PreviewOffset;
+        Radius = RelayRadius;
+    }
+    else if (Item != None)
+    {
+        World = Item.Location - Centre;
+        Radius = Live.MapLevel == 3 ? PickRadius : WideRadius;
+    }
+    else
+    {
+        World = Live.MapCam.m_pCrossHairObject.Location - Centre;
+        Radius = CursorRadius;
+    }
+    if (!MapPoint(World, A))
+    {
+        return;
+    }
+    P = C.Project(A);
+    if (!OnScreen(C, P.X, P.Y))
+    {
+        return;
+    }
+    // One map unit along each axis of the plane, on the screen.
+    MapPoint(World + vect(1,0,0), A);
+    MapPoint(World + vect(0,1,0), B);
+    X = C.Project(A) - P;
+    Y = C.Project(B) - P;
+    X.Z = 0.0;
+    Y.Z = 0.0;
+    Scale = FMax(VSize2D(X), VSize2D(Y));
+    if (Scale <= 0.0001 || !NearScreen(C, P + X) || !NearScreen(C, P + Y))
+    {
+        return;
+    }
+    Px = FMax(0.5, float(C.SizeY) / StageHeight);
+    for (K = -1; K <= 2; K++)
+    {
+        Ink = PickColor;
+        Ink.A = K == -1 || K == 2 ? 70 : 255;
+        if (Item == None && !bFocusRelay)
+        {
+            Ink.A = Ink.A / 2;
+        }
+        for (J = 0; J <= 48; J++)
+        {
+            Angle = 0.1308997 * float(J);
+            Q = P + (X * Cos(Angle) + Y * Sin(Angle)) * ((Radius * Px + float(K)) / Scale);
+            if (J > 0)
+            {
+                C.Draw2DLine(A.X, A.Y, Q.X, Q.Y, Ink);
+            }
+            A = Q;
+        }
+    }
 }
 
 // ---- the route preview (design 4.6: Canvas dots, no words) ---------------------------------------------------------
@@ -2558,18 +3033,20 @@ public function string Debug(int Command, int World)
 {
     if (Command == 15 && World != 0 && Plan == EPlan.PL_Off)
     {
-        Toggle("live_call LiveDebugMark");
+        Live.Tabs.SetTab(ELiveTab.TB_Live, "live_call LiveDebugMark");
+        Open("live_call LiveDebugMark", 0, FALSE);
     }
     switch (Command)
     {
         case 14:
-            Toggle("live_call LiveDebugPlanToggle");
+            Live.Tabs.TakeCommand(25);
+            Live.Tabs.Follow(0.0);
             break;
         case 15:
             DebugMark(World, "live_call LiveDebugMark");
             break;
         case 16:
-            Back("live_call LiveDebugPlanBack");
+            TakeCommand(16);
             break;
         case 18:
             Confirm("live_call LiveDebugConfirm");
@@ -2583,18 +3060,22 @@ public function string Debug(int Command, int World)
 public function string StatusText()
 {
     local string S;
+    local int I;
 
-    S = "plan " $ PlanName(Plan) $ " (" $ PlanWhy $ ", " $ int(PlanAge) $ " s)";
+    S = Live.Tabs.StatusText() $ "; plan " $ PlanName(Plan) $ " (" $ PlanWhy $ ", " $ int(PlanAge) $ " s)";
     if (MarkWorld != 0)
     {
         S = S $ ", mark " $ MarkWorld $ " '" $ MarkName $ "' " $ (MarkActor != None ? string(MarkActor.Name) : "none")
-            $ ", travel time '" $ EtaText $ "' shown " $ Class'GalaxyMapNormandyRoute'.static.Tenth(EtaShown)
-            $ " s, may set course " $ CanConfirm();
+            $ (bKept ? " kept" : "") $ ", may set course " $ CanConfirm();
     }
-    S = S $ "; plan mode " $ (Live.PlanBlock == "" ? "can open" : ("blocked: " $ Live.PlanBlock)) $ "; button "
-        $ string(GetEnum(Enum'EPlanButton', Buttons[0].State)) $ " '" $ Buttons[0].Label $ "'; pads Y " $ PadText(0) $ ", A "
-        $ PadText(1) $ "; dots " $ DotPoints.Length $ " points, " $ DotsDrawn $ " drawn";
-    return S;
+    S = S $ ", line '" $ EtaText $ "'; plan mode " $ (Live.PlanBlock == "" ? "can open" : ("blocked: " $ Live.PlanBlock))
+        $ "; buttons";
+    for (I = 0; I < Buttons.Length; I++)
+    {
+        S = S $ " " $ string(GetEnum(Enum'EPlanButton', Buttons[I].State)) $ " '" $ Buttons[I].Label $ "'";
+    }
+    return S $ "; pads Y " $ PadText(0) $ ", A " $ PadText(1) $ "; dots " $ DotPoints.Length $ " points, " $ DotsDrawn
+        $ " drawn";
 }
 
 public function string PadText(int I)
@@ -2609,13 +3090,22 @@ public function string PadText(int I)
 
 defaultproperties
 {
-    Clips = ({Name = "gmnPlanName", Depth = 1042200}, {Name = "gmnPlanEta", Depth = 1042201}, {Name = "gmnTripLeft", Depth = 1042202}, {Name = "gmnJumpCount", Depth = 1042203}, {Name = "gmnDestinationHint", Depth = 1042204}, {Name = "gmnDestinationNotice", Depth = 1042205})
+    Clips = ({Name = "gmnPlanEta", Depth = 1042200}, {Name = "gmnTripLeft", Depth = 1042201})
     Pads = ({Key = "Y"}, {Key = "A"})
-    ConfirmDelay = 0.5
     PreviewDelay = 0.25
     EtaRound = 5.0
-    Buttons = ({ClipName = "gmnPlan", Depth = 999001, CentreX = 390.0}, {ClipName = "gmnZoom", Depth = 999002, CentreX = 890.0})
-    PlanButtonY = 655.1
+    Buttons = ({ClipName = "gmnZoomIn", Depth = 999001, CentreX = 390.0, Y = 655.1}, {ClipName = "gmnZoomOut", Depth = 999002, CentreX = 890.0, Y = 655.1}, {ClipName = "gmnTabInstant", Depth = 1500001, CentreX = 546.0, Y = 36.94, bFlip = TRUE}, {ClipName = "gmnTabLive", Depth = 1500002, CentreX = 734.0, Y = 36.94, bFlip = TRUE})
+    LastHover = -1
+    IdleAlpha = 66.0
+    HoverAlpha = 90.0
+    OffAlpha = 35.0
+    LitInk = 16777215
+    PlainInk = 6737151
+    IconSymbols = ("xboxLBumper", "xboxRBumper")
+    IconNames = ("gmnTabLB", "gmnTabRB")
+    IconX = (436.0, 844.0)
+    IconY = 22.0
+    IconSize = 24.0
     ButtonSymbol = "backAnim"
     ButtonArtLeft = -188.0
     ButtonArtTop = 1.2
@@ -2637,8 +3127,20 @@ defaultproperties
     ClipAttachTries = 3
     ClipAttachDelay = 1.0
     BoxFrame = 3
-    LeftOffsetX = -20.0
-    LeftOffsetY = 28.0
+    LeftX = 640.0
+    LeftY = 49.0
+    TextRight = 84.0
+    TextUp = 34.0
+    UnderFrame = ({X = 0.0, Y = 0.0}, {X = 0.0, Y = 0.0}, {X = 0.0, Y = 35.0}, {X = -33.0, Y = 46.0}, {X = -33.0, Y = 46.0})
+    UnderRelay = {X = -33.0, Y = 110.5}
+    OffStage = 5000.0
+    PickRadius = 29.0
+    RelayRadius = 36.0
+    WideRadius = 26.0
+    CursorRadius = 11.0
+    KeptReach = 3.0
+    KeptSeconds = 0.3
+    PickColor = {R = 255, G = 120, B = 40, A = 255}
     BracketRadius = 34.0
     Bracket = {R = 255, G = 173, B = 64, A = 246}
     Rim = {R = 24, G = 15, B = 13, A = 181}
@@ -2650,12 +3152,4 @@ defaultproperties
     DotMax = 600
     DotColor = {R = 255, G = 140, B = 30, A = 204}
     PadScanId = "$136916"
-    EnglishPlan = "Destinations"
-    EnglishClose = "Fly Manually"
-    EnglishCourse = "Travel"
-    EnglishTravel = "Travel time {0}"
-    EnglishLeft = "Time left {0}"
-    EnglishClock = "{0}:{1}"
-    EnglishSeconds = "{0} s"
-    EnglishNoRoute = "No route"
 }

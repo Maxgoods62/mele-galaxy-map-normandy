@@ -59,7 +59,7 @@ vars:
   # of a press at a moment that does not take it ("Travel refused (...)" included: the lockdown's refusals).
   # Also here: an autosave the mod wrote (": written after T s)"): a test game is a developer save, so the career guard
   # and the dry-run knob (GMN_NO_SAVE) must both have stopped it; the mission lines', the relay's or the live travel's
-  # class not found in the Normandy's level (ML_Missing, RL_Missing, LK_Missing); and the live object's two guards
+  # class not found in its package (ML_Missing, RL_Missing, LK_Missing); and the live object's two guards
   # against a plot table it no longer owns ("contract not mine", "the plot table was replaced"): they belong to a save
   # loaded in a running game, and no file here loads a save.
   gmn_failed: 'GalaxyMapNormandy\w* \S+: .*(self-test FAILED|could not be (set|started)|the watchdog: |fail open, |spawn failed|did not load|missing \(|chain is missing|rows without a sprite|did not pause for the (travel|departure)|but the (travel|departure) did not run|the departure did not start|SystemTransition event did not start|zoom out of system view did not (start|run)|did not reach (galaxy|cluster|system) level|cluster level did not end|the movie did not take the|no message box found, left up|no box after the select|another mod changed it|: left alone|not found as expected|: written after \S+ s\)|-> ML_Missing|-> RL_Missing|-> LK_Missing|contract not mine|the plot table was replaced)'

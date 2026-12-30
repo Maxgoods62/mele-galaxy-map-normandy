@@ -2,11 +2,11 @@ Class GalaxyMapNormandyLiveBase extends Object
     abstract;
 
 // Live travel (ai-docs/60-live-travel, final design 7.1): what the startup director knows of the live code. The live
-// classes (the route, chart, camera, arrival and views) are compiled into
-// GalaxyMapNormandy_NOR10.pcc, the level LE1CP's Sideloader loads with the Normandy, so nothing of them is loaded at boot.
-// The director finds GalaxyMapNormandyLive there by its path at its first tick, makes one with new and calls it only
-// through this class: neither side compiles against the other's code (the live package carries a copy of this class,
-// which the game resolves to this one, already in memory).
+// classes (the route, chart, camera, arrival, tabs and views) are compiled into GalaxyMapNormandy_Live.pcc, a package
+// that nothing loads by itself. The director loads GalaxyMapNormandyLive from it by name at its first tick, and only when
+// Better Normandy Cockpit is installed (GalaxyMapNormandySettings.CockpitThere): without it there is no live object and
+// no tab. It calls the object only through this class: neither side compiles against the other's code (the live package
+// carries a copy of this class, which the game resolves to this one, already in memory).
 // The director gives the facts of the map before each TickLive (the Map* and Ship* fields below), and reads back what it
 // asks for (OwnsMap, MapPose, ParkedSpot). Every function here is empty or answers "no": the subclass does the work.
 
@@ -72,22 +72,37 @@ var transient bool bPreviewStar;
 // bPadInput: the panel is in gamepad mode (the mouse buttons hide, the pad bar shows). PlanBlock: why plan mode cannot
 // open now, "" when it can (the ship's own system or cluster, settled, no relay trip, no edge being built or
 // crossed, no kept spot being put back, the ship shown, no trip on the map).
-// DrawPointer tests the mode and Zoom Out buttons each frame.
+// SideHover: which of the live code's own buttons the arrow is on, as DrawPointer finds it each frame (-1 none, 0 the
+// bottom row's left one, 1 its right one, 2 the Instant Travel tab, 3 the Live Travel tab).
 var transient BioSFPanel MapPanel;
 var transient BioSFHandler_GalaxyMap MapHandler;
 var transient bool bSinkProven;
 var transient bool bPadInput;
 var transient string PlanBlock;
-var transient bool bPlanButtonHover;
-var transient bool bZoomButtonHover;
-// Only advertise P when the director actually got the binding.
-var transient bool bPlanShortcut;
-// The mouse controls can show on this panel. The shortcut is visible before a mouse move too.
+var transient int SideHover;
+// The mouse controls can show on this panel.
 var transient bool bPointerLive;
-// TakeCommand's answer to whether the command did what the player asked: plan mode opened or closed, a mark set or
-// moved, the course set. FALSE for a refusal (the route still being planned, the travel time shown less than half a
-// second, no route, nothing markable selected: an unscanned planet, a belt, empty space; a trip on the map). The
-// director clicks (ButtonClickSound) only when it is TRUE; a refusal plays nothing.
+// An open or arrival save of the director's is still to be made. It waits for a map that nothing holds, so the plan
+// opens after it.
+var transient bool bSaveDue;
+// The Live Travel tab is lit and its plan opens as soon as the map can take it. Until then the plan's gate is up and a
+// press on the map does nothing: it must not travel at once.
+var transient bool bPlanDue;
+// The place under whose name the plan's own line stands (a planet's code, cc ss 00, cc 00 00; 0 none): the mission lines
+// leave it their first row. Before each draw the director answers where a stack of the relay's ends there
+// (bLineStack, LineX, LineY, LineFrame, LineScale, as GalaxyMapNormandyLinesBase.StackEnd), FALSE for none.
+var transient int LineWorld;
+var transient bool bLineStack;
+var transient float LineX;
+var transient float LineY;
+var transient int LineFrame;
+var transient float LineScale;
+// The last command asked for Enter Orbit at the planet the ship is parked at: the game's own Select does it. The
+// director clears it.
+var transient bool bOrbitWanted;
+// TakeCommand's answer to whether the command did what the player asked: another view, a place picked, the course set.
+// FALSE for a refusal (the route still being planned, no route, nothing to pick: an unscanned planet, a belt, empty
+// space). The director clicks (ButtonClickSound) only when it is TRUE.
 var transient bool bCommandActed;
 // The director's last tick put the map's ship on the trip's pose (its bLiveWatched).
 var transient bool bTripShown;
@@ -155,8 +170,15 @@ public function LeftDock(int Planet)
 {
 }
 
-// A sink command the director does not know (plan mode's 14-16 and 18, design 4.2). TRUE: taken. bCommandActed says
-// whether it also did what the player asked (below).
+// The silent events of our own key rows (GalaxyMapNormandyKeys), as the sink hears them: 1 for each ON_ENTER, 10 for
+// each ON_EXIT.
+public function NoteKey(int N)
+{
+}
+
+// A sink command the director does not know. 14: Y. 15: A or Enter. 16: zoom out. 18: the centre button. 20 to 23: a
+// click on our own button of that index (SideHover). 24: close the map as soon as the camera allows it. TRUE: taken.
+// bCommandActed says whether it also did what the player asked (below).
 public function bool TakeCommand(int Command)
 {
     return FALSE;
@@ -247,7 +269,7 @@ public function PlanTick(float DeltaTime)
 {
 }
 
-// The primary mouse action. The side buttons have their own hit boxes.
+// The primary mouse action. Our own buttons have their own hit boxes.
 public function string EnterLabel()
 {
     return "";
@@ -258,14 +280,14 @@ public function bool PlanButtonRect(int I, out float Left, out float Top, out fl
     return FALSE;
 }
 
-// A short click on the map in Destinations. A click on a button is a separate command.
+// A short click on the map in the Live Travel tab. A click on a button is a separate command.
 public function bool PointAt(Vector Point)
 {
     return FALSE;
 }
 
-// The debug calls of plan mode (D11): Command is a sink command (14 toggle, 15 mark or confirm, 16 back, 18 the Set
-// Course button); World, for 15, marks that world code instead of the cursor's selection (0: the selection).
+// The debug calls of plan mode (D11): Command is 14 to switch the tab, 15 mark or confirm, 16 zoom out, 18 the Set
+// Course button; World, for 15, marks that world code instead of the cursor's selection (0: the selection).
 public function string PlanDebug(int Command, int World)
 {
     return "no live code";
@@ -338,5 +360,10 @@ public function string DockedWhy()
 public function int PacePercent()
 {
     return 0;
+}
+
+defaultproperties
+{
+    SideHover = -1
 }
 

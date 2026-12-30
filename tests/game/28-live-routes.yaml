@@ -1,9 +1,12 @@
 # Developer slot 99 after the normal Noveria departure. The two-jump flight travels. The last check previews a return only.
 # Both supported maps connect Horse Head to Hades Gamma through the Exodus Cluster.
+# Everything here is the map's Live Travel tab, so the file needs Better Normandy Cockpit: without that mod the map has no
+# tabs and the setup stops. The tabs are changed with the player's own inputs: the controller's LB and RB, and the F key.
+# The runner has no Page Up or Page Down key, so the view is changed with the controller's Y (Zoom In) and B (Zoom Out).
 suite: gmn
 id: 28-live-routes
 title: Planned travel across systems and clusters
-say: The map can look ahead without moving the ship. A flight makes the jumps one at a time and runs only the destination's arrival when the player opens the map again.
+say: In the Live Travel tab the map can look ahead without moving the ship. A flight makes the jumps one at a time and runs only the destination's arrival when the player opens the map again.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
 
@@ -13,6 +16,39 @@ vars:
   cluster_event: '${gm}.BioSeqEvt_GalaxyMap_1'
 
 macros:
+  # The tabs show once the opened map has stood still. Their keys are rows of the mod's own in the player's input, added
+  # one update later, and a press before that goes to the game (src/GalaxyMapNormandyKeys.uc).
+  TAB_KEYS_READY:
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {regex: 'keys in:[^;]* F\b'}, timeout: 10, poll: 0.1}
+      say: The two tabs are at the top of the map, and their keys work.
+  # LB and RB each send one event that only the mod listens to (the same file). These send that event the same way.
+  PAD_LB:
+    - live_call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_ON_ENTER]}
+      say: The test presses the controller's LB button.
+  PAD_RB:
+    - live_call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_ON_EXIT]}
+      say: The test presses the controller's RB button.
+  # The tab lights at once. Its plan can wait up to four seconds for the autosave of the opening (Tabs.SaveSeconds).
+  # PlanSeen is the plan as the director last saw it. Until then a press of A is not the plan's.
+  LIVE_TAB_OPEN:
+    - wait_until:
+        all:
+          - {get: {object: '${live}>Tabs', property: Tab}, expect: TB_Live}
+          - {get: {object: '${dir}', property: Gate}, expect: G_Plan}
+          - {call: {object: '${live}', function: PlanState}, expect: {in: [1, 2]}}
+          - {get: {object: '${dir}', property: PlanSeen}, expect: {in: [1, 2]}}
+        timeout: 8
+        poll: 0.1
+      say: The Live Travel tab is lit and the map is ready for a destination.
+  INSTANT_TAB_OPEN:
+    - wait_until:
+        all:
+          - {get: {object: '${live}>Tabs', property: Tab}, expect: TB_Instant}
+          - {call: {object: '${live}', function: PlanState}, expect: 0}
+          - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
+        timeout: 12
+        poll: 0.1
+      say: The Instant Travel tab is lit and the map shows the ship's own system.
   CHART:
     - use: OPEN_MAP
     - use: {macro: SETTLED, with: {level: 3}}
@@ -22,7 +58,7 @@ macros:
     # viewed world. A later one has Pax (80100). Cancel must restore the exact view.
     - assert: {plot: {int: 105}, expect: {in: [80100, 80101, 90700, 90701]}}
       save_as: original_view
-      say: Record the exact place the game is showing before opening Destinations.
+      say: Record the exact place the game is showing before choosing Live Travel.
     - snapshot: {name: system_before, object: '${system_event}', props: [TriggerCount, bEnabled]}
       say: The test records the number of system arrivals.
     - snapshot: {name: cluster_before, object: '${cluster_event}', props: [TriggerCount, bEnabled]}
@@ -31,15 +67,16 @@ macros:
       say: The test records the play count of the relay movie.
     - snapshot: {name: flybys_before, object: '${relay_movie_0}', props: [ActivateCount]}
       say: The test records the play count of the flyby.
-    - use: {macro: PRESS, with: {key: p}}
-    - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4, poll: 0.1}
-      say: P opens course planning.
+    - use: TAB_KEYS_READY
+    - use: {macro: PRESS, with: {key: f}}
+    - use: LIVE_TAB_OPEN
   UP:
-    - use: {macro: PRESS, with: {key: esc}}
+    - use: {macro: PAD, with: {button: B}}
     - use: {macro: SETTLED, with: {level: '${to}'}}
     - live_get: {object: '${dir}', property: Gate, expect: G_Plan}
-      say: Escape went up a level and left planning in control.
-  LOOK:
+      say: B zoomed out one view, and the map stayed in Live Travel.
+  # Puts the ring on a system in cluster view (cluster: false) or on a cluster in galaxy view (cluster: true).
+  RING_ON:
     - live_call: {object: '${live}>Navigation', function: FindPlace, args: ['${place}', '${cluster}', true], expect: {null: false}}
       save_as: place_target
       say: Find the place in the map's own list.
@@ -47,21 +84,35 @@ macros:
       say: Aim the ring at it.
     - wait_until: {get: {object: '${cam}', property: m_pSelectedObject}, expect: '${place_target.return}', timeout: 5}
       say: The game highlights the place.
-    - live_get: {object: '${live}>PlanView', property: '${action}'}
-      save_as: view_action
-      say: Read the name of the zoom action.
-    - wait_until: {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnEnter.backBtn.buttonText.text.text]}, expect: {contains: '${view_action}'}, stable: 0.35, timeout: 4}
-      say: The PC button describes the closer view.
+  # Zooms into that place. Enter and A would set a course to it, so the way in is Zoom In. RING_ON reads this macro's own
+  # place and cluster.
+  LOOK:
+    - use: RING_ON
+    - live_get: {object: '${live}>PlanView', property: ZoomInWord}
+      save_as: zoom_in
+      say: Read the name of the Zoom In button.
+    - wait_until:
+        all:
+          - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnZoomIn._visible]}, expect: true}
+          - {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnZoomIn.backBtn.buttonText.text.text]}, expect: '${zoom_in}'}
+        stable: 0.35
+        timeout: 4
+      say: The left button at the bottom of the map offers a closer view.
     - live_call: {object: '${dir}>Handler', function: HandleButtonRefresh, args: [true]}
       say: Switch to the controller bar.
-    - wait_until: {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text]}, expect: '${view_action}', stable: 0.35, timeout: 4}
-      say: A offers a closer view of this cluster or system.
+    - wait_until:
+        all:
+          - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlY.Text._visible]}, expect: true}
+          - {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlY.Text.TextInput.text]}, expect: '${zoom_in}'}
+        stable: 0.35
+        timeout: 4
+      say: Y offers the same closer view of this cluster or system.
     - live_call: {object: '${dir}>Handler', function: HandleButtonRefresh, args: [false]}
       say: Return to keyboard controls.
-    - use: {macro: PRESS, with: {key: enter}}
+    - use: {macro: PAD, with: {button: Y}}
     - use: {macro: SETTLED, with: {level: '${target_level}'}}
-    - live_get: {object: '${dir}', property: bPlanSelectHeld, expect: false}
-      say: Enter was released during the zoom. The next press is independent.
+    - live_call: {object: '${live}', function: PlanState, expect: {in: [1, 2]}}
+      say: The closer view is open and no course has been set.
   READY:
     - live_call: {object: '${live}>PlanView', function: ActorOfWorld, args: ['${worldcode}'], expect: {null: false}}
       save_as: planet_target
@@ -115,40 +166,67 @@ setup:
   - use: GMN_NO_SAVE
   - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
     say: The Normandy has left Noveria and is free in the Pax system.
-  - live_get: {object: '${dir}', property: LiveLink, expect: LK_Level}
-    say: The flight code is available with the Normandy.
+  - live_call: {object: '${settings}', function: CockpitThere, expect: true}
+    say: Better Normandy Cockpit is installed. Live Travel needs it, so without it this file has nothing to check.
+  - live_get: {object: '${dir}', property: LiveLink, expect: LK_OnDemand}
+    say: The mod has loaded its live travel.
 
 checks:
-  - id: destinations
+  - id: live-travel-tab
     row: LIVE-UI-01
-    title: Y opens Destinations and the ring previews a trip without a second button
-    say: Open the map in manual flight, press Y, move the ring to Veles and check the time and Travel prompt. Move off the planet and return to flight. The Normandy stays put.
+    title: The Live Travel tab opens with one press and the ring picks a planet without a second button
+    say: Open the map, choose Live Travel with RB, move the ring to Veles and check the flight time and Set Course. Move off the planet, go back to Instant Travel with LB, and open Live Travel again with F. The Normandy stays put.
     steps:
-      - snapshot: {name: before_bindings, object: '${pc}>PlayerInput', props: [StaticPCBinds]}
-        say: Remember the game's keyboard and mouse controls before opening the map.
+      - snapshot: {name: before_bindings, object: '${pc}>PlayerInput', props: [StaticPCBinds, StaticConsoleBinds]}
+        say: Remember the game's keyboard, mouse and controller buttons before opening the map.
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
       - use: AUTOSAVE_OPEN_DONE
       - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 5}
-        say: The previous B shortcut is hidden.
-      - live_get: {object: '${live}>PlanView', property: PlanWord}
-        save_as: destination_label
-        say: Read the name of the shortcut in the player's language.
-      - wait_until: {call: {object: '${dir}', function: DestinationsAvailable}, expect: true, timeout: 4}
-        say: The ship is ready for a destination.
-      - screenshot: manual-shortcut
-        say: Check the shortcut beside the normal flight controls.
+        say: On the Instant Travel tab the controller's B is hidden in this view.
+      - use: TAB_KEYS_READY
+      - live_get: {object: '${live}>PlanView', property: InstantWord}
+        save_as: instant_label
+        say: Read the name of the Instant Travel tab in the player's language.
+      - live_get: {object: '${live}>PlanView', property: LiveWord}
+        save_as: live_label
+        say: Read the name of the Live Travel tab in the player's language.
+      - wait_until:
+          all:
+            - {get: {object: '${live}>Tabs', property: Tab}, expect: TB_Instant}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnTabInstant._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnTabInstant.backBtn.buttonText.text.text]}, expect: '${instant_label}'}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnTabLive._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnTabLive.backBtn.buttonText.text.text]}, expect: {contains: '${live_label}'}}
+            - {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnTabLive.backBtn.buttonText.text.text]}, expect: {contains: '[F]'}}
+          stable: 0.35
+          timeout: 5
+          poll: 0.1
+        say: The map opens on Instant Travel. The other tab, Live Travel, names the F key.
+      - screenshot: tabs
+        say: Check the two tabs above the normal flight controls.
       - live_get: {object: '${ship}', property: Location}
         save_as: before_preview
         say: Record the Normandy's position.
-      - use: {macro: PAD, with: {button: Y}}
-      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
-        say: One Y press opens Destinations without closing the map.
+      - use: PAD_RB
+      - use: LIVE_TAB_OPEN
+      - wait_until: {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnTabInstant.backBtn.buttonText.text.text]}, expect: {contains: '[F]'}, stable: 0.35, timeout: 4}
+        say: The map is still open. Now the Instant Travel tab names the F key.
       - use: {macro: RING_AT, with: {dx: 120, dy: -60}}
-      - wait_until: {get: {object: '${live}>PlanView', property: 'Clips[4].State'}, expect: VC_Shown, timeout: 4}
-        say: The map tells the player to choose a destination.
-      - screenshot: choose-destination
-        say: Check the hint and the two separate side buttons.
+      - live_get: {object: '${live}>PlanView', property: ZoomOutWord}
+        save_as: zoom_out_label
+        say: Read the name of the Zoom Out button.
+      - wait_until:
+          all:
+            - {get: {object: '${live}>PlanView', property: MarkWorld}, expect: 0}
+            - {get: {object: '${live}>PlanView', property: 'Clips[0].State'}, expect: {in: [VC_None, VC_Hidden]}}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnZoomOut._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnZoomOut.backBtn.buttonText.text.text]}, expect: '${zoom_out_label}'}
+            - {get: {object: '${live}>PlanView', property: 'Buttons[0].State'}, expect: {in: [PK_None, PK_Hidden, PK_FadingOut]}}
+          timeout: 4
+        say: With nothing under the ring the map shows no flight time. It offers Zoom Out, and no Zoom In, as this is the closest view.
+      - screenshot: nothing-picked
+        say: Check the lit Live Travel tab and the Zoom Out button.
       - live_call: {object: '${live}>PlanView', function: ActorOfWorld, args: [80104], expect: {null: false}}
         save_as: veles_target
         say: Find the planet Veles in this map.
@@ -158,17 +236,22 @@ checks:
           all:
             - {get: {object: '${live}>PlanView', property: MarkWorld}, expect: 80104}
             - {call: {object: '${live}>PlanView', function: CanConfirm}, expect: true}
-            - {get: {object: '${live}>PlanView', property: 'Clips[1].State'}, expect: VC_Shown}
+            - {get: {object: '${live}>PlanView', property: 'Clips[0].State'}, expect: VC_Shown}
+            - {get: {object: '${live}>PlanView', property: 'Clips[0].Text'}, expect: {regex: '\d'}}
           timeout: 30
           poll: 0.1
-        say: The estimate appears by itself and the route is ready.
+        say: The flight time appears by itself and the route is ready.
       - live_get: {object: '${live}>PlanView', property: CourseWord}
-        save_as: travel_label
-        say: Read Travel in the player's language.
-      - live_call: {object: '${panel}', function: GetVariableString, args: [_root.gmnEnter.backBtn.buttonText.text.text], expect: {contains: '${travel_label}'}}
-        say: The middle button offers the same action on the keyboard.
-      - screenshot: travel
-        say: Check that the time and Travel button are readable together.
+        save_as: course_label
+        say: Read Set Course in the player's language.
+      - wait_until:
+          all:
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnEnter._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnEnter.backBtn.buttonText.text.text]}, expect: {contains: '${course_label}'}}
+          timeout: 4
+        say: The middle button offers Set Course on the keyboard and the mouse.
+      - screenshot: set-course
+        say: Check that the flight time and the Set Course button are readable together.
       - assert: {distance: {a: '${ship}', b: '${before_preview}', axis: xy}, expect: {max: 0.5}}
         say: The Normandy never moved with the ring.
       - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
@@ -180,59 +263,76 @@ checks:
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnEnter._visible]}, expect: false}
             - {call: {object: '${live}', function: EnterLabel}, expect: ''}
           timeout: 5
-        say: Moving into empty space withdraws Travel.
+        say: Moving into empty space withdraws Set Course.
       - use: {macro: PAD, with: {button: A}}
       - assert_plot: {int: {769: 0}}
         say: A cannot launch the old route.
-      - use: {macro: PAD, with: {button: Y}}
+      - use: PAD_LB
+      - use: INSTANT_TAB_OPEN
       - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 6}
-        say: Fly Manually restores the shortcut.
-      - use: {macro: PAD, with: {button: Y}}
-      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 5}
-        say: The same button opens a new preview.
+        say: LB brings back Instant Travel and its controls.
+      - assert: {distance: {a: '${ship}', b: '${before_preview}', axis: xy}, expect: {max: 0.5}}
+        say: Changing tabs did not move the Normandy.
+      - use: {macro: PRESS, with: {key: f}}
+      - use: LIVE_TAB_OPEN
       - use: CLOSE_MAP
       - compare: {snapshot: before_bindings}
-        say: Closing from Destinations restores every keyboard and mouse binding.
+        say: Closing the map from Live Travel gives the game back every key, mouse button and controller button.
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP
 
   - id: controller-shortcut
     row: LIVE-UI-02
-    title: The controller bar follows Y and a held A cannot launch the next preview
-    say: On a fresh map, show the game's controller bar and send controller events. Moving the ring with A held cannot turn that old press into a new trip.
+    title: The controller bar follows the tabs and a held A cannot launch the next preview
+    say: On a fresh map, show the game's controller bar and send controller events. LB and RB stand beside the tabs. Moving the ring with A held cannot turn that old press into a new trip. B zooms out and never closes the map.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
       - use: AUTOSAVE_OPEN_DONE
+      - use: TAB_KEYS_READY
       # Test only this panel. The next opening gets a new movie.
       - live_call: {object: '${dir}>Handler', function: HandleButtonRefresh, args: [true]}
         say: Ask the game to show the controller bar for this opening.
       - wait_until:
           all:
+            - {get: {object: '${live}>Tabs', property: Tab}, expect: TB_Instant}
             - {get: {object: '${dir}', property: PadB}, expect: PB_Hidden}
             - {get: {object: '${live}', property: bPadInput}, expect: true}
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlB._visible]}, expect: false}
-            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlY.Text._visible]}, expect: true}
-            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnPlan._visible]}, expect: false}
+            - {get: {object: '${live}>PlanView', property: 'Pads[0].bTaken'}, expect: false}
+            - {get: {object: '${live}>PlanView', property: 'Pads[1].bTaken'}, expect: false}
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnEnter._visible]}, expect: false}
           timeout: 5
-        say: Only Y has the shortcut in manual flight.
-      - live_get: {object: '${live}>PlanView', property: PlanWord}
+        say: The map opened on Instant Travel again. The controller bar there is the game's own, without B.
+      - wait_until:
+          all:
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnTabLB._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnTabRB._visible]}, expect: true}
+          stable: 0.3
+          timeout: 4
+        say: The pictures of LB and RB stand beside the two tabs.
+      - live_get: {object: '${live}>PlanView', property: LiveWord}
         save_as: pad_label
-        say: Read Destinations in the current language.
-      - wait_until: {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlY.Text.TextInput.text]}, expect: '${pad_label}', stable: 0.3, timeout: 4}
-        say: The Y label matches the action.
-      - screenshot: pad-manual
-        say: Check the prompt for Destinations beside the normal orbit action.
-      - use: {macro: PAD, with: {button: Y}}
-      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_Plan, timeout: 4}
-        say: The map waits for a destination.
+        say: Read the name of the Live Travel tab in the player's language.
+      - wait_until: {call: {object: '${panel}', function: GetVariableString, args: [_root.gmnTabLive.backBtn.buttonText.text.text]}, expect: '${pad_label}', stable: 0.3, timeout: 4}
+        say: With a controller the tab shows only its name and no key of the keyboard.
+      - screenshot: pad-tabs
+        say: Check the tabs with LB and RB above the normal controller bar.
+      - use: PAD_RB
+      - use: LIVE_TAB_OPEN
       - use: {macro: RING_AT, with: {dx: 120, dy: -60}}
-      - wait_until: {get: {object: '${live}>PlanView', property: 'Clips[4].State'}, expect: VC_Shown, timeout: 4}
-        say: An instruction appears for the ring.
-      - screenshot: pad-choose
-        say: Check the instruction and controls in controller mode.
+      - wait_until:
+          all:
+            - {get: {object: '${live}>PlanView', property: MarkWorld}, expect: 0}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible]}, expect: false}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlY.Text._visible]}, expect: false}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlB._visible]}, expect: true}
+          stable: 0.4
+          timeout: 5
+        say: With nothing under the ring, A and Y offer nothing. B is back on the bar, as it zooms out here.
+      - screenshot: pad-nothing-picked
+        say: Check the controller bar in Live Travel before a destination is chosen.
       - live_call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_BUTTON_A]}
         say: Begin holding A while nothing is selected.
       - live_get: {object: '${dir}', property: bPlanSelectHeld, expect: true}
@@ -245,20 +345,20 @@ checks:
       - wait_until: {call: {object: '${live}>PlanView', function: CanConfirm}, expect: true, timeout: 30}
         say: The route is ready.
       - live_get: {object: '${live}>PlanView', property: CourseWord}
-        save_as: pad_travel
-        say: Read the name of the Travel action.
-      - live_call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text], expect: '${pad_travel}'}
-        say: A now says Travel.
+        save_as: pad_course
+        say: Read Set Course in the player's language.
       - wait_until:
           all:
-            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlY.Text._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text]}, expect: '${pad_course}'}
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible]}, expect: true}
-            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnZoom._visible]}, expect: false}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlB._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnZoomOut._visible]}, expect: false}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.gmnEnter._visible]}, expect: false}
           stable: 0.4
           timeout: 4
-        say: Fly Manually and Travel stay visible together, with no mouse button over the bar.
-      - screenshot: pad-travel
-        say: Inspect the time and Travel prompt together.
+        say: A now says Set Course. It stays on the bar together with B, with no mouse button over the bar.
+      - screenshot: pad-set-course
+        say: Inspect the flight time and Set Course together.
       - use: {macro: PAD, with: {button: A}}
       - live_get: {object: '${dir}', property: bPlanSelectHeld, expect: false}
         say: The repeated press was followed by a release.
@@ -270,14 +370,27 @@ checks:
       - use: {macro: SETTLED, with: {level: 1}}
       - live_call: {object: '${dir}>Handler', function: HandleButtonRefresh, args: [true]}
         say: Show the controller bar again after the game's zoom.
-      - wait_until: {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlX.Text._visible]}, expect: true, timeout: 5}
-        say: The galaxy map offers Exit too.
+      - wait_until:
+          all:
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlX.Text._visible]}, expect: true}
+            - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlB._visible]}, expect: false}
+          timeout: 5
+        say: The galaxy map offers Exit too, and no B, as there is nothing further out.
       - screenshot: pad-galaxy
-        say: Check the galaxy view with the route still marked.
+        say: Check the tabs and the controller bar in the galaxy view.
       - use: {macro: PAD, with: {button: B}}
+      - wait_until:
+          all:
+            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 1}
+            - {get: {object: '${dir}', property: Gate}, expect: G_Plan}
+          stable: 0.5
+          timeout: 4
+        say: B does nothing in the galaxy view. The map stays open in Live Travel.
+      - use: PAD_LB
+      - use: INSTANT_TAB_OPEN
       - use: {macro: SETTLED, with: {level: 3}}
       - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 6}
-        say: Cancel returns to the ship and manual controls.
+        say: LB returns to the ship and to Instant Travel.
       - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
         say: Looking around did not start a trip.
       - use: CLOSE_MAP
@@ -288,11 +401,27 @@ checks:
   - id: plan-then-cancel
     row: LIVE-ROUTE-01
     title: Look at Xawin without leaving Pax
-    say: P and Escape let you explore the cluster. Planning the route to Xawin shows one faster-than-light leg and does not trigger a transmission.
+    say: In Live Travel you zoom out and look into another system of the cluster. Choosing Xawin there shows its flight time, with one leg flown faster than light, and does not trigger a transmission. From the galaxy view only the place under the ring can be chosen. Going back to Instant Travel brings the camera home, and the ship has never moved.
     steps:
       - use: CHART
       - use: {macro: UP, with: {to: 2}}
-      - use: {macro: LOOK, with: {place: 80200, target_level: 3, cluster: false, action: SystemWord}}
+      - use: {macro: RING_ON, with: {place: 80200, cluster: false}}
+      - wait_until:
+          all:
+            - {get: {object: '${live}>PlanView', property: MarkWorld}, expect: 80200}
+            - {call: {object: '${live}>PlanView', function: CanConfirm}, expect: true}
+            - {get: {object: '${live}>PlanView', property: 'Clips[0].State'}, expect: VC_Shown}
+          timeout: 40
+          poll: 0.2
+        say: A whole star system can be chosen from the cluster view. The flight time shows under its name.
+      - live_get: {object: '${live}>PlanView', property: CourseWord}
+        save_as: course_word
+        say: Read Set Course in the player's language.
+      - live_call: {object: '${live}', function: EnterLabel, expect: {contains: '${course_word}'}}
+        say: Set Course is offered at this view too.
+      - screenshot: cluster-pick
+        say: Check the flight time, Set Course and the two zoom buttons in the cluster view.
+      - use: {macro: LOOK, with: {place: 80200, target_level: 3, cluster: false}}
       - use: {macro: READY, with: {worldcode: 80201}}
       - wait_until:
           get: {object: '${live}>PlanView', property: DotsDrawn}
@@ -312,29 +441,42 @@ checks:
       - use: STILL_HERE
       - use: {macro: UP, with: {to: 2}}
       - use: {macro: UP, with: {to: 1}}
-      - live_get: {object: '${dir}', property: bPlanKeyTaken, expect: true}
-        say: P is still available at galaxy level.
-      - wait_until: {call: {object: '${live}>PlanView', function: CanConfirm}, expect: true, timeout: 5, poll: 0.1}
-        say: The course is still marked here.
-      - live_get: {object: '${live}>PlanView', property: CourseWord}
-        save_as: travel_word
-        say: Read the departure label.
-      - live_call: {object: '${live}>PlanView', function: PrimaryLabel, expect: {ne: '${travel_word}'}}
-        say: A at galaxy level cannot start the route under review.
+      - use: {macro: RING_ON, with: {place: 80000, cluster: true}}
+      - live_get: {object: '${live}>PlanView', property: HereWord}
+        save_as: here_word
+        say: Read You are here in the player's language.
+      - wait_until:
+          all:
+            - {get: {object: '${live}>PlanView', property: FocusNotice}, expect: '${here_word}'}
+            - {get: {object: '${live}>PlanView', property: 'Clips[0].State'}, expect: VC_Shown}
+            - {get: {object: '${live}>PlanView', property: 'Clips[0].Text'}, expect: '${here_word}'}
+            - {get: {object: '${live}>PlanView', property: MarkWorld}, expect: 0}
+            - {call: {object: '${live}>PlanView', function: PrimaryLabel}, expect: ''}
+          timeout: 5
+          poll: 0.1
+        say: The ring is on the ship's own cluster. The map says You are here and offers no course.
+      - use: {macro: PAD, with: {button: A}}
+      - use: STILL_HERE
+      - use: {macro: RING_ON, with: {place: 90000, cluster: true}}
+      - wait_until:
+          all:
+            - {get: {object: '${live}>PlanView', property: MarkWorld}, expect: {min: 90100, max: 90900}}
+            - {call: {object: '${live}>PlanView', function: CanConfirm}, expect: true}
+            - {call: {object: '${live}>PlanView', function: PrimaryLabel}, expect: '${course_word}'}
+          timeout: 40
+          poll: 0.2
+        say: Another cluster can be chosen here. The course goes to its mass relay.
+      - live_get: {object: '${live}>Plan', property: JumpCount, expect: 2}
+        say: That course takes two relay jumps.
       - live_call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlX.Text._visible], expect: true}
         say: Exit is available at galaxy level too.
       - screenshot: review-links
         say: Check the chosen route at galaxy level.
       - use: STILL_HERE
-      - use: {macro: PRESS, with: {key: p}}
-      - wait_until:
-          all:
-            - {call: {object: '${live}', function: PlanState}, expect: 0}
-            - {get: {object: '${cam}', property: m_nCurrentState}, expect: 3}
-            - {plot: {int: 105}, expect: '${original_view}'}
-          timeout: 12
-          poll: 0.1
-        say: P cancels the mark and returns the camera to Pax.
+      - use: {macro: PRESS, with: {key: f}}
+      - use: INSTANT_TAB_OPEN
+      - wait_until: {plot: {int: 105}, expect: '${original_view}', timeout: 5, poll: 0.1}
+        say: F went back to Instant Travel. The choice is gone and the camera is back over Pax.
       - use: STILL_HERE
       - use: CLOSE_MAP
       - use: GMN_CLEAN
@@ -343,8 +485,8 @@ checks:
 
   - id: beside-a-relay
     row: LIVE-ROUTE-02
-    title: The mass relay itself can be marked
-    say: In planning mode the relay takes a mark. It never requests a movie or starts a jump by itself.
+    title: The mass relay itself can be the destination
+    say: In Live Travel you can pick the mass relay itself. That never plays a movie or starts a jump by itself. Esc then closes the map, and the ship has not moved.
     steps:
       - use: CHART
       - wait_until: {get: {object: '${relay}', property: View}, expect: RV_System, timeout: 8}
@@ -353,27 +495,37 @@ checks:
         save_as: place
         say: The test reads the point that the map drew.
       - teleport: {object: '${ring}', near: '${place}'}
-        say: The planning cursor moves onto the relay.
+        say: The ring moves onto the relay.
       - wait_until: {get: {object: '${dir}', property: bRelayHovered}, expect: true, timeout: 5}
         say: The map highlights the relay.
       - wait_until: {get: {object: '${live}>PlanView', property: bMarkRelay}, expect: true, timeout: 5}
-        say: The relay is the mark.
+        say: The relay is the chosen destination.
       - wait_until: {call: {object: '${live}', function: PlannerState}, expect: 2, timeout: 5}
         say: A course to the relay is ready.
       - live_call: {object: '${dir}>Handler', function: HandleButtonRefresh, args: [true]}
         say: Show the controller bar with the ring over the relay.
       - live_get: {object: '${live}>PlanView', property: CourseWord}
         save_as: relay_action
-        say: Read the name of the Travel action.
+        say: Read Set Course in the player's language.
       - wait_until:
           all:
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible]}, expect: true}
             - {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text]}, expect: '${relay_action}'}
           stable: 0.5
           timeout: 5
-        say: The relay offers Travel on A even though the game has no normal planet selected.
+        say: The relay offers Set Course on A even though the game has no normal planet selected.
       - use: STILL_HERE
-      - use: {macro: PRESS, with: {key: p}}
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: Esc closes the map straight from Live Travel.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:close', errors: false, regex: 'Back \(BS_Other\) at G_Plan: the map closed', expect: 1}
+        say: The mod closed the map because of Esc, once.
+      - assert_plot: {int: {13: 80100, 45: 80100, 769: 0}}
+        say: The ship is still in Pax with no trip running.
       - use: CLOSE_MAP
       - use: GMN_CLEAN
     cleanup:
@@ -387,8 +539,8 @@ checks:
       - use: CHART
       - use: {macro: UP, with: {to: 2}}
       - use: {macro: UP, with: {to: 1}}
-      - use: {macro: LOOK, with: {place: 90000, target_level: 2, cluster: true, action: ClusterWord}}
-      - use: {macro: LOOK, with: {place: 90700, target_level: 3, cluster: false, action: SystemWord}}
+      - use: {macro: LOOK, with: {place: 90000, target_level: 2, cluster: true}}
+      - use: {macro: LOOK, with: {place: 90700, target_level: 3, cluster: false}}
       - use: {macro: READY, with: {worldcode: 90701}}
       - live_get: {object: '${live}>Plan', property: JumpCount, expect: 2}
         say: The two relay links are present in the plan.
@@ -405,10 +557,18 @@ checks:
       - screenshot: trebin-ready
         say: The time and two jumps are visible before departure.
       - live_get: {object: '${dir}', property: bPlanSelectHeld, expect: false}
-        say: No old press can block the Travel button.
+        say: No old press can block Set Course.
       - use: {macro: PAD, with: {button: A}}
       - wait_until: {call: {object: '${live}', function: IsBusy}, expect: true, timeout: 5}
         say: A single press of A sets off for Trebin.
+      - wait_until:
+          all:
+            - {get: {object: '${live}>Tabs', property: Tab}, expect: TB_Live}
+            - {get: {object: '${live}>PlanView', property: 'Clips[1].State'}, expect: VC_Shown}
+            - {get: {object: '${live}>PlanView', property: 'Clips[1].Text'}, expect: {regex: '\d'}}
+          timeout: 40
+          poll: 0.25
+        say: The Live Travel tab stays lit. A box under the tabs shows the destination and the time left.
       # The long forks point along local -X. The map model's yaw is -12800.
       # A half turn more is 19968. Check the actual release frame. Polling
       # across four requests can miss the entire burst on a slow machine.
@@ -500,28 +660,28 @@ checks:
   - id: plan-return-to-pax
     row: LIVE-ROUTE-04
     title: The approach to the Pax star takes a wide turn
-    say: Plan a return course to the star from Trebin. The first direction points the ship into a tight turn. The planner tries a different way out of the relay.
+    say: Plan a return course from Trebin to Pax, chosen as a whole system in the cluster view. The course ends at its star. The first direction points the ship into a tight turn. The planner tries a different way out of the relay.
     steps:
       - use: CHART
       - live_call: {object: '${dir}', function: LiveDebugPace, args: [100], expect: {contains: 'pace 100 %'}}
         say: This check uses normal speed, in memory only.
       - use: {macro: UP, with: {to: 2}}
       - use: {macro: UP, with: {to: 1}}
-      - use: {macro: LOOK, with: {place: 80000, target_level: 2, cluster: true, action: ClusterWord}}
-      - use: {macro: LOOK, with: {place: 80100, target_level: 3, cluster: false, action: SystemWord}}
-      - teleport: {object: '${ring}', near: '${centre}'}
-        say: The cursor moves to the Pax star.
-      - wait_until: {get: {object: '${live}', property: bPreviewStar}, expect: true, timeout: 5}
-        say: The map recognises the star.
+      - use: {macro: LOOK, with: {place: 80000, target_level: 2, cluster: true}}
+      # In system view the ring no longer picks the star. The course into the system is this one, picked one view up.
+      - use: {macro: RING_ON, with: {place: 80100, cluster: false}}
+      - wait_until: {get: {object: '${live}>PlanView', property: MarkWorld}, expect: 80100, timeout: 5}
+        say: Pax itself is the chosen destination.
       - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 35, poll: 0.25}
-        say: The route is ready to preview.
+        say: The route is ready, and Set Course is offered.
       - live_get: {object: '${live}>Plan', property: EntryTrial, expect: {min: 2, max: 3}}
         say: The planner compared arrival directions.
       - live_get: {object: '${live}>Plan>Approach', property: BestMinRadius, expect: {min: 15}}
         say: The turn has enough room.
       - live_get: {object: '${live}>Plan>Approach', property: PlanTime, expect: {min: 10, max: 70}}
         say: The final approach takes at most 70 seconds.
-      - use: {macro: PRESS, with: {key: p}}
+      - use: {macro: PRESS, with: {key: f}}
+      - use: INSTANT_TAB_OPEN
       - use: {macro: SETTLED, with: {level: 3}}
       - wait_until: {plot: {int: 105}, expect: '${original_view}', timeout: 10, poll: 0.1}
         say: The camera returned to Antaeus.

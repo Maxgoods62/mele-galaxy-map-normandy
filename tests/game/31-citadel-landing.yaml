@@ -1,8 +1,10 @@
 # A trip to the Citadel lands there by itself, in the "citadel-landing" game start: 30-citadel-dock leaves the Normandy
-# undocked over Widow (plot ints 13 and 45 = 10100, the map closed, a spot kept beside the Citadel), then this file.
+# undocked over Widow (plot ints 13 and 45 = 10100, the map closed, a spot kept beside the Citadel), then this file. The
+# trips are live travel's, so it needs Better Normandy Cockpit: without that mod the setup stops.
 # Use cases: LIVE-LAND-01 (a trip to Widow's own relay never lands), LIVE-LAND-02 (a landing that is due waits for a
-# calm second and a new course ends it for good), LIVE-LAND-03 (the landing with the map closed: black screen, int 13,
-# the Citadel's level, the docking scene), LIVE-LAND-04 (docked again afterwards), ROBUST-01.
+# calm second, the Live Travel tab plans nothing meanwhile, and a new course ends the landing for good), LIVE-LAND-03
+# (the landing with the map closed: black screen, int 13, the Citadel's level, the docking scene), LIVE-LAND-04 (docked
+# again afterwards), ROBUST-01.
 #
 # The landing loads BIOA_STA00 a second time in the same game, as the Land button does after an undock. A Land crashed
 # once about 6 s after such a load (docs/how-it-works.md), so this file lands once, last, in a game start of its own.
@@ -15,12 +17,14 @@
 # at the same path: the test turns the old one off before the landing, so the event reads on again only once the new
 # level is there.
 #
-# Names this file reads (src/GalaxyMapNormandyLanding.uc): Landing on the live object, its Stage (LND_), CalmSeconds,
-# Promised() and Forbidden().
+# Names this file reads (src/GalaxyMapNormandyLanding.uc, GalaxyMapNormandyTabs.uc, GalaxyMapNormandyPlanView.uc):
+# Landing on the live object, its Stage (LND_), CalmSeconds, Promised() and Forbidden(); Tabs, its bReady (the tabs are
+# on this opening's map); PlanView, its bMarkRelay and CanConfirm(); and in LiveDebugStatus's answer the tab
+# ("tab TB_Live"), the plan's state ("plan PL_Marked") and "plan mode can open".
 suite: gmn
 id: 31-citadel-landing
 title: A trip to the Citadel lands by itself
-say: You plan a trip to the Citadel and let the Normandy fly it. When it arrives, the ship docks by itself, with the game's own docking scene. A trip to the mass relay next to the Citadel does not dock, and a new course keeps the ship out of the dock.
+say: You plan a trip to the Citadel and let the Normandy fly it. When it arrives, the ship docks by itself, with the game's own docking scene. A trip to the mass relay next to the Citadel does not dock, and a new course set before the docking keeps the ship out of the dock.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
 
@@ -28,6 +32,7 @@ vars:
   live: '${dir}>Live'
   landing: '${dir}>Live>Landing'
   plan_view: '${dir}>Live>PlanView'
+  tabs: '${dir}>Live>Tabs'
   citadel: 10101
   # The game's autosave after a docking scene, in the Citadel's level.
   dock_autosave: BIOA_STA00.TheWorld.PersistentLevel.Main_Sequence.SequenceReference_4.Sequence_375.SequenceReference_1.Sequence_393.SeqEvent_RemoteEvent_0
@@ -36,27 +41,45 @@ vars:
   docking_over: PlanetDockingCutscene.BioSeqAct_BlackScreen_3
 
 macros:
-  # Opens the map over Widow and waits until a course can be planned.
-  WIDOW_MAP:
+  # Opens the map over Widow, on the Instant Travel tab, and waits until its two tabs are there.
+  WIDOW_OPEN:
     - use: OPEN_MAP
     - use: {macro: SETTLED, with: {level: 3}}
     - live_call: {object: '${dir}', function: LiveDebugPace, args: [200], expect: {contains: 'pace 200 %'}}
       say: The test sets the next trip's pace to twice the normal one, in memory only, so the trip takes less time.
-    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 10, poll: 0.1}
-      say: Plan mode can open here.
-    - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-      say: The test opens plan mode, as the controller shortcut does.
+    - wait_until:
+        all:
+          - {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}}
+          - {get: {object: '${tabs}', property: bReady}, expect: true}
+        timeout: 10
+        poll: 0.1
+      say: The two tabs are on the map, and a trip can be planned from here.
+    - live_call: {object: '${dir}', function: LiveDebugStatus, expect: {contains: 'tab TB_Instant '}}
+      say: The map opened on the Instant Travel tab.
 
-  # From the open map: sets a course to Widow's mass relay. Sets mark course.
+  # Opens the map over Widow and chooses the Live Travel tab. Its plan opens by itself after the opening's autosave,
+  # four seconds after the opening at most (Tabs.SaveSeconds).
+  WIDOW_MAP:
+    - use: WIDOW_OPEN
+    - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'tab TB_Live '}}
+      say: The test chooses the Live Travel tab, as the controller's RB or a click on it does.
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {regex: 'tab TB_Live .*plan PL_(Browsing|Marked) '}, timeout: 8, poll: 0.1}
+      say: You can plan a trip now.
+
+  # With the map closed: opens it and sets a course to Widow's mass relay. Sets mark course.
   COURSE_RELAY:
     - use: WIDOW_MAP
+    - use: PICK_RELAY
+
+  # With the plan open over Widow: sets a course to its mass relay. Sets mark course.
+  PICK_RELAY:
     - wait_until: {get: {object: '${relay}', property: View}, expect: RV_System, timeout: 8, poll: 0.1}
       say: The mass relay is drawn over Widow.
     - live_get: {object: '${relay}', property: RelaySpot}
       save_as: widow_relay
       say: The test reads where the mod draws the relay.
     - teleport: {object: '${ring}', near: '${widow_relay}'}
-      say: The planning cursor moves onto the relay.
+      say: The cursor moves onto the relay.
     - wait_until:
         all:
           - {get: {object: '${plan_view}', property: bMarkRelay}, expect: true}
@@ -69,11 +92,11 @@ macros:
     - use: {macro: PAD, with: {button: A}}
     - use: UNDER_WAY
 
-  # From the open map: sets a course to the Citadel. Sets mark course.
+  # With the map closed: opens it and sets a course to the Citadel. Sets mark course.
   COURSE_CITADEL:
     - use: WIDOW_MAP
     - live_call: {object: '${dir}', function: LiveDebugMark, args: ['${citadel}'], expect: {contains: 'plan PL_Marked'}}
-      say: The test marks the Citadel as the destination, as the controller's A on it does.
+      say: The test picks the Citadel, as moving the cursor onto it does.
     - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 30, poll: 0.5}
       say: The route to the Citadel is ready.
     - mark: course
@@ -98,8 +121,10 @@ setup:
     say: The Normandy is out of the dock over Widow, with no planned trip.
   - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
     say: The galaxy map is closed.
-  - live_get: {object: '${dir}', property: LiveLink, expect: LK_Level}
-    say: The mod found the code for planned trips in the Normandy's level.
+  - live_call: {object: '${settings}', function: CockpitThere, expect: true}
+    say: Better Normandy Cockpit is installed. Live travel needs it, so without it this file has nothing to check.
+  - live_get: {object: '${dir}', property: LiveLink, expect: LK_OnDemand}
+    say: The mod has loaded its live travel.
   - live_get: {object: '${landing}', property: Stage, expect: LND_Off}
     say: No landing is due.
   - live_call: {object: '${landing}', function: Forbidden, expect: ''}
@@ -128,11 +153,13 @@ checks:
     cleanup:
       - use: CLOSE_MAP
 
-  # A calm time that never comes (CalmSeconds) keeps the landing due for as long as the check needs it.
+  # A calm time that never comes (CalmSeconds) keeps the landing due for as long as the check needs it; in play it is a
+  # second. The Live Travel tab lights up meanwhile but opens no plan (Tabs.Passing), so the test opens the plan itself:
+  # LiveDebugMark does not ask the tab. A course set with a landing due ends the landing first (SetCourse).
   - id: new-course-ends-the-landing
     row: LIVE-LAND-02
-    title: A landing that is due does not block the map, and a new course ends it
-    say: The Normandy arrives at the Citadel, and the test holds the docking back. The map still opens and works. You set a course back to the relay, and the ship flies there and stays out of the dock.
+    title: While a landing is due the map opens but plans no trip, and a new course ends the landing
+    say: The Normandy arrives at the Citadel, and the test holds the docking back. The map still opens, and the Live Travel tab waits for the docking. The test then sets a course back to the relay all the same, and the ship flies there and stays out of the dock.
     steps:
       - live_set: {object: '${landing}', property: CalmSeconds, value: 600}
         say: The test makes the landing wait for ten quiet minutes, in memory only, so it stays due.
@@ -151,7 +178,18 @@ checks:
         say: A landing that only waits does not count as a trip, so the game may still save.
       - live_get: {object: '${live}', property: bArrivalBusy, expect: false}
         say: The map's own automatic steps are not held back either.
-      - use: COURSE_RELAY
+      - use: WIDOW_OPEN
+      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'tab TB_Live '}}
+        say: The test chooses the Live Travel tab.
+      - sleep: 5
+        say: The test waits five seconds, longer than the tab waits for an autosave.
+      - live_call: {object: '${dir}', function: LiveDebugStatus, expect: {regex: 'tab TB_Live .*plan PL_Off '}}
+        say: The tab is lit, but it plans no trip yet, since the ship is about to dock.
+      - live_get: {object: '${landing}', property: Stage, expect: LND_Due}
+        say: The landing is still due.
+      - live_call: {object: '${dir}', function: LiveDebugMark, args: ['${citadel}'], expect: {regex: 'plan PL_(Browsing|Marked) '}}
+        say: The test opens the plan itself, which the map does not offer at this moment.
+      - use: PICK_RELAY
       - assert_log:
           since: 'mark:course'
           errors: false

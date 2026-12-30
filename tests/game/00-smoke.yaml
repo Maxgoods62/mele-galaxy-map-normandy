@@ -1,7 +1,7 @@
 # A short first round in the game e2e.py started into developer save 99 (the Normandy docked at Noveria). If this file
 # fails, the later ones would fail for the same reason: look here first.
-# Use cases: VER-02, OPEN-01 (short), SMOKE-LINKS (the three helpers the mod finds in the Normandy's level), CLOSE-02 at
-# the docked planet view, ROBUST-01.
+# Use cases: VER-02, OPEN-01 (short), SMOKE-LINKS (the two helpers the mod finds in the Normandy's level, and live
+# travel, which it loads only with Better Normandy Cockpit), CLOSE-02 at the docked planet view, ROBUST-01.
 suite: gmn
 id: 00-smoke
 title: The mod is there, and the galaxy map opens and closes at the Noveria dock
@@ -67,14 +67,17 @@ checks:
     cleanup:
       - use: CLOSE_MAP
 
-  # The director finds three helper classes in its own level, GalaxyMapNormandy_NOR10.pcc, at its first tick: the
-  # mission lines (MissionLink), the mass relay (RelayLink) and live travel (LiveLink). Each one missing is a failure
-  # line (gmn_failed); this check also reads the three states and the relay object, so a build that left one out fails
-  # here first. The relay object is made at the first tick of an open map (MapTick).
+  # The director finds two helper classes in its own level, GalaxyMapNormandy_NOR10.pcc, at its first tick: the mission
+  # lines (MissionLink) and the mass relay (RelayLink). Live travel (LiveLink) has a package of its own,
+  # GalaxyMapNormandy_Live.pcc: the first tick loads it when Better Normandy Cockpit is installed (CockpitThere), and
+  # without that mod there is no live object at all (LK_NoCockpit). A class that is not found (ML_Missing, RL_Missing,
+  # LK_Missing) is a failure line (gmn_failed); this check also reads the three states, the relay object and the live
+  # object, so a build that left one out fails here first. The relay object is made at the first tick of an open map
+  # (MapTick).
   - id: helpers-found
     row: SMOKE-LINKS
-    title: The mod finds its mission lines, its mass relay and its live travel in the Normandy's level
-    say: You open the galaxy map at the Noveria dock. The mod has found the three parts it loads with the Normandy (the mission boxes, the mass relay and the planned trips) and made the mass relay for the map.
+    title: The mod finds its mission lines and its mass relay in the Normandy's level, and loads live travel only with Better Normandy Cockpit
+    say: You open the galaxy map at the Noveria dock. The mod has found the two parts it loads with the Normandy, the mission boxes and the mass relay, and made the mass relay for the map. It has loaded its live travel only if Better Normandy Cockpit is installed.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 4}}
@@ -82,8 +85,17 @@ checks:
         say: The mod found the mission boxes' code in the Normandy's level.
       - live_get: {object: '${dir}', property: RelayLink, expect: RL_Level}
         say: The mod found the mass relay's code in the Normandy's level.
-      - live_get: {object: '${dir}', property: LiveLink, expect: LK_Level}
-        say: The mod found the code for planned trips in the Normandy's level.
+      - assert:
+          any:
+            - all:
+                - {call: {object: '${settings}', function: CockpitThere}, expect: true}
+                - {get: {object: '${dir}', property: LiveLink}, expect: LK_OnDemand}
+                - {get: {object: '${dir}', property: Live}, expect: {regex: '\.GalaxyMapNormandyLive_\d+$'}}
+            - all:
+                - {call: {object: '${settings}', function: CockpitThere}, expect: false}
+                - {get: {object: '${dir}', property: LiveLink}, expect: LK_NoCockpit}
+                - {get: {object: '${dir}', property: Live}, expect: {null: true}}
+        say: With Better Normandy Cockpit installed the mod has loaded its live travel, and without it the mod has loaded none of it.
       - live_get: {object: '${dir}', property: Relay, expect: {regex: '\.GalaxyMapNormandyRelay_\d+$'}}
         say: The mod made its mass relay from that code, not the small stand-in it keeps loaded all the time.
       - use: GMN_CLEAN

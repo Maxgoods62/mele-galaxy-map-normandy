@@ -34,6 +34,14 @@ var int TripPaceId;
 var array<int> PaceSteps;
 var int TripPaceDefault;
 
+// Better Normandy Cockpit is installed, in a version that shows live travel's flights: its director's class has this
+// empty function. The class loads at boot, so the answer is the same all session. Without it the mod offers nothing of
+// live travel, neither on the map nor on the settings page.
+public static function bool CockpitThere()
+{
+    return FindObject("BetterNormandyCockpit.BetterNormandyCockpitDirector.LiveTravelV1", Class'Function') != None;
+}
+
 public static function BioGamerProfile GetProfile()
 {
     local BioWorldInfo WI;

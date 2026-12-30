@@ -4,18 +4,15 @@ Galaxy Map Normandy is a mod for Mass Effect 1 in the Legendary Edition (LE1). O
 takes the place of the orange cursor ring, as in Mass Effect 2 and 3. It shows at cluster and system level. The ship
 follows the cursor and turns toward where it flies. Its engines glow and trail blue light as in Mass Effect 2, and its
 sound is made from the Mass Effect 3 travel sound. The mouse works as in Mass Effect 2, with its Enter Orbit button.
-The stick steers the ship. The mass relays work as in Mass Effect 2 and 3. Small blue boxes under
-the names on the map can list the missions waiting there, in the journal's own words, once you turn them on in the
-settings ([docs/using.md](docs/using.md#mission-lines)). The game autosaves when the map opens, when the ship reaches
-another system and when the map closes.
+The mass relays work as in Mass Effect 2 and 3. Small blue boxes under the names on the map can list the missions
+waiting there, in the journal's own words, once you turn them on in the settings
+([docs/using.md](docs/using.md#mission-lines)). The game autosaves when the map opens, when the ship reaches another
+system and when the map closes.
 
-**Live travel in this development build** starts from manual flight. In your system or cluster, open
-**Destinations** with **Y**, **P** or a click. Move the orange ring to a planet or click it.
-The map shows the route and travel time automatically. Choose **Travel** with **A**, **Enter**
-or a click to set off. Close the map to watch the flight through the windows with Better Normandy
-Cockpit. Click the right stick or press **N** in the cockpit to identify planets. If **Y** reads
-**Scan** on the map, move the cursor off the unscanned object to see **Destinations**.
-[Planning and controls](docs/using.md#plan-a-course) covers longer trips and how to cancel.
+**Live Travel needs Better Normandy Cockpit**, in a version with live travel. With it installed, the map has two tabs:
+**Instant Travel**, the map as it always was, and **Live Travel**, where you pick a place and the ship flies there in
+real time while you walk around the Normandy or watch from the cockpit. Without it there are no tabs and no live
+flights. [How to use it](docs/using.md#live-travel).
 
 Download the released 7z file from the
 [Nexus Mods page](https://www.nexusmods.com/masseffectlegendaryedition/mods/3538). You can also build the mod from this
@@ -30,6 +27,7 @@ the results in the game.
 - The LE1 Community Patch 2.0 or later. Its Sideloader loads the mod while you are on the Normandy, and its Mod Settings
   Menu holds the mod's settings. M3 does not install the mod without it.
 - [ME3Tweaks Mod Manager](https://github.com/ME3Tweaks/ME3TweaksModManager) (M3).
+- Only for Live Travel: Better Normandy Cockpit.
 
 ## Install
 
@@ -52,49 +50,41 @@ At cluster and system level:
 | Hold the left mouse button | the ship flies toward the arrow |
 | Click the left mouse button | selects what is highlighted |
 | Click the Enter Orbit button | does what the button says |
-| Left stick | steers the Normandy in manual flight |
-| Y, P or Destinations in your system or cluster | leaves the ship in place while you choose where to go |
-| A, Enter or Travel when the time appears | starts the flight |
+| Left stick | steers the Normandy |
+| LB and RB, F, or a click on a tab | changes tab, with Better Normandy Cockpit installed |
 
-A click is a press shorter than 0.25 s. When the ship is on something to select, it waits that long before it flies.
-Any press counts on the Enter Orbit button, which shows at the bottom of the screen when the ship is on something you
-can enter. The 2D locator shows your cluster at galaxy level while browsing. A trip from **Destinations** shows the
-ship moving across the galaxy. The normal controls are in
-[docs/using.md](docs/using.md#controls).
+A click is a press shorter than 0.25 s. Any press counts on the Enter Orbit button, which shows at the bottom of the
+screen when the ship is on something you can enter. Details: [docs/using.md](docs/using.md#controls).
 
 ## Mass relays
 
 Each cluster has one mass relay, in one of its systems, and it is the only way out of the cluster. In that system's
 view, put the cursor on the relay and select it: the map pulls out to galaxy level. Pick another cluster to jump
-there. The relay movie plays, and you arrive in system view beside that cluster's relay. Only a trip you start from
-**Destinations** flies live. Back, or a pick of your own cluster, takes you back down to your relay.
+there. The relay movie plays, and you arrive in system view beside that cluster's relay. Back, or a pick of your own
+cluster, takes you back down to your relay.
 
 In system view, a thin green circle marks the system's edge, as in Mass Effect 2. Fly the ship past it to go up to
 cluster level. Green arrows on it point to the cluster's other systems.
 
 Inside a cluster, a move to another system has no travel prompt and no flyby movie. Esc closes the map at cluster level
-and in system view during manual flight. On a controller, close the map with X. At a dock,
-zooming out of the planet's view leaves the dock, with the game's departure scene. Details:
-[docs/using.md](docs/using.md#mass-relays).
+and in system view. On a controller, close the map with X. At a dock, zooming out of the planet's view leaves the dock,
+with the game's departure scene. Details: [docs/using.md](docs/using.md#mass-relays).
 
 ## Settings
 
 Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate, response
 and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system view have
-separate settings, except for the volume. **Trip pace** controls flights you plan. Turn **Mass relay movie** off
-to jump to another cluster with no movie. The mission boxes are off by default. **Mission lines** turns them on. The
-Mass relay size row makes the relay smaller or bigger, from 50% to 200%. Your choices hold for every save and apply the
-next time the map opens. Details:
-[docs/using.md](docs/using.md#settings).
+separate settings, except for the volume. Turn **Mass relay movie** off to jump to another cluster with no movie.
+**Mission lines** turns the mission boxes on. The Mass relay size row makes the relay smaller or bigger, from 50% to
+200%. **Trip pace**, the speed of live flights, shows only with Better Normandy Cockpit. Your choices hold for every
+save and apply the next time the map opens. Details: [docs/using.md](docs/using.md#settings).
 
 ## Compatibility
 
 - The mod adds the DLC folder `DLC_MOD_GalaxyMapNormandy`, with mount priority 7422.
 - It leaves alone the galaxy map files that the Community Patch changes, such as `BIOA_NOR10_03_GM_LAY`.
 - With Galaxy Map Trackers (LE1), v1.5 could show a wrong mission name over the Normandy's system after a jump. v1.5.1
-  hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. On 2026-12-18, without live travel, it was
-  run with the mass relays and the mission lines too: each mission showed once, and none over the wrong place. The live
-  travel build was tested with it on 2026-12-14, including the relay jumps and mission lines.
+  hides it. What was tested with that mod: [docs/using.md](docs/using.md#known-issues).
 - The DLC folder name and the mount priority are not registered with ME3Tweaks yet.
 
 ## Known issues

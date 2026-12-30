@@ -403,6 +403,11 @@ public function TickView(float DeltaTime)
         else
         {
             FailedMoves++;
+            if (Live.bParkAway)
+            {
+                // Still another system's view: the director must not put the ship on the park here.
+                Live.bMapSettled = FALSE;
+            }
         }
     }
     if (FailedMoves >= 4)

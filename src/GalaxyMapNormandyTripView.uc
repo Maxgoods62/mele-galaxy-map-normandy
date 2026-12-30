@@ -1,13 +1,13 @@
 Class GalaxyMapNormandyTripView extends Object;
 
-// A trip on the open
-// galaxy map. Compiled with the live classes into GalaxyMapNormandy_NOR10.pcc; made by GalaxyMapNormandyLive (Init), its
-// only caller. The watch itself is the live object's and the director's: the live object gives the ship's pose and a
-// still framing point, eased from one leg's centre to the next (GalaxyMapNormandyLive.CurrentFrame, FrameSeconds), and the
-// director puts the ship there and the hidden cursor on the framing point, which the camera follows (LiveWatchTick; on a
-// new opening the camera starts on that point). What this class owns: ETripView (SetTripView is its only writer), which
-// puts the map in the trip gate (G_Trip: B and Esc close the map, Select and Y are ignored), and the time left
-// box a mid-trip opening shows for LeftSeconds (drawn by GalaxyMapNormandyPlanView, which owns the banner clips).
+// A trip on the open galaxy map. Compiled with the live classes into GalaxyMapNormandy_Live.pcc; made by
+// GalaxyMapNormandyLive (Init), its only caller. The watch itself is the live object's and the director's: the live object
+// gives the ship's pose and a still framing point, eased from one leg's centre to the next
+// (GalaxyMapNormandyLive.CurrentFrame, FrameSeconds), and the director puts the ship there and the hidden cursor on the
+// framing point, which the camera follows (LiveWatchTick; on a new opening the camera starts on that point). What this
+// class owns: ETripView (SetTripView is its only writer), which puts the map in the trip gate (G_Trip: B and Esc close the
+// map, Select is ignored, Y is Arrive Now), and whether the place and the time left show (drawn by
+// GalaxyMapNormandyPlanView, which owns the banner clips): for the whole flight.
 // TV_Moving holds the controls across zooms, transit and arrival. TV_Waiting means the map is
 // at the trip's system view and the trip is not under way yet (WillOwnMap: a saved trip whose route is still being
 // planned). The map is the trip's from then on: the same gate, the ship hidden and the cursor held until there is a pose
@@ -26,12 +26,6 @@ enum ETripView
 var transient GalaxyMapNormandyLive Live;
 var transient ETripView View;
 var transient string ViewWhy;
-// Seconds the time left box still shows (from the opening; it fades out over its last LeftFade seconds).
-var transient float LeftTime;
-
-// ---- tuning (live_set on this object) -------------------------------------------------------------------------------
-var float LeftSeconds;
-var float LeftFade;
 
 public function Init(GalaxyMapNormandyLive InLive)
 {
@@ -63,8 +57,7 @@ public function SetTripView(ETripView NewView, string Why)
     LogInternal("Live: trip view " $ ViewName(OldView) $ " -> " $ ViewName(NewView) $ " (" $ Why $ ")", 'GalaxyMapNormandy');
     if (NewView == ETripView.TV_Off)
     {
-        LeftTime = 0.0;
-        Live.PlanView.WantTimeLeft(FALSE, 0.0, 0.0);
+        Live.PlanView.WantTimeLeft(FALSE, 0.0);
     }
 }
 
@@ -93,8 +86,8 @@ public function TickView(float DeltaTime)
         SetTripView(ETripView.TV_Waiting, "the ship is lining up for a jump");
         return;
     }
-    if ((Live.InTransit() || Live.Arrival.Holding() || (Live.bParkAway && Live.MapLevel < 3))
-        && Live.PlanState() == 0)
+    if ((Live.InTransit() || Live.Arrival.Holding() || (Live.bParkAway && (Live.MapLevel < 3 || (Live.MapLevel == 3
+        && Live.LiveTrip == ELiveTrip.LT_Parked && !Live.Navigation.AtSystem(Live.ParkSystem))))) && Live.PlanState() == 0)
     {
         SetTripView(ETripView.TV_Moving, "following the flight across the map");
         return;
@@ -125,57 +118,42 @@ public function TickView(float DeltaTime)
     {
         SetTripView(ETripView.TV_Following, "the trip owns the map, leg " $ Live.Leg);
     }
-    if (LeftTime > 0.0 && Live.bMapSettled)
-    {
-        LeftTime = FMax(LeftTime - DeltaTime, 0.0);
-    }
 }
 
-// Each active tick of the open map (PlanTick): the time left box while it is due.
+// Each active tick of the open map (PlanTick): the place and the time left, through zooms and jumps too.
 public function UiTick(float DeltaTime)
 {
-    if (View != ETripView.TV_Off && Live.Flying() && GalaxyMapNormandyCourse(Live.Trip) != None)
-    {
-        Live.PlanView.WantTimeLeft(TRUE, Live.RemainingSeconds(), 1.0);
-        return;
-    }
-    if (View == ETripView.TV_Off || View == ETripView.TV_Waiting || LeftTime <= 0.0)
-    {
-        Live.PlanView.WantTimeLeft(FALSE, 0.0, 0.0);
-        return;
-    }
-    Live.PlanView.WantTimeLeft(TRUE, Live.RemainingSeconds(), LeftFade > 0.0 ? LeftTime / LeftFade : 1.0);
+    Live.PlanView.WantTimeLeft(View != ETripView.TV_Off && Live.Flying(), Live.RemainingSeconds());
 }
 
-// A new opening of the map (design 7.5): during a trip in flight, or a saved one whose route is still being planned, the
-// time left shows for LeftSeconds once the trip owns the map.
-public function MapOpened()
-{
-    if (Live.WatchSystem(TRUE) == 0)
-    {
-        return;
-    }
-    LeftTime = LeftSeconds;
-    LogInternal("Live: the map opened mid-trip: the time left (" $ (Live.Flying() ? (Class'GalaxyMapNormandyRoute'.static.Tenth(
-        Live.RemainingSeconds()) $ " s") : "not known yet, the trip is not under way") $ ") shows for " $ LeftSeconds
-        $ " s once the trip owns the map", 'GalaxyMapNormandy');
-}
-
-// The trip gate's commands (G_Trip, design 7.2): a busy trip consumes them. TRUE: taken.
+// The trip gate's commands (G_Trip, design 7.2): Y, the key R and our right button are Arrive Now, taken as soon as the map
+// is settled (GalaxyMapNormandyLive.TakeKeys). A busy trip consumes the rest. TRUE: taken.
 public function bool TakeCommand(int Command)
 {
     if (View == ETripView.TV_Off)
     {
         return FALSE;
     }
-    LogInternal("Live: ignored command " $ Command $ " during a trip", 'GalaxyMapNormandy');
+    if (Command != 14 && Command != 21)
+    {
+        return TRUE;
+    }
+    if (Live.ArriveOffered())
+    {
+        LogInternal("Live: Arrive Now (command " $ Command $ ")", 'GalaxyMapNormandy');
+        Live.bArriveDue = TRUE;
+        Live.bCommandActed = TRUE;
+    }
+    else if (!Live.bArriveDue)
+    {
+        Live.Refuse();
+    }
     return TRUE;
 }
 
 public function Leave(string Why)
 {
     SetTripView(ETripView.TV_Off, Why);
-    LeftTime = 0.0;
 }
 
 public function Gone()
@@ -185,12 +163,9 @@ public function Gone()
 
 public function string StatusText()
 {
-    return "trip view " $ ViewName(View) $ " (" $ ViewWhy $ ")" $ (LeftTime > 0.0 ? (", time left box "
-        $ Class'GalaxyMapNormandyRoute'.static.Tenth(LeftTime) $ " s more") : "");
+    return "trip view " $ ViewName(View) $ " (" $ ViewWhy $ ")";
 }
 
 defaultproperties
 {
-    LeftSeconds = 5.0
-    LeftFade = 1.0
 }

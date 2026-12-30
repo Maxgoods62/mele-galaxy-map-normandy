@@ -1,11 +1,11 @@
 # The Galaxy Map Normandy page of LE1 Community Patch's Mod Settings Menu, in its own game start, "settings" (developer
 # save 99, this file alone), so a menu left open, or a crash in the settings code, harms no other file. Nobody opens the
 # galaxy map here. Use cases: SETTINGS-01 (the root row, and the page's rows in order: Flight sound volume, Mass relay
-# movie, Mission lines, Mass relay size, Trip pace (live travel), the four cluster rows, the four system rows, Restore
-# defaults), ML-09 on the page (the Mission lines row reads Off with the setting at 0 or at a stray value; its button
-# turns the lines on and off), SETTINGS-07 for the mission lines (Restore defaults writes 0 in every slot, so the lines
-# are off again), and part of SETTINGS-02 (each press, in a game from a developer save, logs that the profile was not
-# saved).
+# movie, Mission lines, Mass relay size, Trip pace (live travel, only with Better Normandy Cockpit installed), the four
+# cluster rows, the four system rows, Restore defaults), ML-09 on the page (the Mission lines row reads Off with the
+# setting at 0 or at a stray value; its button turns the lines on and off), SETTINGS-07 for the mission lines (Restore
+# defaults writes 0 in every slot, so the lines are off again), and part of SETTINGS-02 (each press, in a game from a
+# developer save, logs that the profile was not saved).
 #
 # How the menu is driven, with no pause wheel and no focus (recipe of 2026-10-31, and LE1CP 2.0's ModSettingsMenu.pcc,
 # #219 ModHandler_ModSettingsMenu and #14 ModMenuBase, read 2026-12-11): DynamicLoadObject loads the handler class, then
@@ -53,8 +53,11 @@ vars:
   sp_page_rx: 'ModSettingsSubmenu_GalaxyMapNormandy_\d+$'
   # The page's rows by their name's string id (srLeftText), in order (OnRefreshMenu): Flight sound volume, Mass relay
   # movie, Mission lines, Mass relay size, Trip pace (live travel), Cluster flight speed, turn rate, ship response, ship
-  # size, the same four for System, Restore defaults (row 13).
-  sp_rows: [74220023, 74220030, 74220070, 74220036, 74220056, 74220001, 74220003, 74220005, 74220007, 74220009, 74220011, 74220013, 74220015, 74220017]
+  # size, the same four for System, Restore defaults. Trip pace is there only when Better Normandy Cockpit is installed
+  # (CockpitThere): Restore defaults is row 13 with it, row 12 without. page-rows takes the list that fits and keeps
+  # what it saw (sp_rows, sp_restore) for the checks after it.
+  sp_rows_cockpit: [74220023, 74220030, 74220070, 74220036, 74220056, 74220001, 74220003, 74220005, 74220007, 74220009, 74220011, 74220013, 74220015, 74220017]
+  sp_rows_plain: [74220023, 74220030, 74220070, 74220036, 74220001, 74220003, 74220005, 74220007, 74220009, 74220011, 74220013, 74220015, 74220017]
   # The line SaveProfile writes when CanSaveProfile refuses (src/GalaxyMapNormandySettings.uc).
   sp_not_saved: 'Profile not saved: the game in play has no career in the profile \(a developer save\); the setting holds until the game closes'
 
@@ -184,7 +187,7 @@ checks:
   - id: page-rows
     row: SETTINGS-01, ML-09
     title: Mod Settings has a Galaxy Map Normandy row, and its page lists Mission lines right under Mass relay movie, reading Off by default
-    say: You open Mod Settings and pick Galaxy Map Normandy. The page lists Flight sound volume, Mass relay movie, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows, and Restore defaults last. With the setting at its default, Mission lines reads Off.
+    say: You open Mod Settings and pick Galaxy Map Normandy. The page lists Flight sound volume, Mass relay movie, Mission lines, Mass relay size, the four cluster rows, the four system rows, and Restore defaults last. If Better Normandy Cockpit is installed, a Trip pace row stands after Mass relay size. With the setting at its default, Mission lines reads Off.
     steps:
       # A call that comes too soon after a level load returns None (Accessed None 'oNewPanel', 2026-10-31): the poll
       # tries again. That None comes from CreatePanel making no panel, so a try that failed added no menu. Each try first
@@ -260,13 +263,28 @@ checks:
         say: The Galaxy Map Normandy page opens.
       - live_get: {object: '${sp_handler}', property: submenuStack, expect: {len: 2}}
         say: It opened from Mod Settings' first page, so Esc leads back there.
-      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}, expect: '${sp_rows}', timeout: 5, poll: 0.25}
-        say: 'The page lists its rows in this order: Flight sound volume, Mass relay movie, Mission lines, Mass relay size, Trip pace, the four cluster rows, the four system rows, and Restore defaults last.'
+      - wait_until:
+          any:
+            - all:
+                - {call: {object: '${settings}', function: CockpitThere}, expect: true}
+                - {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}, expect: '${sp_rows_cockpit}'}
+                - {get: {object: '${sp_page}', property: RestoreRow}, expect: 13}
+            - all:
+                - {call: {object: '${settings}', function: CockpitThere}, expect: false}
+                - {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}, expect: '${sp_rows_plain}'}
+                - {get: {object: '${sp_page}', property: RestoreRow}, expect: 12}
+          timeout: 5
+          poll: 0.25
+        say: 'The page lists its rows in this order: Flight sound volume, Mass relay movie, Mission lines, Mass relay size, Trip pace (only with Better Normandy Cockpit installed), the four cluster rows, the four system rows, and Restore defaults last.'
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}
+        save_as: sp_rows
+        say: The test notes the rows, to see later that they keep their order.
       - live_get: {object: '${sp_page}', property: RelayRow, expect: 1}
         say: The page's code knows the Mass relay movie row as the second row.
       - live_get: {object: '${sp_page}', property: MissionRow, expect: 2}
         say: It knows the Mission lines row as the third, so that row's button changes the mission lines.
-      - live_get: {object: '${sp_page}', property: RestoreRow, expect: 13}
+      - live_get: {object: '${sp_page}', property: RestoreRow, expect: {in: [12, 13]}}
+        save_as: sp_restore
         say: It knows Restore defaults as the last row.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText', expect: 74220033}
         say: With the setting at 0, its default, the Mission lines row reads Off.
@@ -370,11 +388,11 @@ checks:
         say: The Mission lines row reads On before Restore defaults.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[1].srRightText', expect: 74220033}
         say: The Mass relay movie row reads Off.
-      - live_call: {object: '${sp_handler}', function: ItemSelectedEx, args: [13]}
+      - live_call: {object: '${sp_handler}', function: ItemSelectedEx, args: ['${sp_restore}']}
         say: The test selects Restore defaults, the last row.
       - mark: restore
         say: The test notes where the game's logs are now, before the press.
-      - live_call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [13]}
+      - live_call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: ['${sp_restore}']}
         say: The test presses Restore defaults, as the player does.
       # Slots 108 and 111 held 1 before the press, so 0 there is Restore defaults' doing; the other ten are read too.
       - wait_until: {get: {object: '${sp_profile.return}', property: 'IntStats[111]'}, expect: 0, timeout: 3, poll: 0.25}

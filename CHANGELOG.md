@@ -5,12 +5,28 @@ became v1.0 with the changes marked v1.0 in that list. The version number is `mo
 
 ## Unreleased
 
-Manual flight stays the default. Choose **Destinations** in your system or cluster with **Y**, **P** or a
-click. Point the ring at a planet, station, star or relay to preview the route automatically.
-Choose **Travel** with **A**, **Enter** or a click. Zoom Out has its own button throughout.
+With Better Normandy Cockpit installed, in a version with live travel, the galaxy map has two tabs at the top centre:
+**Instant Travel** and **Live Travel**. LB and RB on a controller, F on the keyboard or a click on a tab change between
+them. Without Better Normandy Cockpit there is no tab and no live flight, and the map works as the rest of this list
+says.
 
-You can now reach unlocked destinations in other systems and clusters. Watch the ship fly on
-the map or through the windows with Better Normandy Cockpit. Each relay crossing takes the ship
+Instant Travel is the map as it always was. Plot Mass Relay Jump and a pick of another cluster jump as in v2.0, with or
+without the cockpit mod: the relay movie plays, or no movie with **Mass relay movie** off. A pick of another system in
+your cluster takes you there at once, also as in v2.0. Y is only the game's own Scan.
+
+In Live Travel you pick a planet, a star system or a cluster, and A, Enter or the **Set Course** button sends the ship
+there in real time. An orange ring marks the pick, a line under its name gives the flight time, and an orange dotted
+line shows the route. A star system means a spot by its star, and a cluster means its mass relay. Y, Page Down or **Zoom
+In** looks closer. B, Page Up or **Zoom Out** goes one view back. X on a controller or Esc closes the map. Changing tab
+never sends the ship anywhere.
+
+You can walk around the Normandy during the flight, or watch it on the map or through the cockpit windows. On the map a
+box under the tabs shows the place and the time left. **Arrive Now** (Y, R or its button) puts the ship at her
+destination as soon as the map stands still. LB, F or a click on Instant Travel stops the ship where she is and gives
+her back to you. Inside a tunnel or a relay jump she stops at the exit. Until you close the map, RB, then A, sends her
+on again.
+
+A flight can cross other systems and clusters. Each relay crossing takes the ship
 through the host system. Only the destination runs the normal arrival, even with the map closed.
 
 The Normandy now comes around the ring end of each mass relay and flies alongside the arms
@@ -19,28 +35,25 @@ of speed into the tunnel take five seconds in total. Setting a course to the rel
 still parks the ship beside it. When a flight between systems leads into a relay approach,
 the cockpit now shows the relay at its proper size and angle as the tunnel opens.
 
-The matching cockpit build plays the original stereo relay sound during a live jump.
+The original stereo relay sound plays during a live jump.
 It follows the ship across the map and cockpit views and resumes after a hold.
 **Flight sound volume** also adjusts the relay and the new cockpit engine sound on local flights.
-Y keeps Scan on undiscovered objects. Move off the object to see Destinations again.
 
-**Trip pace** has nine new steps: 175, 225, 250, 275, 400, 600, 800, 1000 and 1200%.
-Above 100% the ship flies the same course as at 100%, up to that many times as fast, so 125, 150 and 200% are now
-as fast as they say. It still starts, stops and meets a relay gently, and tunnels and relay jumps keep their length.
+A new setting, **Trip pace**, changes the speed of live flights inside systems, from 75% to 1200%. Its row shows only
+with Better Normandy Cockpit. Above 100% the ship flies the same course as at 100%, up to that many times as fast. It
+still starts, stops and meets a relay gently, and tunnels and relay jumps keep their length.
 
-A trip to the Citadel now ends in the dock. When the ship arrives, the screen fades to black and the game's docking
-scene plays, whether the map is open or closed. The landing waits for a conversation, a menu or a pause to end. With
-the map open, opening **Destinations** in the first second and choosing another place keeps the ship in space. Saves
-made on the way or in orbit keep the landing. If the story does not let you land, the ship stays in orbit.
+A flight to the Citadel ends in the dock. When the ship arrives, the screen fades to black and the game's docking
+scene plays, whether the map is open or closed. The landing waits for a conversation, a menu or a pause to end. A flight
+you stop on the way does not dock. Saves made on the way or in orbit keep the landing. If the story does not let you
+land, the ship stays in orbit.
 
-Only a trip from **Destinations** flies live. In manual flight, Plot Mass Relay Jump and a pick of another cluster
-jump as in v2.0, with or without the cockpit mod: the relay movie plays, or no movie with **Mass relay movie** off.
-A pick of another system in your cluster takes you there at once, also as in v2.0.
+If you remove Better Normandy Cockpit during a flight, the saved flight is forgotten and the ship is in the last system
+she reached.
 
-Translators can find the planning controls, time, jump count and pace strings in the range 74220038
-to 74220057. This build changes 74220038 to 74220040 and adds 74220080 to 74220092. The description of
-the mod's row in Mod Settings, 74220022, has new text.
-See [the full list](docs/translating.md).
+For translators: live travel adds the ids 74220038 to 74220040, 74220043, 74220045 to 74220048, 74220051, 74220056,
+74220057, 74220080, 74220081, 74220085, 74220086 and 74220088 to 74220090. The description of the mod's row in Mod
+Settings, 74220022, has new text since v2.0. See [the full list](docs/translating.md).
 
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.
 
@@ -152,7 +165,7 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   the map in the view of a planet you picked (the controller's X), and it opens in system view with the ship at that
   planet. Tested in LE1 on 2026-11-25, docked at the Citadel and Noveria and in space, the removal of the late planet
   panel included, and on 2026-12-02 for the close in a planet's view, but not the zoom sounds or a real controller.
-- B stays hidden during manual flight in system and cluster views, including on the relay.
+- B stays hidden in system and cluster views, including on the relay, except in the Live Travel tab.
   X closes the map. At galaxy level after
   the relay, B reads Cancel and goes back to your relay, and X reads Exit. Planet view keeps B's Zoom Out. Esc and the
   mouse work as before. Cancel is the game's own string 168246, so translators need no new id for Cancel. The original

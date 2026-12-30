@@ -1,9 +1,9 @@
 Class GalaxyMapNormandyLive extends GalaxyMapNormandyLiveBase;
 
 // The flight clock, the ship pose and the saved trip. This class
-// is compiled into GalaxyMapNormandy_NOR10.pcc (the level LE1CP's Sideloader loads with the Normandy), never into the
-// startup package; the director makes one by its class path at its first tick and calls it only through
-// GalaxyMapNormandyLiveBase. It never names the director's class: the director gives the map's facts in the base's
+// is compiled into GalaxyMapNormandy_Live.pcc, which nothing loads by itself, never into the
+// startup package; the director makes one by its class path at its first tick, with Better Normandy Cockpit installed,
+// and calls it only through GalaxyMapNormandyLiveBase. It never names the director's class: the director gives the map's facts in the base's
 // fields before each TickLive.
 // What it owns: ELiveTrip (SetLiveTrip is its only writer, and the only place that starts or ends anything), the trip
 // clock (7.4), the pose each tick, the contract ints 768-779 (8.1: written on state and leg changes, once a second in
@@ -63,6 +63,8 @@ var transient bool bDepartFromPark;
 // a trip on the open map (GalaxyMapNormandyTripView, design 7.5).
 var transient GalaxyMapNormandyPlanView PlanView;
 var transient GalaxyMapNormandyTripView TripView;
+var transient GalaxyMapNormandyTabs Tabs;
+var transient GalaxyMapNormandyKeys Keys;
 var transient GalaxyMapNormandyChart Chart;
 var transient GalaxyMapNormandyNavigation Navigation;
 var transient GalaxyMapNormandyArrival Arrival;
@@ -73,6 +75,8 @@ var transient float LastClearance;
 var transient Vector ChartSpot;
 var transient bool bChartSpot;
 var transient bool bCockpitJumps;
+// Arrive Now was asked for and waits for a settled map (TickLive).
+var transient bool bArriveDue;
 var transient bool bExactSpot;
 var transient bool bPublishedRelays;
 // Real seconds in the current trip state.
@@ -314,6 +318,10 @@ public function Init(Actor InDirector)
     PlanView.Init(self);
     TripView = new (self) Class'GalaxyMapNormandyTripView';
     TripView.Init(self);
+    Tabs = new (self) Class'GalaxyMapNormandyTabs';
+    Tabs.Live = self;
+    Keys = new (self) Class'GalaxyMapNormandyKeys';
+    Keys.Live = self;
     LiveLog("live travel " $ PathName(self) $ " for " $ PathName(Director) $ ", contract version " $ ContractVersion
         $ ", Better Normandy Cockpit " $ (BNCAnswers() ? "answers its probe" : "does not answer") $ "; " $ Ints());
 }
@@ -377,6 +385,7 @@ public function TickLive(float DeltaTime)
         {
             MovingChart.Release();
         }
+        Keys.Drop("no plot table");
         SetRelayAudio(ERelayAudio.RLY_Off);
         return;
     }
@@ -389,6 +398,7 @@ public function TickLive(float DeltaTime)
             SetLiveStart(ELiveStart.LV_TableGone,
                 "the plot table was replaced (int 13 reads 0): this live object writes nothing more");
         }
+        Keys.Drop("no plot table");
         return;
     }
     if (LiveStart == ELiveStart.LV_Waiting)
@@ -396,6 +406,7 @@ public function TickLive(float DeltaTime)
         SetLiveStart(ELiveStart.LV_Started, "int 13 reads " $ GetI(13));
         FirstTick();
     }
+    TakeKeys();
     MapField = 0.0;
     Navigation.TickView(DeltaTime);
     Landing.TickLanding(DeltaTime);
@@ -458,6 +469,7 @@ public function TickLive(float DeltaTime)
     }
     PlanView.TickPlan(DeltaTime);
     TripView.TickView(DeltaTime);
+    Tabs.Tick(DeltaTime);
     UpdateRelayMarker();
     if (Flying() && Trip != None && Leg < Trip.Legs.Length)
     {
@@ -471,6 +483,86 @@ public function TickLive(float DeltaTime)
             MapField = 0.84 * Smooth(1.0 - (Trip.Legs[Leg].T - LegTime) * 0.35);
         }
     }
+}
+
+// The tabs' own keys, then an Arrive Now that waited for the map: both before the camera and the clock move, so the trip
+// parks and the view turns to the park in the same tick.
+public function TakeKeys()
+{
+    local int Command;
+
+    Command = Keys.Tick();
+    if (Command != 0 && TakeCommand(Command) && bCommandActed && MapHandler != None)
+    {
+        MapHandler.PlayGuiSoundString(Keys.ClickSound);
+    }
+    if (!bArriveDue)
+    {
+        return;
+    }
+    if (!CanArrive())
+    {
+        bArriveDue = FALSE;
+        LiveLog("Arrive Now dropped: the trip is " $ TripName(LiveTrip));
+    }
+    else if (bMapSettled && MapCam != None && !Navigation.Returning() && !Arrival.Holding())
+    {
+        ArriveNow();
+    }
+}
+
+public function NoteKey(int N)
+{
+    Keys.Hear(N);
+}
+
+public function Refuse()
+{
+    if (RefuseSound != "" && MapHandler != None)
+    {
+        MapHandler.PlayGuiSoundString(RefuseSound);
+    }
+}
+
+// A trip in flight whose end is open to the ship.
+public function bool CanArrive()
+{
+    return bMapPanel && (LiveTrip == ELiveTrip.LT_Underway || LiveTrip == ELiveTrip.LT_Spooling) && bPose && Trip != None
+        && Trip.IsReady() && TravelLock == "" && Chart.Reachable(TripDest);
+}
+
+public function bool ArriveOffered()
+{
+    return !bArriveDue && CanArrive();
+}
+
+// Arrive Now: the clock goes to the end of the last leg and the trip parks there as it would have. In another system the
+// world changes first, with the camera's own selection left alone: it still shows the old system, and Navigation takes it
+// up and down to the park from there, as on the way back from a preview.
+public function ArriveNow()
+{
+    local Actor OldCluster;
+    local Actor OldSystem;
+    local int From;
+
+    bArriveDue = FALSE;
+    From = Leg;
+    Leg = Trip.Legs.Length - 1;
+    LegTime = Trip.Legs[Leg].T;
+    if (TripSys != TripDest / 100 * 100)
+    {
+        OldCluster = MapCam.m_pSelectedCluster;
+        OldSystem = MapCam.m_pSelectedSystem;
+        if (!CommitWorld(TripDest / 100 * 100, "Arrive Now"))
+        {
+            return;
+        }
+        MapCam.m_pSelectedCluster = OldCluster;
+        MapCam.m_pSelectedSystem = OldSystem;
+    }
+    UpdatePose();
+    Park(DestinationPark(), "Arrive Now in leg " $ From);
+    bParkAway = bMapPanel;
 }
 
 public function PlanDone(GalaxyMapNormandyRoute R, string What)
@@ -2508,7 +2600,10 @@ public function MapOpened()
         LiveLog("map opened, trip " $ TripName(LiveTrip) $ ": the clock holds for " $ OpenHoldSeconds
             $ " settled s; " $ PoseText());
     }
-    TripView.MapOpened();
+    bArriveDue = FALSE;
+    bOrbitWanted = FALSE;
+    Keys.Drop("a new opening");
+    Tabs.MapOpened();
 }
 
 public function MapClosed()
@@ -2523,8 +2618,13 @@ public function MapClosed()
         Globals().SetInt(105, GetI(13) / 100 * 100);
     }
     Navigation.Gone();
+    Keys.Drop("the map closed");
     PlanView.Leave("the map closed");
     TripView.Leave("the map closed");
+    Tabs.MapClosed();
+    bArriveDue = FALSE;
+    bOrbitWanted = FALSE;
+    LineWorld = 0;
     bParkAway = FALSE;
     bOpenHold = FALSE;
     bBlend = FALSE;
@@ -2823,6 +2923,7 @@ public function DirectorGone()
     SetRelayAudio(ERelayAudio.RLY_Off);
     Navigation.Gone();
     RemoveRelayMarker();
+    Keys.Drop("the director is destroyed");
     PlanView.Gone();
     TripView.Gone();
     // A destroy on a table with no place in int 13 (a load or a quit cleared it before this object saw a tick of it)
@@ -3006,6 +3107,14 @@ public function string PlanTo(int DestCode, bool bRelayGoal)
     }
     GiveRelay(Plan, Sys);
     bAlreadyHere = bOrbit && From == DestCode;
+    // Every jump ends beside the relay: within the cursor's own reach of it the ship is there.
+    Gap = PreviewOffset - At;
+    if (bRelayGoal && !bOrbit && DestCode == Sys && bPreviewRelay && VSize2D(Gap) <= RelayHover)
+    {
+        bAlreadyHere = TRUE;
+        Plan = None;
+        return "refused: the ship is at the relay already";
+    }
     if (!Plan.Begin(Sys, PlanPercent(PacePct), bOrbit, From, At, Yaw, DestCode))
     {
         How = Plan.Problem;
@@ -3239,7 +3348,8 @@ public function string StatusText()
         S = S $ ", parked kind " $ ParkKind $ " in " $ ParkSystem $ " at "
             $ Class'GalaxyMapNormandyRoute'.static.PointText(ParkOffset) $ " yaw " $ ParkYaw;
     }
-    S = S $ "; " $ Landing.StatusText() $ "; plan: " $ PlanText() $ "; " $ PlanView.StatusText() $ "; " $ TripView.StatusText() $ "; pace " $ PacePct
+    S = S $ (bArriveDue ? ", arrives as soon as the map settles" : "") $ "; " $ Landing.StatusText() $ "; plan: "
+        $ PlanText() $ "; " $ PlanView.StatusText() $ "; " $ TripView.StatusText() $ "; pace " $ PacePct
         $ " %; map panel " $ bMapPanel $ " active " $ bMapActive
         $ " settled " $ bMapSettled $ " level " $ MapLevel $ " world " $ MapWorld $ (bOpenHold ? " (opening hold)" : "")
         $ "; owns map " $ OwnsMap() $ "; markers " $ MarkerText(PoseMarker) $ ", " $ MarkerText(SubjectMarker)
@@ -3308,11 +3418,7 @@ public function float RemainingSeconds()
 public function bool TakeCommand(int Command)
 {
     bCommandActed = FALSE;
-    if (TripView.TakeCommand(Command))
-    {
-        return TRUE;
-    }
-    return PlanView.TakeCommand(Command);
+    return Tabs.TakeCommand(Command) || TripView.TakeCommand(Command) || PlanView.TakeCommand(Command);
 }
 
 public function int PlanState()

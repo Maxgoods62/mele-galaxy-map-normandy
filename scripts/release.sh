@@ -18,7 +18,8 @@
 #     mod/moddesc.ini to its URL, and put that URL in place of NEXUS_PAGE_URL in README.md. Date the version's heading in CHANGELOG.md with the day you publish: ## v<modver> (YYYY-MM-DD). Set
 #     TOOLKIT_COMMIT in build.sh to the toolkit commit you build with, which must be on the toolkit's main on GitHub.
 #     Commit and push main.
-#  2. Run ./build.sh, then scripts/release.sh check v<modver>.
+#  2. Run MELE_NEED_BNC=1 ./build.sh, then scripts/release.sh check v<modver>. That variable stops the build when it
+#     cannot compare the live flights with Better Normandy Cockpit's sources (build.sh, step 6c).
 #  3. In M3, delete the mod's old folder from the mod library, copy dist/Galaxy Map Normandy there, and refresh the mod
 #     library: a copy on top of the old folder can ship stale files. Then use Mod Utils > Deploy mod to 7z file for
 #     distribution, which needs Developer mode in M3's settings and M3's backup of LE1. Keep the file name M3 proposes,

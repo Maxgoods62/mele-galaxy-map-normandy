@@ -1,12 +1,21 @@
-# Live travel (planned trips inside the Normandy's system) beside the map's own features, in the "live" game start:
-# 10-noveria-dock leaves the Normandy undocked over the Pax system (plot ints 13 and 45 = 80100, the map closed, a spot
-# kept in Pax's system view), then this file. Use cases: LIVE-SAVE-01 to 04 (no autosave in plan mode or during a trip,
-# one arrival autosave when a trip parks with the map open, none when the map closed during the trip), LIVE-LOCK-01 to
-# 03 (the lockdown, conditional 791: no plan mode, Travel refused, a trip under way stopped), LIVE-SPOT-01 and 02
-# (the park is the map's kept spot, and it wins over a spot read from the plot as after a load), LIVE-LINES-01 (no
-# mission boxes while the trip owns the map), LIVE-LOAD-01 (the director's read of the game's state, as after a load,
-# repairs the music and leaves the park alone), LIVE-PAD-01 (plan mode on the relay and the controller's A),
-# LIVE-MANUAL-01 (a plain pick of another cluster is never a live flight), ROBUST-01.
+# Live travel (the map's Live Travel tab, with trips inside the Normandy's system) beside the map's own features, in
+# the "live" game start: 10-noveria-dock leaves the Normandy undocked over the Pax system (plot ints 13 and 45 = 80100,
+# the map closed, a spot kept in Pax's system view), then this file. It needs Better Normandy Cockpit: without that mod
+# the map has no tabs and no live travel, and the setup stops. Use cases: LIVE-SAVE-01 to 04 (no autosave while the
+# plan is open or during a trip, one arrival autosave when a trip parks with the map open, none when the map closed
+# during the trip), LIVE-LOCK-01 to 03 (the lockdown, conditional 791: the Live Travel tab refused, Set Course refused,
+# a trip under way stopped), LIVE-SPOT-01 and 02 (the park is the map's kept spot, and it wins over a spot read from
+# the plot as after a load), LIVE-LINES-01 (no mission boxes while the trip owns the map), LIVE-LOAD-01 (the director's
+# read of the game's state, as after a load, repairs the music and leaves the park alone), LIVE-PAD-01 (the Live Travel
+# tab on the relay and the controller's A), LIVE-MANUAL-01 (a pick in the Instant Travel tab is never a live flight),
+# ROBUST-01.
+#
+# The tabs: the map opens on Instant Travel (TB_Instant), or on Live Travel (TB_Live) during a trip. Choosing Live
+# Travel lights its tab at once, and its plan ("plan mode" in the code and in the status text) opens as soon as the map
+# can take it: after the opening's or the arrival's autosave, which it waits for at most four seconds
+# (Tabs.SaveSeconds). A switch never sends the ship anywhere. After a trip that parks with the map open the Live Travel
+# tab stays lit and the plan opens again by itself, so a check that then needs the plain map chooses Instant Travel
+# first (INSTANT_TAB). The test switches with LiveDebugPlanToggle, the same command as the F key.
 #
 # Every trip uses the director's test calls to set the pace and preview the target, then a real Enter key
 # to confirm. The lockdown test calls LiveDebugConfirm directly. Each trip goes from the ship's spot to a
@@ -25,56 +34,85 @@
 # lines object, as in every run before that day, and LIVE-LINES-01 has boxes to hide; the teardown puts the player's
 # setting back (LINES_BACK).
 #
-# Names this file reads (src/GalaxyMapNormandyDirector.uc, GalaxyMapNormandyLive.uc, GalaxyMapNormandyPlanView.uc): on
-# the director Live, LiveLink (LK_), RelayLink, AutoSave (AS_), AutoSaveSettle, KeptSpot, KeptLevel, bSaveRead,
-# bPlanKeyTaken, Edge, RelayText; on the live object LiveTrip (LT_), TripState(), TripViewState(), StopTrip(),
-# EnterLabel() and PlanView; on the plan view ActorOfWorld() and CourseWord. LiveDebugStatus's answer holds the plan's
-# state ("plan PL_Marked"), "may set course True|False" once a mark exists, and "plan mode can open" or "plan mode
-# blocked: <why>".
+# Names this file reads (src/GalaxyMapNormandyDirector.uc and GalaxyMapNormandyLive.uc, ...PlanView.uc, ...Tabs.uc and
+# ...Keys.uc): CockpitThere() of the settings class; on the director Live, LiveLink (LK_), AutoSave (AS_),
+# AutoSaveSettle, KeptSpot, KeptLevel, bSaveRead, Edge, RelayText; on the live object LiveTrip (LT_), TripState(),
+# TripViewState(), StopTrip(), EnterLabel(), PlanView, Tabs and Keys; on the plan view ActorOfWorld(), CourseWord and
+# LockedWord; on the tabs bReady (the tabs are on this opening's map); on the keys Held (the player input that holds the
+# mod's own key rows, None for none). LiveDebugStatus's answer holds the tab ("tab TB_Live", and "Live Travel refused:
+# <why>" where it cannot be chosen), the plan's state ("plan PL_Marked"), "may set course True|False" once a place is
+# picked, the line under the picked place ("line '...'"), and "plan mode can open" or "plan mode blocked: <why>".
 #
 # The runner has no arithmetic: "the kept spot is the park" (plot ints 754 and 755 against 776 and 777, all in tenths
 # of a map unit) is a distance step between two points made of those ints, at most 1.5 tenths apart (each within 1).
 suite: gmn
 id: 26-live-interplay
-title: Planned trips beside the map's autosaves, kept spot, lockdown, mission boxes and controller labels
-say: With live travel you plan a course in plan mode and watch the Normandy fly it on the map. These checks make sure the map's other features leave such a trip alone and the other way round. No autosave is made in plan mode or during a trip, one is made when the trip arrives with the map open, a locked-down Normandy cannot plan or fly, the map opens where the trip parked, the mission boxes stay away while the trip owns the map, and the controller's labels come back after plan mode.
+title: Live Travel trips beside the map's autosaves, kept spot, lockdown, mission boxes and controller labels
+say: In the map's Live Travel tab you pick a place, set a course and watch the Normandy fly there on the map. These checks make sure the map's other features leave such a trip alone and the other way round. No autosave is made while you plan or during a trip, one is made when the trip arrives with the map open, a locked-down Normandy cannot plan or fly, the map opens where the trip parked, the mission boxes stay away while the trip owns the map, and the controller's labels come back in the Instant Travel tab.
 game: LE1
 include: [_gmn.yaml, _gmn_travel.yaml]
 restore: {int: [752, 753, 754, 755, 756, 74], bool: [4388, 2606]}
 
 vars:
-  # The live object (made by the director at its first tick) and its plan mode.
+  # The live object (made by the director at its first tick, with Better Normandy Cockpit installed), its plan and what
+  # the plan draws, the two tabs and the tabs' own keys.
   live: '${dir}>Live'
   plan_view: '${dir}>Live>PlanView'
+  tabs: '${dir}>Live>Tabs'
+  keys: '${dir}>Live>Keys'
   # Two planets of the Pax system the trips fly to (world codes, as the map's planet table has them).
   veles: 80104
   svarog: 80102
 
 macros:
+  # With the map open and standing still in the Normandy's own system, on Instant Travel, no trip: chooses Live Travel
+  # and waits for its plan. The tab takes no command before it is on the map (bReady). The plan opens at once when no
+  # autosave is due any more; the place under the cursor, if there is one, is then picked by itself (PL_Marked).
+  LIVE_TAB:
+    - use: LIVE_TAB_READY
+    - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'tab TB_Live '}}
+      say: The test chooses the Live Travel tab, as the controller's RB or a click on it does.
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {regex: 'tab TB_Live .*plan PL_(Browsing|Marked) '}, timeout: 8, poll: 0.1}
+      say: You can plan a trip now. The ship stays where it is.
+
+  LIVE_TAB_READY:
+    - wait_until:
+        all:
+          - {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}}
+          - {get: {object: '${tabs}', property: bReady}, expect: true}
+        timeout: 5
+        poll: 0.1
+      say: The two tabs are on the map, and a trip can be planned from here.
+
+  # From the Live Travel tab, with the view at the ship: chooses Instant Travel. The plan closes at once.
+  INSTANT_TAB:
+    - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'tab TB_Instant '}}
+      say: The test chooses the Instant Travel tab, as the controller's LB or a click on it does.
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {regex: 'tab TB_Instant .*plan PL_Off '}, timeout: 3, poll: 0.1}
+      say: The map is the plain one again, and the ship has not moved.
+
   # With the map open and standing still in Pax's system view, no trip: plans a course to the planet ${dest} at 200 %
   # pace and sets it, then waits until the Normandy is under way. Sets mark course. Use with: {dest: '${veles}'}.
   LIVE_TRIP:
     - assert_plot: {int: {769: 0}}
       say: No planned trip is under way or parked before the test plans one.
     - live_call: {object: '${plan_view}', function: ActorOfWorld, args: ['${dest}'], expect: {null: false}}
-      say: The planet the test flies to is on the map and can be marked.
+      say: The planet the test flies to is on the map and can be picked.
     - live_call: {object: '${dir}', function: LiveDebugPace, args: [200], expect: {contains: 'pace 200 %'}}
       say: The test sets the next trip's pace to twice the normal one, in memory only, so the trip takes half the time.
-    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 5, poll: 0.1}
-      say: Plan mode can open here.
-    - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-      say: The test opens plan mode, as the controller shortcut does.
+    - use: LIVE_TAB
     - live_call: {object: '${dir}', function: LiveDebugMark, args: ['${dest}'], expect: {contains: 'plan PL_Marked'}}
-      say: The test marks the planet as the destination, as the controller's A on it does.
+      say: The test picks the planet, as moving the cursor onto it does.
     - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 30, poll: 0.5}
-      say: The route is planned and its travel time has been shown long enough, so the course may be set.
+      say: The route is planned, and Set Course is offered.
     - mark: course
       say: The test notes where the game's logs are now, just before it sets the course.
     - use: {macro: PRESS, with: {key: enter}}
     - wait_until: {log: {regex: 'Live: trip \w+ -> LT_Underway \(', since: 'mark:course'}, expect: 1, timeout: 30, poll: 0.25}
       say: The Normandy is under way.
 
-  # After LIVE_TRIP with the map left open: the trip parks, gives the map back, and the arrival autosave is decided.
+  # After LIVE_TRIP with the map left open: the trip parks, gives the map back, the arrival autosave is decided, and the
+  # plan opens again by itself on the Live Travel tab, which stayed lit. INSTANT_TAB gives the plain map.
   LIVE_PARKED_OPEN:
     - wait_until: {log: {regex: 'Live: trip LT_\w+ -> LT_Parked \(', since: 'mark:course'}, expect: 1, timeout: 150, poll: 0.5}
       say: The Normandy reaches the planet and stops in its orbit.
@@ -82,6 +120,8 @@ macros:
       say: The trip gives the map back, with the cursor on the ship.
     - wait_until: {log: {regex: 'Autosave: AS_Arrival -> AS_None \(arrival at Active_World \d+: ', since: 'mark:course'}, expect: 1, timeout: 10, poll: 0.25}
       say: About half a second after the map stands still again, the mod decides about its arrival autosave. A test game gets none written.
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {regex: 'tab TB_Live .*plan PL_(Browsing|Marked) '}, timeout: 8, poll: 0.1}
+      say: The map stays on the Live Travel tab, ready for the next course.
 
   # Ends any trip at once through the live object, which clears plot ints 769-779 itself. Safe with no trip (the call
   # then answers "no trip"). Run with the map closed.
@@ -132,8 +172,10 @@ setup:
     say: The mod is loaded once.
   - assert: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}}
     say: The galaxy map is closed.
-  - live_get: {object: '${dir}', property: LiveLink, expect: LK_Level}
-    say: The mod found the code for planned trips in the Normandy's level.
+  - live_call: {object: '${settings}', function: CockpitThere, expect: true}
+    say: Better Normandy Cockpit is installed. Live travel needs it, so without it this file has nothing to check.
+  - live_get: {object: '${dir}', property: LiveLink, expect: LK_OnDemand}
+    say: The mod has loaded its live travel.
   - live_get: {object: '${live}', property: LiveTrip, expect: LT_None}
     say: The mod has no trip.
   - live_get: {object: '${dir}', property: bAutoSave, expect: true}
@@ -159,32 +201,28 @@ teardown:
   - use: LINES_BACK
 
 checks:
-  # D1a: plan mode blocks the map's settle (AutomationBlocked), so no autosave is armed or decided while it is on; the
-  # close after it is an ordinary close.
+  # D1a: an open plan blocks the map's settle (AutomationBlocked), so no autosave is armed or decided while it is open;
+  # the close after it is an ordinary close.
   - id: plan-mode-no-autosave
     row: LIVE-SAVE-01
-    title: Opening and closing plan mode makes no autosave, and the close after it is decided as usual
-    say: You open the galaxy map over Pax, open plan mode, and leave it again without a destination. The mod makes no autosave for that. When you close the map, it decides about its close autosave as always, and in a test game writes none.
+    title: Choosing Live Travel and going back to Instant Travel makes no autosave, and the close after it is decided as usual
+    say: You open the galaxy map over Pax, choose the Live Travel tab, and go back to Instant Travel without a destination. The mod makes no autosave for that. When you close the map, it decides about its close autosave as always, and in a test game writes none.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
       - use: AUTOSAVE_OPEN_DONE
-      - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 5, poll: 0.1}
-        say: Plan mode can open here.
       - mark: plan
-        say: The test notes where the game's logs are now, just before plan mode.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-        say: The test opens plan mode, as the controller shortcut does.
+        say: The test notes where the game's logs are now, just before it changes tabs.
+      - use: LIVE_TAB
       - sleep: 1.5
-        say: Plan mode stays open for a second and a half.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
-        say: The test leaves plan mode, as Fly Manually does.
+        say: The Live Travel tab stays open for a second and a half.
+      - use: INSTANT_TAB
       - sleep: 1.5
         say: The map stays open for a second and a half.
       - mark: flush
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:plan', errors: false, regex: 'Autosave: \w+ -> AS_(Open|Close|Arrival) ', expect: 0}
-        say: Plan mode got no autosave ready.
+        say: The two tab changes got no autosave ready.
       - mark: close
         say: The test notes where the game's logs are now, just before the close.
       - use: CLOSE_MAP
@@ -200,40 +238,38 @@ checks:
     cleanup:
       - use: CLOSE_MAP
 
-  # D1a again: the opening's autosave waits for AutoSaveSettle seconds of settled ticks; plan mode is not settled, so the
-  # wait starts again once plan mode is left. AutoSaveSettle is set to 5 s, in memory only, so the toggle lands inside it.
+  # D1a again: the opening's autosave waits for AutoSaveSettle seconds of settled ticks. The Live Travel tab lets that
+  # save go first, but its plan waits four seconds at most since the save became due (Tabs.SaveSeconds), as the game may
+  # refuse a save for as long as it likes. An open plan is not a settled map, so the save's own wait starts again once
+  # the plan is closed. AutoSaveSettle is set to 6 s, in memory only, so the plan opens first.
   - id: plan-mode-holds-open-autosave
     row: LIVE-SAVE-02
-    title: Plan mode opened right after the opening holds the opening's autosave until plan mode is left
-    say: You open the galaxy map and open plan mode at once, before the map's opening autosave is due. The mod holds that autosave for as long as plan mode is open, and decides about it a few seconds after you leave plan mode.
+    title: Live Travel chosen right after the opening waits a few seconds for the opening's autosave, then holds it until Instant Travel is chosen
+    say: You open the galaxy map and choose the Live Travel tab at once, before the map's opening autosave is due. The tab lights up, waits up to four seconds for that autosave, and then lets you plan. The mod holds the autosave for as long as you stay there, and decides about it a few seconds after you go back to Instant Travel.
     steps:
-      - live_set: {object: '${dir}', property: AutoSaveSettle, value: 5.0}
-        say: The test makes the mod wait five seconds on a still map before its opening autosave, in memory only, so plan mode can open in time.
+      - live_set: {object: '${dir}', property: AutoSaveSettle, value: 6.0}
+        say: The test makes the mod wait six seconds on a still map before its opening autosave, in memory only. That is longer than the Live Travel tab waits for it.
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
-      - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 5, poll: 0.1}
-        say: Plan mode can open here.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-        say: The test opens plan mode at once.
+      - use: LIVE_TAB
       - mark: flush
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:open', errors: false, regex: 'Autosave: AS_Open -> AS_None \(', expect: 0}
-        say: Plan mode opened before the opening autosave was decided.
-      - sleep: 7
-        say: Plan mode stays open for seven seconds, longer than the five-second wait.
+        say: The plan opened before the opening autosave was decided.
+      - sleep: 8
+        say: The Live Travel tab stays open for eight seconds, longer than the autosave's six-second wait.
       - mark: flush
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:open', errors: false, regex: 'Autosave: AS_Open -> AS_None \(', expect: 0}
-        say: The mod still holds the opening autosave while plan mode is open.
+        say: The mod still holds the opening autosave while you plan.
       - live_get: {object: '${dir}', property: AutoSave, expect: AS_Open}
         say: The opening autosave is still due.
       - mark: back
-        say: The test notes where the game's logs are now, just before leaving plan mode.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
-        say: The test leaves plan mode.
-      # Five seconds of settled ticks, then the decision, then up to a second for the log to be written out.
-      - wait_until: {log: {regex: 'Autosave: AS_Open -> AS_None \(the map opened: ', since: 'mark:back'}, expect: 1, timeout: 8, poll: 0.2}
-        say: About five seconds after plan mode closed, the mod decided about the opening autosave, and wrote none in a test game.
+        say: The test notes where the game's logs are now, just before it goes back to Instant Travel.
+      - use: INSTANT_TAB
+      # Six seconds of settled ticks, then the decision, then up to a second for the log to be written out.
+      - wait_until: {log: {regex: 'Autosave: AS_Open -> AS_None \(the map opened: ', since: 'mark:back'}, expect: 1, timeout: 10, poll: 0.2}
+        say: About six seconds after you went back to Instant Travel, the mod decided about the opening autosave, and wrote none in a test game.
       - mark: flush
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:open', errors: false, regex: 'Autosave: AS_Open -> AS_None \(', expect: 1}
@@ -247,12 +283,14 @@ checks:
         say: The test makes sure the mod's autosave wait is as it was.
       - use: CLOSE_MAP
 
-  # D4: the director copies the lockdown (TravelLockWhy, conditional 791) into the live object each tick (LiveMailbox),
-  # and PlanBlockWhy then refuses plan mode; UpdatePlanKey lets go of the P key while plan mode cannot open.
+  # D4: the director copies the lockdown (TravelLockWhy, conditional 791) into the live object each tick (LiveMailbox).
+  # The Live Travel tab is then refused (Tabs.Lasting, with the map's own refusal sound) and the plan cannot open
+  # (PlanBlockWhy). The mod's own keys (LB, RB, F, R, Page Up, Page Down) are rows in the player's input only while the
+  # tabs are on the map: the close takes them out again (Keys.Drop).
   - id: lockdown-no-plan-mode
     row: LIVE-LOCK-01
-    title: While the Normandy is locked down, plan mode does not open
-    say: The test locks the Normandy down, in memory only. You open the galaxy map over Pax and press the button for plan mode. Plan mode does not open, the mod says why in its log, and the P key is left to the game.
+    title: While the Normandy is locked down, the Live Travel tab cannot be chosen
+    say: The test locks the Normandy down, in memory only. You open the galaxy map over Pax and choose the Live Travel tab. The map stays on Instant Travel and plays its error sound, and the mod says why in its log. When the map closes, the mod gives its own keys back to the game.
     steps:
       - plot: {bool: {4388: true}}
         say: The test turns on the story flag that locks the Normandy down, in memory only. Nothing is saved.
@@ -260,18 +298,30 @@ checks:
         say: The game now reads the Normandy as locked down.
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
-      - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode blocked: travel locked: conditional 791 '}, timeout: 5, poll: 0.1}
-        say: The mod has seen the lockdown and offers no plan mode.
+      - wait_until:
+          all:
+            - {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode blocked: travel locked: conditional 791 '}}
+            - {get: {object: '${tabs}', property: bReady}, expect: true}
+          timeout: 5
+          poll: 0.1
+        say: The two tabs are on the map, and the mod has seen the lockdown.
       - mark: lock
-        say: The test notes where the game's logs are now, just before the button.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {regex: 'plan PL_Off .*plan mode blocked: travel locked: conditional 791 '}}
-        say: Plan mode stays closed, and the mod gives the lockdown as the reason.
-      - wait_until: {log: {regex: 'Plan: live_call LiveDebugPlanToggle: plan mode cannot open here: travel locked: conditional 791 ', since: 'mark:lock'}, expect: 1, timeout: 3, poll: 0.1}
-        say: The mod wrote once in its log that plan mode cannot open because of the lockdown.
-      - wait_until: {get: {object: '${dir}', property: bPlanKeyTaken}, expect: false, timeout: 3, poll: 0.1}
-        say: The mod does not hold the P key while plan mode cannot open.
+        say: The test notes where the game's logs are now, just before it chooses the tab.
+      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {regex: 'tab TB_Instant .*Live Travel refused: travel locked: conditional 791 .*plan PL_Off .*plan mode blocked: travel locked: conditional 791 '}}
+        say: The map stays on Instant Travel, and the mod gives the lockdown as the reason.
+      - wait_until: {log: {regex: 'Tabs: TB_Live refused: travel locked: conditional 791 ', since: 'mark:lock'}, expect: 1, timeout: 3, poll: 0.1}
+        say: The mod wrote once in its log that Live Travel cannot be chosen because of the lockdown.
       - use: LIVE_UNLOCK
       - use: CLOSE_MAP
+      - live_get: {object: '${keys}', property: Held, expect: {null: true}}
+        say: With the map closed, the mod holds none of the game's keys.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order: ['Tabs: key rows added', 'Tabs: \d+ key rows taken out \(']
+        say: The mod had added its keys for the tabs, and took them out again when the map closed.
       - use: GMN_CLEAN
     cleanup:
       - plot: {bool: {4388: false}}
@@ -279,23 +329,21 @@ checks:
       - use: CLOSE_MAP
 
   # D4: a lockdown that starts while a course is ready makes CanConfirm false, and Confirm refuses with the refusal
-  # sound; plan mode keeps its mark. No trip starts.
+  # sound. The plan stays open with its mark (only a closed plan sends the map back to Instant Travel), and the line
+  # under the place reads LockedWord. No trip starts.
   - id: lockdown-refuses-set-course
     row: LIVE-LOCK-02
-    title: A lockdown that starts with a course ready refuses Travel and keeps plan mode and its mark
-    say: You open plan mode and mark Veles, and the course is ready. The test then locks the Normandy down. Travel is no longer offered, and pressing it anyway plays the error sound and starts no trip. Plan mode keeps its mark until you leave it.
+    title: A lockdown that starts with a course ready refuses Set Course and keeps the picked place
+    say: You choose the Live Travel tab and pick Veles, and the course is ready. The test then locks the Normandy down. The line under Veles says so and Set Course is no longer offered. Pressing it anyway plays the error sound and starts no trip. Veles stays picked until you go back to Instant Travel.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
       - use: AUTOSAVE_OPEN_DONE
       - live_call: {object: '${dir}', function: LiveDebugPace, args: [200], expect: {contains: 'pace 200 %'}}
         say: The test sets the next trip's pace to twice the normal one, in memory only.
-      - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 5, poll: 0.1}
-        say: Plan mode can open here.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-        say: The test opens plan mode.
+      - use: LIVE_TAB
       - live_call: {object: '${dir}', function: LiveDebugMark, args: ['${veles}'], expect: {contains: 'plan PL_Marked'}}
-        say: The test marks Veles as the destination.
+        say: The test picks Veles.
       - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course True'}, timeout: 30, poll: 0.5}
         say: The course is ready to be set.
       - live_call: {object: '${live}', function: EnterLabel}
@@ -303,21 +351,26 @@ checks:
         say: The test reads the label the map's Enter button shows now.
       - live_get: {object: '${plan_view}', property: CourseWord}
         save_as: flight_action
-        say: Read the action name in the game's language.
+        say: The test reads the words Set Course in the game's language.
+      - live_get: {object: '${plan_view}', property: LockedWord}
+        save_as: locked_line
+        say: The test reads the words Travel locked in the game's language.
       - live_call: {object: '${live}', function: EnterLabel, expect: {contains: '${flight_action}'}}
-        say: The centre button says Travel with the keyboard shortcut.
+        say: The centre button says Set Course, with its key.
       - plot: {bool: {4388: true}}
         say: The test turns on the lockdown's story flag, in memory only.
       - live_call: {object: '${world}', function: CheckConditional, args: [791, 0], expect: true}
         say: The game now reads the Normandy as locked down.
       - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'may set course False'}, timeout: 3, poll: 0.1}
         say: The course may no longer be set.
+      - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: "line '${locked_line}'"}, timeout: 3, poll: 0.1}
+        say: The line under Veles now says that travel is locked, in place of the flight time.
       - live_call: {object: '${live}', function: EnterLabel, expect: {ne: '${live_enter_ready.return}'}}
-        say: The Enter button no longer reads Travel.
+        say: The centre button no longer offers Set Course.
       - mark: refuse
         say: The test notes where the game's logs are now, just before the press.
       - live_call: {object: '${dir}', function: LiveDebugConfirm, expect: {contains: 'plan PL_Marked'}}
-        say: The test presses Travel anyway. Plan mode stays, with its mark.
+        say: The test presses Set Course anyway. Veles stays picked.
       - wait_until: {log: {regex: 'Plan: Travel refused \(Set Course, live_call LiveDebugConfirm\): conditional 791 ', since: 'mark:refuse'}, expect: 1, timeout: 3, poll: 0.1}
         say: The mod refused the course because of the lockdown, and played the error sound.
       - live_get: {object: '${live}', property: LiveTrip, expect: LT_None}
@@ -325,11 +378,10 @@ checks:
       - assert_plot: {int: {769: 0}}
         say: The story values still hold no trip.
       - live_call: {object: '${dir}', function: LiveDebugConfirm, expect: {contains: 'plan PL_Marked'}}
-        say: The test presses Travel a second time. Plan mode still stays, with its mark.
+        say: The test presses Set Course a second time. Veles still stays picked.
       - wait_until: {log: {regex: 'Plan: Travel refused \(Set Course, live_call LiveDebugConfirm\): conditional 791 ', since: 'mark:refuse'}, expect: 2, timeout: 3, poll: 0.1}
         say: The second press was refused the same way.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
-        say: The test leaves plan mode with Back.
+      - use: INSTANT_TAB
       - use: LIVE_UNLOCK
       - assert_plot: {int: {769: 0}}
         say: Still no trip in the story values.
@@ -347,7 +399,7 @@ checks:
   - id: trip-arrival-autosave
     row: LIVE-SAVE-03
     title: A trip with the map open makes no autosave on the way and one when it arrives
-    say: You set a course to Veles and watch the Normandy fly there on the map. The mod makes no autosave on the way. When the ship arrives and the map is yours again, the mod makes its arrival autosave, once, and in a test game writes none. Closing the map then gets the usual close autosave.
+    say: You set a course to Veles and watch the Normandy fly there on the map. The mod makes no autosave on the way. When the ship arrives and the map is yours again, the mod makes its arrival autosave, once, and in a test game writes none. The Live Travel tab then stays open for the next course. Closing the map from there gets the usual close autosave.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -440,12 +492,13 @@ checks:
       - use: LIVE_CLEAN
 
   # D5: after a park the director notes the ship's spot (the park) as its kept spot, the close writes it into 752-756,
-  # and the next opening takes the park again (LiveMapOpened, NoteParkedSpot). Plan mode keeps the noted spot, so the
-  # controller's X from plan mode closes with it.
+  # and the next opening takes the park again (LiveMapOpened, NoteParkedSpot). An open plan keeps the noted spot, so a
+  # close from the Live Travel tab keeps it too: the first close here comes after the arrival, whose plan opened again
+  # by itself, and the second is the controller's X after the tab was chosen by hand.
   - id: park-is-the-kept-spot
     row: LIVE-SPOT-01
-    title: After a trip parks, the map closes and opens again at the park, also when closed from plan mode
-    say: The Normandy flies to Veles and parks there. You close the map without moving the ship. The mod keeps the park as the ship's spot, also in the story values a save would carry. When you open the map again, the ship is at the park. You open plan mode and close the map with the controller's X, and the spot and the trip stay as they were.
+    title: After a trip parks, the map closes and opens again at the park, also when closed from the Live Travel tab
+    say: The Normandy flies to Veles and parks there. You close the map without moving the ship. The mod keeps the park as the ship's spot, also in the story values a save would carry. When you open the map again, the ship is at the park. You choose the Live Travel tab and close the map with the controller's X, and the spot and the trip stay as they were.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -490,15 +543,12 @@ checks:
             - 'Spot: KS_Placed -> KS_Noted \(restored'
         say: The map opened at the park, and the mod put the ship there.
       - use: AUTOSAVE_OPEN_DONE
-      - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 5, poll: 0.1}
-        say: Plan mode can open here.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-        say: The test opens plan mode.
+      - use: LIVE_TAB
       - mark: padx
         say: The test notes where the game's logs are now, just before the button.
       - use: PAD_X
       - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
-        say: The controller's X closes the map from plan mode.
+        say: The controller's X closes the map from the Live Travel tab.
       - wait_until: {log: {regex: 'Autosave: AS_Close -> AS_None \(the map closed', since: 'mark:padx'}, expect: 1, timeout: 8, poll: 0.1}
         say: The close got its autosave decision, once.
       - assert_plot: {int: {752: 3, 769: 3}}
@@ -632,13 +682,14 @@ checks:
       - use: LIVE_CLEAN
 
   # D6: while the trip view is up (TripViewState != 0), the lines are not wanted and the map is not settled for them
-  # (UpdateLines); after the hand-back they are wanted again and the edge comes back. Test save 99 has no mission in a
-  # system next to Pax, so a box under an edge arrow shows only when one waits there: each "boxes" step accepts either
-  # a shown box or no place with a mission beyond Pax's edge (Anchors empty), as ML-03 does.
+  # (UpdateLines). After the hand-back they are wanted again, but the plan that opens by itself keeps the edge away
+  # (LiveQuietAutomation), so the edge and the boxes come back once Instant Travel is chosen. Test save 99 has no
+  # mission in a system next to Pax, so a box under an edge arrow shows only when one waits there: each "boxes" step
+  # accepts either a shown box or no place with a mission beyond Pax's edge (Anchors empty), as ML-03 does.
   - id: lines-hide-during-trip-view
     row: LIVE-LINES-01
     title: The mission boxes stay away while a trip owns the map, and come back when the map is yours again
-    say: You open the galaxy map over Pax and set a course to Veles. While the map follows the trip, the mod shows no mission boxes and works nothing out for them. When the ship arrives and the map is yours again, the boxes are wanted again and come back with the ring at the system's edge.
+    say: You open the galaxy map over Pax and set a course to Veles. While the map follows the trip, the mod shows no mission boxes and works nothing out for them. When the ship arrives and the map is yours again, the boxes are wanted again. They come back with the ring at the system's edge when you choose the Instant Travel tab.
     steps:
       - use: LIVE_QUEST
       - use: OPEN_MAP
@@ -689,6 +740,7 @@ checks:
       - use: LIVE_PARKED_OPEN
       - wait_until: {get: {object: '${lines}', property: bWanted}, expect: true, timeout: 3, poll: 0.1}
         say: Once the map is yours again, the mission boxes may show again.
+      - use: INSTANT_TAB
       - wait_until: {get: {object: '${dir}', property: Edge}, expect: {in: [EG_Armed, EG_Waiting]}, timeout: 8, poll: 0.1}
         say: The ring at the edge of the system comes back.
       - wait_until:
@@ -706,11 +758,12 @@ checks:
       - use: LIVE_CLEAN
 
   # D4 on a trip under way: TickLive stops it (StopTrip, not at once) when the director reports the lockdown; the trip
-  # eases to a stop and parks where it is, and the map, still open, gets its arrival autosave decision.
+  # eases to a stop and parks where it is, and the map, still open, gets its arrival autosave decision. The plan cannot
+  # open again, so after three seconds (Tabs.StuckSeconds) the map goes back to Instant Travel by itself.
   - id: lockdown-stops-a-trip
     row: LIVE-LOCK-03
     title: A lockdown that starts during a trip stops the Normandy where it is
-    say: You set a course to Svarog and the Normandy flies. The test then locks the Normandy down. The ship slows down and stops where it is, and the trip ends there as parked. With the map open, the mod then decides about its arrival autosave, once.
+    say: You set a course to Svarog and the Normandy flies. The test then locks the Normandy down. The ship slows down and stops where it is, and the trip ends there as parked. With the map open, the mod then decides about its arrival autosave, once, and the map goes back to the Instant Travel tab.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -734,6 +787,8 @@ checks:
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:lock', errors: false, regex: 'Autosave: AS_\w+ -> AS_Arrival \(a live trip parked, ', expect: 1}
         say: The stop got one arrival autosave ready.
+      - wait_until: {log: {regex: 'Tabs: TB_Live -> TB_Instant \(travel locked: conditional 791 ', since: 'mark:lock'}, expect: 1, timeout: 10, poll: 0.25}
+        say: No new course can be planned, so the map goes back to the Instant Travel tab by itself.
       - use: LIVE_UNLOCK
       - use: CLOSE_MAP
       - use: LIVE_CLEAN
@@ -785,8 +840,8 @@ checks:
         say: The test asks the game to write out its log now.
       - assert_log: {since: 'mark:read', errors: false, regex: 'Live: link ', expect: 0}
         say: The mod did not make its trip helper again.
-      - live_get: {object: '${dir}', property: LiveLink, expect: LK_Level}
-        say: The trip helper is still the one from the Normandy's level.
+      - live_get: {object: '${dir}', property: LiveLink, expect: LK_OnDemand}
+        say: The mod still has its live travel loaded.
       - live_call: {object: '${live}', function: TripState, expect: 6}
         say: The trip helper still holds the trip as parked.
       - use: OPEN_MAP
@@ -806,12 +861,13 @@ checks:
       - use: CLOSE_MAP
       - use: LIVE_CLEAN
 
-  # D7: plan mode takes A for its own label and gives the relay's back when it closes (KeepPadA repairs at most
-  # PadARepairsMax times per hover). It leaves the ship on the relay, where no trip of this file starts.
+  # D7: the open plan takes A for its own label (Set Course on the relay) and gives the relay's back when Instant Travel
+  # is chosen (KeepPadA repairs at most PadARepairsMax times per hover). It leaves the ship on the relay, where no trip
+  # of this file starts.
   - id: plan-mode-and-relay-pad-a
     row: LIVE-PAD-01
-    title: On the relay, plan mode takes the controller's A and gives back Plot Mass Relay Jump when it closes
-    say: You move the cursor onto the mass relay over Pax. The controller's A reads Plot Mass Relay Jump. You open plan mode, and A no longer offers the jump. You leave plan mode, and A reads Plot Mass Relay Jump again within three seconds.
+    title: On the relay, the Live Travel tab takes the controller's A, and Instant Travel gives back Plot Mass Relay Jump
+    say: You move the cursor onto the mass relay over Pax. The controller's A reads Plot Mass Relay Jump. You choose the Live Travel tab, and A no longer offers the jump. You go back to Instant Travel, and A reads Plot Mass Relay Jump again within three seconds.
     steps:
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
@@ -824,21 +880,17 @@ checks:
         say: The test reads the relay's label in the game's language.
       - live_call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text], expect: '${pad_relay_text}'}
         say: The A button reads Plot Mass Relay Jump.
-      - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {contains: 'plan mode can open'}, timeout: 5, poll: 0.1}
-        say: Plan mode can open here.
       - mark: plan
-        say: The test notes where the game's logs are now, just before plan mode.
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Browsing'}}
-        say: The test opens plan mode on the relay.
+        say: The test notes where the game's logs are now, just before it changes tabs.
+      - use: LIVE_TAB
       - sleep: 1
         say: The test waits a second.
       - assert:
           any:
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible]}, expect: false}
             - {call: {object: '${panel}', function: GetVariableString, args: [_root.xControllerMC.ControlA.Text.TextInput.text]}, expect: {ne: '${pad_relay_text}'}}
-        say: In plan mode, A no longer offers the relay jump (its label is hidden or reads something else).
-      - live_call: {object: '${dir}', function: LiveDebugPlanToggle, expect: {contains: 'plan PL_Off'}}
-        say: The test leaves plan mode.
+        say: In the Live Travel tab, A no longer offers the relay jump (its label is hidden or reads something else).
+      - use: INSTANT_TAB
       - wait_until:
           all:
             - {call: {object: '${panel}', function: GetVariableBool, args: [_root.xControllerMC.ControlA.Text._visible]}, expect: true}
@@ -858,14 +910,15 @@ checks:
     cleanup:
       - use: CLOSE_MAP
 
-  # Only Destinations flies live (user, 2026-12-29): a pick in manual flight is the direct jump of v2.0, also right after
-  # a planned trip, whose park (int 769 = LT_Parked) ends when the jump moves int 13. The relay check before left the
-  # ship on the relay, where no trip of this file starts, so the ship first flies back near the centre. Last of the
-  # travels: it leaves the Pax cluster.
+  # Only the Live Travel tab flies live (user, 2026-12-29): a pick in Instant Travel is the direct jump of v2.0, also
+  # right after a planned trip, whose park (int 769 = LT_Parked) ends when the jump moves int 13. After the arrival the
+  # map is still on Live Travel, so the check chooses Instant Travel first. The relay check before left the ship on the
+  # relay, where no trip of this file starts, so the ship first flies back near the centre. Last of the travels: it
+  # leaves the Pax cluster.
   - id: direct-jump-after-a-trip-is-not-live
     row: LIVE-MANUAL-01
-    title: After a planned trip, a plain pick of another cluster jumps at once with the relay movie, not as a live flight
-    say: You fly a planned trip to Veles and stay in its orbit. You leave Destinations alone, press the relay over Pax and pick Attican Beta. The mass relay movie plays and the map lands beside Attican Beta's relay. No live flight starts, and the finished trip is forgotten.
+    title: After a planned trip, a pick of another cluster in the Instant Travel tab jumps at once with the relay movie, not as a live flight
+    say: You fly a planned trip to Veles and stay in its orbit. You choose the Instant Travel tab, press the relay over Pax and pick Attican Beta. The mass relay movie plays and the map lands beside Attican Beta's relay. No live flight starts, and the finished trip is forgotten.
     steps:
       - live_call: {object: '${settings}', function: GetPercent, args: [108]}
         save_as: live_movie_setting
@@ -875,9 +928,6 @@ checks:
       - live_get: {object: '${relay_movie}', property: ActivateCount}
         save_as: live_relay_movie
         say: The test notes how many times the mass relay movie has played.
-      # The old build flew this pick live only with Better Normandy Cockpit installed: the run's record says which case ran.
-      - live_get: {object: '${live}', property: bCockpitJumps}
-        say: The test notes whether the cockpit mod that shows live flights is installed.
       - use: OPEN_MAP
       - use: {macro: SETTLED, with: {level: 3}}
       - use: AUTOSAVE_OPEN_DONE
@@ -887,6 +937,7 @@ checks:
       - use: LIVE_PARKED_OPEN
       - live_call: {object: '${live}', function: TripState, expect: 6}
         say: The trip is over and the ship is parked over Veles.
+      - use: INSTANT_TAB
       - use: {macro: SETTLED, with: {level: 3}}
       - live_get: {object: '${movie_row}', property: 'OutputLinks[1].Links[0].LinkedOp', expect: {contains: TravelScene.BioSeqAct_BioToggleCinematicMode_1}}
         say: The travel scene will play the relay movie, as in the game without the mod.

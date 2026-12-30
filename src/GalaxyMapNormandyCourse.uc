@@ -1179,7 +1179,7 @@ public function AddRun(GalaxyMapNormandyRoute R, Vector A, Vector Relay, int Kin
     F.Relay = Relay;
     Gate = GateAt(Relay);
     F.FirstPoint = Run.Length;
-    // A ship parked beside the relay, or flown onto it before Destinations
+    // A ship parked beside the relay, or flown onto it before the plan
     // opened, is already close to the ring. Start it at the near end of
     // the approach, with the same map ease as a start in orbit.
     if (Kind == 1 && !bOrbitStart && (VSize(A - Relay) < FMax(24.0, 25.0 * RunSize)

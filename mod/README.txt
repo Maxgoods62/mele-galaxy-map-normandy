@@ -7,40 +7,56 @@ Mass Effect 2 too: hold the left button to fly toward the arrow, and click to
 select. An Enter Orbit button shows when the ship is on something you can
 enter. On a controller, the left stick steers the Normandy.
 
-Live travel test build
+Live Travel (needs Better Normandy Cockpit)
 
-Manual flight comes first. If docked, choose Zoom Out and let the
-departure finish. Start in your star system or cluster.
+With Better Normandy Cockpit installed, in a version with live travel, the
+map has two tabs at the top centre. Without it there are no tabs and no
+live flights.
 
-1. Open Destinations with Y, P or a click. If Y reads Scan, move
-   the cursor off the undiscovered object first.
-2. Move the ring with the stick or arrow keys, or click a destination.
-   The route, travel time and relay jumps appear under the system name.
-3. Choose Travel with A, Enter or a click to set off.
+Instant Travel is the map as it always was: pick a planet, system or cluster
+and you are there at once. In Live Travel you pick a place and the ship
+flies there in real time. You can walk around the Normandy or watch from the
+cockpit on the way. The map opens on Instant Travel, or on Live Travel while
+the ship is in flight.
 
-For a longer trip, use Zoom Out (B or Esc) once for nearby systems or
-twice for the galaxy. Choose a cluster and system with A, Enter or a
-click. Point to a planet, station, star or relay to preview the trip.
-To cancel, choose Fly Manually (Y or P).
+Change tab with LB and RB on a controller, F on the keyboard, or a click on
+the tab. Changing tab never sends the ship anywhere. At a dock the map shows
+no tabs: first choose Zoom Out and let the departure finish.
 
-Watch the ship fly on the map, or close the map with Esc or X once the
-ship sets off. With the matching Better Normandy Cockpit build, you can
-watch the flight through the windows. Click the right stick or press N
-to identify the planets. Flight sound volume also controls the engines
-in the cockpit. For a clear view, start at the map
-console on the right at the back of the cockpit. Each relay charges,
-launches the Normandy into the tunnel for eight seconds and brings it
-out at the far end. Planned flights never play a travel movie.
+In the Live Travel tab:
+1. Move the cursor to a planet, a system or a cluster, or click it once. An
+   orange ring marks it, a line under its name gives the flight time, and an
+   orange dotted line shows the route. A system means a spot by its star. A
+   cluster means its mass relay.
+2. To choose something closer, zoom in with Y, Page Down, the Zoom In button
+   or a second click. B, Page Up or the Zoom Out button goes one view back.
+3. Press A or Enter, or click Set Course, to set off.
 
-Each cluster has one mass relay. Outside planning mode, select that
-relay and choose another cluster to jump there: the relay movie plays,
-and you arrive beside that cluster's relay. Turn off Mass relay movie to
-jump with no movie. Only a trip from Destinations flies live.
+During the flight a box under the tabs shows the place and the time left.
+- Arrive Now (Y, R or its button) puts the ship at her destination as soon
+  as the map stands still.
+- LB, F or a click on Instant Travel stops the ship where she is and gives
+  her back to you. In a tunnel or a relay jump she stops at the exit. Until
+  you close the map, RB, then A, sends her on again.
+- X on a controller, or Esc, closes the map, and the ship keeps flying.
+
+In the cockpit, click the right stick or press N to identify the planets.
+Flight sound volume also controls the engines there. For a clear view, start
+at the map console on the right at the back of the cockpit. Each relay
+charges, launches the Normandy into the tunnel for eight seconds and brings
+it out at the far end. Live flights never play a travel movie.
+
+Mass relays
+
+Each cluster has one mass relay. Select it and choose another cluster to
+jump there: the relay movie plays, and you arrive beside that cluster's
+relay. Turn off Mass relay movie to jump with no movie.
 
 You need:
 - Mass Effect Legendary Edition
 - the LE1 Community Patch 2.0 or later
 - ME3Tweaks Mod Manager (M3)
+- only for Live Travel: Better Normandy Cockpit
 
 Install:
 1. Close the game.
@@ -55,11 +71,12 @@ list of installed DLC mods.
 
 Settings: pause the game, open Mod Settings and pick Galaxy Map Normandy. You
 can set the ship's flight speed, turn rate, response and size, and the volume
-of its flight sound. Trip pace changes speed inside systems on planned
-courses. The duration of jumps stays the same. The Mission lines row
-turns on the mission lines: small blue boxes under the names on the map that
-list the missions waiting there. They are off by default. Your choices hold
-for every save and apply the next time the map opens.
+of its flight sound. The Mission lines row turns on the mission lines: small
+blue boxes under the names on the map that list the missions waiting there.
+They are off by default. With Better Normandy Cockpit there is also Trip
+pace, the speed of live flights inside systems. The duration of jumps stays
+the same. Your choices hold for every save and apply the next time the map
+opens.
 
 Source code and documentation:
 https://github.com/Maxgoods62/mele-galaxy-map-normandy

@@ -12,12 +12,13 @@ Class GalaxyMapNormandySink extends BioSFHandler;
 // movie, in the same call (read in the exe), so the director knows which input a Back that reaches the sink came from:
 // the controller's B (BUTTON_B), or Esc (BUTTON_START, then KEY_ESCAPE) or the mouse's left click. Stick and other events
 // leave it as it is: the sticks send theirs every frame they move. The arrows and the D-pad (CONTROL_UP, _DOWN, _LEFT,
-// _RIGHT and their _RELEASE) are noted for plan mode's ring (the director's NoteArrowKey). HandleInputEvent returns
+// _RIGHT and their _RELEASE) are noted for plan mode's ring (the director's NoteArrowKey). ON_ENTER and ON_EXIT are used
+// by nothing in LE1 and never reach the movie: the live code's own key rows send them (GalaxyMapNormandyKeys), and they
+// go straight to it. HandleInputEvent returns
 // nothing, so no handler can keep an input from the movie: the controller's X always reaches the movie's Close and its
 // InGameGuiExit sound, and plan mode leaves X to the game.
 
 var transient GalaxyMapNormandyDirector Director;
-var transient int LastYRelease;
 
 public event function HandleEvent(byte nCommand, const out array<string> lstArguments)
 {
@@ -33,24 +34,14 @@ public event function HandleInputEvent(BioGuiEvents Event, optional float fValue
     {
         return;
     }
-    // P is a pair of adjacent Y releases in one input dispatch. Neither can
-    // fire Scan. The GUI handles the binding before PlayerInput can report P
-    // as pressed. A real Y tap has one release, and its next press resets us.
-    if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_Y_RELEASE && Director.bPlanKeyTaken)
+    if (Event == BioGuiEvents.BIOGUI_EVENT_ON_ENTER || Event == BioGuiEvents.BIOGUI_EVENT_ON_EXIT)
     {
-        if (LastYRelease == Director.TickCount && LastYRelease != 0)
+        if (Director.Live != None)
         {
-            Director.SinkCommand(Director.SinkPlanKey);
-            LastYRelease = 0;
+            Director.Live.NoteKey(Event == BioGuiEvents.BIOGUI_EVENT_ON_ENTER ? 1 : 10);
         }
-        else
-        {
-            LastYRelease = Director.TickCount;
-        }
-        return;
     }
-    LastYRelease = 0;
-    if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_B)
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_B)
     {
         Director.NoteBackInput(TRUE);
     }
