@@ -43,7 +43,8 @@ DIST="$HERE/dist/$NAME"
 STAMP="$HERE/dist/build.stamp"
 OUT="$HERE/dist/release"
 # The packages build.sh writes into the mod folder, as package.sh lists them.
-PACKAGES=(Startup_MOD_GalaxyMapNormandy GalaxyMapNormandy_NOR10 GalaxyMapNormandy_SFX ModSettings_Submenus_GalaxyMapNormandy
+PACKAGES=(Startup_MOD_GalaxyMapNormandy GalaxyMapNormandy_NOR10 GalaxyMapNormandy_Live GalaxyMapNormandy_SFX
+    ModSettings_Submenus_GalaxyMapNormandy
     DLC_MOD_GalaxyMapNormandy_GlobalTlk DLC_MOD_GalaxyMapNormandy_GlobalTlk_{DE,ES,FE,FR,GE,IE,IT,JA,PL,PLPC,RA,RU})
 USAGE="usage: scripts/release.sh check v<modver>
        scripts/release.sh archive v<modver> <7z from M3's Deploy mod>
