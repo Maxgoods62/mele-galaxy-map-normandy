@@ -284,6 +284,10 @@ events and the movie never gets them. The sink counts them (`NoteKey`), and the 
 Y and B do the same as Page Down and Page Up in the Live Travel tab, and Y is Arrive Now during a flight. In Instant
 Travel, Y is only the game's own Scan. In Live Travel, X and Esc close the map. During a flight B does nothing.
 
+On 30 December 2026 these ran with a real Xbox controller: LB and RB on the map and during a flight, the left stick, A
+at system and galaxy view, B out to galaxy view and during a flight, X during a flight, and Y as Arrive Now. Y as Zoom
+In was only sent by script.
+
 ### Browsing and picking a place
 
 `GalaxyMapNormandyNavigation` remembers the ship's offset and heading when the player starts to look for a place. Zoom
@@ -337,6 +341,8 @@ its last leg and parks the ship there as the flight would have. When that is in 
 and the camera then goes up and down to the parked ship. A press is dropped when the flight ends before it runs.
 
 LB, F or a click on the Instant Travel tab stops the ship where she is and gives her back to the player (`EndTrip`).
+She stays where the map shows her. Close to a planet the cockpit's path leaves the map's by several units, so its spot
+counts only for a stop with the map closed (`TakeStop`).
 Inside a tunnel or a relay jump she has no place in a system, so the stop waits for the exit. Right after Set Course it
 waits until the camera is back at the ship.
 

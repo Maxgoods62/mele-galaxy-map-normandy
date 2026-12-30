@@ -202,6 +202,9 @@ public function OfferCurve(int Id, int Sys, int First, float Step, const out arr
     GuideSection = First;
 }
 
+// The spot where a flight was stopped. The guide is the path that the cockpit flies, and close to a planet it leaves the
+// map's path by several units. With the map open the ship stays where the map shows her, else the route of the next
+// flight starts beside her.
 public function TakeStop(GalaxyMapNormandyLive L)
 {
     local int I;
@@ -211,7 +214,7 @@ public function TakeStop(GalaxyMapNormandyLive L)
 
     FreePoint = L.ParkOffset;
     FreePitch = 0.0;
-    if (Record != EFlightRecord.FR_Flying || SystemCode != L.ParkSystem || Guide.Length < 2
+    if (L.bMapPanel || Record != EFlightRecord.FR_Flying || SystemCode != L.ParkSystem || Guide.Length < 2
         || GuideSection != FirstSection || EndTime <= BeginTime || (CaptureTime >= 0.0 && NowTime >= CaptureTime))
     {
         return;
