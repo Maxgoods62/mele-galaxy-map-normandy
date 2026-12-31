@@ -3,16 +3,16 @@
 The builds under "Development builds" were made for testing between 2026-10-28 and 2026-11-06. The last of them, v0.27,
 became v1.0 with the changes marked v1.0 in that list. The version number is `modver` in `mod/moddesc.ini`.
 
-## Unreleased
+## v2.0 (not released yet)
 
 With Better Normandy Cockpit installed, in a version with live travel, the galaxy map has two tabs at the top centre:
 **Instant Travel** and **Live Travel**. LB and RB on a controller, F on the keyboard or a click on a tab change between
 them. Without Better Normandy Cockpit there is no tab and no live flight, and the map works as the rest of this list
 says.
 
-Instant Travel is the map as it always was. Plot Mass Relay Jump and a pick of another cluster jump as in v2.0, with or
-without the cockpit mod: the relay movie plays, or no movie with **Mass relay movie** off. A pick of another system in
-your cluster takes you there at once, also as in v2.0. Y is only the game's own Scan.
+Instant Travel is the same map as without the cockpit mod. Plot Mass Relay Jump and a pick of another cluster jump
+through the mass relay: the relay movie plays, or no movie with **Mass relay movie** off. A pick of another system in
+your cluster takes you there at once. Y is only the game's own Scan.
 
 In Live Travel you pick a planet, a star system or a cluster, and A, Enter or the **Set Course** button sends the ship
 there in real time. The game's own orange ring is the cursor there, a line under the picked name gives the flight time,
@@ -52,8 +52,8 @@ If you remove Better Normandy Cockpit during a flight, the saved flight is forgo
 she reached.
 
 For translators: live travel adds the ids 74220038 to 74220040, 74220043, 74220045 to 74220048, 74220051, 74220056,
-74220057, 74220080, 74220081, 74220085, 74220086 and 74220088 to 74220090. The description of the mod's row in Mod
-Settings, 74220022, has new text since v2.0. See [the full list](docs/translating.md).
+74220057, 74220080, 74220081, 74220085, 74220086 and 74220088 to 74220090. See
+[the full list](docs/translating.md).
 
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.
 
@@ -151,9 +151,10 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   (the "+{0} more" box of the mission lines), and new English text in 74220022 (the description of the mod's row in
   Mod Settings). 74220070 to 74220072 hold the English text in every language for now. A translation mod made from an
   earlier version lacks the new ids: build its files again from this version's.
-- What the mod loads at game start, its classes and its English strings, takes about 284 KB instead of 72 KB (measured
-  on 2026-12-09: 279,064 bytes of classes and 4,698 of English strings; the relay work alone took about 257 KB, and the
-  mission lines, autosaves, lockdown and A prompt below add the rest). The relay adds about 1.8 MB to what loads with
+- What the mod loads at game start, its classes and its strings, takes about 274 KB instead of 72 KB (measured on
+  2026-12-31: 266,460 bytes of classes and 7,916 of strings in Japanese, the largest language). The code that draws the
+  relays and the mission lines loads with the Normandy's levels, and live travel's code only when Better Normandy
+  Cockpit is installed. The relay adds about 1.8 MB to what loads with
   the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The mod lets go of it with the rest when
   the map closes: 75 seconds after the map closed, a test found the package, the relay's model, its core and its rings
   gone from memory.

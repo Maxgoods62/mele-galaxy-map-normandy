@@ -50,7 +50,7 @@ At cluster and system level:
 | Hold the left mouse button | the ship flies toward the arrow |
 | Click the left mouse button | selects what is highlighted |
 | Click the Enter Orbit button | does what the button says |
-| Left stick | steers the Normandy |
+| Controller | the left stick steers the Normandy, and B works as in Mass Effect 2 |
 | LB and RB, F, or a click on a tab | changes tab, with Better Normandy Cockpit installed |
 
 A click is a press shorter than 0.25 s. Any press counts on the Enter Orbit button, which shows at the bottom of the
