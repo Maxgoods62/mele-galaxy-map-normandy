@@ -120,7 +120,7 @@ enum EClusterStep
 // What the movie's Back (B, Esc) and Select (A, Enter, the mouse's click) send (UpdateGate). SetGate is the only writer of
 // those messages. G_Plan (a plan is on, or opens as soon as the map can take it): Back, Select and Scan (Y) go to the
 // sink. X stays the game's Exit.
-// G_Trip: a live trip has the map, under way or about to be (design 7.2, ETripView): Esc closes the map and B does
+// G_Trip: a live trip has the map, under way or about to be (ETripView): Esc closes the map and B does
 // nothing, Select and Y go to the sink.
 enum EGate
 {
@@ -388,8 +388,8 @@ var transient float SystemTurnScale;
 var transient float SystemResponseScale;
 var transient float SystemSizeScale;
 var transient float FlightVolumeScale;
-// The Mass relay size setting as a factor (0.5 to 2), read with the others when the map opens; 0 until then. RelayScale
-// gives it, 1 for none.
+// The Mass relay size setting as a factor (0.5 to 2), read with the others when the map opens, and with the live code
+// (LiveStartup); 0 until then. RelayScale gives it, 1 for none.
 var transient float RelaySizeScale;
 var transient float SpeedScale;
 var transient bool bMovementScaled;
@@ -458,7 +458,7 @@ var transient BioSFPanel GatePanel;
 var transient string GateBackNow;
 var transient string GateSelectNow;
 var transient string GateClickNow;
-// Live travel's row of the gate (design 4.2): the movie's ScanGalaxy (pad Y, and the click on an unscanned planet,
+// Live travel's row of the gate: the movie's ScanGalaxy (pad Y, and the click on an unscanned planet,
 // which the movie copies from it), as this panel was last given it. The movie's CloseGalaxyMapGui (pad X) is never
 // rewritten: in plan mode too, X closes the map with the game's own Exit sound.
 var transient string GateScanNow;
@@ -524,9 +524,11 @@ var transient string RelayText;
 // to. RelayKey* are the inputs it was worked out from: the system (Active_World / 100, so a planet's Active_World, kept
 // after a landing or while docked there, counts as its system), the star, the number of objects in the map's list,
 // the widest orbit the map can show (ShownOrbit), the table's bearing, the share, the clearance and the turn limit.
-// RelaySpot works it out again whenever one of them differs, so nothing has to clear it (an orbit of 0 matches no real
+// RelaySpot works it out again whenever one of them differs; only LiveMapOpened clears it (an orbit of 0 matches no real
 // input). The planets' places are not in the key: they are taken as fixed while the system and the number of objects
-// stay the same (LE1's planets do not move in system view).
+// stay the same (LE1's planets do not move in system view). With Better Normandy Cockpit they stand at their places of
+// the day: Live.MovePlanets puts them there before the relay is measured, RelayKeyMoved (Live.MovedSystem) has it
+// measured again when they went there later, and each opening of the map measures it anew (LiveMapOpened).
 var transient int RelayBearingNow;
 var transient int RelayKeyWorld;
 var transient Actor RelayKeyCentre;
@@ -536,6 +538,7 @@ var transient int RelayKeyBearing;
 var transient float RelayKeyShare;
 var transient float RelayKeyClearance;
 var transient int RelayKeyTurnLimit;
+var transient int RelayKeyMoved;
 // The relay's orbit line (UpdateRelayCircle): drawn while the relay shows in system view, round the star through the
 // relay. RelayCircleLine is its material instance (its Intensity follows the hover, SetRelayCircleLit). RelayCircleCentre,
 // RelayCircleRadius and RelayCircleWorld are what it was drawn for (the star, the relay's distance from it,
@@ -954,7 +957,7 @@ var float UndockSentTimeout;
 var float UndockRetryInterval;
 var float UndockAwayLogTime;
 var string UndockScenePath;
-// Live travel (design 7.1-7.5): the live object and its class, held from the director's first tick (a class nothing
+// Live travel: the live object and its class, held from the director's first tick (a class nothing
 // holds is collected within a minute). Live is made from LiveClassPath (loaded on demand) where Better Normandy Cockpit
 // is installed. bLivePanel: Live was told of this opening (MapOpened), so it is told of the close (MapClosed) once the
 // panel is gone, never at a Kismet pause. bLiveWatched: the trip placed the ship and the cursor this opening (watch
@@ -968,21 +971,21 @@ var transient int LiveArrivalsSeen;
 var transient bool bLivePanel;
 var transient bool bLiveWatched;
 var string LiveClassPath;
-// Plan mode (design 4, 7.2): the live object's EPlan as the director last acted on it (TrackPlan: the ring back on the
+// Plan mode: the live object's EPlan as the director last acted on it (TrackPlan: the ring back on the
 // ship at each way in and out). WatchPanel: the panel the trip's watch last ran in (a new one is an opening mid-trip,
 // whose camera starts on the framing point). PaceApplied: the stored Trip pace value last given to the live object (-1:
 // none yet), so a debug pace holds until the setting changes.
 var transient int PlanSeen;
 var transient BioSFPanel WatchPanel;
 var transient int PaceApplied;
-// A map opened during a live trip (design 7.5): the game opens it where int 13 says, the planet view of the planet the
+// A map opened during a live trip: the game opens it where int 13 says, the planet view of the planet the
 // trip left (before the first inter-system commit), which the trip does not own. bTripReturn: this opening still has to go to
 // the trip's system view at its first settled tick (ArmTripReturn, UpdateTripReturn), as the kept spot's return goes
 // for a park; TripReturnTime is that wait while the map is unsettled or the trip held with no pose, bounded by
 // SpotTimeout (a departure's wait is bounded by the departure itself). SetTripReturn is the only writer of both.
 var transient bool bTripReturn;
 var transient float TripReturnTime;
-// The veil (round 4): a map opened in planet view during a trip that flies with a pose draws the planet for one frame
+// The veil: a map opened in planet view during a trip that flies with a pose draws the planet for one frame
 // (the movie's Initialize sets planet view after the opening's first tick, so the cut can only come at the next settled
 // tick). From that first tick (ArmTripReturn) the player camera's fade covers the 3D view in black, which the cut's tick
 // lifts, so the frame before it is black like the opening's own. SetTripVeil is the only writer; it saves the camera's
@@ -1005,7 +1008,7 @@ var float TripVeilSeconds;
 // stick (m_fLeftStickX/Y) and the mouse (m_fCursorDeltaX/Y), which the director's pointer clears every tick, and whether
 // it moves the cursor for these events at all is unproven. SetArrowKeys is the only writer; the keys go when the map's
 // panel loses the focus or closes, or a new one opens (a release could go elsewhere), and after a gap in the director's
-// ticks (Tick): an unfocused LE1 window ticks only the players (memory le1-focus-pause), and a key released while
+// ticks (Tick): an unfocused LE1 window ticks only the players, and a key released while
 // another window had the focus sent its release there. ArrowTickTime: WorldInfo.RealTimeSeconds at the last tick.
 var transient int ArrowKeys;
 var transient float ArrowTickTime;
@@ -1040,7 +1043,7 @@ public event function PostBeginPlay()
     SetTickGroup(ETickingGroup.TG_PostAsyncWork);
 }
 
-// Live travel's tick order (design 7.3): (1) the trip, map open or closed; (2, 3) the map as before; (4) the end-of-tick
+// Live travel's tick order: (1) the trip, map open or closed; (2, 3) the map as before; (4) the end-of-tick
 // checks of the trip.
 public event function Tick(float DeltaTime)
 {
@@ -1248,7 +1251,7 @@ public function MapTick(float DeltaTime)
     }
     UpdateLines(DeltaTime);
     ClampKept();
-    // Plan mode's way in and out acted on here, before the gate that follows it (design 7.2).
+    // Plan mode's way in and out acted on here, before the gate that follows it.
     TrackPlan();
     UpdateGate();
     UpdatePadPrompt();
@@ -1307,7 +1310,7 @@ public function MapTick(float DeltaTime)
         Turn = SystemTurnSpeed * SystemTurnScale;
         Scale = SystemShipScale * SystemSizeScale;
     }
-    // Plan mode moves the cursor at the game's own speed (design 4.3). While the plan is about to open, nothing moves the
+    // Plan mode moves the cursor at the game's own speed. While the plan is about to open, nothing moves the
     // ship off its spot.
     if (PlanOn())
     {
@@ -1333,7 +1336,7 @@ public function MapTick(float DeltaTime)
     {
         LiveHandBack();
     }
-    // Plan mode: the cursor moves, the ship holds its spot (design 4.3).
+    // Plan mode: the cursor moves, the ship holds its spot.
     if (PlanOn())
     {
         PlanFlightTick(DeltaTime, Scale);
@@ -5267,9 +5270,12 @@ public function bool RelaySpot(out Vector Spot)
     local int Cluster;
     local int TableBearing;
 
-    if (PlanOn() && Live.bPreviewRelay && GalaxyCam.m_pCenterObject != None && Ring != None)
+    if (Live != None && GalaxyCam.m_pCenterObject != None && Ring != None && ((PlanOn() && Live.bPreviewRelay)
+        || (Live.TripRelaySystem != 0 && Live.TripRelaySystem / 100 == GalaxyCam.m_nActiveWorld / 100)))
     {
-        Spot = GalaxyCam.m_pCenterObject.Location + Live.PreviewOffset;
+        // As the live code has it: the course being planned, or the trip that flies by it.
+        Spot = GalaxyCam.m_pCenterObject.Location
+            + (PlanOn() && Live.bPreviewRelay ? Live.PreviewOffset : Live.TripRelayAt);
         PlaneAxes(X, Y, Z);
         Spot -= Z * ((Spot - Ring.Location) Dot Z);
         return TRUE;
@@ -5294,8 +5300,13 @@ public function bool RelaySpot(out Vector Spot)
     if (RelayKeyWorld != GalaxyCam.m_nActiveWorld / 100 || RelayKeyCentre != GalaxyCam.m_pCenterObject
         || RelayKeyObjects != GalaxyCam.m_pDynamicObjects.Length || RelayKeyOrbit != Orbit
         || RelayKeyBearing != TableBearing || RelayKeyShare != Share || RelayKeyClearance != Clearance
-        || RelayKeyTurnLimit != RelayTurnLimit)
+        || RelayKeyTurnLimit != RelayTurnLimit || (Live != None && RelayKeyMoved != Live.MovedSystem))
     {
+        if (Live != None)
+        {
+            Live.MovePlanets();
+            RelayKeyMoved = Live.MovedSystem;
+        }
         RelayKeyWorld = GalaxyCam.m_nActiveWorld / 100;
         RelayKeyCentre = GalaxyCam.m_pCenterObject;
         RelayKeyObjects = GalaxyCam.m_pDynamicObjects.Length;
@@ -7795,7 +7806,7 @@ public function UpdateGate()
     local EGate Wanted;
     local bool bSinkSelect;
 
-    // Live travel (design 4.2, 7.2): plan mode's gate, then a trip's on the map, before any of the director's own. The
+    // Live travel: plan mode's gate, then a trip's on the map, before any of the director's own. The
     // trip's holds from the moment the map waits for it (TV_Waiting) until it parks or ends, with or without the sink: a
     // Back that went up to cluster view would let the trip park with the map elsewhere.
     if ((PlanOn() || PlanDue()) && bSinkProven)
@@ -10756,9 +10767,9 @@ public event function Destroyed()
     Super.Destroyed();
 }
 
-// ---- live travel (ai-docs/60-live-travel, design 7.1-7.7, lead decisions D1-D12) -------------------------------------
+// ---- live travel -----------------------------------------------------------------------------------------------------
 
-// Better Normandy Cockpit's probe (design 8.5): it finds this empty function by its path
+// Better Normandy Cockpit's probe: it finds this empty function by its path
 // "GalaxyMapNormandy.GalaxyMapNormandyDirector.LiveTripVersion" to know that this mod writes the contract ints 768-779.
 public function LiveTripVersion()
 {
@@ -10815,9 +10826,11 @@ public function bool LiveStartup(string Why)
     LiveArrivalsSeen = 0;
     Live.RefuseSound = RefuseSound;
     PaceApplied = -1;
-    // A saved flight can resume before the first map opening.
+    // A saved flight can resume before the first map opening: its sound, and the relay's size, which its way depends on.
     FlightVolumeScale = float(Class'GalaxyMapNormandySettings'.static.GetShownPercent(
         Class'GalaxyMapNormandySettings'.default.FlightVolumeId)) / 100.0;
+    RelaySizeScale = float(Class'GalaxyMapNormandySettings'.static.GetShownPercent(
+        Class'GalaxyMapNormandySettings'.default.RelaySizeId)) / 100.0;
     ApplyPace();
     return TRUE;
 }
@@ -10867,7 +10880,7 @@ public function LiveForget()
     LogInternal("Live: a saved trip was forgotten, there is no Better Normandy Cockpit", 'GalaxyMapNormandy');
 }
 
-// Design 7.3 (1): the live object made at the first tick, told the map's facts, then ticked, map open or closed. A trip
+// The live object made at the first tick, told the map's facts, then ticked, map open or closed. A trip
 // in flight that parked in this tick (ParkArrivals moved): ME2's arrival save, when the map's panel is up (the map open,
 // or under a Kismet pause). It replaces an open save still due, and goes as any arrival save once the trip view has
 // handed the map back (MapSettled) and the game allows one; by then the contract holds the park.
@@ -10978,7 +10991,7 @@ public function LiveMailbox(SFXGameModeGalaxy Mode, bool bPanel)
     LivePlanFacts(Cam, H);
 }
 
-// While a trip or plan mode owns the map's state (design 7.2): the director's own automations (the kept spot, the edge,
+// While a trip or plan mode owns the map's state: the director's own automations (the kept spot, the edge,
 // the relay's presses) do not run; an edge already up goes, and so does a spot once a trip moves the ship
 // (LiveQuietAutomation).
 public function bool AutomationBlocked()
@@ -11019,14 +11032,14 @@ public function LiveQuietAutomation()
     {
         SetKeptSpot(EKeptSpot.KS_None, "live travel (a trip or plan mode) owns the map's spot");
     }
-    if (Edge == EEdge.EG_Armed || Edge == EEdge.EG_Building)
+    if (Edge == EEdge.EG_Armed || Edge == EEdge.EG_Waiting || Edge == EEdge.EG_Building || Edge == EEdge.EG_Landing)
     {
         SetEdge(EEdge.EG_Off, "live travel (a trip or plan mode) owns the map");
     }
 }
 
-// A new opening (NoteOpening, before ArmKeptSpot): a parked trip's spot becomes the kept spot, so the map opens there
-// (design 8.3); then the live object hears of the opening. A spot kept at cluster view stays: a trip drops the kept spot
+// A new opening (NoteOpening, before ArmKeptSpot): a parked trip's spot becomes the kept spot, so the map opens there;
+// then the live object hears of the opening. A spot kept at cluster view stays: a trip drops the kept spot
 // (LiveQuietAutomation), so this one is from after the park, when the player flew the ship out of the system.
 public function LiveMapOpened()
 {
@@ -11036,6 +11049,7 @@ public function LiveMapOpened()
     }
     bLivePanel = TRUE;
     bShipMoved = FALSE;
+    RelayKeyOrbit = 0.0;
     if (KeptSpot != EKeptSpot.KS_Noted || KeptLevel != 2)
     {
         NoteParkedSpot("a parked live trip");
@@ -11106,7 +11120,7 @@ public function LiveNoteShip(int Viewed, string Why)
     Live.NoteShipSpot(Offset, (KeptYaw - YawOffset) & 65535, KeptWorld, bShipMoved, Viewed, Why);
 }
 
-// The point of the cursor's plane through Centre over Offset (its X and Y kept: the map's units, design 8.4).
+// The point of the cursor's plane through Centre over Offset (its X and Y kept: the map's units).
 public function Vector LivePlanePoint(Vector Centre, Vector Offset, Vector Normal)
 {
     local Vector P;
@@ -11121,7 +11135,7 @@ public function Vector LivePlanePoint(Vector Centre, Vector Offset, Vector Norma
     return P;
 }
 
-// Watch mode (design 7.5): the ship at the trip's pose, the cursor (hidden) at the framing point, held to the map's
+// Watch mode: the ship at the trip's pose, the cursor (hidden) at the framing point, held to the map's
 // reach, which the native camera follows at half its offset; the stick and mouse move nothing (the movement scalar at
 // 0, restored by the flight's next tick, LeaveShipLevels and Cleanup); the Enter button is off, and the arrow reaches only
 // the live code's own buttons (the tabs, Arrive Now). While the
@@ -11182,7 +11196,7 @@ public function LiveWatchTick(float DeltaTime, float Scale)
     }
     RingSpot = LivePlanePoint(Centre, Frame, Z);
     Ring.SetLocation(RingSpot);
-    // The map opened mid-trip (design 7.5): its camera starts on the framing point, eased there as PlaceKept does, so
+    // The map opened mid-trip: its camera starts on the framing point, eased there as PlaceKept does, so
     // the first view is the trip's still frame and not a pan from the game's own opening spot. A course set in this
     // opening (TrackPlan) keeps the camera's own ease back to the ship.
     if (WatchPanel != Handler.oPanel)
@@ -11514,7 +11528,7 @@ public function TripReturnInactive()
 }
 
 
-// ---- live travel, plan mode (design 4, 7.2, 7.6; lead decisions D10-D12) ---------------------------------------------
+// ---- live travel, plan mode ------------------------------------------------------------------------------------------
 
 // Plan mode's facts for the live object (GalaxyMapNormandyLiveBase), at the start of the tick (LiveMailbox) and again
 // just before PlanTick, with this tick's camera and handler (None: the map is closed or under a Kismet pause).
@@ -11629,7 +11643,7 @@ public function string PlanBlockWhy(BioCameraBehaviorGalaxy Cam, BioSFHandler_Ga
     return "";
 }
 
-// The director's own part of each way into and out of plan mode (design 7.2): a parked trip follows the ship on the way
+// The director's own part of each way into and out of plan mode: a parked trip follows the ship on the way
 // in, so the route starts where the ship is (a tick takes one sink command, so the first mark comes later); the ring goes
 // back on the ship, so the ship's flight starts from rest when plan mode ends, and the camera eases back to the ship (but
 // for the game's own Enter Orbit, just sent, which zooms in where the ring is). The
@@ -11724,7 +11738,7 @@ public function PlanHandBack(string Why)
     LogInternal("Plan: " $ Why, 'GalaxyMapNormandy');
 }
 
-// Plan mode at all three map levels (design 4.3): the cursor moved by the stick at the game's own speed, or by
+// Plan mode at all three map levels: the cursor moved by the stick at the game's own speed, or by
 // dragging with the left mouse button. A short click positions the ring or zooms in.
 // The centre button shares the controller's action. The ship holds its spot, its engines idle, no flight sound.
 public function PlanFlightTick(float DeltaTime, float Scale)
@@ -11755,7 +11769,7 @@ public function PlanFlightTick(float DeltaTime, float Scale)
     UpdateEngines(DeltaTime);
 }
 
-// The arrows' stick in plan mode (design 4: "Move the ring: arrows"): each held direction a full deflection, a diagonal
+// The arrows' stick in plan mode: each held direction a full deflection, a diagonal
 // no faster than one (Normal), ArrowStick times it, written into the handler's m_fCursorDelta as the mouse's virtual
 // stick is (UpdatePointer), so the game's own control moves the ring at its own speed (the movement scalar is the
 // game's in plan mode). The handler clears m_fCursorDelta once the camera has moved the cursor by it, so nothing stays
@@ -11905,7 +11919,7 @@ public function ApplyPace()
         return;
     }
     PaceApplied = Stored;
-    // The setting's step, or its default (GalaxyMapNormandySettings.TripPaceDefault, D5's one home) when none is chosen.
+    // The setting's step, or its default (GalaxyMapNormandySettings.TripPaceDefault, its one home) when none is chosen.
     Live.SetPacePercent(Class'GalaxyMapNormandySettings'.static.GetShownPercent(
         Class'GalaxyMapNormandySettings'.default.TripPaceId));
     LogInternal("Live: the Trip pace setting is " $ (Stored > 0 ? (Stored $ " %") : ("not set (the default, "
@@ -11913,7 +11927,7 @@ public function ApplyPace()
         $ " % for the next plan", 'GalaxyMapNormandy');
 }
 
-// ---- live travel, debug (D11: live_call; every answer is also in the log's "Live:" lines) ----------------------------
+// ---- live travel, debug (live_call; every answer is also in the log's "Live:" lines) ---------------------------------
 
 public function bool LiveReady()
 {

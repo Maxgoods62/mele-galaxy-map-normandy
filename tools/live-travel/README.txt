@@ -52,17 +52,17 @@ release, including the offset into the original recording on resume.
 Original route study and table generator
 ----------------------------------------
 
-The original live_travel.py tool plans Galaxy Map Normandy's live trips the way the final design (sections 5.4 to 5.8) describes them, from the
+The original live_travel.py tool plans Galaxy Map Normandy's live trips by the rules below, from the
 galaxy map tables in data/ and the relay settings in ../../src/GalaxyMapNormandyDirector.uc. No game, no game files.
 
   crossings  every relay-system crossing (27 SEM relay systems, plus the vanilla ones whose shown planets differ)
-             at yaw caps 8, 10 and 12 deg/s, plain and hero; S1's pass criteria and the whole-stay lines; the run-time
+             at yaw caps 8, 10 and 12 deg/s, plain and hero; the S1 pass criteria (below) and the whole-stay lines; the run-time
              fallback; a pace check
-  openlegs   the eight sample trips S1-S8 with the open-leg rules of 5.5, and their totals
+  openlegs   the eight sample trips S1-S8 with the open-leg rules, and their totals
   poses      20 Hz pose files for Better Normandy Cockpit's offline tests
   bake       generated/GalaxyMapNormandyCrossings.uc, the crossings as default arrays, and a shape-only variant
   all        the four, in that order
-  stage1     Stage 1's reference legs (not in "all"): the gate trips inside one system (G1 Earth to Jupiter; G2a from
+  stage1     the in-system reference legs (not in "all"): the gate trips inside one system (G1 Earth to Jupiter; G2a from
              a free spot in the Pax system view to Veles; G2b from the Veles orbit to Noveria), planned, split into
              legs and sampled every 0.5 s the way GalaxyMapNormandyRoute does it (Route.Finish, Route.PoseAt's
              256-entry tables): reference-legs.txt and reference-legs.json, with the tolerance a game run must meet.
@@ -70,7 +70,7 @@ galaxy map tables in data/ and the relay settings in ../../src/GalaxyMapNormandy
              spot a game run logs instead. The file ends with the re-plan of each gate trip after a load (from the
              resume spot: 1.25 widest orbits out on the destination's bearing turned -20 deg, nose to the star)
   sweep      every in-system trip of the sem layout (not in "all"): each orbit to each other orbit, and a free start
-             at the resume spot to each body, with Stage 1's rules: sweep.txt (pass counts, the reasons, time
+             at the resume spot to each body, with the in-system rules: sweep.txt (pass counts, the reasons, time
              percentiles, the slowest trips) and sweep.json (one row a trip)
   near       free starts beside the star and beside the big planets of every system (not in "all"), 0 to 1.3 keep-outs
              out, 8 bearings and 8 noses each, to every body and to the star: near.txt (pass counts, time percentiles,
@@ -86,7 +86,7 @@ user site, so give numpy's folder with --site, or run the python of a venv that 
 
   python3 -I live_travel.py --site <folder that holds numpy> --out <results folder> all
   python3 -I live_travel.py --site <...> --out <results folder> crossings
-  python3 -I live_travel.py --site <...> --out <results folder> --compare <totals_final.json> openlegs
+  python3 -I live_travel.py --site <...> --out <results folder> --compare <an earlier run's totals.json> openlegs
   python3 -I live_travel.py --site <...> --out <results folder> bake
 
 Options: --data (default data/), --director (default ../../src/GalaxyMapNormandyDirector.uc; GMN's
@@ -96,7 +96,7 @@ at three caps, each lobe flown as a whole stay).
 
 Results in the --out folder:
   crossings.json, crossings.txt   every entry, cap and mode: the loop (relay to the cut) and the leg (loop + grab)
-  checks.json                     S1 counts per cap and mode, the five systems crab_check.py could not match,
+  checks.json                     S1 counts per cap and mode, five systems checked on their own (runs.py CRAB_FIVE),
                                   the fallback per system, the pace check
   openlegs.json, openlegs.txt     the trips, leg by leg, with every candidate an open leg tried
   poses/*.json, poses/index.json  the pose files
@@ -113,13 +113,13 @@ Spectre Expansion Mod, Pinnacle Station restored).
 
 The rules it applies
 --------------------
-Turn cap: 12 deg/s (the user's pick, 2026-11-26) for the trips, the bake and the fallback check; the crossings are also
+Turn cap: 12 deg/s for the trips, the bake and the fallback check; the crossings are also
 run at 8 and 10 for comparison.
 
 Whole stay: the time the ship spends in a relay system it crosses between two jumps, from the end of the arrival
 jump's exit (13.5 s into the jump, after the tunnel has faded) to the end of the grab at the
 relay core (the departure jump's launch starts there). That is the whole crossing leg (kind 5). Target 30-40 s at the
-12 deg/s cap (user, 2026-11-26).
+12 deg/s cap (chosen by eye).
 
 Crossing (kind 5), plain (crossing.FAMILY 'lobe', the retune of 2026-11-26): the lobe of geometry.lobe, a closed loop
 out of the relay and back into it whose curvature runs as sin(pi u)^q along the arc (u = arc / length), q the one
@@ -134,47 +134,47 @@ how far the tightest radius's share of the shown orbit is under 0.3); the best a
 lines wins, else the best score. The lobes are flown with the cruise cap at the 50th percentile; only when none passes,
 the same shapes again at the 65th, then the 80th. The winner's grab is then re-cut to start 5 s before the core.
 A pivot second: in view, turning faster than 2 deg/s on a radius under 0.2 x the shown orbit.
-Crossing (kind 5) with crossing.FAMILY 'teardrop' (M0), and every hero loop: the teardrop loop of 5.4 (18 points,
-cut on the return arm where the relay is 0-35 deg inside and 55-95 units away), shapes in calm_loop2.py's order, port
-first, starboard only when no port shape is valid. Among the valid shapes, the best calm_loop2 score among those that
+Crossing (kind 5) with crossing.FAMILY 'teardrop' (the first version's), and every hero loop: the teardrop loop (18 points,
+cut on the return arm where the relay is 0-35 deg inside and 55-95 units away), shapes in a fixed order, port
+first, starboard only when no port shape is valid. Among the valid shapes, the best score among those that
 meet S1's criteria wins; when none meets them, the best score. Heroes: the first four spheres or the Citadel among the
-candidates, never ringed; a hero loop is chosen only when it fits 30 s (5.4.4) and crossing.HEROES is on. HEROES is
-off: Batch A keeps hero loops off until they get pass lines of their own.
+candidates, never ringed; a hero loop is chosen only when it fits 30 s and crossing.HEROES is on. HEROES is
+off: hero loops stay off until they get pass lines of their own.
 
-Run-time fallback (5.4.6), lobes: port, corner and depth from a fixed list of ten (the search's most frequent winners
+Run-time fallback, lobes: port, corner and depth from a fixed list of ten (the search's most frequent winners
 first: D 1.2 |P| at 60 deg either side of the star, corner 30; ...), each at the 50th, 65th and 80th percentile; the
 first leg that passes the whole-stay lines, else the best score. At most 30 speed plans.
 
-Speed (5.8, with 5.4.5): v 45 x pace, a 8 x pace; yaw cap (12 deg/s, the user's call: curves.py YAW_CAP, the one
+Speed: v 45 x pace, a 8 x pace; yaw cap (12 deg/s: curves.py YAW_CAP, the one
 place it is set; GalaxyMapNormandyRoute's YawCapDeg in game); body cap 12 deg/s, measured in the cockpit frame (the
 bearing's rate minus the ship's own turn), counted from 1.5 deg angular radius (full weight from 3 deg); the yaw
 acceleration cap of 2 deg/s2 held in the acceleration passes (a times curvature) and then by lowering the speed where
 the smoothed yaw rate still turns faster (four rounds at most, never under 0.3 of the first profile, never under
 2 u/s). Lobes (Pace.flatten_first): the cruise cap is taken once, from the first profile, and kept through those
-rounds; open legs and teardrops take it again each round, as in M0, which let a local slow-down lower the whole leg.
+rounds; open legs and teardrops take it again each round, as in the first version, which let a local slow-down lower the whole leg.
 
-Jerk limit (spike S20, 2026-11-26; curves.py JERK_SECONDS = 0.5, Motion; the class's JerkSeconds and EaseAt). The
+Jerk limit (curves.py JERK_SECONDS = 0.5, Motion; the class's JerkSeconds and EaseAt). The
 profile changes its acceleration at once where the passes meet a limit, and the ship used to fly it with a constant
 speed between two samples, so its speed went in steps and a leg ended on a crawl and a dead stop. A leg that starts and
 ends at rest now flies the profile's own motion (constant acceleration between two samples) averaged over the last
 0.5 s: each change of acceleration is spread over that time, speed and acceleration are 0 together at the start and
 the stop, the distance is the same and the leg takes exactly 0.5 s longer. The search, its speed rounds and its checks
 keep the profile, so every trip picks the same winner; the legs' times, their tables, the poses and the trip time are
-the flown motion's. A leg that starts or ends under way (crossings, later stages) keeps the profile as it is.
+the flown motion's. A leg that starts or ends under way (crossings, trips to other systems) keeps the profile as it is.
 
 Grab: the leg goes on from the cut to the relay core on a degree-7 curve that starts with the loop's heading,
 curvature and curvature slope and ends straight. Lobes: onto the lobe's own heading into the core, over its own arc
 (the lobe's run-in), starting 5 s before the core. Teardrops: heading change 2, 1.75, 1.5 or 1.25 times the relay's
 bearing off the nose; the quickest that meets S1's leg criteria wins.
 
-Open legs (kinds 1, 2, 6, 7, 8; 5.5): no flyby, the same with a run-out (below), then one flyby of each of the
+Open legs (kinds 1, 2, 6, 7, 8): no flyby, the same with a run-out (below), then one flyby of each of the
 biggest drawn bodies near the way, at most 7 candidates; departures from orbit leave along the orbit with the planet
 to port and must turn to starboard first; approaches end on a spiral that keeps the destination 35 deg to port; a leg
 out of a relay picks its own start heading (the circle that reaches its first target with that target's heading, or
 round the star when the chord crosses it). The quickest candidate that passes wins, else the one with the fewest
 fails, then the fewest inflections, then the quickest.
 
-Route rules (fix pass 2026-11-26; they replace the no-pivot rule and its glide rounds). A turn's radius (speed / turn
+Route rules (they replace the no-pivot rule and its glide rounds). A turn's radius (speed / turn
 rate, the same as 1 / curvature for a ship that follows its path) does not change with speed, so a tight bend flown
 slowly is still a turn on the spot: the rules widen the path and never slow the ship down.
 - Tight turn (kinds 1, 2, 6 and 8): no turn radius under 15 map units, except in the first and last 5 s at an orbit

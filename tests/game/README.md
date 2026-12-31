@@ -49,8 +49,8 @@ tried in the game that day by hand-written steps outside this folder. Every run 
 below is older and is the record of its day: where it speaks of Destinations, plan mode, P or the Travel button, it
 means the old interface, which the mod no longer has.
 
-On this branch the folder holds 158 checks in twelve game starts. Relay-placement's own 120 checks in nine starts,
-without live travel, last ran in full on 2026-12-18: that run took 46 minutes, install and restore included, with a
+The folder holds 158 checks in twelve game starts. The 120 checks in nine starts that need no live travel last
+ran in full on 2026-12-18: that run took 46 minutes, install and restore included, with a
 build it made itself (`--build`): 118 of the 120 passed. One failure was a mistake in the test:
 `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other, the on-foot check of
 `28-focus-departure.yaml`, needs the game window to lose the focus, and in that start it kept it. Both starts ran again
@@ -61,7 +61,7 @@ running: without it, three of their checks fail (a control run showed it for the
 from the same waits). On 2026-12-11 the 91 checks of five starts had taken 35 minutes, and on 2026-12-09 the 84 checks
 of four starts 30 minutes.
 
-With live travel, this branch adds two game starts, **live** (`26-live-interplay.yaml`) and **routes**
+Live travel adds two game starts, **live** (`26-live-interplay.yaml`) and **routes**
 (`28-live-routes.yaml`). To check the new routes on their own, add `--runs routes`. That starts at Noveria, undocks
 and runs the seven checks in `28-live-routes.yaml`. Of the four starts that came with the files of 2026-12-18,
 enter-key and locked-clusters passed here on 2026-12-29, with live, routes and settings: 48 of 48 checks, over three

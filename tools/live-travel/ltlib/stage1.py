@@ -1,4 +1,4 @@
-# Stage 1's desk check (ai-docs/60-live-travel, the stage plan's gate trips): the in-system legs GalaxyMapNormandyRoute
+# The desk check of in-system trips: the legs GalaxyMapNormandyRoute
 # should plan in game, from the same rules (openleg.py), split and sampled the way the class does it, so a "Live: pose"
 # log line can be held against a line here.
 #   - the plan: orbit_departure from the origin planet toward the destination's centre, then open_leg (kind 2, into the
@@ -20,8 +20,8 @@ from .data import relay_arrival, relay_spot
 from .openleg import orbit_departure, open_leg, DEPART_TURN_STOP, RUN_OUT, RUN_OUT_BEND, SPIRAL_SHRINK
 from . import cost as C
 
-# (label, system, origin planet or None for a free spot, destination planet): the gate trips of lead decision D10, G2
-# split in two by the route rules (2026-11-26): G2a from a free spot in the Pax system view (ints 13 = 45 = 80100) to
+# (label, system, origin planet or None for a free spot, destination planet): the gate trips, G2
+# split in two by the route rules: G2a from a free spot in the Pax system view (ints 13 = 45 = 80100) to
 # Veles, G2b from the Veles orbit G2a reaches to Noveria.
 TRIPS = [
     ('G1 Earth to Jupiter', 'Sol', 'earth', 'Jupiter'),
@@ -29,20 +29,20 @@ TRIPS = [
     ('G2b Veles to Noveria', 'Pax', 'Veles', 'Noveria'),
     ('G3 Pax relay arrival to Veles', 'Pax', 'relay arrival', 'Veles'),
 ]
-# G3 (round 4): from where the director parks the ship after a jump into Pax (data.relay_arrival), to Veles.
+# G3: from where the director parks the ship after a jump into Pax (data.relay_arrival), to Veles.
 # G2a's free spot: where a trip from Fortuna enters Pax (geometry.entry: EntryShare x the widest orbit shown, on the
 # side the FTL arc comes from, turned 20 deg toward Veles), at rest with the nose to the star (Live.ResumeTrip's free
 # start faces the star the same way). live_travel.py stage1 --g2a-start x,y,yaw_deg replaces it with the spot a game
 # run logs ("Live: plan in system 80100 ... from a free spot at (x, y) heading h deg").
 G2A_FROM = 'Fortuna'
-# The sweep's third set (round 4): the relay arrival, where the director parks the ship after a jump into a relay system
+# The sweep's third set: the relay arrival, where the director parks the ship after a jump into a relay system
 # (data.relay_arrival: ParkSpot and PutShipAt's nose), to every body of that system. RELAY marks its rows' origin.
 RELAY = 'relay arrival'
 
 
 def relay_keep(g, sy, size=1.0):
-    """The relay's point and the director's hover radius at relay size `size` (Live's RelaySpotOffset and RelayHover
-    from the mailbox): the turns stay openleg.TURN_RELAY_SHARE of it off the relay."""
+    """The relay's point and the director's hover radius at relay size `size` (as Live.GiveRelay gives
+    them): the turns stay openleg.TURN_RELAY_SHARE of it off the relay."""
     spot, _, _ = relay_spot(g, sy)
     return (np.array(spot, float), g.cfg['HoverRadius'] * size)
 STEP = 0.5            # s of leg time between two samples
@@ -78,7 +78,7 @@ def interp_scan(xq, xs, ys, k0, k1):
 class PlannedLeg:
     """motion: the trip's eased motion (curves.Motion; Route.AddLeg's EaseTimeOf and EaseAt): the leg's start and end
     times are its exact times at samples k0 and k1, and the time table is its arc at each entry's time. None: the
-    samples' times, read across in straight lines (build-s1c)."""
+    samples' times, read across in straight lines."""
 
     def __init__(self, kind, k0, k1, s, tpar, t, motion=None):
         self.kind, self.k0, self.k1 = kind, k0, k1
@@ -153,7 +153,7 @@ def resume_spot(sy, bd, share=RESUME_SHARE, turn=RESUME_TURN):
     return p, unit(-p)
 
 
-# Round 4: the resume's spots, tried in order (Live's ResumeSpotShare and ResumeSpotTurnDeg) until a re-plan is long
+# The resume's spots, tried in order (Live's ResumeSpotShare and ResumeSpotTurnDeg) until a re-plan is long
 # enough to hold the saved time to go within RESUME_SLACK s: the entry spot, the same ray out near the system edge
 # (EdgeShare 1.5), then the ray across the star, near and far. None long enough: the longest is flown from its start
 # and the log says how many seconds short it is. The ship is never slowed to make up the time.
@@ -165,7 +165,7 @@ EASE_IN = 2.5
 
 def saved_to_go(r, leg, fraction):
     """What the contract holds of a trip's time to go at (leg, fraction): the rest of the leg (776, 777: the leg in
-    tenths), plus the seconds after it in whole seconds (779 bits 24-30, round 4)."""
+    tenths), plus the seconds after it in whole seconds (779 bits 24-30)."""
     legs = r['legs']
     T = round(legs[leg]['seconds'] * 10.0) / 10.0
     f = round(fraction * 10000.0) / 10000.0
@@ -201,7 +201,7 @@ def resume_match(g, sysname, dest, togo):
 
 
 def resume_checks(g, trips, extra=()):
-    """The round-4 desk check: each free-start trip saved at 10, 50 and 90 % of each leg, loaded, resumed. extra:
+    """The resume check: each free-start trip saved at 10, 50 and 90 % of each leg, loaded, resumed. extra:
     more (label, system, dest, plan) to check (a logged trip)."""
     out = []
     cases = [(r['label'], r['system'], r['dest'], r) for r in trips if not r['orbit_start']] + list(extra)
@@ -314,11 +314,11 @@ def run(ctx, g2a_start=None):
         resumes.append(dict(dest=b, dest_code=bd.world, start=r['start'], start_yaw_deg=r['start_yaw_deg'],
                             total_s=r['total_s'], legs=r['legs'], fails=w['fails'], flyby=w['flyby'],
                             run_out=w['run_out']))
-    # the S20 retest's save (retest/logs/g2b-save.log): a free start from the park at (-110.39, -65.95), nose -8.4 deg,
+    # a save logged in the game: a free start from the park at (-110.39, -65.95), nose -8.4 deg,
     # to Veles, saved about 6 s into its first leg
-    logged = plan(g, 'S20 save: park to Veles', 'Pax', None, 'Veles',
+    logged = plan(g, 'logged save: park to Veles', 'Pax', None, 'Veles',
                   start=(np.array([-110.39, -65.95]), np.array([math.cos(math.radians(-8.4)), math.sin(math.radians(-8.4))])))
-    checks = resume_checks(g, out, extra=[('S20 save: park to Veles', 'Pax', 'Veles', logged)])
+    checks = resume_checks(g, out, extra=[('logged save: park to Veles', 'Pax', 'Veles', logged)])
     return dict(tolerance=TOLERANCE, layout='sem (the installed tables: LE1CP, Spectre Expansion Mod, Pinnacle Station)',
                 director=ctx.director_name, trips=out, resumes=resumes, resume_checks=checks,
                 logged=dict(label=logged['label'], total_s=logged['total_s'], legs=logged['legs'],
@@ -341,7 +341,7 @@ def cand_text(c):
 
 
 def sweep(ctx):
-    """Every trip Stage 1 can plan in the sem layout: each orbit to each other orbit of a system (spheres and the
+    """Every in-system trip of the sem layout: each orbit to each other orbit of a system (spheres and the
     Citadel the map can show), and a free start at the resume spot to each of them. Pass counts, the reasons, and the
     time percentiles, so a change of the rules is judged on all trips, not three."""
     g = ctx.gs['sem']
@@ -384,7 +384,7 @@ def sweep(ctx):
 
 def sweep_text(res):
     from collections import Counter
-    o = ['Stage 1 sweep (live travel): every in-system trip of the sem layout planned with the route rules of',
+    o = ['In-system sweep (live travel): every in-system trip of the sem layout planned with the route rules of',
          f'openleg.py (tight turn under {MIN_TURN_RADIUS:g} units, slow limit {SLOW_GRACE:g} s + length / '
          f'{SLOW_SPEED:g} u/s, run-out variant {RUN_OUT:g} units bent {RUN_OUT_BEND:g} deg, spiral shrink '
          f'{SPIRAL_SHRINK:g}).', '']
@@ -420,7 +420,7 @@ def sweep_text(res):
                      f'{C.STEP_BUDGET} ops a tick p50 {np.percentile(tk, 50):.0f}, p90 {np.percentile(tk, 90):.0f}, '
                      f'max {tk.max():.0f} ({tk.max() / C.FPS:.1f} s at {C.FPS:g} fps); operations p50 '
                      f'{np.percentile(ops, 50) / 1e6:.2f} M, p90 {np.percentile(ops, 90) / 1e6:.2f} M, max '
-                     f'{ops.max() / 1e6:.2f} M (CPU {ops.max() / C.OPS_PER_MS / 1000:.2f} s at S7\'s rate); peak a '
+                     f'{ops.max() / 1e6:.2f} M (CPU {ops.max() / C.OPS_PER_MS / 1000:.2f} s at the rate measured in game); peak a '
                      f'tick {pk}; candidates built p50 {np.percentile([r["built"] for r in rs], 50):.0f}, max '
                      f'{max(r["built"] for r in rs)}')
             dear = sorted(rs, key=lambda r: -r['ops'])[:5]
@@ -431,7 +431,7 @@ def sweep_text(res):
                                                for r in worst))
         o.append('')
     if res.get('resume_checks'):
-        o.append('Resume time check (round 4): each free-start trip saved at 10, 50 and 90 % of each leg, then loaded. The')
+        o.append('Resume time check: each free-start trip saved at 10, 50 and 90 % of each leg, then loaded. The')
         o.append('contract keeps the rest of the saved leg (776, 777 in tenths) and the seconds after it (779 bits 24-30,')
         o.append('whole seconds); Live re-plans from the resume spots in turn (RESUME_SPOTS: share of the widest orbit,')
         o.append(f'turn off the destination\'s bearing) until a plan is at least the saved time to go less {RESUME_SLACK:g} s,')
@@ -452,12 +452,12 @@ def sweep_text(res):
 
 
 def text(res):
-    o = ['Stage 1 reference legs (live travel, ai-docs/60-live-travel): what GalaxyMapNormandyRoute should plan in game',
-         'for the two gate trips (D10), from tools/live-travel (openleg.py rules, Route.Finish split, Route.PoseAt tables).',
+    o = ['In-system reference legs (live travel): what GalaxyMapNormandyRoute should plan in game',
+         'for the gate trips, from tools/live-travel (openleg.py rules, Route.Finish split, Route.PoseAt tables).',
          f"Layout: {res['layout']}. Director settings: {res['director']}. Pace 100 %, yaw cap {YAW_CAP:g} deg/s, "
          'body cap 12,',
          'yaw acceleration cap 2 deg/s2, v 45, a 8.',
-         f'Jerk limit (spike S20, R6): the ship flies each trip\'s speed profile averaged over the last '
+         f'Jerk limit: the ship flies each trip\'s speed profile averaged over the last '
          f'{JERK_SECONDS:g} s (curves.Motion, the',
          'class\'s EaseAt): every change of acceleration spread over that time, the speed and the acceleration 0 '
          'together at the start and the stop,',
@@ -518,7 +518,7 @@ def text(res):
                      f"{', '.join(r['fails']) or 'none'}")
         o.append('')
     if res.get('resume_checks'):
-        o.append('Resume time check (round 4): each free-start trip saved at 10, 50 and 90 % of each leg, then loaded. The')
+        o.append('Resume time check: each free-start trip saved at 10, 50 and 90 % of each leg, then loaded. The')
         o.append('contract keeps the rest of the saved leg (776, 777 in tenths) and the seconds after it (779 bits 24-30,')
         o.append('whole seconds); Live re-plans from the resume spots in turn (RESUME_SPOTS: share of the widest orbit,')
         o.append(f'turn off the destination\'s bearing) until a plan is at least the saved time to go less {RESUME_SLACK:g} s,')

@@ -238,7 +238,7 @@ var Vector2D UnderRelay;
 var float OffStage;
 var float KeptReach;
 var float KeptSeconds;
-// The route preview (design 4.6): a dot every DotSpacing pixels at 1080p, DotSize pixels, drifting along the route at
+// The route preview: a dot every DotSpacing pixels at 1080p, DotSize pixels, drifting along the route at
 // DotDrift pixels a second, DotColor (near the orange of the picked name); none within DotGap map units of a
 // body's disc or the star's. DotSample: the map units between the stored points; at most DotMax points.
 var float DotSpacing;
@@ -407,7 +407,7 @@ public function bool MapSettled()
     return Live.MapCam != None && Live.MapCam.m_fZoomTime == 0.0 && !Live.MapCam.m_bPaused && Live.MapLevel == 3;
 }
 
-// ---- the plan's state (design 7.2, 7.6) ----------------------------------------------------------------------------
+// ---- the plan's state ----------------------------------------------------------------------------------------------
 
 // The only writer of Plan. Returning to browsing drops the route. Returning
 // to the ship or departing hides the summary and eventually releases the bar.
@@ -471,7 +471,7 @@ public function ClearMark(string Why)
     Live.DropPlan(Why);
 }
 
-// Every director tick (GalaxyMapNormandyLive.TickLive), map open or closed: the ways out of design 7.2 that the plan
+// Every director tick (GalaxyMapNormandyLive.TickLive), map open or closed: the ways out of plan mode that the plan
 // sees itself. A Kismet pause keeps plan mode (and hides what it draws).
 public function TickPlan(float DeltaTime)
 {
@@ -743,6 +743,11 @@ public function ZoomOut()
 // is the game's own Enter Orbit: the plan closes, and the director sends the Select.
 public function Go(string How)
 {
+    // A press before the ring has rested on the place: marked now, so AtShip knows the ship's own planet at once.
+    if (Plan == EPlan.PL_Browsing && FocusTarget != None && FocusNotice == "" && Live.TravelLock == "")
+    {
+        MarkFocus(How);
+    }
     if (AtShip())
     {
         SetPlan(EPlan.PL_Off, "Enter Orbit (" $ How $ ")");
@@ -750,10 +755,6 @@ public function Go(string How)
         Live.bOrbitWanted = TRUE;
         Live.bCommandActed = TRUE;
         return;
-    }
-    if (Plan == EPlan.PL_Browsing && FocusTarget != None && FocusNotice == "" && Live.TravelLock == "")
-    {
-        MarkFocus(How);
     }
     if (Plan != EPlan.PL_Marked || !OnMark(Live.MapCam.m_pSelectedObject))
     {
@@ -1303,7 +1304,7 @@ public function MarkPlace(Actor Selected, int World, bool bRelay, string How)
     Live.bCommandActed = TRUE;
 }
 
-// Why Selected cannot be the mark, "" when it can. Hidden or locked places cannot be marked (design 4.4).
+// Why Selected cannot be the mark, "" when it can. Hidden or locked places cannot be marked.
 public function string MarkRefusal(Actor Selected)
 {
     local Vector Gap;
@@ -1577,7 +1578,7 @@ public function string EnterLabel()
     return Label != "" ? Repl(AcceptPattern, "{0}", Label) : "";
 }
 
-// ---- the controller bar (design 4.2: Y and A, kept as the director's KeepPadB keeps B) -------------------------------
+// ---- the controller bar (Y and A, kept as the director's KeepPadB keeps B) -------------------------------------------
 
 // The camera can rewrite the game's A label and hide Y on every frame, even when the
 // selection has not changed. Check the borrowed labels after the camera update
@@ -2242,7 +2243,7 @@ public function bool ButtonRect(int I, out float Left, out float Top, out float 
     return TRUE;
 }
 
-// ---- the banners (design 4.7: PlanetName clones, as the relay's) ---------------------------------------------------
+// ---- the banners (PlanetName clones, as the relay's) ---------------------------------------------------------------
 
 public function string ClipPath(int I)
 {
@@ -2783,7 +2784,7 @@ public function DrawLocator(Canvas C, Vector Centre, Vector Forward, float Px)
     }
 }
 
-// ---- the route preview (design 4.6: Canvas dots, no words) ---------------------------------------------------------
+// ---- the route preview (Canvas dots, no words) ---------------------------------------------------------------------
 
 // The plan's points every DotSample map units, once per ready plan.
 public function BuildDots(GalaxyMapNormandyRoute R)
@@ -2939,7 +2940,7 @@ public function DrawDot(Canvas C, float X, float Y, float Size)
     DotsDrawn++;
 }
 
-// ---- the debug calls (D11) -----------------------------------------------------------------------------------------
+// ---- the debug calls -----------------------------------------------------------------------------------------------
 
 public function string Debug(int Command, int World)
 {

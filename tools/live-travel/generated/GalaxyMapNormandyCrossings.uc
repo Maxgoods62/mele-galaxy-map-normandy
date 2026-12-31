@@ -9,7 +9,7 @@
 //
 // Entry e of 30: Systems[e] = cluster * 10000 + system * 100 (plot int 13's form), SigA[e] and SigB[e]
 // the signature of the shown Planet rows and the relay spot (README.txt, "Signature"). An entry is used only
-// when all three match; else GMN flies the run-time fallback (final design 5.4.6).
+// when all three match; else GMN flies the run-time fallback.
 // Shape[13 e + k]: 0 axis deg, 1 D, 2 WD (teardrop) or corner deg (lobe), 3 sigma (+1 port), 4 hero row (-1 none),
 //   5 loop T s, 6 leg T s, 7 leg length, 8 cut time s, 9 loop parameter length, 10 family (0 teardrop, 1 lobe),
 //   11 cruise percentile (lobe; 0 teardrop), 12 lobe exponent q (curvature ~ sin(pi u)^q; 0 teardrop).

@@ -113,7 +113,7 @@ def write_uc(entries, header, compact=False):
     w('//')
     w(f'// Entry e of {len(rows)}: Systems[e] = cluster * 10000 + system * 100 (plot int 13\'s form), SigA[e] and SigB[e]')
     w('// the signature of the shown Planet rows and the relay spot (README.txt, "Signature"). An entry is used only')
-    w('// when all three match; else GMN flies the run-time fallback (final design 5.4.6).')
+    w('// when all three match; else GMN flies the run-time fallback.')
     line = f'// Shape[{len(SHAPE_FIELDS)} e + k]:'
     items = [f'{k} {f}' for k, f in enumerate(SHAPE_FIELDS)]
     for i, it in enumerate(items):

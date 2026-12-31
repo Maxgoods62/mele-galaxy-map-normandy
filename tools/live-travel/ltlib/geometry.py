@@ -1,6 +1,5 @@
 # Keep-outs, flyby distances, the teardrop backbone, the in-system leg builder and the cluster-view FTL arc.
-# Ported from the live-travel study (research/curves/lt_plan.py, U8) with the final design's numbers (5.3, 5.9):
-# passes no closer than 15 units (U8: 12), FTL arcs at least 10 s.
+# Passes no closer than 15 units; an FTL arc takes DRIVE_TIME.
 import math
 
 import numpy as np
@@ -8,7 +7,7 @@ import numpy as np
 from .curves import Spline, Path, plan_speed, ease_motion, unit, rot, cross
 
 ORBIT_END = 9.0          # map units from a destination planet's centre: inside the map's 10.95 "on this planet" radius
-PASS_MIN = 15.0          # closest pass of a body (final design 5.3)
+PASS_MIN = 15.0          # closest pass of a body
 PASS_MAX = 45.0
 KEEP_IN = 1.4            # widest orbits: the path stays inside this (the edge circle is at 1.5)
 HERO_ALPHA = 6.0         # deg, angular radius of the hero at its closest

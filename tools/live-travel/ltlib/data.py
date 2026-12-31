@@ -1,6 +1,6 @@
 # The galaxy map's data as GMN's director sees it: systems, bodies, relay links, the relay spot.
-# Ported from the live-travel study (research/curves/lt_data.py, U8), with the layout read from data/<layout>/*.tsv
-# and GMN's relay settings read from the director's defaultproperties.
+# The layout is read from data/<layout>/*.tsv
+# and GMN's relay settings from the director's defaultproperties.
 import csv
 import hashlib
 import math
@@ -8,7 +8,7 @@ import os
 import re
 
 # Native BuildSystem (system view): a planet actor sits at star + (320 X - 165, 320 Y - 165); its shown radius is the
-# mesh radius x the map's scale x the row's Scale (study: system-layout/scripts/system_layout.py).
+# mesh radius x the map's scale x the row's Scale.
 MAP_SCALE, MAP_BIAS = 320.0, 165.0
 PLANET_R = 10.0 * 0.0746697634          # x Scale: a sphere's radius in map units
 OBJECT_R = 53.91184 * 0.2               # x Scale: a station or ship marker (SystemLevelType 1)
@@ -17,7 +17,7 @@ RING_R = 42.0 * 0.363743961 * 0.2       # x Scale: a ringed planet's ring (Syste
 LAYOUT_SCALE = 630.0                    # cluster and galaxy views: base + (630 X - 315, 630 Y - 315)
 SCAN_RANGE = 120                        # GalaxyCam.m_nScanRange (plot int 103): the map's "on this planet" radius^2
 
-# GMN settings the planner needs, with the director's defaults at relay-placement 5a03fb9; read_director() replaces them
+# GMN settings the planner needs, with the director's defaults; read_director() replaces them
 # with the values in the director file it is given.
 GMN_DEFAULTS = {
     'ClusterHosts': [0, 1, 0, 1, 0, 0, 0, 1, 1, 7, 1, 3, 1, 1, 4, 5, 2, 2, 1, 1, 1, 1],
@@ -46,7 +46,7 @@ def read_director(path):
     """GMN's settings from the director's defaultproperties ("Name = value" or "Name = (a, b, c)")."""
     cfg = dict(GMN_DEFAULTS)
     if not path:
-        return cfg, 'built-in defaults (relay-placement 5a03fb9)'
+        return cfg, 'built-in defaults'
     text = open(path, encoding='utf-8', errors='replace').read()
     dp = text[text.rfind('defaultproperties'):]
     for key, val in GMN_DEFAULTS.items():

@@ -1,4 +1,4 @@
-# The M0 runs: crossings at three caps (plain and hero), S1 checks, fallbacks, a pace check, open legs and trip
+# The runs: crossings at three caps (plain and hero), S1 checks, fallbacks, a pace check, open legs and trip
 # totals, poses for BNC, and the bake. Everything is computed from data/ and the director's defaults; the same input
 # gives the same bytes.
 import hashlib
@@ -17,7 +17,7 @@ from . import route as R
 from . import openleg as O
 
 CAPS = (8.0, 10.0, 12.0)
-TRIP_CAP = X.STAY_CAP       # the user's cap (2026-11-26): trips, the bake and the fallback check fly at it
+TRIP_CAP = X.STAY_CAP       # the turn cap: trips, the bake and the fallback check fly at it
 CRAB_FIVE = ('Acheron', 'Caspian', 'Hydra', 'Knossos', 'Sol')
 PACES = (0.75, 1.0, 1.5, 2.0)
 ROUTES = [
@@ -68,7 +68,7 @@ class Context:
         return self.cache[key]
 
     def chosen(self, e, cap=TRIP_CAP):
-        """5.4.4: the hero loop when it fits 30 s, else the plain loop; the fallback when there is no plain loop."""
+        """The hero loop when it fits 30 s, else the plain loop; the fallback when there is no plain loop."""
         P, GP, _ = self.crossing(e, cap, 'plain')
         H, GH, _ = self.crossing(e, cap, 'hero')
         L = X.choose(P, H)
@@ -104,8 +104,8 @@ def run_crossings(ctx):
 
 
 def crossings_text(rows):
-    out = ['Relay-system crossings, final design 5.4 with 5.4.5 (cockpit-frame body rate from 1.5 deg) and the yaw',
-           'acceleration cap. loop = relay to the cut (as table_27 counts it), vis = visible turning (deg), acc = yaw',
+    out = ['Relay-system crossings (cockpit-frame body rate from 1.5 deg) and the yaw',
+           'acceleration cap. loop = relay to the cut, vis = visible turning (deg), acc = yaw',
            'acceleration peak (deg/s2), leg = loop + grab into the relay core (quintic, G2 at the cut). fails: S1.',
            f'Plain crossings are {X.FAMILY}s (retune 2026-11-26). stay = the whole stay at cap {int(TRIP_CAP)}: the leg',
            'from the jump exit\'s end to the grab\'s end at the core; vis = its visible turning; piv = pivot seconds',
@@ -143,7 +143,7 @@ def crossings_text(rows):
 
 
 def run_checks(ctx, rows):
-    """S1 counts, the five systems crab_check.py could not match, the fallback and the pace check."""
+    """S1 counts, five systems on their own (CRAB_FIVE), the fallback and the pace check."""
     res = dict(criteria='0 inflections, visible turning <= 180, yaw peak <= cap+0.5, yaw accel <= 2 deg/s2, crab '
                         '<= 20, end error <= 5 deg, loop 15-30 s at the 10 deg/s cap',
                stay_criteria=f'the whole stay (leg kind 5): 0 inflections, yaw peak <= cap+0.5, yaw accel <= 2 deg/s2, '
@@ -242,16 +242,16 @@ def run_openlegs(ctx, compare=None):
 
 
 def openlegs_text(rows):
-    out = [f'Trips at the {TRIP_CAP:g} deg/s cap (body 12, pace 1). Open legs per 5.5 (at most 6 candidates: no flyby, '
+    out = [f'Trips at the {TRIP_CAP:g} deg/s cap (body 12, pace 1). Open legs (at most 6 candidates: no flyby, '
            'then one',
            'flyby of each body near the way; at most one inflection; departures from orbit turn to starboard first;',
            'approaches keep the destination about 35 deg to port; the shortest that meets the caps wins, else the one',
            'with the fewest fails). Crossings: the chosen loop + its grab into the core. Jumps 13.5 s. FTL 9 s.',
-           '"loop+d/16": the crossing timed as the study did (loop + grab distance / 16 u/s).', '']
+           '"loop+d/16": the crossing timed as an earlier run did (loop + grab distance / 16 u/s).', '']
     for r in rows:
         st = r.get('study')
         out.append(f"{r['label']}: {r['mmss']} ({r['total_s']} s; loop+d/16 {r['total_design_s']} s)"
-                   + (f"; study totals_final {st['mmss']} ({st['total_s']} s)" if st else ''))
+                   + (f"; earlier run {st['mmss']} ({st['total_s']} s)" if st else ''))
         for s in r['stages']:
             line = f"    {s['kind_name']:8s} {s['time']:6.1f}  {s['what']}"
             if 'time_loop_plus_dist_over_16' in s:
@@ -351,7 +351,7 @@ def run_poses(ctx, folder):
     w = [c for c in info if c.get('winner')][0]
     meta = dict(system=sy.name, code=sy.code, layout='sem', cap=TRIP_CAP, kind='depart', hero=None,
                 start='Noveria orbit', end='relay spot', relay=[round(float(x), 3) for x in Pr], candidate=w,
-                note='orbit to the relay spot (the grab of 5.6 not added)')
+                note='orbit to the relay spot (the grab not added)')
     index.append(write_pose(folder, f'Pax-depart-Noveria-cap{int(TRIP_CAP)}.json', meta, leg.path, leg.v, leg.t,
                             leg.motion))
     with open(os.path.join(folder, 'index.json'), 'w', newline='\n') as f:

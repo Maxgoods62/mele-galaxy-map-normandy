@@ -21,7 +21,7 @@
 # to confirm. The lockdown test calls LiveDebugConfirm directly. Each trip goes from the ship's spot to a
 # planet of Pax at 200 % pace. The destinations alternate between Veles (80104) and Svarog (80102), so no trip starts at
 # its own destination. No trip starts from the relay: a route from the relay's arrival spot to Veles failed its checks
-# in round 3 of live travel (ai-docs/60 08), so LIVE-PAD-01, which leaves the ship on the relay, comes after them.
+# in an earlier build, so LIVE-PAD-01, which leaves the ship on the relay, comes after them.
 # LIVE-MANUAL-01 is last: it moves the ship off the relay, flies a trip, then jumps out of the Pax cluster. It turns the
 # mass relay movie on (gamer profile slot 108), in memory only, and its cleanup puts the setting back.
 #
@@ -207,7 +207,7 @@ teardown:
   - use: LINES_BACK
 
 checks:
-  # D1a: an open plan blocks the map's settle (AutomationBlocked), so no autosave is armed or decided while it is open;
+  # An open plan blocks the map's settle (AutomationBlocked), so no autosave is armed or decided while it is open;
   # the close after it is an ordinary close.
   - id: plan-mode-no-autosave
     row: LIVE-SAVE-01
@@ -244,7 +244,7 @@ checks:
     cleanup:
       - use: CLOSE_MAP
 
-  # D1a again: the opening's autosave waits for AutoSaveSettle seconds of settled ticks. The Live Travel tab lets that
+  # The opening's autosave waits for AutoSaveSettle seconds of settled ticks. The Live Travel tab lets that
   # save go first, but its plan waits four seconds at most since the save became due (Tabs.SaveSeconds), as the game may
   # refuse a save for as long as it likes. An open plan is not a settled map, so the save's own wait starts again once
   # the plan is closed. AutoSaveSettle is set to 6 s, in memory only, so the plan opens first.
@@ -289,7 +289,7 @@ checks:
         say: The test makes sure the mod's autosave wait is as it was.
       - use: CLOSE_MAP
 
-  # D4: the director copies the lockdown (TravelLockWhy, conditional 791) into the live object each tick (LiveMailbox).
+  # The director copies the lockdown (TravelLockWhy, conditional 791) into the live object each tick (LiveMailbox).
   # The Live Travel tab is then refused (Tabs.Lasting, with the map's own refusal sound) and the plan cannot open
   # (PlanBlockWhy). The mod's own keys (LB, RB, F, R, Page Up, Page Down) are rows in the player's input only while the
   # tabs are on the map: the close takes them out again (Keys.Drop).
@@ -334,7 +334,7 @@ checks:
         say: The test makes sure the lockdown is lifted.
       - use: CLOSE_MAP
 
-  # D4: a lockdown that starts while a course is ready makes CanConfirm false, and Confirm refuses with the refusal
+  # A lockdown that starts while a course is ready makes CanConfirm false, and Confirm refuses with the refusal
   # sound. The plan stays open with its mark (only a closed plan sends the map back to Instant Travel), and the line
   # under the place reads LockedWord. No trip starts.
   - id: lockdown-refuses-set-course
@@ -399,7 +399,7 @@ checks:
       - use: CLOSE_MAP
       - use: LIVE_CLEAN
 
-  # D1a and D2: no autosave while the trip owns the map (AutomationBlocked); one arrival autosave armed when the trip
+  # No autosave while the trip owns the map (AutomationBlocked); one arrival autosave armed when the trip
   # parks with the map open (ParkArrivals), decided once the map is handed back. A natural arrival parks from
   # LT_Underway (Park, "the last leg is done"); LT_Stopping comes only from Stop Here.
   - id: trip-arrival-autosave
@@ -497,7 +497,7 @@ checks:
       - use: CLOSE_MAP
       - use: LIVE_CLEAN
 
-  # D5: after a park the director notes the ship's spot (the park) as its kept spot, the close writes it into 752-756,
+  # After a park the director notes the ship's spot (the park) as its kept spot, the close writes it into 752-756,
   # and the next opening takes the park again (LiveMapOpened, NoteParkedSpot). An open plan keeps the noted spot, so a
   # close from the Live Travel tab keeps it too: the first close here comes after the arrival, whose plan opened again
   # by itself, and the second is the controller's X after the tab was chosen by hand.
@@ -573,7 +573,7 @@ checks:
       - use: CLOSE_MAP
       - use: LIVE_CLEAN
 
-  # D5 against a load: a new director (SetKeptSpot KS_None, bSaveRead false) takes the spot of 752-756, but the parked
+  # The parked spot against a load: a new director (SetKeptSpot KS_None, bSaveRead false) takes the spot of 752-756, but the parked
   # trip's spot wins at the next opening (NoteParkedSpot). The test writes the spot of the previous park (Veles, from
   # LIVE-SPOT-01's close) after a park at Svarog, so the two are far apart with no sums. A spot kept at cluster view
   # (752 = 2) stays: LiveMapOpened leaves it, and the trip's park is not touched.
@@ -687,7 +687,7 @@ checks:
       - use: LIVE_SPOT_BACK
       - use: LIVE_CLEAN
 
-  # D6: while the trip view is up (TripViewState != 0), the lines are not wanted and the map is not settled for them
+  # While the trip view is up (TripViewState != 0), the lines are not wanted and the map is not settled for them
   # (UpdateLines). After the hand-back they are wanted again, but the plan that opens by itself keeps the edge away
   # (LiveQuietAutomation), so the edge and the boxes come back once Instant Travel is chosen. Test save 99 has no
   # mission in a system next to Pax, so a box under an edge arrow shows only when one waits there: each "boxes" step
@@ -763,7 +763,7 @@ checks:
       - use: CLOSE_MAP
       - use: LIVE_CLEAN
 
-  # D4 on a trip under way: TickLive stops it (StopTrip, not at once) when the director reports the lockdown; the trip
+  # A lockdown on a trip under way: TickLive stops it (StopTrip, not at once) when the director reports the lockdown; the trip
   # eases to a stop and parks where it is, and the map, still open, gets its arrival autosave decision. The plan cannot
   # open again, so after three seconds (Tabs.StuckSeconds) the map goes back to Instant Travel by itself.
   - id: lockdown-stops-a-trip
@@ -805,7 +805,7 @@ checks:
       - use: CLOSE_MAP
       - use: LIVE_CLEAN
 
-  # D9 (simulated load): the director reads the game's state again (TakeSavedState) with a trip parked and the map's
+  # A simulated load: the director reads the game's state again (TakeSavedState) with a trip parked and the map's
   # music left on, as a save made with the map open holds it. It repairs the music only; the live object is not made
   # again (no "Live: link" line) and its contract is not touched.
   - id: music-repair-keeps-the-park
@@ -867,7 +867,7 @@ checks:
       - use: CLOSE_MAP
       - use: LIVE_CLEAN
 
-  # D7: the open plan takes A for its own label (Set Course on the relay) and gives the relay's back when Instant Travel
+  # The open plan takes A for its own label (Set Course on the relay) and gives the relay's back when Instant Travel
   # is chosen (KeepPadA repairs at most PadARepairsMax times per hover). It leaves the ship on the relay, where no trip
   # of this file starts.
   - id: plan-mode-and-relay-pad-a
@@ -916,7 +916,7 @@ checks:
     cleanup:
       - use: CLOSE_MAP
 
-  # Only the Live Travel tab flies live (user, 2026-12-29): a pick in Instant Travel is the direct jump of v2.0, also
+  # Only the Live Travel tab flies live: a pick in Instant Travel is the direct jump of v2.0, also
   # right after a planned trip, whose park (int 769 = LT_Parked) ends when the jump moves int 13. After the arrival the
   # map is still on Live Travel, so the check chooses Instant Travel first. The relay check before left the ship on the
   # relay, where no trip of this file starts, so the ship first flies back near the centre. Last of the travels: it

@@ -36,7 +36,8 @@ var transient float SaveAge;
 // Where the ship was going when Instant Travel stopped it (0: nowhere).
 var transient int BackDest;
 var transient bool bBackRelay;
-// The map closed on Instant Travel inside a tunnel or a relay jump: the ship still stops at the way out.
+// The map closed on Instant Travel before the ship could stop (EndTrip waits for the way out of a tunnel or a relay jump,
+// or for a trip out of a save to be under way): she still stops as soon as she can.
 var transient bool bStopDue;
 
 // ---- tuning (live_set on this object) ------------------------------------------------------------------------------
@@ -83,10 +84,13 @@ public function MapOpened()
 
 public function MapClosed()
 {
+    if (bOpened)
+    {
+        bStopDue = Tab == ELiveTab.TB_Instant && Live.IsBusy() && Live.TripState() != 5;
+    }
     bOpened = FALSE;
     bReady = FALSE;
     BackDest = 0;
-    bStopDue = Tab == ELiveTab.TB_Instant && Live.IsBusy() && Live.InTransit();
     SetTab(ELiveTab.TB_Instant, "the map closed");
 }
 
@@ -172,7 +176,7 @@ public function Follow(float DeltaTime)
         SetTab(ELiveTab.TB_Live, "a trip is under way");
     }
     bWasBusy = bBusy;
-    if (bStopDue && !Live.InTransit())
+    if (bStopDue && !Live.InTransit() && !JumpNear() && !Live.bResume && !Live.Landing.Acting())
     {
         bStopDue = FALSE;
         if (bBusy)

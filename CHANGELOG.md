@@ -55,8 +55,8 @@ For translators: live travel adds the ids 74220038 to 74220040, 74220043, 742200
 [the full list](docs/translating.md). A translation mod made from an earlier version lacks the new ids: build its files
 again from this version's.
 
-What the mod loads at game start, its classes and its strings, takes about 274 KB instead of v2.0's 284 KB (measured on
-2026-12-31: 266,460 bytes of classes and 7,916 of strings in Japanese, the largest language). The code that draws the
+What the mod loads at game start, its classes and its strings, takes about 275 KB instead of v2.0's 284 KB (measured on
+2026-12-31: 267,053 bytes of classes and 7,916 of strings in Japanese, the largest language). The code that draws the
 relays now loads with the Normandy's levels, as the mission lines' code already did, and live travel's code only when
 Better Normandy Cockpit is installed.
 

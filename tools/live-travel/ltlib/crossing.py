@@ -1,11 +1,11 @@
-# The relay-system crossing (leg kind 5, final design 5.4): out of the arrival relay, one wide turn among the planets,
+# The relay-system crossing (leg kind 5): out of the arrival relay, one wide turn among the planets,
 # cut on the return arm where the relay is 0-35 deg to the inside and 55-95 units away; the grab flies the rest.
-# Retune 2026-11-26 (user: cap 12 deg/s, a whole stay of 30-40 s, no "rotating the ship"): plain crossings fly the
+# Retune 2026-11-26 (cap 12 deg/s, a whole stay of 30-40 s, no "rotating the ship"): plain crossings fly the
 # lobe of geometry.lobe (curvature spread over the turn, straight out of the relay and straight into the core)
 # instead of the teardrop, whose tip pivoted the ship at 1-3 u/s; the grab is the lobe's own straight run-in; the
 # shape is chosen on the whole stay (the leg from the jump's exit to the grab's end), not the loop alone.
-# Ported from the final design's run calm_loop2.py with the rules of 5.4.4 (port first, hero only if its loop fits
-# 30 s, no ringed or undrawn hero) and the speed rules of curves.py (cockpit-frame body rate from 1.5 deg, yaw
+# The rules: port first, hero only if its loop fits
+# 30 s, no ringed or undrawn hero, and the speed rules of curves.py (cockpit-frame body rate from 1.5 deg, yaw
 # acceleration cap). Fixed candidate order, no random: the same input gives the same loop.
 import math
 
@@ -19,22 +19,22 @@ from .geometry import (teardrop, lobe, candidates, keep_out, star_keep, pass_dis
 GRAB_BRG = 35.0
 GRAB_MIN, GRAB_MAX = 55.0, 95.0
 HIDE_START = 2.0            # s of the crossing's start under the jump exit's tunnel
-KEEP_GAP = 3.0              # map units: backbone points this close before the cut are dropped (the study's 6 samples)
+KEEP_GAP = 3.0              # map units: backbone points this close before the cut are dropped
 N_BACKBONE = 18
-LOOP_MAX = 30.0             # s: a hero loop is kept only up to this (5.4.4)
-HEROES = False              # Batch A (2026-11-26): hero loops stay off until they get pass lines of their own
+LOOP_MAX = 30.0             # s: a hero loop is kept only up to this
+HEROES = False              # hero loops stay off until they get pass lines of their own
 PORT, STARBOARD = 1, -1     # teardrop sigma
 
 # Retune 2026-11-26
-FAMILY = 'lobe'             # plain crossings: 'lobe' (the retune) or 'teardrop' (M0)
-STAY_CAP = YAW_CAP          # deg/s: the cap the user chose (curves.py); the whole-stay window applies at this cap
-STAY_MIN, STAY_MAX, STAY_AIM = 30.0, 40.0, 35.0     # s, the whole stay (user, 2026-11-26)
+FAMILY = 'lobe'             # plain crossings: 'lobe' (the retune) or 'teardrop' (the first version's)
+STAY_CAP = YAW_CAP          # deg/s: the turn cap (curves.py); the whole-stay window applies at this cap
+STAY_MIN, STAY_MAX, STAY_AIM = 30.0, 40.0, 35.0     # s, the whole stay
 LOBE_AXES = (0, -15, 15, -30, 30, -45, 45, -60, 60, -75, 75)     # deg off the direction to the star
 LOBE_DEPTHS = (0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2)  # x |P|
 LOBE_ALPHAS = (20, 25, 30, 40, 50, 60)                  # deg, the corner at the relay
 LOBE_N = 24                 # backbone samples of a lobe
 PIVOT_SHARE = 0.2           # turning faster than 2 deg/s on a radius under 0.2 x the shown orbit is a pivot: the
-                            # ship spins more than it travels (M0's teardrop tips: 0.05-0.1)
+                            # ship spins more than it travels (the teardrop's tips: 0.05-0.1)
 CRUISES = (50.0, 65.0, 80.0)    # lobes: the cruise cap's percentile of the leg's own limit, taken from the first
                                 # profile; the next one only when no lobe of the system fits the stay with the last
 GRAB_AIM = 5.0              # s: a lobe's grab (the cockpit's grab phase) starts this long before the core
@@ -81,8 +81,8 @@ class Loop:
 
 
 GRAB_RULE = 'design'         # where the loop is cut for the grab, among the samples of its return half where the
-                            # relay is 0-35 deg inside and 55-95 units away: 'design' the first one (final design
-                            # 5.4.1); 'match' the one where the grab's circle bends as much as the loop (no yaw-rate
+                            # relay is 0-35 deg inside and 55-95 units away: 'design' the first one;
+                            # 'match' the one where the grab's circle bends as much as the loop (no yaw-rate
                             # step at the cut); 'reach' the first one a circle at 16 u/s can turn at the yaw cap
 
 
@@ -94,7 +94,7 @@ def grab_bearing_max(d, pace, rule):
 
 
 def build_loop(sy, P, shape, pace, hero=None, rule=None, cut_at=None):
-    """Builds the crossing of one shape (the loop from the relay to the cut, as the final design measures it); None
+    """Builds the crossing of one shape (the loop from the relay to the cut); None
     when it breaks a keep-out or finds no cut point. cut_at (lobes): the sample of the closed shape to cut at (recut
     gives the one GRAB_AIM s before the core), instead of the first one within GRAB_MAX of the relay."""
     rule = rule or GRAB_RULE
@@ -140,9 +140,9 @@ def build_loop(sy, P, shape, pace, hero=None, rule=None, cut_at=None):
         return None
     E2 = full.p[cut]
     h_end = np.array([math.cos(full.heading[cut]), math.sin(full.heading[cut])])
-    # backbone points before the cut, none closer to it than KEEP_GAP units along the path: the study's rule (6
-    # samples, 3 units) left a short last segment that curled the spline to a 6-unit radius at the cut, where the ship
-    # crawled at about 1 u/s
+    # backbone points before the cut, none closer to it than KEEP_GAP units along the path: a point
+    # nearer the cut leaves a short last segment that curls the spline to a 6-unit radius there, where the ship crawls
+    # at about 1 u/s
     gap = int(round(KEEP_GAP / full.ds))
     keep = [q for q in bb if int(np.argmin(np.hypot(*(full.p - q).T))) < cut - gap]
     pts = [np.asarray(P, float)] + keep + [E2]
@@ -254,7 +254,7 @@ def build_leg(L, pace, hz=30.0):
     """The crossing leg as GMN flies it: the loop to the cut, then the grab into the core, as one G2 curve (the
     grab's degree-7 curve starts with the loop's end tangent, curvature and curvature slope, and ends straight). The speed rules hold over the
     whole leg. The grab's heading change is tried at 2, 1.75, 1.5 and 1.25 times the relay's bearing off the nose
-    (2 is the circle through the core); the quickest leg that meets S1's leg criteria is kept, else the quickest
+    (2 is the circle through the core); the quickest leg that meets the S1 leg criteria (s1_fails) is kept, else the quickest
     with the fewest fails."""
     if getattr(L, 'leg', None) is not None and L.leg.loop.pace is pace:
         return L.leg
@@ -338,7 +338,7 @@ def stay_numbers(tg, hd, vt, yr, hide_start, hz, orbit):
 
 
 def stay_fails(G):
-    """S1's lines on the whole stay (the leg kind 5): no inflection, yaw peak <= cap + 0.5, yaw acceleration <= 2
+    """The S1 lines (s1_fails) on the whole stay (the leg kind 5): no inflection, yaw peak <= cap + 0.5, yaw acceleration <= 2
     deg/s2, crab <= 20 and end error <= 5 deg, and 30-40 s at the 12 deg/s cap. Visible turning is not a line here:
     a loop out of and back into one relay with no S-bend turns 180 deg plus its corner at the relay, so the whole stay
     is over 180 by about the corner (stay_numbers reports it)."""
@@ -460,12 +460,12 @@ def score(L):
 
 
 S1_LOOP_MIN, S1_LOOP_MAX = 15.0, 30.0     # s, at the S1_LOOP_CAP cap
-S1_LOOP_CAP = 10.0         # deg/s: M0's S1 loop window was set for the cap of that time, and only applies there
+S1_LOOP_CAP = 10.0         # deg/s: the loop window was set for the cap of that time, and only applies there
 S1_CRAB_MAX, S1_END_MAX = 20.0, 5.0      # deg
 
 
 def s1_fails(m, infl, view, pace, T=None, loop=True):
-    """S1's offline pass criteria (final design, S1 SP-MOTION) on a loop (loop=True) or a whole leg: no inflection,
+    """The offline pass criteria (S1 in the README) on a loop (loop=True) or a whole leg: no inflection,
     visible turning <= 180 deg (loops), yaw peak <= cap + 0.5, yaw acceleration <= 2 deg/s2, crab <= 20 deg and end
     error <= 5 deg (BNC's view filter), loop 15-30 s at the 10 deg/s cap. Returns the list of what fails."""
     f = []
@@ -491,7 +491,7 @@ def loop_fails(L):
 
 
 def heroes(sy):
-    """5.4.2 and 5.4.4: the first four candidates that are spheres or the Citadel, never a ringed body (BNC draws no
+    """The first four candidates that are spheres or the Citadel, never a ringed body (BNC draws no
     rings yet) and never a body BNC does not draw."""
     return [h for h in candidates(sy) if h.kind in ('sphere', 'citadel') and not h.ringed][:4]
 
@@ -602,8 +602,8 @@ def search(g, sy, pace, mode, rule=None, only=None):
                         n_pass += 1
                         if best_pass is None or sc < best_pass[0] - 1e-12:
                             best_pass = (sc, L)
-        # S1's criteria first (a loop that meets them), then calm_loop2's score among them; a sense with valid loops
-        # but none that meets them still wins over the other sense (port first, 5.4.4)
+        # The S1 criteria first (a loop that meets them), then the score among them; a sense with valid loops
+        # but none that meets them still wins over the other sense (port first)
         pick = best_pass or best
         if pick is not None:
             pick[1].n_pass = n_pass
@@ -617,7 +617,7 @@ FALLBACK_LOBES = ((1.2, 60, 30), (1.2, -60, 30), (1.0, 60, 40), (1.0, -60, 40), 
 
 
 def fallback(g, sy, pace):
-    """The run-time fallback of 5.4.6. Lobes (FAMILY 'lobe'): port, FALLBACK_LOBES in order, each at the cruise
+    """The run-time fallback. Lobes (FAMILY 'lobe'): port, FALLBACK_LOBES in order, each at the cruise
     percentiles in order; the first leg that passes stay_fails wins, else the valid one with the best stay_score
     (L.leg holds the leg; the grab is not re-cut). At most 30 speed plans. Teardrops: axis toward the star,
     D = 0.7 |P|, WD 0.22, port, then axes +-20 and +-40."""
@@ -650,7 +650,7 @@ def fallback(g, sy, pace):
 
 
 def choose(plain, hero):
-    """5.4.4: the hero loop only when it fits 30 s, else the plain loop; never while HEROES is off."""
+    """The hero loop only when it fits 30 s, else the plain loop; never while HEROES is off."""
     if HEROES and hero is not None and hero.T <= LOOP_MAX:
         return hero
     return plain

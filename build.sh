@@ -4,7 +4,7 @@
 # with ME3Tweaks Mod Manager, game closed.
 #   ./build.sh            build everything
 #   MELE_BUILD=build-<key> ./build.sh   build in build-<key>/ instead of build/ (relative to this folder, or absolute): one
-#                         folder per agent, so parallel builds never share one; its dist then lands in build-<key>/dist/,
+#                         folder per build, so parallel builds never share one; its dist then lands in build-<key>/dist/,
 #                         so dist/ stays build/'s
 # Runs in WSL. The tools are Windows programs: lectool and mele-mcp are built from the toolkit (MELE_TOOLKIT) into
 # build/tools, vgmstream decodes the LE3 travel sound. The build reads LE1, LE2 (the mass relay's flare sprites) and LE3.
@@ -292,7 +292,7 @@ lectool pkglist "$(win "$BUILD/Startup_MOD_GalaxyMapNormandy.pcc")"
 cp "$OUT" "$BUILD/startup-pkglist.txt"
 BOOT="$(awk -F'\t' '$1 > 0 { s += $6 } END { print s + 0 }' "$OUT")"
 rm -f "$BUILD/bootmem.txt"
-echo "boot: Startup_MOD_GalaxyMapNormandy.pcc DataSize $BOOT bytes, at most $BOOT_MAX (relay-placement 3e804f9: 279064, the relay still in it)"
+echo "boot: Startup_MOD_GalaxyMapNormandy.pcc DataSize $BOOT bytes, at most $BOOT_MAX (279064 when the relay's code was still in it)"
 (( BOOT <= BOOT_MAX )) || die "Startup_MOD_GalaxyMapNormandy.pcc keeps $BOOT bytes loaded from boot, over $BOOT_MAX:" \
     "move a class into the level package (nor10_tree), see $BUILD/startup-pkglist.txt"
 
@@ -343,7 +343,7 @@ cp "$(tlk_file _IT)" "$(tlk_file _IE)"
 cp "$(tlk_file _RU)" "$(tlk_file _RA)"
 cp "$(tlk_file _PL)" "$(tlk_file _PLPC)"
 
-# 3b. The boot gate on everything the mod keeps loaded from boot (workspace rule startup-memory): the startup package
+# 3b. The boot gate on everything the mod keeps loaded from boot: the startup package
 # (step 1) and the player's talk table package, one per language (AutoLoad.ini's GlobalTalkTable1, both tables), counted
 # at its heaviest. Over BOOT_MAX the build stops; over BOOT_WARN it warns. <build>/bootmem.txt holds the three numbers
 # (the startup package, the heaviest talk table and its language, the sum); it is written only when the gate passes.
@@ -770,7 +770,7 @@ awk -F'\t' '$1 > 0 && ($3 == "BIOG_NOR" || index($3, "BIOG_NOR.") == 1) { n++; i
 #    Normandy Cockpit is installed: nothing of live travel is in the startup package or in the Normandy's level;
 #  - lectool pkgcheck of the level and of the live package, a gate (errors 0; the director's class is an import of the
 #    startup package, which no game file holds);
-#  - the enum check (D4): every startup class and the live classes in one compile (live/enumcheck.pcc, never shipped:
+#  - the enum check: every startup class and the live classes in one compile (live/enumcheck.pcc, never shipped:
 #    LEC's enum names are global to a compile), then the live classes' enums and the director's live and audio enums against every
 #    other enum of this mod and of Better Normandy Cockpit's sources (MELE_BNC_SRC, else the first of
 #    ../better-normandy-cockpit-live/src and ../better-normandy-cockpit/src beside this folder): live/enumcheck.txt;

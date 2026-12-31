@@ -11,10 +11,10 @@ Class GalaxyMapNormandySettings extends Object
 // mission lines under the names on the map on only when it holds exactly 1; 0, no slot or any other value means off,
 // the default (IsMissionLinesOn, SetMissionLines). Slot 110 holds the mass relay's size in percent; only 50 to 200 in
 // steps of 25 counts, anything else reads as 100 (GetShownPercent), so a value another mod left in that slot cannot
-// size the relay. Slot 170 (live travel, design 4.10) holds the Trip pace in percent; only its steps (PaceSteps: 75,
+// size the relay. Slot 170 (live travel) holds the Trip pace in percent; only its steps (PaceSteps: 75,
 // 100 to 275 by 25, then 400 to 1200 by 200; over 100: GalaxyMapNormandyLive's fast trips) count, anything else reads as no choice (GetPacePercent 0) and means TripPaceDefault, which
-// GetShownPercent gives, the menu marks "(default)" and the director hands the live code. TripPaceDefault (100, lead
-// decision D5 until the user's pace call) is set here and nowhere else; keep it one of PaceSteps, or the menu shows no
+// GetShownPercent gives, the menu marks "(default)" and the director hands the live code. TripPaceDefault (100)
+// is set here and nowhere else; keep it one of PaceSteps, or the menu shows no
 // current step while none is chosen.
 // Compiled into the startup package for the director, and copied into the menu package for its pages.
 

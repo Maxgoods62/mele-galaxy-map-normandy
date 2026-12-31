@@ -1,7 +1,7 @@
 Class GalaxyMapNormandyLiveBase extends Object
     abstract;
 
-// Live travel (ai-docs/60-live-travel, final design 7.1): what the startup director knows of the live code. The live
+// Live travel: what the startup director knows of the live code. The live
 // classes (the route, chart, camera, arrival, tabs and views) are compiled into GalaxyMapNormandy_Live.pcc, a package
 // that nothing loads by itself. The director loads GalaxyMapNormandyLive from it by name at its first tick, and only when
 // Better Normandy Cockpit is installed (GalaxyMapNormandySettings.CockpitThere): without it there is no live object and
@@ -31,9 +31,9 @@ var transient bool bShipSpot;
 var transient Vector ShipSpotOffset;
 var transient int ShipSpotYaw;
 var transient int ShipSpotWorld;
-// A relay trip of the director's own (ERelayTrip) runs: no live trip may start (design 7.2).
+// A relay trip of the director's own (ERelayTrip) runs: no live trip may start.
 var transient bool bRelayBusy;
-// Round 4: at system view of the Normandy's relay system, the relay's point (bRelaySpot; the offset from the star in
+// At system view of the Normandy's relay system, the relay's point (bRelaySpot; the offset from the star in
 // system-view map units, int 13's system in RelaySpotWorld) and its hover radius at the relay size setting, which the
 // planner's turns keep a share of (Route.SetRelayKeep).
 var transient bool bRelaySpot;
@@ -65,7 +65,13 @@ var transient float TransitScale;
 var transient bool bPreviewRelay;
 var transient Vector PreviewOffset;
 var transient bool bPreviewStar;
-// Plan mode's facts (design 4, 7.2), set once a tick with the others, before TickLive (what the director's map code
+// The relay of system TripRelaySystem (0: none) stands TripRelayAt from the star, where a live trip flies by it: the map
+// draws it there during the trip and until the next opening after it.
+var transient int TripRelaySystem;
+var transient Vector TripRelayAt;
+// The system whose planets stand at their places of the day (0: none). The map measures its relay again when it changes.
+var transient int MovedSystem;
+// Plan mode's facts, set once a tick with the others, before TickLive (what the director's map code
 // changes later in the tick shows from the next one). MapPanel: the map's panel
 // while the galaxy mode is active and the panel is live (None under a Kismet pause and with the map closed); MapHandler
 // its galaxy handler. bSinkProven: the director's sink passed its self-test in that panel (plan mode's inputs need it).
@@ -140,7 +146,7 @@ public function Init(Actor InDirector)
 {
 }
 
-// Every director tick, before the map's inactive branch (design 7.3 (1)), map open or closed.
+// Every director tick, before the map's inactive branch, map open or closed.
 public function TickLive(float DeltaTime)
 {
 }
@@ -151,7 +157,7 @@ public function bool RelaySoundActive()
     return FALSE;
 }
 
-// The end of a settled director tick (7.3 (4)): the foreign-write check.
+// The end of a settled director tick: the foreign-write check.
 public function EndTick()
 {
 }
@@ -211,6 +217,12 @@ public function MapMoved()
 {
 }
 
+// The planets of the system the map has just reached go to their places of the day now, not at the next TickLive: the
+// director measures the relay's clearance from them.
+public function MovePlanets()
+{
+}
+
 // The ship on the open map while OwnsMap: its offset from the shown star and its nose yaw, and the cursor's offset (the
 // framing point the camera follows). FALSE: hide the ship.
 public function bool MapPose(out Vector Offset, out int NoseYaw, out Vector Frame, out float Speed)
@@ -248,7 +260,7 @@ public function DrawMap(Canvas C)
 {
 }
 
-// ---- plan mode and the trip view (design 4, 7.2, 7.5, 7.6) -----------------------------------------------------------
+// ---- plan mode and the trip view -------------------------------------------------------------------------------------
 
 // EPlan: 0 off, 1 browsing, 2 marked, 3 committing, 4 returning. Anything but 0 holds the director's automations (AutomationBlocked)
 // and puts the map in the plan gate (G_Plan).
@@ -286,7 +298,7 @@ public function bool PointAt(Vector Point)
     return FALSE;
 }
 
-// The debug calls of plan mode (D11): Command is 14 to switch the tab, 15 mark or confirm, 16 zoom out, 18 the Set
+// The debug calls of plan mode: Command is 14 to switch the tab, 15 mark or confirm, 16 zoom out, 18 the Set
 // Course button; World, for 15, marks that world code instead of the cursor's selection (0: the selection).
 public function string PlanDebug(int Command, int World)
 {
@@ -327,7 +339,7 @@ public function string StopTrip(bool bNow, string Why)
     return "no live code";
 }
 
-// Plan mode opened (bHold) or closed with no new course during a trip: LT_Held and back (design 7.2, UC7).
+// Plan mode opened (bHold) or closed with no new course during a trip: LT_Held and back.
 public function string HoldTrip(bool bHold, string Why)
 {
     return "no live code";
@@ -345,12 +357,12 @@ public function string StatusText()
 }
 
 // The pace of the next plan, in %. The director always gives one: the Trip pace setting, or its default
-// (GalaxyMapNormandySettings.TripPaceDefault, D5's one home) when none is chosen.
+// (GalaxyMapNormandySettings.TripPaceDefault, its one home) when none is chosen.
 public function SetPacePercent(int Percent)
 {
 }
 
-// Why the Normandy counts as docked now (design 6.5; the game's own test, conditional 1042, reads int 13), "" when it
+// Why the Normandy counts as docked now (the game's own test, conditional 1042, reads int 13), "" when it
 // does not: the usual Zoom Out at a dock runs the departure before planning is available.
 public function string DockedWhy()
 {

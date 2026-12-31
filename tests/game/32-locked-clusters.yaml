@@ -541,7 +541,7 @@ checks:
         say: 'No second departure from Noveria played: a jump is not a dock departure.'
       - assert_log: {since: 'mark:jump', errors: false, regex: 'Jump: Active_World ', expect: 1}
         say: The mod sent one jump, not two.
-      # Only the Live Travel tab flies live (user, 2026-12-29), and the map opened on Instant Travel. The tabs and the live
+      # Only the Live Travel tab flies live, and the map opened on Instant Travel. The tabs and the live
       # code are there only with Better Normandy Cockpit installed: the run's record says which case ran.
       - live_get: {object: '${dir}', property: LiveLink, expect: {in: [LK_OnDemand, LK_NoCockpit]}}
         say: The test notes whether Better Normandy Cockpit is installed. Only with it does the map have a Live Travel tab.

@@ -1,21 +1,21 @@
 Class GalaxyMapNormandyRoute extends Object;
 
-// Live travel (ai-docs/60-live-travel, final design 5.2-5.5, 5.8, 5.10, 5.11): the planner of a trip's legs, ported from
-// the offline planner in tools/live-travel (ltlib/openleg.py, geometry.py, curves.py, route.py). Stage 1 (lead decision
-// D10) plans inside one system: from an orbit (orbit_departure) or a free spot to a body of the same system (into its
+// Live travel: the planner of a trip's legs, ported from
+// the offline planner in tools/live-travel (ltlib/openleg.py, geometry.py, curves.py, route.py). This class
+// plans inside one system: from an orbit (orbit_departure) or a free spot to a body of the same system (into its
 // orbit, on the approach spiral) or to a spot by the star. The one open leg the offline planner builds for that (its
 // kind 2, at most 7 candidates: no flyby, the same with the run-out, then one flyby of each of the biggest bodies near
 // the way) is cut at the approach spiral's first point into two legs of the contract: 1 depart (2 cruise from a free
 // spot) and 6 arrive, so the cockpit knows its subject (the origin, then the destination). The FTL arc, the jump, the
-// crossing, the edge and the approach legs (kinds 3, 4, 5, 7, 8) are later stages: AddLeg and the kind field are where
-// they go.
+// crossing, the edge and the approach legs (kinds 3, 4, 5, 7, 8) are not planned here: GalaxyMapNormandyCourse, which
+// extends this class, plans the trips to other systems.
 // The work runs in slices (EPlanner's PN_Building in GalaxyMapNormandyLive): Step does planning steps until its budget
-// of estimated float operations is spent (spike S7: about 96,000 a millisecond; 2 ms a tick is the target), never a
+// of estimated float operations is spent (measured in game: about 96,000 a millisecond; 2 ms a tick is the target), never a
 // clock read in between. Every pass over a path's samples, the 30 Hz grid or the obstacles is cut into chunks of about
 // ChunkOps (ChunkCount gives a chunk's size, StepCost its cost), so no step costs much more than a chunk. Each candidate
 // is: waypoints, up to 8 keep-out fixes (a spline and its path each), up to 4 never-straight bows, the final path, the
 // speed profile with up to 4 rounds of the yaw-acceleration cap (each round a profile and its 30 Hz grid), the checks.
-// Route rules (fix pass 2026-11-26, openleg.py and curves.py):
+// Route rules (openleg.py and curves.py):
 // - the run-out is a variant: the no-flyby way is planned a second time with its first waypoint RunOut units along the
 //   start heading, bent RunOutBendDeg to starboard, when that point is clear of every keep-out but the origin's; that
 //   variant is out ("bends") when its final path has more inflections than the plain way's;
@@ -32,7 +32,7 @@ Class GalaxyMapNormandyRoute extends Object;
 //   away from it passes; when that is under the keep-out, the keep-out is StartRoom of it, or a little more to stay
 //   StartGap off the drawn surface when the start allows. A start with room for the whole keep-out keeps it all, and so
 //   does every start from an orbit.
-// Route search (bake-off 3, 2026-11-26, angle B "search first"; openleg.py open_leg, _evaluate, _fallback_search):
+// Route search (openleg.py open_leg, _evaluate, _fallback_search):
 // - early out: a candidate whose path alone fails (a keep-out, more than MaxInflections, from an orbit a first turn to
 //   port, turning under MinTurnDeg - TurnMarginDeg, or a tight turn on its first speed profile) leaves the race before
 //   its speed profiles ("out (geometry)"); a trip that passed before keeps its winner;
@@ -42,29 +42,31 @@ Class GalaxyMapNormandyRoute extends Object;
 //   departure to a spiral start, at most SwingTries built a radius; the first that passes wins, and the trip then
 //   leaves from its start (a fallback or a swing may leave the orbit from another spot);
 // - turns last: a free start the start rule applies to tries the turns after the swings, when they did not come first;
+// - relay: when still none passes and the turns' distance from the relay refused some, those are tried at TurnRelayRetry
+//   of it;
 // - completion: when still none passes, the CompleteCount best first candidates out on their path alone are built again
 //   and run in full, and when none in the race flies in FailLong s or less, the best fallbacks and swings too; the
 //   failing winner is one over FailLong s only when every one is;
 // - second search: a candidate that passes but takes over FailLong s does not end the search, and a winner over that is
 //   not taken yet: everything is searched once more with SecondShare of every keep-out (KeepShare), and the best of both
 //   searches wins. A planet close to the star or to another planet can leave no way round at the whole keep-outs.
-// Jerk limit (spike S20, plan feel2 R6, 2026-11-26; curves.py JERK_SECONDS, Motion, ease_motion): the speed profile
+// Jerk limit (curves.py JERK_SECONDS, Motion, ease_motion): the speed profile
 // changes its acceleration at once where its passes meet a limit, and the tables used to read it with a constant speed
-// between two samples, so the ship's speed went in steps (G1: 0.27 then 0.63 u/s at 2 s) and a leg ended on a flat
+// between two samples, so the ship's speed went in steps (Earth to Jupiter: 0.27 then 0.63 u/s at 2 s) and a leg ended on a flat
 // 0.2 u/s and a dead stop. The winner is now flown as its profile's own motion (constant acceleration between two
 // samples, the rule Timing counts with) averaged over the last JerkSeconds (EaseAt): every change of acceleration is
 // spread over that time, the speed and the acceleration start from 0 and reach 0 together at the stop, the distance is
 // the same and the trip takes exactly JerkSeconds longer. Only Finish uses it (the legs' times, LegArcs, PlanTime): the
-// search, its speed rounds and its checks keep the profile, so every trip picks the same winner as before. Stage 1's
-// legs all start and end at rest; JerkSeconds 0 flies the profile as it is (build-s1c).
-// EPlanner (design 7.2) is the planner's lifecycle, SetPlanner its one setter; ERouteStep is the cursor of the work while
+// search, its speed rounds and its checks keep the profile, so every trip picks the same winner as before. The
+// legs planned here all start and end at rest; JerkSeconds 0 flies the profile as it is.
+// EPlanner is the planner's lifecycle, SetPlanner its one setter; ERouteStep is the cursor of the work while
 // it is PN_Building (no meaning in the other states), moved by SetStep, which also sets the chunk cursor Cur to 0;
 // ERouteSearch is the search's phase while PN_Building, SetSearch its one setter, ResetSearch (FreeWork) its way out. The
 // winner is the quickest candidate that passes, else the one with the fewest failed checks (then inflections, then
 // time): openleg.py's rule, in its order.
 // Every number of the rules is a var below (live_set it on the trip's GalaxyMapNormandyRoute, then plan again). The turn
-// cap (YawCapDeg, D5: 12 deg/s, the user's call; curves.py YAW_CAP offline) is set here and nowhere else; the default
-// pace (D5: 100 %) is GalaxyMapNormandySettings.TripPaceDefault, which the director hands the live code, and Begin takes
+// cap (YawCapDeg, 12 deg/s; curves.py YAW_CAP offline) is set here and nowhere else; the default
+// pace (100 %) is GalaxyMapNormandySettings.TripPaceDefault, which the director hands the live code, and Begin takes
 // the pace. Map frame: x, y in system-view map units from the star; a heading is atan2(dy, dx) (the Unreal yaw of the
 // same vector), so a heading that grows turns to starboard.
 
@@ -113,7 +115,7 @@ enum ERouteStep
     RP_Checks,
     // the winner cut into legs, their tables
     RP_Finish,
-    // the route search (openleg.py, bake-off 3 angle B): the final path's clearances (Cur over the obstacles) and its
+    // the route search (openleg.py): the final path's clearances (Cur over the obstacles) and its
     // checks of the path alone, before any speed profile
     RP_GeoChecks,
     // a fallback row's start and waypoints, then the screen of a fallback's or a swing's spline before it is built
@@ -125,14 +127,14 @@ enum ERouteStep
     RP_SwingClear,
     // when none passes: the next candidate of the completion queue, run again in full
     RP_Complete,
-    // the turns (round 4, RQ_Turn): their merged list (one side and radius a step), then the next entry to its clear
+    // the turns (RQ_Turn): their merged list (one side and radius a step), then the next entry to its clear
     // test (RP_SwingClear), its screen and its build
     RP_TurnList,
     RP_TurnNext
 };
 
-// The route search's lifecycle while PN_Building (openleg.py open_leg, the route bake-off of 2026-11-26, angle B):
-// RQ_Turn (round 4) the turns, first, for a free start whose destination lies TurnFirstDeg or more off the nose (a
+// The route search's lifecycle while PN_Building (openleg.py open_leg):
+// RQ_Turn the turns, first, for a free start whose destination lies TurnFirstDeg or more off the nose (a
 // relay arrival): one passes, it wins; none, the first candidates follow; RQ_Tier the first candidates (Options); RQ_Fallback the fixed fallback rows (Fallback*), only when none of those passes
 // a leg into an orbit; RQ_Swing the swings of each radius in SwingRadii; RQ_Complete, when still none passes, the best
 // CompleteCount first candidates that left on their path alone, run again in full; RQ_CompleteFallback, when no
@@ -199,7 +201,7 @@ struct LTObstacle
     var int Body;
 };
 
-// One leg of the plan (the contract's kinds, 5.2). K0, K1: its samples on the trip's path; T0, S0: the trip time and
+// One leg of the plan (the contract's kinds). K0, K1: its samples on the trip's path; T0, S0: the trip time and
 // arc length at its start; T, Length: its own. Subject: the body the cockpit weighs (-1 none) and its role (1 origin,
 // 4 destination). Centre: the middle of its bounding box (the watch camera's framing point).
 struct LTLeg
@@ -257,7 +259,7 @@ struct LTSwing
     var float Lead;
 };
 
-// A turn (round 4, openleg.py turn_list): from the start pose a turn D1 (+1 starboard, -1 port) of radius R1 round C1
+// A turn (openleg.py turn_list): from the start pose a turn D1 (+1 starboard, -1 port) of radius R1 round C1
 // for A1 radians to the joint P (heading HP), then one circular arc D2 of radius R2 round C2 for A2 radians into the
 // approach spiral's first point W with W's heading HW (a bi-arc). B, HB: the orbit point the spiral ends at. Length:
 // the two arcs' length.
@@ -299,7 +301,7 @@ var transient EPlanner Planner;
 var transient ERouteStep RouteStep;
 var transient ERouteSearch Search;
 
-// ---- tuning (5.3, 5.5, 5.8, 5.9; geometry.py and curves.py) ---------------------------------------------------------
+// ---- tuning (geometry.py and curves.py) -----------------------------------------------------------------------------
 var float YawCapDeg;
 var float YawAccCapDeg;
 var float BodyCapDeg;
@@ -369,7 +371,7 @@ var int CostGridStep;
 var int CostGridFactor;
 var int CostEaseSeg;
 var int MaxSteps;
-// The route search (openleg.py, bake-off 3 angle B). bGeometryOut: a candidate whose path alone fails (a keep-out, more
+// The route search (openleg.py). bGeometryOut: a candidate whose path alone fails (a keep-out, more
 // than MaxInflections, a first turn to port, turning under MinTurnDeg - TurnMarginDeg, or a tight turn on its first speed
 // profile) leaves the race before its speed profiles (GEOMETRY_OUT). The fallback rows, tried in this order when no
 // first candidate passes a leg into an orbit (FALLBACKS): the departure turn (deg; OrbitDepartureClear), the run-out's
@@ -412,7 +414,7 @@ var int CostSpiralStart;
 var int CostCsc;
 var int CostClearPoint;
 var int CostScreenSample;
-// The turns (round 4, openleg.py TURN_*): TurnFirstDeg the destination's least angle off a free start's nose that tries
+// The turns (openleg.py TURN_*): TurnFirstDeg the destination's least angle off a free start's nose that tries
 // them; TurnSides the first turn's ways (+1 starboard, -1 port) and TurnRadii its radii, a list each; TurnScanFrom,
 // TurnScanTo, TurnScanStep (deg) the first turn's angles scanned, TurnBisect the halvings that pin a root; TurnWideMin
 // (units) and TurnWideShare (widest orbits) the second arc's radius bounds; TurnTries the turns built in full, at most;
@@ -435,6 +437,12 @@ var int CostTurnEval;
 // (openleg.py TURN_RELAY_SHARE). bRelayKeep, RelayPos, RelayHoverR: the relay the caller gave (SetRelayKeep, before
 // Begin).
 var float TurnRelayShare;
+// TurnRelayRetry: when no way passes and the relay's distance refused a turn, the refused turns are tried once more at this
+// share of that distance (openleg.py TURN_RELAY_RETRY), before a way that fails a check is flown. bRelayRefused: a turn was
+// refused for the relay in the running search. bRelayRetry: that second try is on, or done.
+var float TurnRelayRetry;
+var transient bool bRelayRefused;
+var transient bool bRelayRetry;
 // TurnKeepIn: widest orbits, the screen's edge for a turn's waypoints (openleg.py TURN_KEEP_IN; the build pulls the path
 // in to KeepIn).
 var float TurnKeepIn;
@@ -625,7 +633,7 @@ var transient array<float> BestPY;
 var transient array<float> BestTm;
 var transient array<float> BestV;
 // The plan: its spline (Segs, Knots of the winner), its legs, and per leg 256 arc lengths by time (LegArcs) and 256 spline
-// parameters by arc length (LegParams), as 5.11 reads them each tick.
+// parameters by arc length (LegParams), as PoseAt reads them each tick.
 var transient array<LTSeg> PlanSegs;
 var transient array<float> PlanKnots;
 var transient array<LTLeg> Legs;
@@ -756,6 +764,8 @@ public function StartSearch()
     CandIndex = 0;
     PlainInfl = -1;
     GeoOuts.Length = 0;
+    bRelayRefused = FALSE;
+    bRelayRetry = FALSE;
     if (TurnFirst())
     {
         BeginTurns("the destination lies " $ int(Round(TurnDeg(StartHeading, BodyPos(DestBody) - StartPos)))
@@ -817,6 +827,8 @@ public function ResetSearch()
     TurnSlot = 0;
     TurnBuilt = 0;
     TurnWays = 0;
+    bRelayRefused = FALSE;
+    bRelayRetry = FALSE;
     bGeoOut = FALSE;
     bRebuild = FALSE;
     KeepShare = 1.0;
@@ -837,7 +849,7 @@ public function bool IsReady()
     return Planner == EPlanner.PN_Ready;
 }
 
-// Every array let go (the plan's tables included): the planner back to PN_Idle. Stage 1's tables are freed when the trip
+// Every array let go (the plan's tables included): the planner back to PN_Idle. The tables are freed when the trip
 // ends.
 public function Clear(string Why)
 {
@@ -1413,7 +1425,7 @@ public function bool Begin(int Code, int PacePct, bool bOrbit, int FromWorld, Ve
     if (bOrbitStart)
     {
         // openleg.py orbit_departure: on the orbit circle, along its tangent with the planet to port, the goal
-        // DepartTurnDeg to starboard (DEPART_TURN_STOP: every Stage 1 leg ends at rest); turned in 20 deg steps when
+        // DepartTurnDeg to starboard (DEPART_TURN_STOP: every leg planned here ends at rest); turned in 20 deg steps when
         // that spot is inside another body's keep-out.
         C = BodyPos(OriginBody);
         Ro = OrbitDist(OriginBody);
@@ -1509,8 +1521,8 @@ public static function string HeadingText(Vector H)
 
 // geometry.py candidates, then openleg.py corridor_bodies: always-shown spheres and the Citadel, biggest first (ties by
 // table order), at most 6, not the origin or the destination; of them, those near the way, at most MaxCandidates - 1.
-// Options: -1 (no flyby) first, then -2 (no flyby, with the run-out) when its point is clear (openleg.py: every Stage 1
-// leg starts and ends at rest), then those bodies.
+// Options: -1 (no flyby) first, then -2 (no flyby, with the run-out) when its point is clear (openleg.py: every leg
+// planned here starts and ends at rest), then those bodies.
 public function BuildOptions()
 {
     local array<int> Cand;
@@ -2262,7 +2274,7 @@ public function BuildObstacles()
     }
 }
 
-// ---- the route search: fallbacks, the screen, swings, the completion (openleg.py, bake-off 3 angle B) ---------------
+// ---- the route search: fallbacks, the screen, swings, the completion (openleg.py) -----------------------------------
 
 // openleg.py orbit_departure_clear: a start in orbit of Body, orbit_departure's spot and heading for Turn (the goal Turn
 // deg to starboard), turned by each of DepartSteps until the spot is clear of every other body's keep-out and of the
@@ -2894,6 +2906,7 @@ public function SwingsDone(string Why)
 // (0.25 units of slack; points within 1 unit of its two ends do not count); clear, the screen; else the next bow.
 public function SwingClearTest()
 {
+    local bool bNearRelay;
     local float Keep;
     local Vector A;
     local Vector B;
@@ -2928,21 +2941,37 @@ public function SwingClearTest()
     if (CandFamily == ERouteFamily.RF_Turn)
     {
         // openleg.py turn_clear: and no point past TurnKeepIn widest orbits farther than 0.35 widest orbits from both ends,
-        // nor within TurnRelayShare of the relay's hover radius of the relay (unless the start is that close already)
-        Keep = (bRelayKeep && Len2(A - RelayPos) >= TurnRelayShare * RelayHoverR) ? TurnRelayShare * RelayHoverR : -1.0;
+        // nor within TurnRelayShare of the relay's hover radius of the relay; for a ship that starts inside that radius
+        // (a berth beside the relay), of its own distance from the relay. The second try (bRelayRetry) takes only the
+        // turns that rule refused, at TurnRelayRetry of the distance.
+        Keep = bRelayKeep ? TurnRelayShare * FMin(RelayHoverR, Len2(A - RelayPos)) : -1.0;
         for (I = 0; I + 1 < Pts.Length; I++)
         {
             N = Max(2, int(Len2(Pts[I + 1] - Pts[I]) / SwingClearStep));
             for (J = 0; J <= N; J++)
             {
                 Q = Pts[I] + (Pts[I + 1] - Pts[I]) * (float(J) / float(N));
-                if ((Len2(Q) > TurnKeepIn * ShownOrbit && Len2(Q - A) > 0.35 * ShownOrbit && Len2(Q - B) > 0.35 * ShownOrbit)
-                    || Len2(Q - RelayPos) < Keep)
+                if (Len2(Q) > TurnKeepIn * ShownOrbit && Len2(Q - A) > 0.35 * ShownOrbit && Len2(Q - B) > 0.35 * ShownOrbit)
                 {
                     NotClear();
                     return;
                 }
+                if (Len2(Q - RelayPos) < Keep)
+                {
+                    bRelayRefused = TRUE;
+                    if (!bRelayRetry || Len2(Q - RelayPos) < TurnRelayRetry * Keep)
+                    {
+                        NotClear();
+                        return;
+                    }
+                    bNearRelay = TRUE;
+                }
             }
+        }
+        if (bRelayRetry && !bNearRelay)
+        {
+            NotClear();
+            return;
         }
     }
     SetStep(ERouteStep.RP_Screen, "");
@@ -2961,7 +2990,7 @@ public function NotClear()
     SetStep(ERouteStep.RP_SwingNext, "");
 }
 
-// ---- the turns (round 4, openleg.py turn_first, turn_list, turn_points, _turn_search) ---------------------------------
+// ---- the turns (openleg.py turn_first, turn_list, turn_points, _turn_search) ------------------------------------------
 
 // A free start at rest into an orbit whose destination lies TurnFirstDeg or more off the nose (either side): the turns
 // come before the first candidates.
@@ -3000,7 +3029,8 @@ public function BeginTurns(string Why)
     SetSearch(ERouteSearch.RQ_Turn, Why);
 }
 
-// The relay of the system to plan in (Live's mailbox: bOn when it is this system's and known), for the turns.
+// The relay of the system to plan in (Live.GiveRelay: bOn when the system has one, P where the chart puts it with the
+// planets at the route's date), for the turns.
 public function SetRelayKeep(bool bOn, Vector P, float Hover)
 {
     bRelayKeep = bOn && Hover > 0.0;
@@ -3265,12 +3295,12 @@ public function SetupTurn(LTTurn Tn)
 }
 
 // RP_TurnNext: the next entry to its clear test; after TurnTries built or the last entry, the first candidates, or, when
-// the turns came last, the completion.
+// the turns came last or for the second time, the completion.
 public function TurnNextStep()
 {
     if (TurnBuilt >= TurnTries || TurnSlot >= Turns.Length)
     {
-        if (!TurnFirst())
+        if (bRelayRetry || !TurnFirst())
         {
             NonePasses("no turn passes");
             return;
@@ -3308,13 +3338,20 @@ public function GeoOut()
     NextCandidate();
 }
 
-// Every family tried and none passes in FailLong s: the completion, or, with one in hand that passes but takes longer, the
-// second search.
+// Every family tried and none passes in FailLong s: the turns once more, nearer the relay, when its distance refused some;
+// else the completion, or, with one in hand that passes but takes longer, the second search.
 public function NonePasses(string Why)
 {
     if (HavePass())
     {
         SearchAgain(Why);
+        return;
+    }
+    if (bRelayRefused && !bRelayRetry)
+    {
+        bRelayRetry = TRUE;
+        AddLine("the turns refused for the relay once more, at " $ Hundredth(TurnRelayRetry) $ " of its distance: " $ Why);
+        BeginTurns(Why $ ", the turns nearer the relay");
         return;
     }
     BeginComplete(Why);
@@ -3876,7 +3913,7 @@ public static function float Median(array<float> A)
     return 0.5 * (A[N / 2 - 1] + A[N / 2]);
 }
 
-// Never straight (5.3): the longest run whose curvature radius stays above 2.5 widest orbits, when longer than 0.45 of
+// Never straight: the longest run whose curvature radius stays above 2.5 widest orbits, when longer than 0.45 of
 // them, gets a waypoint pushed sideways, away from the star.
 public function StraightCheck()
 {
@@ -4021,7 +4058,7 @@ public static function GaussRange(const out array<float> X, out array<float> Out
     }
 }
 
-// curves.py gs on samples From..To - 1: the study's yaw-rate smoothing (Gaussian of 6 samples, the ends held), as
+// curves.py gs on samples From..To - 1: the yaw-rate smoothing (Gaussian of 6 samples, the ends held), as
 // np.convolve 'valid'.
 public static function GS6Range(const out array<float> X, out array<float> Out, int From, int To)
 {
@@ -4210,7 +4247,7 @@ public function GeoChecks()
             return;
         }
     }
-    // curves.py slow_limit (the slow rule: Stage 1's open legs, kinds 1, 2 and 6)
+    // curves.py slow_limit (the slow rule: open legs, kinds 1, 2 and 6)
     SlowLimit = SlowGrace + PathLen / FMax(SlowAverage * Pace, 0.001);
     SpeedRound = 0;
     bSpeedExtra = FALSE;
@@ -4218,7 +4255,7 @@ public function GeoChecks()
 }
 
 // curves.py speed_profile, in passes over the current path, with Extra as an added limit once a round of the
-// yaw-acceleration cap has made one (bSpeedExtra); every Stage 1 leg starts and ends at rest. First the limit (chunks of
+// yaw-acceleration cap has made one (bSpeedExtra); every leg planned here starts and ends at rest. First the limit (chunks of
 // samples): the turn cap on the curvature, Extra, and the bodies of drawn_bodies (the star, then every sphere, Citadel
 // and object whose Visible test is not "never"), weighed in the cockpit frame from MinAlphaDeg across.
 public function SpeedLimit()
@@ -4367,7 +4404,7 @@ public function SpeedPasses()
     local int I;
 
     N = PS.Length;
-    // every Stage 1 leg starts and ends at rest
+    // every leg planned here starts and ends at rest
     V0 = 0.0;
     V1 = 0.0;
     Am = AMax * Pace;
@@ -4855,7 +4892,7 @@ public function CandidateChecks()
     {
         AddFail("first turn to port");
     }
-    // the tight-turn rule (Stage 1's open legs, kinds 1, 2 and 6)
+    // the tight-turn rule (open legs, kinds 1, 2 and 6)
     if (CandMinRadius >= 0.0 && CandMinRadius < MinTurnRadius)
     {
         AddFail("tight turn " $ Tenth(CandMinRadius) $ " u at " $ Tenth(CandMinRadiusT) $ " s");
@@ -4990,7 +5027,7 @@ public static function string Hundredth(float X)
     return string(float(Round(X * 100.0)) / 100.0);
 }
 
-// ---- the winner into legs (5.2, 5.11) --------------------------------------------------------------------------------
+// ---- the winner into legs --------------------------------------------------------------------------------------------
 
 // When adjacent parking circles overlap, a normal approach can send
 // the ship all the way around the system to catch a tangent. Try a
@@ -5592,7 +5629,7 @@ public function float EaseTimeOf(int K, float Tau)
     return T;
 }
 
-// ---- the pose of a plan (5.11) ------------------------------------------------------------------------------------
+// ---- the pose of a plan -------------------------------------------------------------------------------------------
 
 // The pose at time T into leg Leg (held to the leg): position, heading (a unit vector) and path speed (arc a second).
 // Two table reads, a Horner evaluation and an Atan2 for the caller's yaw.
@@ -5845,7 +5882,7 @@ public function bool MarkerAt(int Leg, float T, out Vector P, out Vector Heading
     return TRUE;
 }
 
-// The point at arc length S along the whole plan (0 to PlanLength), for plan mode's route preview (design 4.6): the leg
+// The point at arc length S along the whole plan (0 to PlanLength), for plan mode's route preview: the leg
 // that holds S, its arc table, and the spline. FALSE with no plan.
 // Invert the monotone time-to-distance table for a preview dot.
 // The same drift as the confirmed flight then carries that dot to
@@ -6072,5 +6109,6 @@ defaultproperties
     TurnSeg = 40.0
     CostTurnEval = 40
     TurnRelayShare = 0.55
+    TurnRelayRetry = 0.5
     TurnKeepIn = 1.6
 }

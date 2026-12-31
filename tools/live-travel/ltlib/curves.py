@@ -1,5 +1,4 @@
-# Curves, arc length, speed profile and comfort numbers. Ported from the live-travel study (research/curves/
-# lt_curves.py, U8) with the rule changes of the final design (5.4.5, 5.8):
+# Curves, arc length, speed profile and comfort numbers. The rules:
 #   - the body-rate rule measures a body's bearing in the cockpit frame (bearing minus heading), and a body counts
 #     from 1.5 deg across (full weight from 3 deg);
 #   - a yaw-acceleration cap (2 deg/s2) on the smoothed yaw-rate curve (plan_speed), applied only where it is passed;
@@ -12,12 +11,12 @@ import math
 
 import numpy as np
 
-YAW_CAP = 12.0          # deg/s: the yaw cap (D5), the user's call; Pace, the trips, the bake and stage 1 all read it here
+YAW_CAP = 12.0          # deg/s: the yaw cap; Pace, the trips, the bake and stage 1 all read it here
 
-# The tight-turn rule (open legs, kinds 1, 2, 6, 8; fix pass 2026-11-26, it replaces the no-pivot rule and its glide
+# The tight-turn rule (open legs, kinds 1, 2, 6, 8; it replaces the no-pivot rule and its glide
 # rounds): the ship's turn radius (speed / turn rate, the same as 1 / |curvature| for a ship that follows its path) is
-# never under MIN_TURN_RADIUS map units, except in the first and last NO_PIVOT_EDGE seconds at an orbit. What the user
-# objects to is a turn on the spot, and a turn's radius does not change with speed: slowing the ship down (the glide
+# never under MIN_TURN_RADIUS map units, except in the first and last NO_PIVOT_EDGE seconds at an orbit. A turn on
+# the spot looks wrong, and a turn's radius does not change with speed: slowing the ship down (the glide
 # rounds did that) only made the same turn slower. A candidate that breaks the rule fails ("tight turn"); the cure is a
 # wider path (openleg.py: the run-out variants, the spiral start picked for the widest way in, the shorter spiral when
 # the ship starts near its destination).
@@ -28,15 +27,15 @@ NO_PIVOT_EDGE = 5.0     # s at an orbit, at the start and at the end, where the 
 # slowest passing trip of the 2026-11-26 sweep (live_travel.py sweep) took 55 % of its limit.
 SLOW_SPEED = 0.8        # map units / s at pace 100 %: the slowest average speed a trip may keep
 SLOW_GRACE = 20.0       # s: the start from rest and the stop
-# The jerk limit (spike S20, plan feel2 R6, 2026-11-26): the profile below changes its acceleration at once wherever
+# The jerk limit: the profile below changes its acceleration at once wherever
 # the passes meet a limit or their smoothing is clipped, and the ship flew it with a constant speed between two samples,
-# so the speed went in steps (G1 0.27 then 0.63 u/s at 1.9 s) and a leg ended at a flat 0.2 u/s and a dead stop. A leg
+# so the speed went in steps (Earth to Jupiter: 0.27 then 0.63 u/s at 1.9 s) and a leg ended at a flat 0.2 u/s and a dead stop. A leg
 # that starts and ends at rest now flies the profile's own motion (constant acceleration between two samples, the rule
 # timing() already counts with) averaged over the last JERK_SECONDS (Motion, ease_motion): every change of acceleration
 # is spread over that time, so the jerk is at most the change over it divided by it; the speed and the acceleration
 # start from 0 and reach 0 together at the stop; the distance is the same and the leg takes exactly JERK_SECONDS longer.
 # The search, its speed rounds and its checks keep the profile's own motion, so every trip picks the same way as before.
-# 0: no easing (build-s1c's motion). A leg that starts or ends under way (a later stage's, a crossing) keeps today's.
+# 0: no easing. A leg that starts or ends under way (a crossing) is never eased.
 JERK_SECONDS = 0.5      # s
 
 
@@ -169,7 +168,7 @@ def erode(x, half):
 
 
 class Pace:
-    """Limits at pace p (final design 5.8): v_max and a_max scale with p; the yaw cap, the yaw-acceleration cap and
+    """Limits at pace p: v_max and a_max scale with p; the yaw cap, the yaw-acceleration cap and
     the body cap never do."""
 
     def __init__(self, p=1.0, **kw):
@@ -180,7 +179,7 @@ class Pace:
         self.yaw_acc_max = 2.0           # deg / s^2, measured on the smoothed yaw rate (None: off)
         self.body_max = 12.0             # deg / s, a body's bearing rate in the cockpit frame
         self.min_alpha = 1.5             # deg: a body counts from this angular radius (full weight from twice it)
-        self.cockpit_frame = True        # False: the study's map-frame rule (bearing rate only)
+        self.cockpit_frame = True        # False: the map-frame rule (bearing rate only)
         self.smooth_units = 8.0          # erosion + Gaussian width along the path, map units
         self.flatten = 50.0              # percentile of the leg's own limit used as its cruise (None: off)
         self.flatten_first = False       # True: the cruise is taken once, from the first profile, and kept through
@@ -281,8 +280,8 @@ def slow_limit(length, pace):
 
 
 def plan_speed(path, bodies, pace, v0=0.0, v1=0.0, rounds=4):
-    """speed_profile (which holds the ramp term of the yaw acceleration), then the cruise term (final design 5.8, "from
-    the yaw-rate curve, smoothed"): where the smoothed yaw rate's slope still passes the cap, the limit there is
+    """speed_profile (which holds the ramp term of the yaw acceleration), then the cruise term (from
+    the yaw-rate curve, smoothed): where the smoothed yaw rate's slope still passes the cap, the limit there is
     lowered (at most four times, never under 0.3 of the first profile) and the profile made again. Returns (v, lim, t,
     yaw-acceleration rounds used); the time of every profile made, in order, is left in plan_speed.times (the class
     looks at each: the slow rule, and a candidate already slower than the best that passes)."""
@@ -335,7 +334,7 @@ def ease_motion(path, v, t, v0, v1, pace):
     (a leg that starts or ends under way, or no easing: it flies v and t as they are). The search and its checks keep
     the profile's own motion (plan_speed's v and t), so they choose as before. The flown motion is that profile averaged
     over the window: never ahead of it at the same time, the same at a steady cruise; where it slows down, the flown
-    speed at the same point of the path can be up to about 0.3 u/s higher (S20's sweep of every winner: yaw peaks at
+    speed at the same point of the path can be up to about 0.3 u/s higher (a sweep of every winner: yaw peaks at
     most 0.12 deg/s higher, yaw-acceleration peaks at most 0.03 deg/s2 higher, the same pass counts)."""
     tau = float(getattr(pace, 'jerk_seconds', 0.0) or 0.0)
     if tau <= 0.0 or v0 != 0.0 or v1 != 0.0:
@@ -406,7 +405,7 @@ class Motion:
 
 
 def gs(x, s=6):
-    """The study's yaw-rate smoothing before the angular acceleration is measured (6 samples at 30 Hz)."""
+    """The yaw-rate smoothing before the angular acceleration is measured (6 samples at 30 Hz)."""
     k = np.exp(-0.5 * (np.arange(-3 * s, 3 * s + 1) / s) ** 2)
     k /= k.sum()
     return np.convolve(np.concatenate([np.full(3 * s, x[0]), x, np.full(3 * s, x[-1])]), k, mode='valid')
@@ -464,7 +463,7 @@ def motion_numbers(tg, px, py, hd, bodies, hide_start=2.0, hz=30.0, inside=None)
 
 
 def view_filter(tg, hd_deg, cap=12.0, acc=3.0, look=1.0):
-    """BNC's view filter offline (final design 10.3, no framing): the view yaw eases toward the heading 1 s ahead,
+    """BNC's view filter offline (no framing): the view yaw eases toward the heading 1 s ahead,
     rate cap 12 deg/s, acceleration cap 3 deg/s2. Returns the view yaw per sample (deg)."""
     dt = tg[1] - tg[0]
     n = len(tg)

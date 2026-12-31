@@ -547,8 +547,9 @@ update time. On a launch approach its acceleration points from the rings towards
 Its length is the relay size setting as a factor. When the drive leads straight into a launch
 approach, the map supplies that same vector as soon as the destination system takes over under
 cover of the tunnel. It stays zero on a planned stop at a relay. In that case the subject marker
-supplies the hub position and the parked heading as the drive ends. A measured open-map
-position takes priority over the computed one. The marker has no mesh or collision.
+supplies the hub position and the parked heading as the drive ends. With no flight under way, a position
+measured on the open map takes priority over the computed one. During a flight the relay stays where
+the flight was planned to pass it, with the planets at the flight's own date. The marker has no mesh or collision.
 
 The two existing flight markers carry the ship pose and its subject. The pose
 marker holds the serial. The subject marker holds the same writer and the time of the frame, the
@@ -628,7 +629,10 @@ selection area still comes within the hover radius plus `RelayClearMargin` (2) o
 bearing a degree at a time, either way in turn, up to `RelayTurnLimit` (45 degrees). It works the point out again only
 when the system (a planet's `Active_World`, kept after a landing or while docked there, counts as its system), the
 number of its objects, its widest orbit, the cluster's entries, `RelayOrbitShare`, `HoverRadius`, `RelayClearMargin`,
-`RelayTurnLimit` or the relay size change, and logs a line that starts with `Relay: cluster` each time. The relay sits
+`RelayTurnLimit` or the relay size change, and logs a line that starts with `Relay: cluster` each time. With
+Better Normandy Cockpit the planets move, so it also works the point out at each opening of the map and when the planets
+take their places of the day. During a live flight the relay stays where the flight was planned to pass it, until the
+map is opened again after the flight. The relay sits
 up to 1.237 times the widest orbit out (Vetus): past the map's own cursor reach of 1.2 times that orbit, but within the
 hover radius of it, so the cursor still reaches the relay with the edge turned off. The cursor is on the relay when the
 ring is within `HoverRadius` (32) of that point and nothing is selected. The map never selects the relay, so the

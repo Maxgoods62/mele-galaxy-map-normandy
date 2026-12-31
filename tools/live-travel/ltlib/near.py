@@ -1,5 +1,5 @@
 # The near sweep (live_travel.py near): free starts beside the star and beside the big planets, where the start rule
-# (geometry.start_keep) applies, planned with Stage 1's rules. The sweep command plans from orbits, the resume spot and
+# (geometry.start_keep) applies, planned with the in-system rules. The sweep command plans from orbits, the resume spot and
 # the relay arrival, all of them clear of every keep-out; the player can leave the ship anywhere.
 import math
 

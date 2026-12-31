@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Live travel offline tool (M0): crossings, S1 checks, open legs, trip totals, BNC poses and the baked crossings.
+"""Live travel offline tool: crossings, S1 checks, open legs, trip totals, BNC poses and the baked crossings.
 
 Run with python3 -I (see README.txt):
     python3 -I live_travel.py [--site DIR] all --out OUT
     python3 -I live_travel.py crossings|openlegs|poses|bake --out OUT
-    python3 -I live_travel.py stage1 --out OUT        (Stage 1's reference legs: reference-legs.txt and .json)
+    python3 -I live_travel.py stage1 --out OUT        (the in-system reference legs: reference-legs.txt and .json)
     python3 -I live_travel.py stage1 --g2a-start X,Y,YAW --out OUT    (G2a from the free spot a game run logs)
-    python3 -I live_travel.py sweep --out OUT         (every in-system trip Stage 1 can plan: sweep.txt and .json)
+    python3 -I live_travel.py sweep --out OUT         (every in-system trip: sweep.txt and .json)
     python3 -I live_travel.py near --every N --out OUT   (free starts beside the star and big planets: near.txt, .json)
 """
 import argparse
@@ -28,7 +28,7 @@ def main(argv=None):
     ap.add_argument('--out', required=True, help='the folder for the results (json and txt)')
     ap.add_argument('--uc', default=os.path.join(HERE, 'generated', 'GalaxyMapNormandyCrossings.uc'),
                     help='bake: the class file to write')
-    ap.add_argument('--compare', default=None, help="openlegs: the study's totals_final.json, to print beside")
+    ap.add_argument('--compare', default=None, help="openlegs: an earlier run's totals (json), to print beside")
     ap.add_argument('--quiet', action='store_true')
     ap.add_argument('--g2a-start', default=None, metavar='X,Y,YAW',
                     help="stage1: G2a's free spot and nose yaw in degrees (default: the entry spot from Fortuna, nose "

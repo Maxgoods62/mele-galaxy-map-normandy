@@ -1,10 +1,9 @@
-# Open legs (leg kinds 1, 2, 6, 7, 8; final design 5.5): start pose, at most one flyby, end pose; at most one
+# Open legs (leg kinds 1, 2, 6, 7, 8): start pose, at most one flyby, end pose; at most one
 # inflection; at most 6 candidates in a fixed order (no flyby, then one flyby of each of the 5 biggest bodies near the
 # way); the winner is the quickest that meets the caps. Departures from orbit leave along the orbit's tangent with the
 # planet to port and turn to starboard first; approaches into orbit come in on a curve that keeps the planet about
-# 35 deg to port over their last stretch (a logarithmic spiral round the planet). The study's open legs (U8
-# spiral_leg: a spiral backbone, up to two flybys, 8 backbones x flyby subsets) are what this replaces.
-# Route rules (2026-11-26, fix pass the same day): a leg from an orbit to a stop (an orbit, or a spot by the star)
+# 35 deg to port over their last stretch (a logarithmic spiral round the planet).
+# Route rules: a leg from an orbit to a stop (an orbit, or a spot by the star)
 # leaves with the goal only DEPART_TURN_STOP deg to starboard (a leg that ends under way, at the edge or the relay,
 # keeps DEPART_TURN). The run-out is a variant, not a rule: a leg that starts and ends at rest (from an orbit or a free
 # spot) is built both ways, without it and with a first point RUN_OUT units along its start heading, bent RUN_OUT_BEND
@@ -70,7 +69,7 @@ SECOND_SHARE = 0.6       # a leg into an orbit whose winner is over FAIL_LONG is
                          # keep-out
 TURN_MARGIN = 2.0        # deg: a fallback's path turning less than the leg's minimum by this much leaves the race at once
 DEPART_STEPS = (0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100, 120, -120, 140, -140, 160, -160, 180)
-# Turns (round 4, for a start at rest off an orbit whose destination lies behind the nose, the relay arrival above
+# Turns (for a start at rest off an orbit whose destination lies behind the nose, the relay arrival above
 # all): before the first candidates, a turn of radius R one way from the start pose, then one circular arc into the
 # approach spiral's start W with W's heading (a bi-arc). The ship swings round in two smooth arcs instead of the
 # spline kinking to point at a goal behind it.
@@ -83,6 +82,7 @@ TURN_WIDE = (20.0, 2.5)  # the second arc's radius: at least this many units, at
 TURN_TRIES = 4           # turns built in full, at most
 TURN_ARC_STEP = 30.0     # deg of turn between two waypoints of either arc, at most
 TURN_SEG = 40.0          # map units between two waypoints of the second arc, at most
+TURN_RELAY_RETRY = 0.5    # when no way passes: the turns refused for the relay once more, at this share of that distance
 TURN_RELAY_SHARE = 0.55  # a turn's waypoints stay this share of the relay's hover radius off the relay (relay systems)
 TURN_KEEP_IN = 1.6       # widest orbits: the screen's edge for a turn's waypoints (the build pulls the path in to KEEP_IN)
 
@@ -232,7 +232,7 @@ def star_detour(sy, a, b, sense=-1):
 
 
 def corridor_bodies(sy, start, end, exclude=()):
-    """Bodies worth one flyby: always-shown spheres and the Citadel near the way (study's corridor test)."""
+    """Bodies worth one flyby: always-shown spheres and the Citadel near the way (the corridor test)."""
     seg = np.array(end, float) - np.array(start, float)
     L0 = float(np.linalg.norm(seg))
     out = []
@@ -246,7 +246,7 @@ def corridor_bodies(sy, start, end, exclude=()):
 
 
 def end_heading_into(prev, end, mix=0.5):
-    """Toward a relay: from the last waypoint, bent outward (the study's rule)."""
+    """Toward a relay: from the last waypoint, bent outward."""
     return unit(unit(np.asarray(end) - np.asarray(prev)) + mix * unit(end))
 
 
@@ -366,7 +366,7 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
     kind 1 or 2 from rest, as route.py plans them); a free spot at rest passes False. fallbacks: the fallback list
     (default FALLBACKS; () for none), tried only for a leg into an orbit that starts and ends at rest when no candidate
     passes. relay: (the relay's point, its hover radius) in a relay system: the turns stay TURN_RELAY_SHARE of that
-    radius off it (turn_clear). first: the second search's own (the first search's candidates and steps).
+    radius off it (turn_clear); when nothing passes, the turns that rule refused are tried at TURN_RELAY_RETRY of it. first: the second search's own (the first search's candidates and steps).
     Returns (winner Leg, [summary per candidate]); the winner carries its spiral point (W, or None) and, in
     plan_steps, the class's steps for the whole plan (cost.py). A candidate out of the race has 'out' set: 'skipped'
     (no quicker than one that passes), 'slow' (counts as OUT_FAILS fails; its numbers are those of the profile that
@@ -392,8 +392,9 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
     tried, steps = first or ([], [])      # the candidates; cost.py: the class's steps, candidate by candidate
     n0 = len(tried)
     nbodies = len(sy.bodies)
+    refused = []            # the turns refused for the relay (turn_clear)
     if fallbacks != () and turn_first(start, h0, end_mode, end, v0, v1, orbit_start, free_start):
-        r = _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay)
+        r = _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay, refused)
         if r is not None:
             r[1]['winner'] = True
             r[0].plan_steps = steps + C.winner_finish_steps(r[0])
@@ -468,7 +469,9 @@ def open_leg(sy, kind, start, h0, end_mode, end, v0, v1, pace, exclude=(), end_h
                              steps, nbodies)
         if (r is None and free_rest and TURN_RADII and start_inside(sy, start, h0) and
                 not turn_first(start, h0, end_mode, end, v0, v1, orbit_start, free_start)):
-            _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay)
+            _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay, refused)
+        if refused and best_pass_of(tried) is None:
+            _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay, retry=True)
     ok = [(leg, i) for leg, i in tried if i['out'] is None and not i['fails']]
     if not ok:
         # nothing passes: of the first candidates that left the race on a check of their path alone, the COMPLETE best
@@ -792,19 +795,21 @@ def turn_points(start, h0, R, d, entry):
     return [A] + _arc_points(c1, d, A, a1, R) + _arc_points(c2, d2, p, a2, R2, TURN_SEG)[:-1] + [W, B]
 
 
-def turn_clear(sy, pts, obstacles, relay=None):
+def turn_clear(sy, pts, obstacles, relay=None, refused=None, retry=False):
     """swing_clear, and no point past TURN_KEEP_IN shown orbits farther than 0.35 shown orbits from both ends (looser
     than Leg.build's keep-in rule, which pulls the path in to KEEP_IN: a small system such as Widow has room for a turn
     only past it), nor within TURN_RELAY_SHARE of the relay's hover radius of its point (relay:
-    (point, hover radius); not when the start is that close already: the ship parked by the relay leaves as it can).
+    (point, hover radius)); from a start inside the hover radius (a berth beside the relay), of the start's own
+    distance from it. A turn refused for the relay goes into refused (a list). retry: only the turns that rule refuses,
+    at TURN_RELAY_RETRY of the distance.
     Returns (clear, points looked at)."""
     A, B = pts[0], pts[-1]
     if relay is not None:
-        relay = (relay[0], TURN_RELAY_SHARE * relay[1])
-        if math.hypot(A[0] - relay[0][0], A[1] - relay[0][1]) < relay[1]:
-            relay = None
+        gap = math.hypot(A[0] - relay[0][0], A[1] - relay[0][1])
+        relay = (relay[0], TURN_RELAY_SHARE * min(relay[1], gap))
     keep_in = TURN_KEEP_IN * sy.shown_orbit
     near = 0.35 * sy.shown_orbit
+    near_relay = False
     ok, n_all = swing_clear(pts, obstacles)
     if not ok:
         return False, n_all
@@ -816,15 +821,22 @@ def turn_clear(sy, pts, obstacles, relay=None):
             if math.hypot(q[0], q[1]) > keep_in and math.hypot(q[0] - A[0], q[1] - A[1]) > near and \
                     math.hypot(q[0] - B[0], q[1] - B[1]) > near:
                 return False, n_all
-            if relay is not None and math.hypot(q[0] - relay[0][0], q[1] - relay[0][1]) < relay[1]:
-                return False, n_all
-    return True, n_all
+            off = math.hypot(q[0] - relay[0][0], q[1] - relay[0][1]) if relay is not None else None
+            if off is not None and off < relay[1]:
+                if refused is not None:
+                    refused.append(1)
+                if not retry or off < TURN_RELAY_RETRY * relay[1]:
+                    return False, n_all
+                near_relay = True
+    return near_relay or not retry, n_all
 
 
-def _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay=None):
+def _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, nbodies, relay=None, refused=None,
+                 retry=False):
     """The turns in order until one passes (returned as (leg, info)), else None: the lists (turn_list) of each way in
     TURN_SIDES and radius in TURN_RADII merged, shortest first (first of equals kept: the side, then the radius, in
-    that order), each entry's clear test (turn_clear), screen and build, at most TURN_TRIES built in all."""
+    that order), each entry's clear test (turn_clear), screen and build, at most TURN_TRIES built in all.
+    refused, retry: turn_clear's."""
     merged = []
     for d in TURN_SIDES:
         for R in TURN_RADII:
@@ -843,7 +855,7 @@ def _turn_search(sy, kind, start, h0, end, pace, rules, min_turn, tried, steps, 
         pts = turn_points(start, h0, R, d, entry)
         B, hB, W = entry[9], entry[10], entry[7]
         obs = Leg.obstacle_list(sy, pts[0], B, [], h0)
-        ok, nq = turn_clear(sy, pts, obs, relay)
+        ok, nq = turn_clear(sy, pts, obs, relay, refused, retry)
         steps += C.clear_steps(swing_clear_points(pts), len(obs))
         if not ok:
             continue

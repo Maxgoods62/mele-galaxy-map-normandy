@@ -533,7 +533,8 @@ hover area and parks the ship farther out. The setting is read when the map open
 
 The director reads `bClusterJump`, `ClusterHosts`, `RelayBearings`, `RelayOrbitShares`, `RelayOrbitShare`,
 `RelayClearMargin`, `RelayTurnLimit` and `HoverRadius` each frame, and checks the relay against the planets again only
-when one of them, the relay size, the system or its number of objects changes. It reads `bRelayCircle` and
+when one of them, the relay size, the system or its number of objects changes. With Better Normandy
+Cockpit it also checks at each opening of the map and when the planets take their places of the day. It reads `bRelayCircle` and
 `bRelayCircleInNebula` each frame: turned off, the orbit line comes down at the next frame. `RelayCircleWidthShare` is
 read when the line is drawn, so a new width shows once the line is drawn again (another system, or the relay back in
 system view). `RelayCircleIntensity` and `RelayCircleLitIntensity` are read when the line is drawn and each time the

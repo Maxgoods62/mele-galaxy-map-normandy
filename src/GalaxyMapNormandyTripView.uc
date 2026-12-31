@@ -12,7 +12,7 @@ Class GalaxyMapNormandyTripView extends Object;
 // at the trip's system view and the trip is not under way yet (WillOwnMap: a saved trip whose route is still being
 // planned). The map is the trip's from then on: the same gate, the ship hidden and the cursor held until there is a pose
 // to show, so Back never takes the map up to cluster view while the trip gets under way. It comes last so the other
-// states keep their numbers. Every line it logs starts with "Live:" (D11).
+// states keep their numbers. Every line it logs starts with "Live:".
 
 enum ETripView
 {
@@ -126,7 +126,7 @@ public function UiTick(float DeltaTime)
     Live.PlanView.WantTimeLeft(View != ETripView.TV_Off && Live.Flying(), Live.RemainingSeconds());
 }
 
-// The trip gate's commands (G_Trip, design 7.2): Y, the key R and our right button are Arrive Now, taken as soon as the map
+// The trip gate's commands (G_Trip): Y, the key R and our right button are Arrive Now, taken as soon as the map
 // is settled (GalaxyMapNormandyLive.TakeKeys). A busy trip consumes the rest. TRUE: taken.
 public function bool TakeCommand(int Command)
 {

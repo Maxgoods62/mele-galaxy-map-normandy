@@ -1,7 +1,7 @@
 # The planner's cost in game, estimated the way GalaxyMapNormandyRoute does it (StepCost, ChunkCount, Step): every pass
 # over a path's samples, the 30 Hz grid or the obstacles is cut into chunks of about CHUNK_OPS estimated float
 # operations, and a tick runs steps until STEP_BUDGET is spent (at least one step, at most MAX_STEPS). The numbers below
-# are the class's defaultproperties; OPS_PER_MS is spike S7's rate (about 96,000 estimated operations a millisecond).
+# are the class's defaultproperties; OPS_PER_MS is the rate measured in game (about 96,000 estimated operations a millisecond).
 # open_leg records, for each candidate, the steps the class would run for it (candidate_steps), so a plan's ticks and
 # operations come out of the same candidates, in the same order, with the same early stops (bends, skipped, slow, out on
 # the path alone), and the search's own steps between them (the end of the first candidates, the fallback rows, the
