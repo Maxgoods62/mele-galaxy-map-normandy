@@ -300,7 +300,6 @@ and how to check a download.
 - `strings_shown found errors or warnings (above)`: in one of the game's languages a string shows empty, or shows other
   words than `src/tlk`'s. The lines above name the string, the language codes and the gender. `the toolkit has no
   strings_shown tool` means the toolkit is older than the mod: check out `TOOLKIT_COMMIT`.
-- `MELE_GMN_SPIKE=1: the live travel spike build is retired`: build without `MELE_GMN_SPIKE`.
 - ffmpeg stops on the `libvorbis` encoder: install an ffmpeg that has it.
 - `package.sh: ... run ./package.sh without --no-build`: the folder in `dist/` does not match the sources, or the last
   build stopped before its end. Run `./package.sh` alone.
