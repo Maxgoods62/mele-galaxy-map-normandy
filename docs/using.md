@@ -66,10 +66,10 @@ ship.
 | Go one view back | B | Page Up | Click Zoom Out |
 | Close the map | X | Esc | |
 
-An orange ring marks your pick, and an orange dotted line shows the route. With nothing picked, the ring is small and
-faint. A place is picked when the ring has been on it for a quarter of a second. A press of A or Enter before that picks
-it at once, and the ship leaves as soon as the route is ready. With the mouse you can also hold the left button to move
-the ring. A click on the map never sends the ship.
+The map's own orange ring, with its long lines, is the cursor here, as in the game without the mod. The name of your
+pick turns orange, and an orange dotted line shows the route. A place is picked when the ring has been on it for a
+quarter of a second. A press of A or Enter before that picks it at once, and the ship leaves as soon as the route is
+ready. With the mouse you can also hold the left button to move the ring. A click on the map never sends the ship.
 
 One line under the name of the place says how long the flight takes, or why the ship cannot go there:
 
@@ -828,10 +828,10 @@ Close the game before you change anything in ME3Tweaks Mod Manager (M3).
 
 ### No ship on the map
 
-The ship shows only at cluster level and in system view. If the orange ring shows there instead, the game did not
-load the mod. The LE1 Community Patch loads it with the Normandy, through its Sideloader, and the mod needs version 2.0
-or later. In M3, select your LE1 game, click Manage Target and check that `DLC_MOD_GalaxyMapNormandy` and
-`DLC_MOD_LE1CP` are both installed. Then install the mod again.
+The ship shows only at cluster level and in system view. If the orange ring shows there instead (the Live Travel tab
+shows it on purpose), the game did not load the mod. The LE1 Community Patch loads it with the Normandy, through its
+Sideloader, and the mod needs version 2.0 or later. In M3, select your LE1 game, click Manage Target and check that
+`DLC_MOD_GalaxyMapNormandy` and `DLC_MOD_LE1CP` are both installed. Then install the mod again.
 
 ### No Galaxy Map Normandy row in Mod Settings
 

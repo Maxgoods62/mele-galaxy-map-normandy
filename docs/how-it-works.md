@@ -304,11 +304,12 @@ or the parked position when available. A save opened at cluster level can lack b
 In that case the route uses the current orbit or the same outer starting point as a resumed
 flight.
 
-`GalaxyMapNormandyPlanView` follows the pick. It draws the orange ring, the line under the name and the route. The stick
-and the arrow keys move the ring, and so does the mouse while its left button is held longer than a click. The place
-under the ring is picked once the ring has rested on it for a quarter of a second (`PreviewDelay`), or at once on A or
-Enter. Each pick requests one route. A failed search stays failed until the pick changes. With nothing picked, the ring
-is small and faint.
+`GalaxyMapNormandyPlanView` follows the pick. It draws the line under the name and the route. The ring is the game's own
+cursor: while a place is being picked the director shows its mesh (`PlanPicking`), and hides it again when a course is
+set, during a flight and in the Instant Travel tab, where the ship stands in for it. The stick and the arrow keys move
+the ring, and so does the mouse while its left button is held longer than a click. The place under the ring is picked
+once the ring has rested on it for a quarter of a second (`PreviewDelay`), or at once on A or Enter. Each pick requests
+one route. A failed search stays failed until the pick changes.
 
 A star system picked at cluster level means a spot by its star, and a cluster picked at galaxy level means its mass
 relay. In system view the planets, the stations and the relay can be picked, but not the star. The relay has no planet
@@ -321,8 +322,8 @@ and the director sends the game's own Select. Zoom In works only with a cluster 
 The line under the name says `Flight time` with the time, `You are here`, `Not scanned yet` or `No route`, and nothing
 while the route is being built. When a lockdown starts during a plan, the line says `Travel locked` and Set Course goes.
 With the mouse, one click moves the ring onto a place and a second click on a picked cluster or system goes into it.
-Clicking a place uses the point on the ring's plane and the game's selection range. A click on the map never sends the
-ship.
+Clicking a place uses the point on the ring's plane and the game's selection range, or the relay's own range. A click on
+the map never sends the ship.
 
 The controller and mouse take their primary label from the same action. The game can reset
 a label on every camera update. The map checks the controller bar after that update,
@@ -566,9 +567,10 @@ the Normandy travels ([Where the map opens](#where-the-map-opens)), writes the s
 close's autosave ([Autosaves](#autosaves)), and, once per director (a load makes a new one), repairs what a save made
 with the map open left on ([After a load](#after-a-load)).
 
-The map has four levels: galaxy, cluster, system and planet. At cluster and system level, the director spawns the
-ship and hides the ring's mesh. It scales the camera's cursor speed (`m_fMovementScalar`) by its own flight speed and
-the player's setting. The ship chases the ring under a speed cap and turns toward where it flies.
+The map has four levels: galaxy, cluster, system and planet. At cluster and system level, the director spawns the ship
+and hides the ring's mesh, except while a place is being picked in the Live Travel tab ([Browsing and picking a
+place](#browsing-and-picking-a-place)). It scales the camera's cursor speed (`m_fMovementScalar`) by its own flight
+speed and the player's setting. The ship chases the ring under a speed cap and turns toward where it flies.
 
 Zooming in from galaxy level, the game aims the zoom and puts the ring on the camera's `m_pSelectedSystem`, or on the
 cluster's first system when that is empty. While the cluster that holds the Normandy is highlighted at galaxy level, the

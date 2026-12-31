@@ -17,7 +17,7 @@ Class GalaxyMapNormandyDirector extends Actor
 // that cluster's relay system, the ship parked beside the relay. Back, or a pick of the Normandy's own cluster, dives back
 // to the relay. In manual flight, a system pick in the cluster skips the prompt and flyby. Esc closes the map.
 // With Better Normandy Cockpit installed the map has a second tab, Live Travel (GalaxyMapNormandyLiveBase): there the cursor
-// moves on its own, a pick shows its flight time, and the ship flies there.
+// moves on its own under the game's ring, a pick shows its flight time, and the ship flies there.
 // The trip (ERelayTrip, SetTrip) and the movie's Back and Select messages (EGate, SetGate)
 // are the two lifecycles; the movie's presses reach the director through GalaxyMapNormandySink.
 // The map opens where the ship was left, as in ME2 (EKeptSpot, SetKeptSpot): the director notes the ship's spot at
@@ -1271,7 +1271,16 @@ public function MapTick(float DeltaTime)
     {
         return;
     }
-    HideRing();
+    // While a place is being picked in the Live Travel tab, the cursor moves on its own: the game's own ring shows it, as
+    // without the mod. Everywhere else here the ship stands in for the ring.
+    if (PlanPicking())
+    {
+        ShowRing();
+    }
+    else
+    {
+        HideRing();
+    }
     // The safety net of SelectCurrentSystem: once the zoom from galaxy level into the Normandy's cluster is over
     // (CheckZoomEnd).
     if (GalaxyCam.m_nCurrentState != LastState)
@@ -10981,6 +10990,12 @@ public function bool AutomationBlocked()
 public function bool PlanOn()
 {
     return Live != None && Live.PlanState() != 0;
+}
+
+// The player is choosing a place in the Live Travel tab (EPlan browsing or marked), and no trip has the map.
+public function bool PlanPicking()
+{
+    return PlanOn() && Live.PlanState() < 3 && !TripOn();
 }
 
 // Live Travel is lit and its plan opens as soon as the map can take it.

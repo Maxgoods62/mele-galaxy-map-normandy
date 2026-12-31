@@ -8,9 +8,9 @@ Class GalaxyMapNormandyPlanView extends Object;
 // the game's cursor speed and orbit clamp, no edge, the ship and the kept spot held).
 // What it owns: EPlan (SetPlan is its only writer), the mark and its plan (GalaxyMapNormandyLive.RequestPlan), the
 // flight time under the picked place's name and the place and time left at the top (copies of the native PlanetName box),
-// the orange ring and the route preview (Canvas), the tabs and the two side buttons (copies of the game's Back button),
-// and the controller bar's Y and A labels (X stays the game's Exit). GalaxyMapNormandyTabs opens and closes the plan. Every
-// way out goes through
+// the route preview (Canvas), the tabs and the two side buttons (copies of the game's Back button), and the controller
+// bar's Y and A labels (X stays the game's Exit). The ring is the game's own cursor: the director shows it while a place
+// is being picked. GalaxyMapNormandyTabs opens and closes the plan. Every way out goes through
 // SetPlan(PL_Off), which puts back what plan mode changed here; Leave and Gone also drop what a closed map took with it.
 // A pick is made at every level: a cluster, a system, a planet, a station or a relay. Zooming never sets a course.
 // All player-visible words come from the mod's or the game's talk tables.
@@ -236,17 +236,10 @@ var array<Vector2D> UnderFrame;
 // The same under our own banner on the mass relay in system view, which hangs below its point (the relay's bFlip).
 var Vector2D UnderRelay;
 var float OffStage;
-// The orange ring around the pick: its radius in stage units at system view, around the relay, and at the two wider views;
-// CursorRadius the faint one where the cursor is while nothing is picked.
-var float PickRadius;
-var float RelayRadius;
-var float WideRadius;
-var float CursorRadius;
 var float KeptReach;
 var float KeptSeconds;
-var Color PickColor;
 // The route preview (design 4.6): a dot every DotSpacing pixels at 1080p, DotSize pixels, drifting along the route at
-// DotDrift pixels a second, DotColor (the ring's orange is not captured yet: a guess); none within DotGap map units of a
+// DotDrift pixels a second, DotColor (near the orange of the picked name); none within DotGap map units of a
 // body's disc or the star's. DotSample: the map units between the stored points; at most DotMax points.
 var float DotSpacing;
 var float DotSize;
@@ -1016,9 +1009,9 @@ public function TakeBack()
     }
 }
 
-// The click's point comes from the same camera plane as the orange ring. Pick the
-// nearest visible place within native selection range. A click on a place moves
-// the ring, never the Normandy. In the two wider views a second click on the same place zooms in.
+// The click's point comes from the same camera plane as the ring. Pick the
+// nearest visible place within native selection range, else the relay within its own (OverRelay). A click on a place
+// moves the ring onto it, never the Normandy. In the two wider views a second click on the same place zooms in.
 public function bool PointAt(Vector Point)
 {
     local BioCameraBehaviorGalaxy Cam;
@@ -1026,6 +1019,7 @@ public function bool PointAt(Vector Point)
     local Actor Pick;
     local float D;
     local float Best;
+    local bool bRelay;
 
     Cam = Live.MapCam;
     if (!Browsing() || !Live.bMapSettled
@@ -1058,8 +1052,13 @@ public function bool PointAt(Vector Point)
     {
         MapPoint(Pick.Location - Cam.m_pCenterObject.Location, Point);
     }
+    else if (Live.bPreviewRelay
+        && VSize2D(Point - Cam.m_pCenterObject.Location - Live.PreviewOffset) <= Live.RelayHover)
+    {
+        bRelay = MapPoint(Live.PreviewOffset, Point);
+    }
     Cam.m_pCrossHairObject.SetLocation(Point);
-    return Pick != None;
+    return Pick != None || bRelay;
 }
 
 // Debug calls can identify a world directly. Put the ring there too so the
@@ -2491,7 +2490,7 @@ public function bool ToStage(Canvas C, Vector World, out float X, out float Y)
     return ((World - ViewLocation) Dot Vector(ViewRotation)) > 0.0;
 }
 
-// Drawn every frame while the map draws (the director's DrawMap): the line under the pick, the trip's box, the ring and
+// Drawn every frame while the map draws (the director's DrawMap): the line under the pick, the trip's box and
 // the route preview.
 public function DrawMap(Canvas C)
 {
@@ -2522,7 +2521,6 @@ public function DrawMap(Canvas C)
     }
     DrawDots(C);
     DrawRouteLinks(C);
-    DrawPick(C);
 }
 
 // The banner the map itself draws for Item: its place, frame and scale. The map gives its clips PlanetName0 to n-1 to the
@@ -2781,92 +2779,6 @@ public function DrawLocator(Canvas C, Vector Centre, Vector Forward, float Px)
             Tip = Centre + Forward * (Radius + 6.0 * Px);
             B = Tip - Forward * (6.0 * Px) + Right * (float(Side) * 5.0 * Px);
             C.Draw2DLine(Tip.X, Tip.Y, B.X, B.Y, Ink);
-        }
-    }
-}
-
-// The ring: orange on the cursor's plane around the pick, and small and faint at the cursor itself while there is none.
-// The game's own ring stays hidden, so the ring never stands beside the place it picked.
-public function DrawPick(Canvas C)
-{
-    local Actor Item;
-    local Vector World;
-    local Vector Centre;
-    local Vector P;
-    local Vector Q;
-    local Vector X;
-    local Vector Y;
-    local Vector A;
-    local Vector B;
-    local float Radius;
-    local float Px;
-    local float Scale;
-    local float Angle;
-    local int J;
-    local int K;
-    local Color Ink;
-
-    if (!Browsing() || !Live.bMapSettled || Live.MapCam == None || Live.MapCam.m_pCenterObject == None
-        || Live.MapCam.m_pCrossHairObject == None)
-    {
-        return;
-    }
-    Centre = Live.MapCam.m_pCenterObject.Location;
-    Item = bKept ? None : FocusTarget;
-    if (bFocusRelay)
-    {
-        World = Live.PreviewOffset;
-        Radius = RelayRadius;
-    }
-    else if (Item != None)
-    {
-        World = Item.Location - Centre;
-        Radius = Live.MapLevel == 3 ? PickRadius : WideRadius;
-    }
-    else
-    {
-        World = Live.MapCam.m_pCrossHairObject.Location - Centre;
-        Radius = CursorRadius;
-    }
-    if (!MapPoint(World, A))
-    {
-        return;
-    }
-    P = C.Project(A);
-    if (!OnScreen(C, P.X, P.Y))
-    {
-        return;
-    }
-    // One map unit along each axis of the plane, on the screen.
-    MapPoint(World + vect(1,0,0), A);
-    MapPoint(World + vect(0,1,0), B);
-    X = C.Project(A) - P;
-    Y = C.Project(B) - P;
-    X.Z = 0.0;
-    Y.Z = 0.0;
-    Scale = FMax(VSize2D(X), VSize2D(Y));
-    if (Scale <= 0.0001 || !NearScreen(C, P + X) || !NearScreen(C, P + Y))
-    {
-        return;
-    }
-    Px = FMax(0.5, float(C.SizeY) / StageHeight);
-    for (K = -1; K <= 2; K++)
-    {
-        Ink = PickColor;
-        Ink.A = K == -1 || K == 2 ? 70 : 255;
-        if (Item == None && !bFocusRelay)
-        {
-            Ink.A = Ink.A / 2;
-        }
-        for (J = 0; J <= 48; J++)
-        {
-            Angle = 0.1308997 * float(J);
-            Q = P + (X * Cos(Angle) + Y * Sin(Angle)) * ((Radius * Px + float(K)) / Scale);
-            if (J > 0)
-            {
-                C.Draw2DLine(A.X, A.Y, Q.X, Q.Y, Ink);
-            }
-            A = Q;
         }
     }
 }
@@ -3134,13 +3046,8 @@ defaultproperties
     UnderFrame = ({X = 0.0, Y = 0.0}, {X = 0.0, Y = 0.0}, {X = 0.0, Y = 35.0}, {X = -33.0, Y = 46.0}, {X = -33.0, Y = 46.0})
     UnderRelay = {X = -33.0, Y = 110.5}
     OffStage = 5000.0
-    PickRadius = 29.0
-    RelayRadius = 36.0
-    WideRadius = 26.0
-    CursorRadius = 11.0
     KeptReach = 3.0
     KeptSeconds = 0.3
-    PickColor = {R = 255, G = 120, B = 40, A = 255}
     BracketRadius = 34.0
     Bracket = {R = 255, G = 173, B = 64, A = 246}
     Rim = {R = 24, G = 15, B = 13, A = 181}

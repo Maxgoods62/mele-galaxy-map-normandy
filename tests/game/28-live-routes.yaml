@@ -366,8 +366,12 @@ checks:
         say: The repeated press did not start a flight.
       - use: {macro: PAD, with: {button: B}}
       - use: {macro: SETTLED, with: {level: 2}}
+      - live_get: {object: '${dir}', property: bRingHiddenByUs, expect: false}
+        say: The game's own orange ring is the cursor in the cluster view.
       - use: {macro: PAD, with: {button: B}}
       - use: {macro: SETTLED, with: {level: 1}}
+      - live_get: {object: '${dir}', property: bRingHiddenByUs, expect: false}
+        say: The game's own orange ring is the cursor in the galaxy view.
       - live_call: {object: '${dir}>Handler', function: HandleButtonRefresh, args: [true]}
         say: Show the controller bar again after the game's zoom.
       - wait_until:

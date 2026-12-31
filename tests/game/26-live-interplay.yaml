@@ -74,6 +74,8 @@ macros:
       say: The test chooses the Live Travel tab, as the controller's RB or a click on it does.
     - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {regex: 'tab TB_Live .*plan PL_(Browsing|Marked) '}, timeout: 8, poll: 0.1}
       say: You can plan a trip now. The ship stays where it is.
+    - wait_until: {get: {object: '${dir}', property: bRingHiddenByUs}, expect: false, timeout: 2, poll: 0.1}
+      say: The game's own orange ring is back as the cursor.
 
   LIVE_TAB_READY:
     - wait_until:
@@ -90,6 +92,8 @@ macros:
       say: The test chooses the Instant Travel tab, as the controller's LB or a click on it does.
     - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {regex: 'tab TB_Instant .*plan PL_Off '}, timeout: 3, poll: 0.1}
       say: The map is the plain one again, and the ship has not moved.
+    - wait_until: {get: {object: '${dir}', property: bRingHiddenByUs}, expect: true, timeout: 2, poll: 0.1}
+      say: The orange ring is gone, and the ship takes its place.
 
   # With the map open and standing still in Pax's system view, no trip: plans a course to the planet ${dest} at 200 %
   # pace and sets it, then waits until the Normandy is under way. Sets mark course. Use with: {dest: '${veles}'}.
@@ -110,6 +114,8 @@ macros:
     - use: {macro: PRESS, with: {key: enter}}
     - wait_until: {log: {regex: 'Live: trip \w+ -> LT_Underway \(', since: 'mark:course'}, expect: 1, timeout: 30, poll: 0.25}
       say: The Normandy is under way.
+    - live_get: {object: '${dir}', property: bRingHiddenByUs, expect: true}
+      say: The orange ring is hidden while the ship flies.
 
   # After LIVE_TRIP with the map left open: the trip parks, gives the map back, the arrival autosave is decided, and the
   # plan opens again by itself on the Live Travel tab, which stayed lit. INSTANT_TAB gives the plain map.

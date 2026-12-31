@@ -15,10 +15,10 @@ without the cockpit mod: the relay movie plays, or no movie with **Mass relay mo
 your cluster takes you there at once, also as in v2.0. Y is only the game's own Scan.
 
 In Live Travel you pick a planet, a star system or a cluster, and A, Enter or the **Set Course** button sends the ship
-there in real time. An orange ring marks the pick, a line under its name gives the flight time, and an orange dotted
-line shows the route. A star system means a spot by its star, and a cluster means its mass relay. Y, Page Down or **Zoom
-In** looks closer. B, Page Up or **Zoom Out** goes one view back. X on a controller or Esc closes the map. Changing tab
-never sends the ship anywhere.
+there in real time. The game's own orange ring is the cursor there, a line under the picked name gives the flight time,
+and an orange dotted line shows the route. A star system means a spot by its star, and a cluster means its mass relay.
+Y, Page Down or **Zoom In** looks closer. B, Page Up or **Zoom Out** goes one view back. X on a controller or Esc closes
+the map. Changing tab never sends the ship anywhere.
 
 You can walk around the Normandy during the flight, or watch it on the map or through the cockpit windows. On the map a
 box under the tabs shows the place and the time left. **Arrive Now** (Y, R or its button) puts the ship at her

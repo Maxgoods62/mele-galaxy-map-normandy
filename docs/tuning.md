@@ -105,7 +105,8 @@ colour takes a path such as `ShipGlow.B`. Booleans are `true` or `false`, and te
   are read when the ship is made. That happens the first time the map shows
   cluster or system level after it opens. Close the map and open it again to see a change.
 - Turn `bMousePointer`, `bTakeLeftButton` or `bHideRing` off with the map closed. With the map open, the left button,
-  the arrow and the ring keep their old state until the map shows the galaxy level or a planet, or closes.
+  the arrow and the ring keep their old state until the map shows the galaxy level or a planet, or closes. The Live
+  Travel tab also brings the ring back.
 - While the game window is not in focus, LE1 stops its world, and the director with it. A change shows once you click
   back into the game. The toolkit's `live_keep_ticking` tool stops that pause while it is on, so the world keeps
   running with the game in the background. It is off each time the game starts.
@@ -135,7 +136,7 @@ in `defaultproperties` have no effect.
 | `ShipScale` | `0.06` | factor | Ship size at cluster level |
 | `SystemShipScale` | `0.0375` | factor | Ship size in system view |
 | `YawOffset` | `-16384` | rotation units | Turns the mesh so its nose points forward |
-| `bHideRing` | `TRUE` | on or off | Hides the orange cursor ring under the ship |
+| `bHideRing` | `TRUE` | on or off | Hides the orange cursor ring where the ship stands in for it. The Live Travel tab shows the ring while you pick a place |
 | `ShipGlow` | `{R = 1.5, G = 1.5, B = 1.65, A = 1.0}` | linear colour | Ambient glow on the ship |
 | `ShipLightBrightness` | `1.0` | factor | Brightness of the ship's own light |
 

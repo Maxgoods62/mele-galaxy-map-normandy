@@ -24,9 +24,9 @@ the tab. Changing tab never sends the ship anywhere. At a dock the map shows
 no tabs: first choose Zoom Out and let the departure finish.
 
 In the Live Travel tab:
-1. Move the cursor to a planet, a system or a cluster, or click it once. An
-   orange ring marks it, a line under its name gives the flight time, and an
-   orange dotted line shows the route. A system means a spot by its star. A
+1. Move the map's orange ring to a planet, a system or a cluster, or click
+   it once. A line under its name gives the flight time, and an orange
+   dotted line shows the route. A system means a spot by its star. A
    cluster means its mass relay.
 2. To choose something closer, zoom in with Y, Page Down, the Zoom In button
    or a second click. B, Page Up or the Zoom Out button goes one view back.
