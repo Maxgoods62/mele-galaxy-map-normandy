@@ -23,8 +23,8 @@ them again from the new version's files. Files made from v1.1 or earlier lack 74
 volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
 74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5.1 or
 earlier also 74220034 to 74220037 (the mass relay) and 74220070 to 74220072 (the mission lines).
-The version with live travel adds the ids from 74220038 to 74220057 and from 74220080 to 74220090 in the table below,
-and changes the text of 74220022.
+v2.1, the version with live travel, adds the ids from 74220038 to 74220057 and from 74220080 to 74220090 in the table
+below, and changes the text of 74220022.
 
 ## The files
 

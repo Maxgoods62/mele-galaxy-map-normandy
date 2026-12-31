@@ -3,12 +3,11 @@
 The builds under "Development builds" were made for testing between 2026-10-28 and 2026-11-06. The last of them, v0.27,
 became v1.0 with the changes marked v1.0 in that list. The version number is `modver` in `mod/moddesc.ini`.
 
-## v2.0 (not released yet)
+## v2.1 (not released yet)
 
 With Better Normandy Cockpit installed, in a version with live travel, the galaxy map has two tabs at the top centre:
 **Instant Travel** and **Live Travel**. LB and RB on a controller, F on the keyboard or a click on a tab change between
-them. Without Better Normandy Cockpit there is no tab and no live flight, and the map works as the rest of this list
-says.
+them. Without Better Normandy Cockpit there is no tab and no live flight, and the map works as in v2.0.
 
 Instant Travel is the same map as without the cockpit mod. Plot Mass Relay Jump and a pick of another cluster jump
 through the mass relay: the relay movie plays, or no movie with **Mass relay movie** off. A pick of another system in
@@ -29,11 +28,11 @@ on again.
 A flight can cross other systems and clusters. Each relay crossing takes the ship
 through the host system. Only the destination runs the normal arrival, even with the map closed.
 
-The Normandy now comes around the ring end of each mass relay and flies alongside the arms
+The Normandy comes around the ring end of each mass relay and flies alongside the arms
 before every live jump. The system view follows the ship to the tips. The turn and the burst
 of speed into the tunnel take five seconds in total. Setting a course to the relay itself
-still parks the ship beside it. When a flight between systems leads into a relay approach,
-the cockpit now shows the relay at its proper size and angle as the tunnel opens.
+parks the ship beside it. When a flight between systems leads into a relay approach,
+the cockpit shows the relay at its proper size and angle as the tunnel opens.
 
 The original stereo relay sound plays during a live jump.
 It follows the ship across the map and cockpit views and resumes after a hold.
@@ -52,8 +51,16 @@ If you remove Better Normandy Cockpit during a flight, the saved flight is forgo
 she reached.
 
 For translators: live travel adds the ids 74220038 to 74220040, 74220043, 74220045 to 74220048, 74220051, 74220056,
-74220057, 74220080, 74220081, 74220085, 74220086 and 74220088 to 74220090. See
-[the full list](docs/translating.md).
+74220057, 74220080, 74220081, 74220085, 74220086 and 74220088 to 74220090, and 74220022 has new English text. See
+[the full list](docs/translating.md). A translation mod made from an earlier version lacks the new ids: build its files
+again from this version's.
+
+What the mod loads at game start, its classes and its strings, takes about 274 KB instead of v2.0's 284 KB (measured on
+2026-12-31: 266,460 bytes of classes and 7,916 of strings in Japanese, the largest language). The code that draws the
+relays now loads with the Normandy's levels, as the mission lines' code already did, and live travel's code only when
+Better Normandy Cockpit is installed.
+
+## v2.0 (2026-12-24)
 
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.
 
@@ -121,9 +128,8 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   200% in Pax, Sol and Knossos, with the cursor on the relay, jumps and the parking at each size, Restore defaults, a
   stray value in slot 110 and the French page. Shots with the hub's glow on and off, the rings held still, differ only
   round the relay.
-- Tested in LE1 on 2026-12-18, on a build without live travel. By hand with an Xbox controller: on the relay the A
-  prompt read Plot Mass Relay Jump and A pulled out to galaxy level; at cluster level and in system view no B prompt
-  showed. X read Exit and closed the map.
+- Tested in LE1 on 2026-12-18. By hand with an Xbox controller: on the relay the A prompt read Plot Mass Relay Jump and
+  A pulled out to galaxy level; at cluster level and in system view no B prompt showed; X read Exit and closed the map.
   The in-game tests ran the Enter key, sent to the game window as key messages: on the relay it pulls out to galaxy
   level as A does, in the same time (0.51 s against 0.50 s, from the press's first log line to galaxy level); on empty
   space it does nothing; at galaxy level it goes back down to the relay on your own cluster and jumps on another. They
@@ -151,10 +157,9 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   (the "+{0} more" box of the mission lines), and new English text in 74220022 (the description of the mod's row in
   Mod Settings). 74220070 to 74220072 hold the English text in every language for now. A translation mod made from an
   earlier version lacks the new ids: build its files again from this version's.
-- What the mod loads at game start, its classes and its strings, takes about 274 KB instead of 72 KB (measured on
-  2026-12-31: 266,460 bytes of classes and 7,916 of strings in Japanese, the largest language). The code that draws the
-  relays and the mission lines loads with the Normandy's levels, and live travel's code only when Better Normandy
-  Cockpit is installed. The relay adds about 1.8 MB to what loads with
+- What the mod loads at game start, its classes and its English strings, takes about 284 KB instead of 72 KB (measured
+  on 2026-12-09: 279,064 bytes of classes and 4,698 of English strings; the relay work alone took about 257 KB, and the
+  mission lines, autosaves, lockdown and A prompt below add the rest). The relay adds about 1.8 MB to what loads with
   the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The mod lets go of it with the rest when
   the map closes: 75 seconds after the map closed, a test found the package, the relay's model, its core and its rings
   gone from memory.
@@ -166,12 +171,12 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   the map in the view of a planet you picked (the controller's X), and it opens in system view with the ship at that
   planet. Tested in LE1 on 2026-11-25, docked at the Citadel and Noveria and in space, the removal of the late planet
   panel included, and on 2026-12-02 for the close in a planet's view, but not the zoom sounds or a real controller.
-- B stays hidden in system and cluster views, including on the relay, except in the Live Travel tab.
-  X closes the map. At galaxy level after
+- The controller's B works as in Mass Effect 2. Where Esc closes the map (cluster level, system view with the green
+  circle, the cursor on the relay), B does nothing and the bar shows no B: close the map with X. At galaxy level after
   the relay, B reads Cancel and goes back to your relay, and X reads Exit. Planet view keeps B's Zoom Out. Esc and the
-  mouse work as before. Cancel is the game's own string 168246, so translators need no new id for Cancel. The original
-  controls were tested in LE1 on 2026-11-25 in English and French, with the controller's buttons sent by script, then by
-  hand with an Xbox controller, and again by hand on 2026-12-18 (without live travel).
+  mouse work as before. Cancel is the game's own string 168246, so translators need no new id. Tested in LE1 on
+  2026-11-25 in English and French, with the controller's buttons sent by script, then by hand with an Xbox controller,
+  and again by hand on 2026-12-18.
 - Docked at the Citadel, Noveria or Feros, zooming out of the planet's view (Esc, B or the Zoom Out button) now leaves
   the dock. The game's departure scene plays, and the map comes back in the system's view with the Normandy beside the
   planet, no longer docked. Before, the ship stayed docked until the next jump, which then played the departure before
@@ -242,11 +247,10 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   on the relay. Before, it showed no word until the cursor left the relay and came back. Tested on 2026-12-08 and
   2026-12-09 in English, at Pax and Widow, and on 2026-12-09 in French. On 2026-12-18 a real Xbox controller showed the
   prompt on the relay, by hand. Not run: a reopen on the relay with a real controller.
-- The in-game tests in `tests/game` ran in full on 2026-12-18, on a build without live travel: 120 checks in nine game
-  starts, in 46 minutes. 118 passed at once. The other two passed when their starts ran again: one after a fix to the
-  test itself (it counted its own close of the map as a travel), the other once the game window really lost the focus.
-  The focus checks were then rebuilt so that a helper outside the game moves the window's focus for real, and their two
-  starts passed 14 of 14.
+- The in-game tests in `tests/game` ran in full on 2026-12-18: 120 checks in nine game starts, in 46 minutes. 118
+  passed at once. The other two passed when their starts ran again: one after a fix to the test itself (it counted its
+  own close of the map as a travel), the other once the game window really lost the focus. The focus checks were then
+  rebuilt so that a helper outside the game moves the window's focus for real, and their two starts passed 14 of 14.
 
 ## v1.5.1 (2026-12-13)
 

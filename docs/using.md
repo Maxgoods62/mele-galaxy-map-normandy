@@ -809,7 +809,7 @@ Your choices apply the next time you open the galaxy map.
 - The jump of v1.5 was run with two clusters of the Spectre Expansion Mod, and the mass relays with one. Galaxy Map
   Trackers (LE1) worked before v1.5. With the jump, v1.5 could show one of its mission names over the Normandy's
   system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
-  Trackers 1.3. Without live travel, this version was run with Galaxy Map Trackers 1.3 on 2026-12-18, with jumps
+  Trackers 1.3. v2.0, which has no live travel, was run with Galaxy Map Trackers 1.3 on 2026-12-18, with jumps
   through the relays and the mission lines on: each mission showed once, and none over the wrong place
   ([Mission lines](#mission-lines)). A build with live travel, from before the map had tabs, was also tested with Galaxy
   Map Trackers installed, including travel through two relays, route previews and the mission boxes. Other galaxy map
