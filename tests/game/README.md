@@ -38,22 +38,25 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-The whole folder holds 120 checks in nine game starts. Its last full run, on 2026-12-18, took 46 minutes, install and
-restore included, with a build it made itself (`--build`): 118 of the 120 passed. One failure was a mistake in the
-test: `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other, the on-foot
-check of `28-focus-departure.yaml`, needs the game window to lose the focus, and in that start it kept it. Both starts
-ran again the same morning and passed 11 of 11. The focus checks of `26` and `28` were then rebuilt around the focus
-helper ([The focus helper](#the-focus-helper)), and the pause-zoom and focus starts passed 14 of 14 with it; the files
-as they are now are the ones that round ran. Two starts, pause-zoom and focus, need that helper running: without it,
-three of their checks fail (a control run showed it for the focus start; for pause-zoom it follows from the same
-waits). On 2026-12-11 the 91 checks of five starts had taken 35 minutes, and on 2026-12-09 the 84
-checks of four starts 30 minutes.
+The whole folder holds 122 checks in nine game starts. Its last full run, on 2026-12-18, took 46 minutes, install and
+restore included, with a build it made itself (`--build`): 118 of the 120 checks it had then passed. One failure was a
+mistake in the test: `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other,
+the on-foot check of `28-focus-departure.yaml`, needs the game window to lose the focus, and in that start it kept it.
+Both starts ran again the same morning and passed 11 of 11. The focus checks of `26` and `28` were then rebuilt around
+the focus helper ([The focus helper](#the-focus-helper)), and the pause-zoom and focus starts passed 14 of 14 with it;
+the files as they are now are the ones that round ran. Two starts, pause-zoom and focus, need that helper running:
+without it, three of their checks fail (a control run showed it for the focus start; for pause-zoom it follows from the
+same waits). On 2026-12-11 the 91 checks of five starts had taken 35 minutes, and on 2026-12-09 the 84 checks of four
+starts 30 minutes.
 
 Since 2026-12-11 the mission lines are off by default, and the tests turn them on only where they need them: the
 setup of `25-mission-lines.yaml` and of `24-robust.yaml`, the jump check of `21-relay.yaml` and the two line checks of
 `23-cluster-travel.yaml`. Every other file that opens the map (`00`, `10`, `20`, `22`, `29`, `30` and the rest of `21`
 and `23`) runs with the lines off, unless your profile holds exactly 1 in their setting. Before that day, with the
 lines on by default, every file ran with them on.
+
+The Map autosaves setting is on by default. `10`, `20`, `21` and `23` check what the mod decides about its autosaves, so
+their setup turns it on, in memory only, after noting your setting, and their teardown puts it back.
 
 Run this folder through `e2e.py` only. `e2e.yaml` is not a test file: it tells `e2e.py` which files run in which game
 start. The toolkit's `scenario.py`, given the whole folder, would run every file in one game. To run single files by
@@ -67,7 +70,7 @@ finish).
 
 ## The game starts
 
-`e2e.yaml` lists them, nine today, with 47, 11, 11, 16, 6, 10, 4, 8 and 7 checks in the order below. Within one start
+`e2e.yaml` lists them, nine today, with 48, 11, 11, 16, 7, 10, 4, 8 and 7 checks in the order below. Within one start
 the files run in order, in the same game, and each goes on from where the one before it left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
@@ -130,17 +133,18 @@ the window rather than minimizing it; that the game sees the same focus loss the
   movie played, and closing the map locks the airlock (UNDOCK-02). This check runs last because it changes the game:
   the Pax files start from it. It also checks that the opening's autosave decision came before the departure, and that
   the departure, which stays in the same system, makes no arrival autosave (SAVE-06).
-- **`20-pax-system.yaml`**, undocked over the Pax system. The map opens where the ship was left, with the ship drawn
-  and the game's cursor ring hidden (FLY-01). Esc closes it at once, keeps the spot and loads no level (CLOSE-01), and
-  after the controller's X everything the mod changed on the map is the game's own again (CLOSE-04). A spot of your own
-  comes back after a close (SPOT-01). The ship models and sounds are let go after a close and come back at the next
-  opening (BOOTMEM-02). Flying past the ring at the edge of the system goes up to cluster view (EDGE-01); a close there
-  opens again in cluster view, and a pick of Pax goes back to system view (SPOT-02). After a dive back from the relay,
-  Esc closes the map in place (DIVE-02). The autosave on opening is decided about half a second after the map stands
-  still (SAVE-01), and the one on closing after the close, with the spot written into plot ints 752 to 756 (SAVE-02,
-  SPOT-13). The director is made to read those ints again, as after a load, and takes the spot back in system view
-  and in cluster view (SPOT-14, SPOT-15), but not a spot noted in another system (SPOT-16). Nobody travels in this
-  file.
+- **`20-pax-system.yaml`**, undocked over the Pax system. The map opens where the ship was left, with the ship drawn and
+  the game's cursor ring hidden (FLY-01). Esc closes it at once, keeps the spot and loads no level (CLOSE-01), and after
+  the controller's X everything the mod changed on the map is the game's own again (CLOSE-04). A spot of your own comes
+  back after a close (SPOT-01). The ship models and sounds are let go after a close and come back at the next opening
+  (BOOTMEM-02). Flying past the ring at the edge of the system goes up to cluster view (EDGE-01); a close there opens
+  again in cluster view, and a pick of Pax goes back to system view (SPOT-02). After a dive back from the relay, Esc
+  closes the map in place (DIVE-02). The autosave on opening is decided about half a second after the map stands still
+  (SAVE-01), and the one on closing after the close, with the spot written into plot ints 752 to 756 (SAVE-02, SPOT-13).
+  With the Map autosaves setting off, in memory only, both decisions say that the setting is off, the spot is still
+  written, and the setting on again brings the next decision back (SAVE-09). The director is made to read those ints
+  again, as after a load, and takes the spot back in system view and in cluster view (SPOT-14, SPOT-15), but not a spot
+  noted in another system (SPOT-16). Nobody travels in this file.
 - **`21-relay.yaml`**, the mass relay over Pax. The cursor on the relay lights it up, B does nothing there and Esc
   closes the map (RELAY-01). A reopen on the relay shows Plot Mass Relay Jump on A at once (SPOT-09). Enter on the relay
   pulls the map out to the galaxy view (RELAY-02), and B or Esc there dives straight back to the relay (DIVE-01). B does
@@ -197,15 +201,17 @@ the window rather than minimizing it; that the game sees the same focus loss the
   without it (ROBUST-12, CLOSE-05, DIVE-07).
 - **`27-settings-page.yaml`**, the mod's page in Mod Settings, in its own game start. Mod Settings opens without the
   pause wheel, its first page has the Galaxy Map Normandy row, and the row opens the page. The page lists Flight sound
-  volume, Mass relay movie, Mission lines, Mass relay size, the four cluster rows, the four system rows and Restore
-  defaults, in that order, and Mission lines reads Off with its setting at 0 (SETTINGS-01). Its button turns the lines
-  on (stored 1, the row reads On) and off (stored 0, Off); with a stray 101 in its place the row reads Off, and one
-  press turns the lines on (ML-09). Restore defaults puts 0 in all twelve of the mod's settings, so the lines are off
-  and the relay movie is on (SETTINGS-07). Each press logs that the profile was not saved, as the game comes from a
-  test save (part of SETTINGS-02). Esc goes back to the first page and Esc again closes the menu. The setup notes the
-  mod's twelve settings one by one, and at the end each is put back as it was and read back, in memory; the teardown
-  does it again in case a check stopped early. Pictures of the page with Mission lines Off and On are for a person to
-  look at.
+  volume, Mass relay movie, Mission lines, Map autosaves, Mass relay size, the four cluster rows, the four system rows
+  and Restore defaults, in that order. With their settings at 0, Mission lines reads Off and Map autosaves On
+  (SETTINGS-01). Mission lines' button turns the lines on (stored 1, the row reads On) and off (stored 0, Off); with a
+  stray 101 in its place the row reads Off, and one press turns the lines on (ML-09). Map autosaves' button turns the
+  autosaves off (stored 1, the row reads Off) and on (stored 0, On); with a stray 101 the row reads On, and one press
+  turns them off (SAVE-09). Restore defaults puts 0 in all thirteen of the mod's settings, so the lines are off, and the
+  relay movie and the autosaves are on (SETTINGS-07). Each press logs that the profile was not saved, as the game comes
+  from a test save (part of SETTINGS-02). Esc goes back to the first page and Esc again closes the menu. The setup notes
+  the mod's thirteen settings one by one, and at the end each is put back as it was and read back, in memory; the
+  teardown does it again in case a check stopped early. Pictures of the page with Mission lines Off and On, and with Map
+  autosaves On and Off, are for a person to look at.
 - **`28-focus-departure.yaml`**, docked at Noveria: two Alt+Tabs made by the focus helper during the departure scene,
   after a check that the game holds itself on foot when the focus goes; one departure, undocked over Pax (UNDOCK-16).
 - **`29-citadel-refusals.yaml`**, docked at the Citadel, before the departure. Two openings in a row (OPEN-02), a
@@ -222,11 +228,12 @@ the window rather than minimizing it; that the game sees the same focus loss the
   relay, does what A does on it, dives back on your own cluster and jumps on another (KEY-01 to KEY-04).
 - **`32-locked-clusters.yaml`**, after the Noveria departure: the five clusters the test save has not opened are hidden
   and unusable, Enter, A and a click there start nothing, and Enter on an open cluster jumps (LOCK-01 to 03, JUMP-01).
-- **`_gmn.yaml`** holds what the files share: the mod's object names, the one list of log lines that mean the mod
-  failed (`gmn_failed`), and the steps to open the map, wait until it stands still, close it, press a key or a
-  controller button, and check that the mod logged nothing that failed, in a check (`GMN_CLEAN`) or in a whole file
-  (`GMN_FILE_CLEAN`). It also turns the mission lines on for a check that needs them (`LINES_ON`) and puts your
-  setting back (`LINES_BACK`). Files that start with `_` are never run on their own.
+- **`_gmn.yaml`** holds what the files share: the mod's object names, the one list of log lines that mean the mod failed
+  (`gmn_failed`), and the steps to open the map, wait until it stands still, close it, press a key or a controller
+  button, and check that the mod logged nothing that failed, in a check (`GMN_CLEAN`) or in a whole file
+  (`GMN_FILE_CLEAN`). It also turns the mission lines on for a check that needs them (`LINES_ON`) and puts your setting
+  back (`LINES_BACK`), and does the same for Map autosaves (`AUTOSAVES_ON`, `AUTOSAVES_BACK`). Files that start with `_`
+  are never run on their own.
 - **`_gmn_travel.yaml`**, included after `_gmn.yaml` by the travel files: the map's cursor, ship and relay, the cluster
   actors, and the steps to move the cursor, put it on the relay, pick Pax in cluster view (that pick fails at once if
   it starts a travel), and check that a close gave the map back to the game as it was.
@@ -365,6 +372,15 @@ run, on 2026-12-11. So did `LINES_ON` and `LINES_BACK`, which call the mod's sta
 do. If such a call ever fails, every check that turns the lines on fails with it (`21`'s jump, `23`'s two line
 checks, and the whole of `24` and `25` through their setup).
 
+The Map autosaves steps (SAVE-09, `AUTOSAVES_ON`, `AUTOSAVES_BACK` and slot 112) were added on 2026-12-31 and passed in
+their first run that day. The settings start passed 7 of 7, noveria-travel 11 of 11 and noveria 47 of 48. The one
+failure, `22-pax-flight/ship-follows-cursor`, was the runner's: it stood still for 1.1 s right after it moved the
+cursor, longer than the 0.7 s flight it was about to look for. `10` and `22` then ran again, and the same check failed
+the same way at an earlier step: 1.3 s after the cursor moved, the ship had flown 237 of its 240 map units, its normal
+speed. So that check has not passed in one go with this build; every step it reached before each stop passed. The other
+six starts did not run with this build. No test here loads a career: that a save file is really written, or left alone,
+was checked by hand that day (see the changelog).
+
 Added on 2026-12-18:
 
 - `26-pause-zoom`: the camera and the director standing still during the overlay's pause (`PZ_HOLD`, in each of the
@@ -415,3 +431,5 @@ so a cap (vsync or a frame limiter) may hide a small cost. Turn that cap off and
   `use: LINES_BACK`, with `LINES_BACK` in its cleanup too, or, for a whole file, `LINES_ON` last in the setup and
   `LINES_BACK` in the teardown, as `24-robust.yaml` does. `25-mission-lines.yaml` also ends its last check that needs
   them with `LINES_BACK`, so a put-back that fails fails a check.
+- With the Map autosaves setting off, every autosave decision says so and nothing else. A file whose checks expect
+  another answer has `use: AUTOSAVES_ON` last in its setup and `use: AUTOSAVES_BACK` in its teardown.

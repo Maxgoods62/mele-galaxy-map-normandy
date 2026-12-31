@@ -96,12 +96,13 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   frames each half turn. Knossos, a game pause, and closing and reopening the map were run again. On 2026-11-13 the soft
   glow was turned off live in Pax and Antaeus: the hub stayed blue in every shot.
 - For translators: new ids 74220034 (Mass Relay) and 74220035 (Plot Mass Relay Jump), Mass Effect 2's words for the
-  relay, 74220036 and 74220037 (the Mass relay size row), 74220070 and 74220071 (the Mission lines row) and 74220072
-  (the "+{0} more" box of the mission lines), and new English text in 74220022 (the description of the mod's row in
-  Mod Settings). 74220070 to 74220072 hold the English text in every language for now. A translation mod made from an
-  earlier version lacks the new ids: build its files again from this version's.
-- What the mod loads at game start, its classes and its English strings, takes about 284 KB instead of 72 KB (measured
-  on 2026-12-09: 279,064 bytes of classes and 4,698 of English strings; the relay work alone took about 257 KB, and the
+  relay, 74220036 and 74220037 (the Mass relay size row), 74220058 and 74220059 (the Map autosaves row), 74220070 and
+  74220071 (the Mission lines row) and 74220072 (the "+{0} more" box of the mission lines), and new English text in
+  74220022 (the description of the mod's row in Mod Settings). 74220070 to 74220072 hold the English text in every
+  language for now. A translation mod made from an earlier version lacks the new ids: build its files again from this
+  version's.
+- What the mod loads at game start, its classes and its English strings, takes about 286 KB instead of 72 KB (measured
+  on 2026-12-31: 280,979 bytes of classes and 4,972 of English strings; the relay work alone took about 257 KB, and the
   mission lines, autosaves, lockdown and A prompt below add the rest). The relay adds about 1.8 MB to what loads with
   the galaxy map, 4.9 MB in all; 1.5 MB of it is the growing rings' material. The mod lets go of it with the rest when
   the map closes: 75 seconds after the map closed, a test found the package, the relay's model, its core and its rings
@@ -155,6 +156,14 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   into the Pax system, UNC: Hostile Takeover hung only under the arrow to Fortuna, not over Pax as in v1.5 (read from
   the map's labels; the picture shows only part of the view). Neither mod logged a script error. The test used a build
   made a few hours before the full test run's, with the same scripts.
+- A new setting, Map autosaves, right under Mission lines on the mod's page in Mod Settings, turns the autosaves below
+  off. It is on by default, and Restore defaults turns it on again. Off, the mod makes none of its three autosaves (map
+  open, arrival, map close); the game still makes its own, such as the one when the ship docks. It is kept in slot 112
+  of the gamer profile's `IntStats` list, where only exactly 1 turns the autosaves off. Tested in LE1 on 2026-12-31, in
+  English, in a career: with it on, the map's opening and close each wrote the career's autosave file; with it off, the
+  opening, an arrival in another system and the close left that file unchanged; the choice held after a restart of the
+  game; and turned on again, the next arrival and close wrote the file. Not run: the row in the other languages, and the
+  row picked by hand (the tests press it through the menu's own code).
 - Autosaves, as in Mass Effect 2: the game's own autosave about half a second after the map opens and stands still,
   after the ship reaches another system with the map open (after the landing and any call, never during the relay movie,
   whose save loaded with no music in a test), and about half a second after the map closes. None with the game's

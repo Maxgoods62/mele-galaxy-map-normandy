@@ -24,12 +24,12 @@ Class GalaxyMapNormandyDirector extends Actor
 // with the same Active_World cuts there (UpdateKeptSpot). The spot also goes into the save, in plot ints 752-756
 // (StoreKeptSpot), and a load takes it back while int 13 has not changed (TakeSavedState, TakeStoredSpot).
 // The game's own autosave runs when the map opens, on arrival in another system and when the map closes, as in ME2
-// (EAutoSave, SetAutoSave).
+// (EAutoSave, SetAutoSave), unless the player turned Map autosaves off in the settings (FireAutoSave).
 // Docked, the zoom out of the dock planet's view leaves the dock: the game's departure scene plays through the
 // map's own SystemTransition chain, and the map comes back in the dock's system view (EUndock, SetUndock).
 // The player can scale speed, turn rate, response and size per level, set the flight sound volume, turn the relay
-// cinematic off and turn the mission lines on (they are off by default), in LE1CP's Mod Settings Menu (ReadSettings,
-// UpdateTravelLinks).
+// cinematic and the mod's autosaves off and turn the mission lines on (they are off by default), in LE1CP's Mod Settings
+// Menu (ReadSettings, UpdateTravelLinks, FireAutoSave).
 // The flight sound is the variant that FlightSound names, or the original sound if that variant does not load. build.sh
 // builds only these two (SetupFlightSound, LoadFlightSound).
 
@@ -843,9 +843,10 @@ var Name CircleTemplateTag;
 var bool bRememberSpot;
 var bool bSpotFromPlanetView;
 var float SpotTimeout;
-// Autosaves (EAutoSave): bAutoSave turns them all on (the game's own Autosave option and a game with no career also
-// stop them); bAutoSaveOnMap also saves when the map opens and on arrival in another system, with the map open (off:
-// the close's save only). AutoSaveNotice shows the game's saving box with each save (AutoSave's bShowSavingGui).
+// Autosaves (EAutoSave): bAutoSave turns them all on (the player's Map autosaves setting, the game's own Autosave
+// option and a game with no career also stop them); bAutoSaveOnMap also saves when the map opens and on arrival in
+// another system, with the map open (off: the close's save only). AutoSaveNotice shows the game's saving box with each
+// save (AutoSave's bShowSavingGui).
 // AutoSaveSettle: seconds the open map stands settled before its open or arrival save. AutoSaveCloseDelay and
 // AutoSaveCloseTimeout: the close's save goes no sooner than the first and is dropped after the second, in seconds after
 // the close, while the game refuses a save (the close's chain holds cinematic mode for about 0.8 s). AutoSaveCloseLag:
@@ -1607,7 +1608,8 @@ public function SFXGameModeGalaxy FindGalaxyMode()
 }
 
 // The player's settings from LE1CP's Mod Settings Menu (GalaxyMapNormandySettings), read once each time the map opens:
-// the menu cannot be open at the same time.
+// the menu cannot be open at the same time. Map autosaves is not here: this runs after the opening has made its save due
+// (NoteOpening), and the close's save comes with the map closed, so FireAutoSave asks for it as each save comes due.
 public function ReadSettings()
 {
     local Class<GalaxyMapNormandySettings> S;
@@ -6633,8 +6635,9 @@ public function AutoSaveInactive(float DeltaTime)
 }
 
 // The save itself, once SaveBlocked() said "" (UpdateAutoSave, AutoSaveInactive). The kept spot goes into the plot first
-// (StoreKeptSpot), so the save carries it. Then, in this order: a game with no career (loaded from a developer slot)
-// gets no save, as the game would write a career-less _AutoSave file and its profile save can crash in such a session
+// (StoreKeptSpot), so the save carries it. Then, in this order: the player's Map autosaves setting off gets no save (asked
+// first, so a test, whose game has no career, sees the setting's answer); a game with no career (loaded from a developer
+// slot) gets none, as the game would write a career-less _AutoSave file and its profile save can crash in such a session
 // (GalaxyMapNormandySettings.CanSaveProfile); the game's own Autosave option off (eOption 25, OPTION_TYPE_AUTO_SAVE)
 // gets none, as the game's own autosaves; a dry run (tests) gets none. Else AutoSave(TRUE, AutoSaveNotice), the call
 // BioSeqAct_AutoSave makes, with the game's saving box as AutoSaveNotice says: the write comes on the next frame.
@@ -6650,7 +6653,11 @@ public function FireAutoSave()
         : (AutoSave == EAutoSave.AS_Arrival ? ("arrival at Active_World " $ AutoSaveWorld) : "the map closed");
     StoreKeptSpot("autosave, " $ What);
     Option = 1;
-    if (WI.CurrentGame == None || WI.CurrentGame.m_sCharacterID == ""
+    if (!Class'GalaxyMapNormandySettings'.static.IsMapAutoSaveOn())
+    {
+        Result = "not written: the Map autosaves setting is off";
+    }
+    else if (WI.CurrentGame == None || WI.CurrentGame.m_sCharacterID == ""
         || !Class'GalaxyMapNormandySettings'.static.CanSaveProfile(WI))
     {
         Result = "not written: no career in play (a developer save)";

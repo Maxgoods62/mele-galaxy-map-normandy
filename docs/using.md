@@ -23,7 +23,7 @@ levels, and the way you travel from one cluster to another:
 - Small blue boxes under the names on the map list the missions that wait there, in the journal's own words. They are
   off until you turn them on in the settings ([Mission lines](#mission-lines)).
 - The game autosaves when the map opens, when the ship reaches another system, and when the map closes, as in Mass
-  Effect 2 ([Autosaves](#autosaves)).
+  Effect 2. You can turn that off in the settings ([Autosaves](#autosaves)).
 - While the Normandy is locked down, the map takes the ship nowhere ([Locked down](#locked-down)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
@@ -422,12 +422,17 @@ The mod makes the game's own autosave at three moments, as Mass Effect 2 does:
   no arrival, and neither is leaving a dock, as the ship stays in the same system.
 - When the map closes, about half a second after the close, once Shepard can move again.
 
+To turn these three off, open the mod's settings page ([Settings](#settings)) and pick the Map autosaves row, right
+under Mission lines, so that it reads Off. The game still makes its own autosaves, such as the one when the ship docks,
+and the map still opens where you left the ship.
+
 The game's small saving box shows for about a third of a second with each one. The game keeps one autosave for each
 career, so each of these replaces the last autosave, the game's own included. While you hold the mouse button to fly,
 the save waits until you let go: a save that came during a mouse flight stopped the ship until the next press.
 
 No save is made:
 
+- when the Map autosaves row reads Off;
 - when the game's own Autosave option is off;
 - during the relay movie: the jump's save comes once the ship is parked in the new cluster. A save made during the
   movie would hold the new system too early, and in a test it loaded with no music;
@@ -579,15 +584,17 @@ Community Patch, and the mod's row is on its first page.
 
 ### The settings page
 
-The page has Flight sound volume first, then Mass relay movie, Mission lines, Mass relay size, four settings for cluster
-level, the same four for system view, and Restore defaults. The rows carry the level in their names, such as Cluster:
-flight speed and System: flight speed. Each setting shows its value on the right, such as 100% or On.
+The page has Flight sound volume first, then Mass relay movie, Mission lines, Map autosaves, Mass relay size, four
+settings for cluster level, the same four for system view, and Restore defaults. The rows carry the level in their
+names, such as Cluster: flight speed and System: flight speed. Each setting shows its value on the right, such as 100%
+or On.
 
 | Setting | What it changes |
 |---|---|
 | Flight sound volume | how loud the whoosh, the engine and the drive are, at both levels |
 | Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster at galaxy level |
 | Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |
+| Map autosaves | On or Off: whether the mod autosaves when the map opens, on arrival in another system and when the map closes ([Autosaves](#autosaves)) |
 | Mass relay size | the size of the mass relay in system view |
 | Flight speed | how fast the ship and the map cursor move |
 | Turn rate | how fast the ship's nose turns toward where it flies |
@@ -609,13 +616,14 @@ Flight sound volume has its own list, from 0% to 140% in steps of 10%. 0% turns 
 
 Mass relay size has its own list too, from 50% to 200% in steps of 25%.
 
-Mass relay movie and Mission lines have no list: pick the row to switch it between On and Off. Mass relay movie is On
-by default, and Mission lines is Off. With Mass relay movie Off, the jump still happens, without the movie. The scene
-of the Normandy leaving a dock still plays when you zoom out at the dock. With Mission lines Off, no mission box shows,
-and the mod does not work out where missions wait.
+Mass relay movie, Mission lines and Map autosaves have no list: pick the row to switch it between On and Off. Mass relay
+movie and Map autosaves are On by default, and Mission lines is Off. With Mass relay movie Off, the jump still happens,
+without the movie. The scene of the Normandy leaving a dock still plays when you zoom out at the dock. With Mission
+lines Off, no mission box shows, and the mod does not work out where missions wait. With Map autosaves Off, the mod
+makes no autosave, and the game still makes its own.
 
-Restore defaults, the last row of the page, sets the ten percent settings back to 100%, turns the mass relay movie back
-on and turns the mission lines off.
+Restore defaults is the last row of the page: scroll down for it. It sets the ten percent settings back to 100%, turns
+the mass relay movie and the map autosaves back on, and turns the mission lines off.
 
 ### Languages of the pages
 
@@ -632,9 +640,9 @@ files are in [translating.md](translating.md).
 
 The mod keeps your choices in the game's gamer profile. This is the file `Save\ME1\PROFILE\GamerProfile.pcsav` in
 `Documents\BioWare\Mass Effect Legendary Edition`. So your choices are the same for every career and every save. The mod
-writes the file as soon as you pick a step, the Mass relay movie row, the Mission lines row or Restore defaults. It does
-not write it when the game in play has no career in the profile, as with a game loaded from a developer save: the choice
-then holds until the game closes.
+writes the file as soon as you pick a step, one of the three On or Off rows or Restore defaults. It does not write it
+when the game in play has no career in the profile, as with a game loaded from a developer save: the choice then holds
+until the game closes.
 
 Your choices apply the next time you open the galaxy map.
 
@@ -722,8 +730,9 @@ that start with `Missions:`. One that contains `draws none` says why the boxes a
 
 ### No autosave from the map
 
-The game's own Autosave option must be on, and the game must belong to a career. With a logger ASI, the game log has a
-line that starts with `Autosave:` for each save the mod decided on, and says whether it was written, and if not, why.
+The Map autosaves row of the mod's settings page must read On, the game's own Autosave option must be on, and the game
+must belong to a career. With a logger ASI, the game log has a line that starts with `Autosave:` for each save the mod
+decided on, and says whether it was written, and if not, why.
 
 ### Zoom Out did not leave the dock
 

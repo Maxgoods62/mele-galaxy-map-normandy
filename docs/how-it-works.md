@@ -27,8 +27,8 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-09: the startup package 279,064 bytes and
-the English talk table 4,698, against a limit of 300,000 for the startup package that `build.sh` checks. The relay
+`lectool pkglist`, what the game holds in memory) was measured on 2026-12-31: the startup package 280,979 bytes and
+the English talk table 4,972, against a limit of 300,000 for the startup package that `build.sh` checks. The relay
 work had brought the startup package to 252,629 bytes; the rest of this release adds:
 
 | Part | Bytes |
@@ -38,6 +38,8 @@ work had brought the startup package to 252,629 bytes; the rest of this release 
 | The lockdown and the relay's A prompt ([Locked down](#locked-down)) | 4,318 |
 | Director code these share (the tick, cleanup, the class and its defaults) | 1,989 |
 | The tests' presses (`AskTestPress`, [tests/game](../tests/game/README.md)) | 1,740 |
+| Later changes, up to 2026-12-18, such as an autosave's wait for the mouse button | 1,403 |
+| The Map autosaves setting ([Settings](#settings)) | 512 |
 | Other | 4 |
 
 The mission lines' own class and table, 89,306 bytes, are in `GalaxyMapNormandy_NOR10` and load only with the
@@ -1348,12 +1350,16 @@ manager; cinematic mode or a conversation (`MassEffectGuiManager.IsInConversatio
 box still up (`m_bSavingGame`, `m_fAutoSaveGUITimer`); or the game's `IsAbleToSave` saying no. Then `FireAutoSave`:
 
 1. writes the spot into the plot table (`StoreKeptSpot`, [The spot in the save](#the-spot-in-the-save));
-2. writes nothing when the game in play has no career in the profile, as after a load from a developer slot: `not
+2. writes nothing when the player's Map autosaves setting is off (`IsMapAutoSaveOn`, [Settings](#settings)): `not
+   written: the Map autosaves setting is off`. It asks here, as each save comes due, not with the other settings at the
+   opening: that read comes after the opening has made its save due. It asks before the career, so the in-game tests,
+   whose games have no career, see the setting's answer;
+3. writes nothing when the game in play has no career in the profile, as after a load from a developer slot: `not
    written: no career in play (a developer save)`. The game's own save reads the career list then, and that crashed
    the game once ([Settings](#settings));
-3. writes nothing when the game's Autosave option (option 25, `OPTION_TYPE_AUTO_SAVE`) is off;
-4. writes nothing when `bAutoSaveDryRun` is on, which only the tests set;
-5. else calls `AutoSave`, and logs `written` or `the game's AutoSave call said no`.
+4. writes nothing when the game's Autosave option (option 25, `OPTION_TYPE_AUTO_SAVE`) is off;
+5. writes nothing when `bAutoSaveDryRun` is on, which only the tests set;
+6. else calls `AutoSave`, and logs `written` or `the game's AutoSave call said no`.
 
 It logs one line, such as `Autosave: AS_Open -> AS_None (the map opened: written after 0.5011 s)`.
 
@@ -1395,6 +1401,11 @@ written. The in-game tests check each save decision and when it comes, in the lo
 run stop the write; the repair after a load was run by setting int 74 to 8 and running the map's opening step by hand,
 then making the director read the state again (`bSaveRead` false). A manual repair in the study brought `mus_normandy_1`
 back about 2.4 s after the step, and the ride down in the elevator and the comm room were as usual.
+
+The Map autosaves setting was tested in a career on 2026-12-31, in space over Pax. With it on, the opening and the close
+each wrote the career's autosave file. With it off, the opening, an arrival from Pax in Strenuus and the close each
+logged `not written: the Map autosaves setting is off` and left the file unchanged. The choice held after a restart of
+the game, and with the setting on again, the next arrival and close wrote the file.
 
 On 2026-12-09, in the same career, the saves were loaded, in the running game and after a fresh start of the game:
 
@@ -1630,28 +1641,29 @@ ship size, and slots 104 to 107 hold the same four for system view, each as a pe
 100%. Slot 108 is 1 when the mass relay movie is off, and 0 or missing when it is on. Slot 110 holds the mass relay's
 size in percent. Only 50 to 200 in steps of 25 counts there; anything else, 0 and a missing slot included, reads as
 100%, so a value another mod left in the slot cannot size the relay. Slot 111 turns the mission lines on only when it
-holds exactly 1; 0, a missing slot and any other value mean off, the default. Restore defaults writes 0 in every slot,
-so each setting goes back to its default: the percents to 100%, the mass relay movie on and the mission lines off.
-LE1CP keeps its FOV in slot 0.
-The game has one profile, so a choice holds for every career and save.
+holds exactly 1; 0, a missing slot and any other value mean off, the default. Slot 112 turns the mod's autosaves off
+only when it holds exactly 1; 0, a missing slot and any other value mean on, the default. Restore defaults writes 0 in
+every slot, so each setting goes back to its default: the percents to 100%, the mass relay movie on, the mission lines
+off and the autosaves on. LE1CP keeps its FOV in slot 0. The game has one profile, so a choice holds for every career
+and save.
 
 The game writes the profile file only now and then, so the menu writes it after each change, as the Options screen
 does. It never saves a profile the game has not read from disk yet, as that would replace the player's options and
 careers. It also makes no save when the game in play has no career in the profile, which is the case of a game loaded
 from a developer slot (`BioLoadGame`): the game's own save then reads the career list without finding the character, and
 it crashed once that way (2026-11-09). The choice then holds until the game closes. The director reads the settings
-each time the map opens.
+each time the map opens, and Map autosaves as each autosave comes due ([Autosaves](#autosaves)).
 
 The `.m3cd` adds a row to the root page of LE1CP's Mod Settings Menu, and the row names the page class. The pages'
 base class is LE1CP's `ModSettingsSubmenu`. The menu package carries a copy of it, and the game still uses the
 patch's own class ([ASSETS.md](ASSETS.md#the-community-patch-settings-page-class)).
 
 The strings are in [`src/tlk/`](../src/tlk), one file for each of the eight languages. Each line is a string id, a
-tab and the text, in UTF-8, and lines that start with `#` are comments. The ids are 74220000 to 74220037 and 74220070
-to 74220072, and they start with 7422, the mod's mount. 74220020 is no longer used, 74220038 to 74220069 are kept for
-later strings, and 74220073 to 74220079 for the mission lines. Every file must have exactly the ids of `INT.tsv`, or the
-build stops. The mission lines' own words are the game's journal titles and place names, read from its talk tables, so
-they need no ids here.
+tab and the text, in UTF-8, and lines that start with `#` are comments. The ids are 74220000 to 74220037,
+74220058, 74220059 and 74220070 to 74220072, and they start with 7422, the mod's mount. 74220020 is no longer used,
+74220038 to 74220057 and 74220060 to 74220069 are kept for later strings, and 74220073 to 74220079 for the mission
+lines. Every file must have exactly the ids of `INT.tsv`, or the build stops. The mission lines' own words are the
+game's journal titles and place names, read from its talk tables, so they need no ids here.
 
 The page classes use a string as `$<id>`, and the `.m3cd` row uses 74220000 for its name and 74220022 for its
 description. When a field has literal text, the menu shows it instead of the string id, so a word that should follow

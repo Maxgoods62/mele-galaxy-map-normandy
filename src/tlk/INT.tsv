@@ -50,6 +50,10 @@
 # 74220029.
 74220036	Mass relay size
 74220037	Size of the mass relay in system view.
+# The Map autosaves row of the settings page: its name and its description (its value is 74220032 or 74220033). The
+# game's own name for its Autosave option is string 172927, in every language.
+74220058	Map autosaves
+74220059	Autosaves when the galaxy map opens, when the ship reaches another system and when the map closes. Off: the game makes only its own autosaves.
 # Mission lines: the settings row's name and its description (its value is 74220032 or 74220033), and the last box
 # of a stack of mission lines on the galaxy map when more missions wait there than the stack shows (74220072: {0} is
 # how many more, digits only, which the code puts in). The lines themselves are the game's own journal titles and

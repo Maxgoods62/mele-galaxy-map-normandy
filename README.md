@@ -73,8 +73,8 @@ Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the 
 and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system view have
 separate settings, except for the volume. The Mass relay movie row turns the movie off: the jump still happens, with no
 movie. The mission boxes are off by default: the Mission lines row, right under Mass relay movie, turns them on. The
-Mass relay size row makes the relay smaller or bigger, from 50% to 200%. Your choices hold for every save and apply the
-next time the map opens. Details:
+Map autosaves row turns the map's autosaves off. The Mass relay size row sizes the relay, from 50% to 200%. Your choices
+hold for every save and apply the next time the map opens. Details:
 [docs/using.md](docs/using.md#settings).
 
 ## Compatibility

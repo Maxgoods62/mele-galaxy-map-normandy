@@ -12,11 +12,12 @@ Class ModSettingsSubmenu_GalaxyMapNormandy extends ModSettingsSubmenu
 // PercentText), so a language writes its percent its own way. The Mass relay movie row has no step page: its action
 // turns the cinematic on or off, and its value is the game's own On and Off in the mod's strings ($74220032, $74220033).
 // The Mission lines row under it works the same way: its action turns the lines on or off ($74220070, $74220071), and
-// they are off by default. The Mass relay size row under that is a step row like the others, with its own steps
-// (RelaySteps).
+// they are off by default. So does the Map autosaves row under that ($74220058, $74220059), on by default. The Mass
+// relay size row comes next, a step row like the others, with its own steps (RelaySteps).
 
 var transient int RelayRow;
 var transient int MissionRow;
+var transient int AutoSaveRow;
 var transient int RestoreRow;
 
 public function bool OnRefreshMenu(Object outerMenu)
@@ -24,6 +25,7 @@ public function bool OnRefreshMenu(Object outerMenu)
     local Class<GalaxyMapNormandySettings> S;
     local ModSettingItemData Relay;
     local ModSettingItemData Mission;
+    local ModSettingItemData AutoSave;
     local ModSettingItemData Item;
     local string Pattern;
 
@@ -57,6 +59,19 @@ public function bool OnRefreshMenu(Object outerMenu)
     Mission.srDescriptionTitleText = $74220070;
     Mission.srDescriptionText = $74220071;
     menuItems.AddItem(Mission);
+    AutoSaveRow = menuItems.Length;
+    AutoSave.srLeftText = $74220058;
+    if (S.static.IsMapAutoSaveOn())
+    {
+        AutoSave.srRightText = $74220032;
+    }
+    else
+    {
+        AutoSave.srRightText = $74220033;
+    }
+    AutoSave.srDescriptionTitleText = $74220058;
+    AutoSave.srDescriptionText = $74220059;
+    menuItems.AddItem(AutoSave);
     AddSetting(S.default.RelaySizeId, $74220036, $74220037, Pattern);
     AddSetting(S.default.ClusterSpeedId, $74220001, $74220002, Pattern);
     AddSetting(S.default.ClusterTurnId, $74220003, $74220004, Pattern);
@@ -105,6 +120,11 @@ public function bool OnActionButtonPressed(Object outerMenu, int selectionIndex)
     {
         Class'GalaxyMapNormandySettings'.static.SetMissionLines(
             !Class'GalaxyMapNormandySettings'.static.IsMissionLinesOn());
+    }
+    else if (selectionIndex == AutoSaveRow)
+    {
+        Class'GalaxyMapNormandySettings'.static.SetMapAutoSave(
+            !Class'GalaxyMapNormandySettings'.static.IsMapAutoSaveOn());
     }
     else if (selectionIndex == RestoreRow)
     {

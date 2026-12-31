@@ -64,9 +64,9 @@ vars:
 macros:
   # Every file's setup: the mod's autosaves (on map open, arrival and close) never write a save in a test. A test game
   # is a developer save, so the mod's career guard already answers "not written: no career in play (a developer save)"
-  # first (FireAutoSave asks the career, then the game's Autosave option, then this knob); bAutoSaveDryRun is the second
-  # lock, in memory only, so no run can write a save even if that guard broke. The director lives for the whole game
-  # start, but each file sets it again.
+  # (FireAutoSave asks the Map autosaves setting, the career, the game's Autosave option, then this knob);
+  # bAutoSaveDryRun is the second lock, in memory only, so no run can write a save even if that guard broke. The
+  # director lives for the whole game start, but each file sets it again.
   GMN_NO_SAVE:
     - live_set: {object: '${dir}', property: bAutoSaveDryRun, value: true}
       say: The test makes sure the mod's autosaves are never written in this run, in memory only. The tests never save.
@@ -105,6 +105,26 @@ macros:
       say: The test puts the mission lines setting back as it was, in memory.
     - live_call: {object: '${settings}', function: GetPercent, args: [111], expect: '${lines_setting.return}'}
       say: The test reads the mission lines setting back, and it is as it was.
+
+  # The mod's Map autosaves setting is on by default: only 1 in the gamer profile's IntStats slot 112 turns the
+  # autosaves off (GalaxyMapNormandySettings.IsMapAutoSaveOn). FireAutoSave asks it first, before the career, so with
+  # the setting off every decision reads "not written: the Map autosaves setting is off". A file whose checks expect the
+  # career guard's answer runs AUTOSAVES_ON last in its setup and AUTOSAVES_BACK in its teardown: like LINES_ON and
+  # LINES_BACK, in memory only, through the mod's own GetPercent and SetPercent, which never call the profile save. No
+  # test calls IsMapAutoSaveOn itself: the runner refuses every function with Save in its name. The settings page's row
+  # and the decision's log line show its answer.
+  AUTOSAVES_ON:
+    - live_call: {object: '${settings}', function: GetPercent, args: [112]}
+      save_as: autosaves_setting
+      say: The test notes your Map autosaves setting. The mod's autosaves are on unless it holds 1.
+    - live_call: {object: '${settings}', function: SetPercent, args: [112, 0], expect: true}
+      say: The test turns the mod's autosaves on, their default, in memory only.
+
+  AUTOSAVES_BACK:
+    - live_call: {object: '${settings}', function: SetPercent, args: [112, '${autosaves_setting.return}'], expect: true}
+      say: The test puts your Map autosaves setting back as it was, in memory.
+    - live_call: {object: '${settings}', function: GetPercent, args: [112], expect: '${autosaves_setting.return}'}
+      say: The test reads your Map autosaves setting back, and it is as it was.
 
   # After OPEN_MAP and SETTLED: the opening's autosave decision is logged about half a second after the map stood still.
   # In a test game it reads "not written: no career in play (a developer save)". Checks that count autosave lines later

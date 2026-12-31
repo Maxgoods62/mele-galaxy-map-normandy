@@ -22,7 +22,8 @@ lists them. Your files replace this mod's files whole, so an id they lack should
 them again from the new version's files. Files made from v1.1 or earlier lack 74220023 and 74220024 (Flight sound
 volume), from v1.2 or earlier also 74220025 to 74220027 (the Enter button), from v1.3 or earlier also 74220028 and
 74220029 (the percents), from v1.4 or earlier also 74220030 to 74220033 (the Mass relay movie row), and from v1.5.1 or
-earlier also 74220034 to 74220037 (the mass relay) and 74220070 to 74220072 (the mission lines).
+earlier also 74220034 to 74220037 (the mass relay), 74220058 and 74220059 (the Map autosaves row) and 74220070 to
+74220072 (the mission lines).
 
 ## The files
 
@@ -46,9 +47,11 @@ A game reads the file of the code it runs
 the same ids in each language.
 
 Each setting has a name, shown on its row and as the title of the pane on the right and of its step page, and a
-description, shown in that pane. Mass relay movie and Mission lines have no step page: their rows show 74220032 (On)
-or 74220033 (Off). These hold the game's own words for On and Off, string ids 184267 and 184268 in your language's game
-files. The descriptions, 74220031 and 74220071, name the Off word too: keep them the same.
+description, shown in that pane. Mass relay movie, Mission lines and Map autosaves have no step page: their rows show
+74220032 (On) or 74220033 (Off). These hold the game's own words for On and Off, string ids 184267 and 184268 in your
+language's game files. The descriptions, 74220031, 74220059 and 74220071, name the Off word too: keep them the same. The
+game's own words for its Autosave option are string ids 172927 (its name) and 172928 (its description): 74220058 and
+74220059 take their word for autosave from these two in each language.
 
 | Id | Where it shows | English |
 |---|---|---|
@@ -84,12 +87,14 @@ files. The descriptions, 74220031 and 74220071, name the Off word too: keep them
 | 74220029 | the 100% step, the default | {0}% (default) |
 | 74220030 | a setting's name | Mass relay movie |
 | 74220031 | its description | Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it. |
-| 74220032 | the value of Mass relay movie when it plays, and of Mission lines when the lines show | On |
-| 74220033 | the value of Mass relay movie when it does not, and of Mission lines when the lines do not show | Off |
+| 74220032 | the value of Mass relay movie when it plays, of Mission lines when the lines show, and of Map autosaves when the mod autosaves | On |
+| 74220033 | the value of Mass relay movie when it does not, of Mission lines when the lines do not show, and of Map autosaves when the mod does not autosave | Off |
 | 74220034 | the mass relay's name: the banner beside the relay in system view; in the cluster's other systems, the box under the relay system's name on the banner of the arrow that points to it; at cluster level, the line under the system's name in the box of the system that holds the relay, and the whole box when that system has no name | Mass Relay |
 | 74220035 | the Enter button with the cursor on the mass relay in system view; also the text of the controller's A prompt there | Plot Mass Relay Jump |
 | 74220036 | a setting's name | Mass relay size |
 | 74220037 | its description | Size of the mass relay in system view. |
+| 74220058 | a setting's name | Map autosaves |
+| 74220059 | its description | Autosaves when the galaxy map opens, when the ship reaches another system and when the map closes. Off: the game makes only its own autosaves. |
 | 74220070 | a setting's name | Mission lines |
 | 74220071 | its description | Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines. |
 | 74220072 | the last box of a place's mission lines on the galaxy map, when more missions wait there than the boxes show | +{0} more |
@@ -120,8 +125,8 @@ The mission lines are the game's own words too: each box is the journal's title 
 name banner the mod draws is the game's name for that cluster or system, both read from the game's talk tables in the
 language it runs. Only the Mission lines row and the "+{0} more" box are this mod's strings.
 
-Ids 74220038 to 74220069 and 74220073 to 74229999 are kept for this mod's later strings, and 74220020 is retired:
-leave them out of your files.
+Ids 74220038 to 74220057, 74220060 to 74220069 and 74220073 to 74229999 are kept for this mod's later strings, and
+74220020 is retired: leave them out of your files.
 
 ## When a string is missing
 
@@ -206,10 +211,13 @@ On 2026-12-09, in LE1:
 - In Russian and Japanese games, the map's own lines Arcturus Station and Pinnacle Station read in English. They are
   not this mod's strings.
 
-Still untested: the mission lines in French, German, Italian, Spanish and Polish, the Mass relay movie row in German,
-Italian, Spanish and Polish, its description in Russian and Japanese, the Mass relay size row in German, Italian,
-Spanish and Polish, its description and step page in Russian and Japanese, the relay's words in German, Italian, Spanish
-and Polish, the Enter button's 74220035 on the relay in Russian and Japanese, the arrows' banners in French, German,
-Italian, Spanish and Polish, the controller's B and X labels and its A prompt on the relay in languages other than
-English and French, the Scan word with a translation, the cases under [When a string is
-missing](#when-a-string-is-missing), and what the toolkit page lists as untested.
+On 2026-12-31, in an English game, the settings page showed the Map autosaves row with its description and its On and
+Off values.
+
+Still untested: the Map autosaves row in every language but English, the mission lines in French, German, Italian,
+Spanish and Polish, the Mass relay movie row in German, Italian, Spanish and Polish, its description in Russian and
+Japanese, the Mass relay size row in German, Italian, Spanish and Polish, its description and step page in Russian and
+Japanese, the relay's words in German, Italian, Spanish and Polish, the Enter button's 74220035 on the relay in Russian
+and Japanese, the arrows' banners in French, German, Italian, Spanish and Polish, the controller's B and X labels and
+its A prompt on the relay in languages other than English and French, the Scan word with a translation, the cases under
+[When a string is missing](#when-a-string-is-missing), and what the toolkit page lists as untested.

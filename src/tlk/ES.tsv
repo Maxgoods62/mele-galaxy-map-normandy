@@ -37,6 +37,9 @@
 74220035	Fijar destino en el relé
 74220036	Tamaño del relé de masa
 74220037	Tamaño del relé de masa en el nivel del sistema.
+# The Map autosaves row of the settings page. The word for autosave is the game's own (its strings 172927 and 172928).
+74220058	Mapa: guardado automático
+74220059	Guarda la partida automáticamente al abrir el mapa de la galaxia, cuando la nave llega a otro sistema y al cerrar el mapa. Con No, solo quedan los guardados automáticos del juego.
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
 # many more, digits only). Nobody has translated them yet: they hold the English text.
 74220070	Mission lines

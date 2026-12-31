@@ -15,7 +15,8 @@ with the height of your screen.
 The Galaxy Map Normandy page of the Mod Settings Menu has four settings for each map level, and Flight sound volume for
 both. Each one multiplies a director value. The page's Mass relay movie row is not a director value: it changes the
 map's travel scene ([Mass relays](#mass-relays)). Neither is its Mission lines row: it picks the object the director
-makes for the mission lines at each opening ([Mission lines](#mission-lines)).
+makes for the mission lines at each opening ([Mission lines](#mission-lines)). Nor is its Map autosaves row: the
+director asks for it as each of the mod's autosaves comes due ([Autosaves](#autosaves)).
 
 | Setting | At cluster level | In system view |
 |---|---|---|
@@ -704,7 +705,7 @@ The game's own autosave when the map opens, on arrival in another system and whe
 
 | Value | Default | Unit | What it does |
 |---|---|---|---|
-| `bAutoSave` | `TRUE` | on or off | Turns all of the mod's autosaves on. The game's own Autosave option off, or a game with no career, also stops them |
+| `bAutoSave` | `TRUE` | on or off | Turns all of the mod's autosaves on. The player's Map autosaves setting off, the game's own Autosave option off, or a game with no career, also stops them |
 | `bAutoSaveOnMap` | `TRUE` | on or off | Also saves when the map opens and on arrival in another system, with the map open. Off, only the close saves |
 | `AutoSaveNotice` | `TRUE` | on or off | Shows the game's saving box with each save |
 | `AutoSaveSettle` | `0.5` | seconds | How long the open map stands settled before the open or arrival save |

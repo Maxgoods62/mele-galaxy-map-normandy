@@ -1,10 +1,11 @@
 # Undocked over the Pax system, the state 10-noveria-dock left (plot ints 13 and 45 = 80100, the map closed, a spot
 # kept in Pax's system view). Use cases: FLY-01 (system and cluster view), SAVE-01 (the opening's autosave decision),
-# SAVE-02 and SPOT-13 (the close's autosave decision, and the kept spot in plot ints 752-756), SPOT-14 (the spot read
-# back from those ints in system view), CLOSE-01, CLOSE-04, SPOT-01, BOOTMEM-02, EDGE-01, SPOT-15 (read back in cluster
-# view), SPOT-02, SPOT-16 (a spot noted in another system is not taken), DIVE-02. Nobody travels in this file: it ends
-# with the map closed and a spot kept in Pax's system view, beside the relay, for 22-pax-flight and then 21-relay. The
-# checks that leave the map in cluster view bring it back to system view.
+# SAVE-02 and SPOT-13 (the close's autosave decision, and the kept spot in plot ints 752-756), SAVE-09 (Map autosaves
+# off: both decisions say so, and the spot is still written), SPOT-14 (the spot read back from those ints in system
+# view), CLOSE-01, CLOSE-04, SPOT-01, BOOTMEM-02, EDGE-01, SPOT-15 (read back in cluster view), SPOT-02, SPOT-16 (a spot
+# noted in another system is not taken), DIVE-02. Nobody travels in this file: it ends with the map closed and a spot
+# kept in Pax's system view, beside the relay, for 22-pax-flight and then 21-relay. The checks that leave the map in
+# cluster view bring it back to system view.
 #
 # SPOT-14 to SPOT-16 make the director forget its spot (SetKeptSpot KS_None) and read the game's state again
 # (bSaveRead false), as a new director does after a load: no save is made or loaded. SPOT-16 writes plot int 753 itself,
@@ -39,6 +40,7 @@ setup:
   - live_get: {object: '${dir}', property: bAutoSaveOnMap, expect: true}
     say: The autosaves made while the map is open (when it opens, and on arrival after a travel) are on, as they are by default.
   - use: GMN_NO_SAVE
+  - use: AUTOSAVES_ON
 
 checks:
   - id: pax-system-view
@@ -82,7 +84,8 @@ checks:
     cleanup:
       - use: CLOSE_MAP
 
-  # The career guard answers first in a developer save (FireAutoSave: career, then the game's option, then the dry run).
+  # With Map autosaves on (AUTOSAVES_ON in the setup), the career guard answers in a developer save (FireAutoSave: the
+  # setting, the career, the game's option, then the dry run).
   - id: open-autosave-decision
     row: SAVE-01
     title: Half a second after the map stands still, the mod decides about its opening autosave, and writes none in a test game
@@ -171,6 +174,65 @@ checks:
       - use: GMN_CLEAN
     cleanup:
       - use: CLOSE_MAP
+
+  # FireAutoSave asks the setting before the career, so a game from a developer save shows its answer. The arrival's
+  # save goes through the same call. The setting changes with the map closed, before and between the two openings, as a
+  # player would change it; the second opening proves that On brings the decisions back in the same game.
+  - id: autosaves-setting-off
+    row: SAVE-09
+    title: With Map autosaves off, the mod writes no autosave when the map opens or closes, and still keeps the ship's spot
+    say: You turn Map autosaves off in the mod's settings, open the galaxy map over Pax and close it with Esc. The mod makes no autosave at the opening and none at the close, and says in its log that the setting is off. The ship's spot still goes into the game's story values, so a save of your own carries it. With the setting on again, the next opening makes its autosave decision as before.
+    steps:
+      - wait_until: {get: {object: '${dir}', property: AutoSave}, expect: AS_None, timeout: 8, poll: 0.1}
+        say: The mod is not waiting to make an autosave from an earlier close.
+      - live_call: {object: '${settings}', function: SetPercent, args: [112, 1], expect: true}
+        say: The test turns Map autosaves off, in memory only.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - use: {macro: RING_AT, with: {dx: 90, dy: 50}}
+      - use: SHIP_ON_RING
+      - mark: close
+        say: The test notes where the game's logs are now, just before the key.
+      - use: {macro: PRESS, with: {key: esc}}
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 3, poll: 0.05}
+        say: The map closes.
+      - wait_until:
+          log: {regex: 'Autosave: AS_Close -> AS_None \(the map closed: ', since: 'mark:close'}
+          expect: 1
+          timeout: 8
+          poll: 0.1
+        say: Within eight seconds of the close, the mod decided about its close autosave.
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log:
+          since: 'mark:open'
+          errors: false
+          order:
+            - 'Autosave: AS_Open -> AS_None \(the map opened: not written: the Map autosaves setting is off after 0\.[5-9]'
+            - 'Spot: in the save \(.*\): level 3, \S+ from the centre at bearing -?\d+ deg, facing -?\d+ deg, Active_World 80100'
+            - 'Autosave: AS_Close -> AS_None \(the map closed: not written: the Map autosaves setting is off after (0\.[5-9]|[1-6]\.)'
+        say: Both decisions, at the opening and at the close, say that nothing was written because the setting is off. The ship's spot went into the story values at the close.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Autosave: .*(: written after |no career in play)', expect: 0}
+        say: No autosave was written, and none got past the setting.
+      - assert_plot: {int: {752: 3, 753: 80100}}
+        say: The story values hold the spot in Pax's system view.
+      - live_get: {object: '${world}>CurrentGame', property: m_bSavingGame, expect: false}
+        say: The game is not saving.
+      - live_call: {object: '${settings}', function: SetPercent, args: [112, 0], expect: true}
+        say: The test turns Map autosaves on again, in memory only.
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - mark: flush
+        say: The test asks the game to write out its log now.
+      - assert_log: {since: 'mark:open', errors: false, regex: 'Autosave: AS_Open -> AS_None \(the map opened: not written: no career in play \(a developer save\) after ', expect: 1}
+        say: With the setting on, the opening gets past it again, to the test game's own reason for no save, that it has no career.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+      - live_call: {object: '${settings}', function: SetPercent, args: [112, 0], expect: true}
+        say: The test leaves the mod's autosaves on for the next checks, in memory only.
 
   # The test forgets the spot only after the close autosave's decision: FireAutoSave calls StoreKeptSpot first, which
   # would clear the plot's spot if the memory had none. TakeStoredSpot takes the plot's spot only while the memory holds
@@ -732,3 +794,7 @@ checks:
     say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
     steps:
       - use: GMN_FILE_CLEAN
+
+# Your Map autosaves setting back as the setup noted it.
+teardown:
+  - use: AUTOSAVES_BACK

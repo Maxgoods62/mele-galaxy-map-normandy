@@ -37,6 +37,9 @@
 74220035	マス リレイを使用する
 74220036	マス リレイのサイズ
 74220037	星系マップでのマス リレイのサイズを設定します
+# The Map autosaves row of the settings page. The word for autosave is the game's own (its strings 172927 and 172928).
+74220058	マップ：オート セーブ
+74220059	ギャラクシー マップを開いたとき、船が別の星系に着いたとき、マップを閉じたときにオート セーブします。オフにすると、ゲーム本来のオート セーブだけになります
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
 # many more, digits only). Nobody has translated them yet: they hold the English text.
 74220070	Mission lines

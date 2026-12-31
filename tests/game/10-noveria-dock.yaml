@@ -25,6 +25,7 @@ setup:
   - live_get: {object: '${dir}', property: bUndockOnZoomOut, expect: true}
     say: The option to leave the dock with a zoom out is on, as it is by default.
   - use: GMN_NO_SAVE
+  - use: AUTOSAVES_ON
 
 checks:
   - id: open-docked-noveria
@@ -164,3 +165,7 @@ checks:
     say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
     steps:
       - use: GMN_FILE_CLEAN
+
+# Your Map autosaves setting back as the setup noted it.
+teardown:
+  - use: AUTOSAVES_BACK

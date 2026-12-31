@@ -37,6 +37,9 @@
 74220035	Saut cosmodésique
 74220036	Taille du relais cosmodésique
 74220037	Règle la taille du relais cosmodésique au niveau du système.
+# The Map autosaves row of the settings page. The word for autosave is the game's own (its strings 172927 and 172928).
+74220058	Carte : sauvegarde auto
+74220059	Sauvegarde automatiquement à l'ouverture de la carte de la galaxie, à l'arrivée du vaisseau dans un autre système et à la fermeture de la carte. Sur Non, il ne reste que les sauvegardes automatiques du jeu.
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
 # many more, digits only). Nobody has translated them yet: they hold the English text.
 74220070	Mission lines

@@ -33,6 +33,7 @@ setup:
   - assert_plot: {bool: {3214: true, 4388: false, 4392: false}}
     say: The test save is past the Citadel's story and the Normandy is not locked down.
   - use: GMN_NO_SAVE
+  - use: AUTOSAVES_ON
 
 checks:
   - id: cursor-on-relay
@@ -671,3 +672,7 @@ checks:
     say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
     steps:
       - use: GMN_FILE_CLEAN
+
+# Your Map autosaves setting back as the setup noted it.
+teardown:
+  - use: AUTOSAVES_BACK

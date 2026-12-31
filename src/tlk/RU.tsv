@@ -37,6 +37,9 @@
 74220035	Применить
 74220036	Размер ретранслятора
 74220037	Размер ретранслятора на уровне системы.
+# The Map autosaves row of the settings page. The word for autosave is the game's own (its strings 172927 and 172928).
+74220058	Карта: автосохранение
+74220059	Автоматически сохраняет игру при открытии галактической карты, при прибытии корабля в другую систему и при закрытии карты. При «Выкл.» остаются только автосохранения самой игры.
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
 # many more, digits only). Nobody has translated them yet: they hold the English text.
 74220070	Mission lines
