@@ -74,10 +74,10 @@ with the game's departure scene. Details: [docs/using.md](docs/using.md#mass-rel
 
 Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate, response
 and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system view have
-separate settings, except for the volume. Turn **Mass relay movie** off to jump to another cluster with no movie.
-**Mission lines** turns the mission boxes on. The Mass relay size row makes the relay smaller or bigger, from 50% to
-200%. **Trip pace**, the speed of live flights, shows only with Better Normandy Cockpit. Your choices hold for every
-save and apply the next time the map opens. Details: [docs/using.md](docs/using.md#settings).
+separate settings, except for the volume. Turn **Mass relay movie** off to jump between clusters without it. **Mission
+lines** turns mission boxes on. **Map autosaves** turns the map's autosaves off. **Mass relay size** goes from 50% to
+200%. **Trip pace**, the speed of live flights, shows only with Better Normandy Cockpit. Choices hold for every save and
+apply the next time the map opens. Details: [docs/using.md](docs/using.md#settings).
 
 ## Compatibility
 

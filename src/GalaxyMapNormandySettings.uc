@@ -3,7 +3,7 @@ Class GalaxyMapNormandySettings extends Object
 
 // The player's choices from the Galaxy Map Normandy page of LE1CP's Mod Settings Menu (pause wheel, Mod Settings). They
 // live in the gamer profile's IntStats list (saved in Save\ME1\PROFILE\GamerProfile.pcsav), so one choice holds for
-// every career and save. LE1CP keeps its FOV there, in slot 0; this mod uses slots 100 to 111, far from the low slots
+// every career and save. LE1CP keeps its FOV there, in slot 0; this mod uses slots 100 to 112, far from the low slots
 // LE1CP would take next. Each value of slots 100 to 107 is a percent of the director's default; 0 or no slot means 100.
 // Slot 109, the flight sound volume, holds its percent plus 1 so that 0 % can be stored (the Sound Settings mod stores
 // its volumes the same way): read and write it through GetShownPercent and SetShownPercent. Slot 108 turns the mass
@@ -11,11 +11,12 @@ Class GalaxyMapNormandySettings extends Object
 // mission lines under the names on the map on only when it holds exactly 1; 0, no slot or any other value means off,
 // the default (IsMissionLinesOn, SetMissionLines). Slot 110 holds the mass relay's size in percent; only 50 to 200 in
 // steps of 25 counts, anything else reads as 100 (GetShownPercent), so a value another mod left in that slot cannot
-// size the relay. Slot 170 (live travel) holds the Trip pace in percent; only its steps (PaceSteps: 75,
-// 100 to 275 by 25, then 400 to 1200 by 200; over 100: GalaxyMapNormandyLive's fast trips) count, anything else reads as no choice (GetPacePercent 0) and means TripPaceDefault, which
-// GetShownPercent gives, the menu marks "(default)" and the director hands the live code. TripPaceDefault (100)
-// is set here and nowhere else; keep it one of PaceSteps, or the menu shows no
-// current step while none is chosen.
+// size the relay. Slot 112 turns the mod's autosaves off only when it holds exactly 1; 0, no slot or any other value
+// means on, the default (IsMapAutoSaveOn, SetMapAutoSave). Slot 170 (live travel) holds the Trip pace in percent; only
+// its steps (PaceSteps: 75, 100 to 275 by 25, then 400 to 1200 by 200; over 100: GalaxyMapNormandyLive's fast trips)
+// count, anything else reads as no choice (GetPacePercent 0) and means TripPaceDefault, which GetShownPercent gives,
+// the menu marks "(default)" and the director hands the live code. TripPaceDefault (100) is set here and nowhere else;
+// keep it one of PaceSteps, or the menu shows no current step while none is chosen.
 // Compiled into the startup package for the director, and copied into the menu package for its pages.
 
 var int ClusterSpeedId;
@@ -30,6 +31,7 @@ var int FlightVolumeId;
 var int RelayMovieId;
 var int MissionLinesId;
 var int RelaySizeId;
+var int MapAutoSaveId;
 var int TripPaceId;
 var array<int> PaceSteps;
 var int TripPaceDefault;
@@ -197,6 +199,31 @@ public static function SetMissionLines(bool bOn)
     }
 }
 
+// Whether the mod makes its autosaves, when the galaxy map opens, on arrival in another system and when the map closes.
+// They are on by default: only exactly 1 turns them off, and any other value reads as on. The game's own autosaves never
+// ask this.
+public static function bool IsMapAutoSaveOn()
+{
+    return GetPercent(default.MapAutoSaveId) != 1;
+}
+
+// Stores 0 for on and 1 for off. Changes the profile in memory and writes it to disk, as SetRelayMovie does. The director
+// reads it as each save comes due (FireAutoSave).
+public static function SetMapAutoSave(bool bOn)
+{
+    local int Stored;
+
+    Stored = 1;
+    if (bOn)
+    {
+        Stored = 0;
+    }
+    if (SetPercent(default.MapAutoSaveId, Stored))
+    {
+        SaveProfile();
+    }
+}
+
 // A profile not read from disk yet has an empty IntStats list (LE1CP's LoadIntStats always leaves one slot) or no careers
 // while the save system's record has some.
 public static function bool LooksUnread(BioGamerProfile Profile, SFXSaveGame Save)
@@ -297,7 +324,7 @@ public static function bool CanSaveProfile(BioWorldInfo WI)
 }
 
 // Restore defaults: 0 in every slot, so each percent reads as 100, the relay cinematic plays, the mission lines are off
-// and the Trip pace is TripPaceDefault.
+// and the mod's autosaves are on, and the Trip pace is TripPaceDefault.
 public static function ResetAll()
 {
     if (SetPercent(default.ClusterSpeedId, 0) && SetPercent(default.ClusterTurnId, 0)
@@ -306,7 +333,7 @@ public static function ResetAll()
         && SetPercent(default.SystemResponseId, 0) && SetPercent(default.SystemSizeId, 0)
         && SetPercent(default.MissionLinesId, 0)
         && SetPercent(default.FlightVolumeId, 0) && SetPercent(default.RelayMovieId, 0)
-        && SetPercent(default.RelaySizeId, 0)
+        && SetPercent(default.RelaySizeId, 0) && SetPercent(default.MapAutoSaveId, 0)
         && (GetPercent(default.TripPaceId) == 0 || SetPercent(default.TripPaceId, 0)))
     {
         SaveProfile();
@@ -327,6 +354,7 @@ defaultproperties
     RelayMovieId = 108
     MissionLinesId = 111
     RelaySizeId = 110
+    MapAutoSaveId = 112
     TripPaceId = 170
     PaceSteps = (75, 100, 125, 150, 175, 200, 225, 250, 275, 400, 600, 800, 1000, 1200)
     TripPaceDefault = 100

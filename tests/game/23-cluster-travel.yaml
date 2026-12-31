@@ -141,6 +141,7 @@ setup:
   - live_get: {object: '${dir}', property: TraceTime, expect: {max: 0}}
     say: The per-frame log lines are off.
   - use: GMN_NO_SAVE
+  - use: AUTOSAVES_ON
 
 checks:
   - id: edge-ring-and-arrow-pax
@@ -966,3 +967,7 @@ checks:
     say: Over this whole file, the mod reported nothing that failed and the game reported no script error from it.
     steps:
       - use: GMN_FILE_CLEAN
+
+# Your Map autosaves setting back as the setup noted it.
+teardown:
+  - use: AUTOSAVES_BACK

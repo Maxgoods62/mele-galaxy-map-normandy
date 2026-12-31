@@ -59,6 +59,9 @@
 # Its value and steps are 74220028 and 74220029.
 74220056	Velocità di viaggio
 74220057	Regola la velocità nei sistemi stellari per i prossimi viaggi pianificati. La durata dei voli iperluce e dei salti via portale resta invariata.
+# The Map autosaves row of the settings page. The word for autosave is the game's own (its strings 172927 and 172928).
+74220058	Mappa: salvataggio automatico
+74220059	Salva automaticamente quando si apre la mappa galattica, quando la nave raggiunge un altro sistema e quando si chiude la mappa. Con No, restano solo i salvataggi automatici del gioco.
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
 # many more, digits only). Nobody has translated them yet: they hold the English text.
 74220070	Mission lines

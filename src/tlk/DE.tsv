@@ -59,6 +59,9 @@
 # Its value and steps are 74220028 and 74220029.
 74220056	Reisetempo
 74220057	Ändert die Geschwindigkeit in Sternensystemen für künftig geplante Reisen. Überlichtflüge und Portalsprünge dauern gleich lang.
+# The Map autosaves row of the settings page. The word for autosave is the game's own (its strings 172927 and 172928).
+74220058	Karte: Auto-Speichern
+74220059	Speichert automatisch, wenn die Galaxie-Karte geöffnet wird, wenn das Schiff ein anderes System erreicht und wenn die Karte geschlossen wird. Bei Aus speichert nur noch das Spiel selbst automatisch.
 # Mission lines: the settings row (74220070, 74220071) and the "+{0} more" box on the galaxy map (74220072, {0} is how
 # many more, digits only). Nobody has translated them yet: they hold the English text.
 74220070	Mission lines
