@@ -73,6 +73,8 @@ cp build.env.example build.env
 | `MELE_DOTNET` | `dotnet.exe` on `PATH` | WSL | The Windows `dotnet.exe` |
 | `MELE_VGMSTREAM` | `vgmstream-cli` on `PATH` | WSL | vgmstream |
 | `MELE_TOOLKIT` | `../../mele-maxgoods-toolkit` from this repo | WSL | The toolkit clone |
+| `MELE_BNC_SRC` | `../better-normandy-cockpit-live/src` or `../better-normandy-cockpit/src` from this repo, the first that exists | WSL | Better Normandy Cockpit's sources, read by live travel's checks: the function `LiveTravelV1`, the shared flight plan classes and the enum names. With none, the build reads only this mod's and prints a note |
+| `MELE_NEED_BNC` | None | - | Any value: the build stops when it finds no Better Normandy Cockpit sources. Release builds set it to 1 ([Releases](#releases)) |
 
 `MELE_LE_DIR` is the folder that holds `Game\ME1`, `Game\ME2` and `Game\ME3`. `build.env` is a bash file that
 `build.sh` sources first, so a variable set there replaces the same one from the environment. When
@@ -99,13 +101,18 @@ time.
 | Header | Output | What it is |
 |---|---|---|
 | `== building <tool>` | `build/tools/lectool/`, `build/tools/mele-mcp/` | The two tools, when rebuilt |
-| `== classes` | `build/Startup_MOD_GalaxyMapNormandy.pcc` | The mod's classes, loaded at game start |
+| `== classes` | `build/Startup_MOD_GalaxyMapNormandy.pcc`, `build/startup-pkglist.txt` | The mod's classes, loaded at game start, and the size of each. The build stops when they hold more than 300,000 bytes |
 | `== menu` | `build/ModSettings_Submenus_GalaxyMapNormandy.pcc` | The settings pages |
 | `== strings` | `build/tlk/` | The mod's name, the menu's text, the number patterns, the button's words and the relay's, 13 packages |
-| `== level` | `build/GalaxyMapNormandy_NOR10.pcc` | A small level that holds the director |
+| `== boot memory` | `build/bootmem.txt` | What the mod keeps in memory from game start: the startup package plus the heaviest talk table package. Over 300,000 bytes the build stops, over 290,000 it warns. The file holds the three numbers |
+| `== level` | `build/GalaxyMapNormandy_NOR10.pcc` | A small level that holds the director. It loads with the Normandy, and the next steps add classes to it |
+| `== mission lines` | `build/missions/`, `build/trees/` | The mission table, checked and written from `src/missions`, then two packages of classes added to the level: the mission lines' (`GalaxyMapNormandyMissions`) and the mass relay's (`GalaxyMapNormandyMassRelay`). They load with the Normandy, not at game start |
+| `== enum check` | `build/missions/enumcheck.txt` | A test compile of every class together, never shipped. It stops the build when two enums share a name or a value prefix |
 | `== sound` | `build/sound/` | The travel sound and the flight sound waves |
 | `== sfx` | `build/GalaxyMapNormandy_SFX.pcc` | The sound cues, the SR-1 model, the engine trail and the mass relay |
+| `== live travel` | `build/live/`, `build/GalaxyMapNormandy_Live.pcc` | Live travel's classes, in a package of their own that the director loads by its path only when Better Normandy Cockpit is installed ([the lock](how-it-works.md#the-lock)). Then the checks: both packages, no live class in the level, live travel's enum names against the rest of the mod and Better Normandy Cockpit's, the same flight plan classes in both mods, and the function `LiveTravelV1` in Better Normandy Cockpit's sources |
 | `== dist` | `dist/Galaxy Map Normandy/` | The M3 mod folder |
+| `== strings shown` | `build/strings_shown.json` | What each of the game's languages shows of the mod's strings, read from the mod folder as the game reads it. An error or a warning stops the build |
 | None, last | `dist/build.stamp` | What the build was made from |
 
 The `.uc` files in `src/` are UnrealScript, the game's script language. mele-mcp decompiles the menu's base class
@@ -139,6 +146,7 @@ dist/Galaxy Map Normandy/
         CookedPCConsole/
             ConfigDelta-GalaxyMapNormandy.m3cd
             DLC_MOD_GalaxyMapNormandy_GlobalTlk*.pcc (13 files)
+            GalaxyMapNormandy_Live.pcc
             GalaxyMapNormandy_NOR10.pcc
             GalaxyMapNormandy_SFX.pcc
             ModSettings_Submenus_GalaxyMapNormandy.pcc
@@ -184,14 +192,20 @@ If you drop the zip on M3's window, M3 imports it with a warning that the mod wa
 from `mod/`, `LICENSE` or `NOTICE`. It also stops when `dist/build.stamp` is missing: the last build stopped, and the
 folder may be the build before it.
 
+For a separate build folder, use the same `MELE_BUILD` value on the build and packaging commands.
+The archive and checksum go into that folder's `dist`. The package check includes
+`GalaxyMapNormandy_Live.pcc`, the only package with the live travel classes.
+
 The zip holds content made from your game files ([NOTICE](../NOTICE)), so keep it for your own tests. Players get the
 7z that M3's Deploy mod makes, on Nexus Mods only.
 
 ## Releases
 
-`scripts/release.sh` checks and publishes a release, and its steps are at the top of the script. The toolkit page
-[Releasing my mods](https://github.com/Maxgoods62/mele-maxgoods-toolkit/blob/main/docs/releasing.md) says how my mods
-are released, and how to check a download.
+`scripts/release.sh` checks and publishes a release, and its steps are at the top of the script. Build a release with
+`MELE_NEED_BNC=1 ./build.sh`, so that the build stops when it cannot compare the live flights with Better Normandy
+Cockpit's sources. The toolkit page [Releasing my
+mods](https://github.com/Maxgoods62/mele-maxgoods-toolkit/blob/main/docs/releasing.md) says how my mods are released,
+and how to check a download.
 
 ## Troubleshooting
 
@@ -218,7 +232,37 @@ are released, and how to check a download.
 - `lectool wrote no <language> strings`, `lectool gave <cue> no wave of its own`, `the star cube map is still whole`
   or `the SR-1's materials are not under the game's paths`: the toolkit is older than the mod. Check out
   `TOOLKIT_COMMIT`.
+- `Startup_MOD_GalaxyMapNormandy.pcc keeps <n> bytes loaded from boot, over 300000` or `the mod keeps <n> bytes
+  loaded from boot (startup <n>, <language> talk tables <n>), over 300000`: the classes loaded at game start, alone or
+  with the heaviest talk table package, hold more than the mod allows itself. Move a class into the level package, as
+  the mission lines and the mass relay are (`nor10_tree` in `build.sh`), or into a package the director loads by its
+  path, as live travel is. `build/startup-pkglist.txt` lists each export of the startup package with its size in the
+  sixth column. The `warning: ... over 290000` line says less than 10 KB is left.
 - `level_new failed`: mele-mcp's reply is printed above it and kept in `build/level_new.json`.
+- `make_table.py --mutations failed` or `the mission data in src/missions has problems`: the lines above it name the
+  check and the place.
+- `GalaxyMapNormandy_NOR10.pcc has more or less than one copy of GalaxyMapNormandyLinesBase after the relay's tree`,
+  `GalaxyMapNormandy_NOR10.pcc does not hold exactly one forced copy of <class>` or `GalaxyMapNormandy_NOR10.pcc
+  carries a copy of the startup class(es) <classes>`: the level package must hold one copy of each small base class its
+  class packages build on (`GalaxyMapNormandyLinesBase`, `GalaxyMapNormandyRelayBase`), and no other class of the
+  startup package. A class that names another startup class brings a copy of it, so name that class through its base
+  instead. A toolkit older or newer than `TOOLKIT_COMMIT` can also copy a package differently: check it out. The list
+  file the message names shows what the level holds.
+- `GalaxyMapNormandy_NOR10.pcc holds live travel's classes: they load only from GalaxyMapNormandy_Live.pcc`: a class of
+  the mission lines or the mass relay names a live class, or a step puts one into the level. The level loads for every
+  player, so keep live travel out of it.
+- `GalaxyMapNormandy_Live.pcc must hold the forced live base and no other startup class`: a live class names a startup
+  class other than `GalaxyMapNormandyLiveBase`. Go through that base instead.
+- `Better Normandy Cockpit's director has no LiveTravelV1: its players would never see live travel`: the Better Normandy
+  Cockpit sources the build found (`MELE_BNC_SRC`) are a version without live travel. Use a newer one.
+- `no Better Normandy Cockpit sources (MELE_BNC_SRC): ...`: `MELE_NEED_BNC` is set and the build found none. Set
+  `MELE_BNC_SRC` to their `src` folder, or leave `MELE_NEED_BNC` out.
+- `flight plan interface mismatch (<class>)`: `src/<class>.uc` differs between the two mods. Both must hold the same
+  file. A change to it needs a new class name.
+- `the enum check compile has no <class>`: a source failed to compile with the others. The `log:` lines in
+  `build/lectool.out` show the script error.
+- `enum check failed: see <file>`: two enums share a name, or a value prefix such as `LT_`. The file lists every enum
+  and the problem. Rename the newer one.
 - `SFXGame.pcc export 53327 is not the Wwise_Generic_Galaxy_Map bank` or `WEM <id> was not in the bank`: the build
   finds the sound bank by its export number, its place in the package. Another game version, or a mod that changed
   LE3's `SFXGame.pcc`, can move it.
@@ -253,6 +297,9 @@ are released, and how to check a download.
 - `flight_sounds.py: no flight sound variant <n>`: set `FlightSound` to one of the numbers the message lists.
 - `broken material in the SR-1 port`: the `BROKEN material` lines above it name the material that LEC reports as broken.
 - `no moddesc.ini among the files of mod/ that git sees`: `mod/moddesc.ini` is missing, or git ignores it.
+- `strings_shown found errors or warnings (above)`: in one of the game's languages a string shows empty, or shows other
+  words than `src/tlk`'s. The lines above name the string, the language codes and the gender. `the toolkit has no
+  strings_shown tool` means the toolkit is older than the mod: check out `TOOLKIT_COMMIT`.
 - ffmpeg stops on the `libvorbis` encoder: install an ffmpeg that has it.
 - `package.sh: ... run ./package.sh without --no-build`: the folder in `dist/` does not match the sources, or the last
   build stopped before its end. Run `./package.sh` alone.

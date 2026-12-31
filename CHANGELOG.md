@@ -3,6 +3,66 @@
 The builds under "Development builds" were made for testing between 2026-10-28 and 2026-11-06. The last of them, v0.27,
 became v1.0 with the changes marked v1.0 in that list. The version number is `modver` in `mod/moddesc.ini`.
 
+## v2.1 (not released yet)
+
+With Better Normandy Cockpit installed, in a version with live travel, the galaxy map has two tabs at the top centre:
+**Instant Travel** and **Live Travel**. LB and RB on a controller, F on the keyboard or a click on a tab change between
+them. Without Better Normandy Cockpit there is no tab and no live flight, and the map works as in v2.0.
+
+Instant Travel is the same map as without the cockpit mod. Plot Mass Relay Jump and a pick of another cluster jump
+through the mass relay: the relay movie plays, or no movie with **Mass relay movie** off. A pick of another system in
+your cluster takes you there at once. Y is only the game's own Scan.
+
+In Live Travel you pick a planet, a star system or a cluster, and A, Enter or the **Set Course** button sends the ship
+there in real time. The game's own orange ring is the cursor there, a line under the picked name gives the flight time,
+and an orange dotted line shows the route. A star system means a spot by its star, and a cluster means its mass relay.
+Y, Page Down or **Zoom In** looks closer. B, Page Up or **Zoom Out** goes one view back. X on a controller or Esc closes
+the map. Changing tab never sends the ship anywhere.
+
+You can walk around the Normandy during the flight, or watch it on the map or through the cockpit windows. On the map a
+box under the tabs shows the place and the time left. **Arrive Now** (Y, R or its button) puts the ship at her
+destination as soon as the map stands still. LB, F or a click on Instant Travel stops the ship where she is and gives
+her back to you. Inside a tunnel or a relay jump she stops at the exit. Until you close the map, RB, then A, sends her
+on again.
+
+A flight can cross other systems and clusters. Each relay crossing takes the ship
+through the host system. Only the destination runs the normal arrival, even with the map closed.
+
+The Normandy comes around the ring end of each mass relay and flies alongside the arms
+before every live jump. The system view follows the ship to the tips. The turn and the burst
+of speed into the tunnel take five seconds in total. Setting a course to the relay itself
+parks the ship beside it. When a flight between systems leads into a relay approach,
+the cockpit shows the relay at its proper size and angle as the tunnel opens.
+
+The original stereo relay sound plays during a live jump.
+It follows the ship across the map and cockpit views and resumes after a hold.
+**Flight sound volume** also adjusts the relay and the new cockpit engine sound on local flights.
+
+A new setting, **Trip pace**, changes the speed of live flights inside systems, from 75% to 1200%. Its row shows only
+with Better Normandy Cockpit. Above 100% the ship flies the same course as at 100%, up to that many times as fast. It
+still starts, stops and meets a relay gently, and tunnels and relay jumps keep their length.
+
+A flight to the Citadel ends in the dock. When the ship arrives, the screen fades to black and the game's docking
+scene plays, whether the map is open or closed. The landing waits for a conversation, a menu or a pause to end. A flight
+you stop on the way does not dock. Saves made on the way or in orbit keep the landing. If the story does not let you
+land, the ship stays in orbit.
+
+If you remove Better Normandy Cockpit during a flight, the saved flight is forgotten and the ship is in the last system
+she reached.
+
+With v2.0's **Map autosaves** setting off, a live flight makes no autosave either when it arrives with the map open.
+This has not been run in the game yet.
+
+For translators: live travel adds the ids 74220038 to 74220040, 74220043, 74220045 to 74220048, 74220051, 74220056,
+74220057, 74220080, 74220081, 74220085, 74220086 and 74220088 to 74220090, and 74220022 has new English text. See
+[the full list](docs/translating.md). A translation mod made from an earlier version lacks the new ids: build its files
+again from this version's.
+
+What the mod loads at game start, its classes and its strings, takes about 276 KB instead of v2.0's 286 KB (measured on
+2026-12-31: 267,565 bytes of classes and 8,240 of strings in Japanese, the largest language). The code that draws the
+relays now loads with the Normandy's levels, as the mission lines' code already did, and live travel's code only when
+Better Normandy Cockpit is installed.
+
 ## v2.0 (2026-12-24)
 
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.

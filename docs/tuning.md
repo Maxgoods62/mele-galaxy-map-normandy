@@ -106,7 +106,8 @@ colour takes a path such as `ShipGlow.B`. Booleans are `true` or `false`, and te
   are read when the ship is made. That happens the first time the map shows
   cluster or system level after it opens. Close the map and open it again to see a change.
 - Turn `bMousePointer`, `bTakeLeftButton` or `bHideRing` off with the map closed. With the map open, the left button,
-  the arrow and the ring keep their old state until the map shows the galaxy level or a planet, or closes.
+  the arrow and the ring keep their old state until the map shows the galaxy level or a planet, or closes. The Live
+  Travel tab also brings the ring back.
 - While the game window is not in focus, LE1 stops its world, and the director with it. A change shows once you click
   back into the game. The toolkit's `live_keep_ticking` tool stops that pause while it is on, so the world keeps
   running with the game in the background. It is off each time the game starts.
@@ -136,7 +137,7 @@ in `defaultproperties` have no effect.
 | `ShipScale` | `0.06` | factor | Ship size at cluster level |
 | `SystemShipScale` | `0.0375` | factor | Ship size in system view |
 | `YawOffset` | `-16384` | rotation units | Turns the mesh so its nose points forward |
-| `bHideRing` | `TRUE` | on or off | Hides the orange cursor ring under the ship |
+| `bHideRing` | `TRUE` | on or off | Hides the orange cursor ring where the ship stands in for it. The Live Travel tab shows the ring while you pick a place |
 | `ShipGlow` | `{R = 1.5, G = 1.5, B = 1.65, A = 1.0}` | linear colour | Ambient glow on the ship |
 | `ShipLightBrightness` | `1.0` | factor | Brightness of the ship's own light |
 
@@ -205,6 +206,13 @@ them. `ClusterFlightSpeed` and `SystemFlightSpeed` are fractions of the game's o
 [In-game settings](#in-game-settings) says what else they scale.
 
 ## Sound
+
+The cockpit uses the same system engine and drive as the map. Flight sound volume
+controls both. While a local flight runs, `CabinPower` eases toward speed divided by
+speed plus five. A speed of five map units per second gives half power. The engine
+pitch runs from 0.76 to 1.10 and the drive pitch from 0.88 to 1.07. The two layers fade
+in over about 0.6 seconds and out over a quarter of a second. Neither plays in the
+tunnel or over the relay charge.
 
 The ship starts to fly when its speed goes above `MoveSpeedStart`. It stops after `StopDelay` seconds below
 `MoveSpeedStop`, so a short wobble neither restarts nor cuts the sound. A start plays the whoosh and starts the loops:
@@ -526,7 +534,8 @@ hover area and parks the ship farther out. The setting is read when the map open
 
 The director reads `bClusterJump`, `ClusterHosts`, `RelayBearings`, `RelayOrbitShares`, `RelayOrbitShare`,
 `RelayClearMargin`, `RelayTurnLimit` and `HoverRadius` each frame, and checks the relay against the planets again only
-when one of them, the relay size, the system or its number of objects changes. It reads `bRelayCircle` and
+when one of them, the relay size, the system or its number of objects changes. With Better Normandy
+Cockpit it also checks at each opening of the map and when the planets take their places of the day. It reads `bRelayCircle` and
 `bRelayCircleInNebula` each frame: turned off, the orbit line comes down at the next frame. `RelayCircleWidthShare` is
 read when the line is drawn, so a new width shows once the line is drawn again (another system, or the relay back in
 system view). `RelayCircleIntensity` and `RelayCircleLitIntensity` are read when the line is drawn and each time the
@@ -611,9 +620,11 @@ with `Pad B:`. [how-it-works.md](how-it-works.md#the-controllers-b) says when B 
 ### The relay's look
 
 The relay's model, core, glow, flare and banners belong to a second object, of the class `GalaxyMapNormandyRelay` in
-[`src/GalaxyMapNormandyRelay.uc`](../src/GalaxyMapNormandyRelay.uc). Its defaults are at the end of that file. The
-director makes the object the first time the map opens, and it stays until the Normandy's level loads again. Its path
-for `live_get` and `live_set` is:
+[`src/GalaxyMapNormandyRelay.uc`](../src/GalaxyMapNormandyRelay.uc). Its defaults are at the end of that file. The class
+is in the level package `GalaxyMapNormandy_NOR10`, not in the startup package, so it loads with the Normandy's levels;
+the director knows it through its small base class, `GalaxyMapNormandyRelayBase`. The director makes the object the
+first time the map opens, and it stays until the Normandy's level loads again. Its path for `live_get` and `live_set`
+is:
 
 ```
 GalaxyMapNormandy_NOR10.TheWorld.PersistentLevel.GalaxyMapNormandyDirector_0.GalaxyMapNormandyRelay_0
@@ -798,7 +809,7 @@ its level loads again.
 | `Undock` | Where leaving a dock is: `UD_None`, `UD_Watching`, `UD_Sent` or `UD_Away` |
 | `PadAPanel` | After a departure, the map's panel whose controller A prompt is hidden while the map zooms out of the dock planet's view; `None` when A is the game's |
 | `Gate` | What Back and Select send: `G_Vanilla`, `G_ClusterClose`, `G_RelayHover`, `G_GalaxyReturn` or `G_SystemClose` |
-| `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel` or `PB_Exit` |
+| `PadB` | The controller's B prompt: `PB_Vanilla`, `PB_Hidden`, `PB_Cancel`, `PB_Exit` or `PB_Plan` |
 | `BackSource` | The input of the last B, Esc or left click the sink saw: `BS_None`, `BS_Pad` or `BS_Other` |
 | `BackPending` | A Back in a close gate that waits for the director's tick, and its input; `BS_None` when none waits |
 | `bSinkProven` | `true` once the sink's self-test has passed for the map's panel |

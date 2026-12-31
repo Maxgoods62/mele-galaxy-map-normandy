@@ -25,7 +25,7 @@
 # 74220020 held "(default)" in v1.3 and earlier. 74220029 holds that word now, with its number. The id is retired:
 # no file has it, and no new string may take it.
 74220021	Current
-74220022	Flight speed, turn rate, response and size of the ship on the galaxy map, at cluster level and in system view, the volume of its flight sound, and the mass relay movie and size. The same for every save.
+74220022	Set how the Normandy flies and looks on the map. Adjust flight sound volume, mission lines, and the size and movie of the mass relays. Applies to all saves.
 74220023	Flight sound volume
 74220024	How loud the ship's flight sound is on the galaxy map, at both levels: the whoosh, the engine and the drive. 0% turns it off.
 # The Enter button on the galaxy map: Mass Effect 2's own words in every language (LE2's strings 136218,
@@ -36,7 +36,7 @@
 # Number patterns: {0} is the number, which the code puts in. 74220028 is a percent, 74220029 the default step.
 74220028	{0}%
 74220029	{0}% (default)
-# The mass relay movie row of the settings page: its name, its description, and its value On or Off (the game's
+# The Mass relay movie row of the settings page: its name, its description, and its value On or Off (the game's
 # own words, strings 184267 and 184268).
 74220030	Mass relay movie
 74220031	Plays the mass relay movie when you pick another cluster on the galaxy map. Off: the ship jumps there without it.
@@ -50,6 +50,28 @@
 # 74220029.
 74220036	Mass relay size
 74220037	Size of the mass relay in system view.
+# Live travel: the two tabs at the top centre of the galaxy map. 74220038 to 74220051 and 74220080 to 74220090 show
+# only with Better Normandy Cockpit installed.
+# 74220038 and 74220039 are the tabs' names: keep them to about 16 letters. 74220040 is the centre button on the screen
+# and the controller's A prompt in the Live Travel tab. 74220043 is the button and the Y prompt that end a flight at
+# once at its destination.
+# 74220045 is the line under the picked place: {0} is a time, built from 74220047 or 74220048. 74220046 is the box under
+# the tabs during a flight: {0} is the place's name, {1} the time left, built the same way.
+# In 74220047, {0} is the minutes and {1} two digits of seconds. In 74220048, {0} is the seconds of a time under a
+# minute. 74220051 shows when no route leads to the picked place.
+74220038	Instant Travel
+74220039	Live Travel
+74220040	Set Course
+74220043	Arrive Now
+74220045	Flight time {0}
+74220046	{0} {1}
+74220047	{0}:{1}
+74220048	{0} s
+74220051	No route
+# The Trip pace row of the settings page, which shows only with Better Normandy Cockpit: its name and its description.
+# Its value and steps are 74220028 and 74220029.
+74220056	Trip pace
+74220057	Changes the speed of future planned trips through star systems. Faster-than-light travel and relay jumps keep their duration.
 # The Map autosaves row of the settings page: its name and its description (its value is 74220032 or 74220033). The
 # game's own name for its Autosave option is string 172927, in every language.
 74220058	Map autosaves
@@ -62,3 +84,16 @@
 74220070	Mission lines
 74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
 74220072	+{0} more
+# Live travel again. 74220080 (the controller's Y prompt too) goes into the picked cluster or system, 74220081
+# goes one view back. 74220085 and 74220090 are lines under the picked place. 74220086 shows while the story locks the
+# Normandy down.
+# 74220088 and 74220089 put a key after the name of a tab or a button, which is {0}. In 74220088, {1} is a single letter
+# that the code puts in (Live Travel [F]). 74220089 is for the centre button and holds the word for the Enter key.
+# In every language but French, 74220080 and 74220081 are the game's own words (LE1's strings 164809 and 164810).
+74220080	Zoom In
+74220081	Zoom Out
+74220085	You are here
+74220086	Travel locked
+74220088	{0} [{1}]
+74220089	{0} [Enter]
+74220090	Not scanned yet

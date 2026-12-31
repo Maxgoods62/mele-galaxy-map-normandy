@@ -12,7 +12,11 @@ Class GalaxyMapNormandySettings extends Object
 // the default (IsMissionLinesOn, SetMissionLines). Slot 110 holds the mass relay's size in percent; only 50 to 200 in
 // steps of 25 counts, anything else reads as 100 (GetShownPercent), so a value another mod left in that slot cannot
 // size the relay. Slot 112 turns the mod's autosaves off only when it holds exactly 1; 0, no slot or any other value
-// means on, the default (IsMapAutoSaveOn, SetMapAutoSave).
+// means on, the default (IsMapAutoSaveOn, SetMapAutoSave). Slot 170 (live travel) holds the Trip pace in percent; only
+// its steps (PaceSteps: 75, 100 to 275 by 25, then 400 to 1200 by 200; over 100: GalaxyMapNormandyLive's fast trips)
+// count, anything else reads as no choice (GetPacePercent 0) and means TripPaceDefault, which GetShownPercent gives,
+// the menu marks "(default)" and the director hands the live code. TripPaceDefault (100) is set here and nowhere else;
+// keep it one of PaceSteps, or the menu shows no current step while none is chosen.
 // Compiled into the startup package for the director, and copied into the menu package for its pages.
 
 var int ClusterSpeedId;
@@ -28,6 +32,17 @@ var int RelayMovieId;
 var int MissionLinesId;
 var int RelaySizeId;
 var int MapAutoSaveId;
+var int TripPaceId;
+var array<int> PaceSteps;
+var int TripPaceDefault;
+
+// Better Normandy Cockpit is installed, in a version that shows live travel's flights: its director's class has this
+// empty function. The class loads at boot, so the answer is the same all session. Without it the mod offers nothing of
+// live travel, neither on the map nor on the settings page.
+public static function bool CockpitThere()
+{
+    return FindObject("BetterNormandyCockpit.BetterNormandyCockpitDirector.LiveTravelV1", Class'Function') != None;
+}
 
 public static function BioGamerProfile GetProfile()
 {
@@ -77,7 +92,8 @@ public static function float GetMultiplier(int Id)
 }
 
 // The percent a setting shows and the director uses: 100 for no choice, the flight sound volume decoded from its
-// percent + 1, and the relay size only from its own steps (a value out of range also gives 100).
+// percent + 1, the relay size only from its own steps (a value out of range also gives 100), and the Trip pace only from
+// PaceSteps (else TripPaceDefault).
 public static function int GetShownPercent(int Id)
 {
     local int Stored;
@@ -99,6 +115,14 @@ public static function int GetShownPercent(int Id)
         }
         return Stored;
     }
+    if (Id == default.TripPaceId)
+    {
+        if (default.PaceSteps.Find(Stored) == -1)
+        {
+            return default.TripPaceDefault;
+        }
+        return Stored;
+    }
     if (Stored <= 0)
     {
         return 100;
@@ -114,6 +138,19 @@ public static function bool SetShownPercent(int Id, int Percent)
         return SetPercent(Id, Percent + 1);
     }
     return SetPercent(Id, Percent);
+}
+
+// The Trip pace the player chose (one of PaceSteps), or 0 for no choice (the pace is then TripPaceDefault).
+public static function int GetPacePercent()
+{
+    local int Stored;
+
+    Stored = GetPercent(default.TripPaceId);
+    if (default.PaceSteps.Find(Stored) == -1)
+    {
+        return 0;
+    }
+    return Stored;
 }
 
 // Whether the mass relay cinematic plays on a jump to another cluster.
@@ -287,7 +324,7 @@ public static function bool CanSaveProfile(BioWorldInfo WI)
 }
 
 // Restore defaults: 0 in every slot, so each percent reads as 100, the relay cinematic plays, the mission lines are off
-// and the mod's autosaves are on.
+// and the mod's autosaves are on, and the Trip pace is TripPaceDefault.
 public static function ResetAll()
 {
     if (SetPercent(default.ClusterSpeedId, 0) && SetPercent(default.ClusterTurnId, 0)
@@ -296,7 +333,8 @@ public static function ResetAll()
         && SetPercent(default.SystemResponseId, 0) && SetPercent(default.SystemSizeId, 0)
         && SetPercent(default.MissionLinesId, 0)
         && SetPercent(default.FlightVolumeId, 0) && SetPercent(default.RelayMovieId, 0)
-        && SetPercent(default.RelaySizeId, 0) && SetPercent(default.MapAutoSaveId, 0))
+        && SetPercent(default.RelaySizeId, 0) && SetPercent(default.MapAutoSaveId, 0)
+        && (GetPercent(default.TripPaceId) == 0 || SetPercent(default.TripPaceId, 0)))
     {
         SaveProfile();
     }
@@ -317,4 +355,7 @@ defaultproperties
     MissionLinesId = 111
     RelaySizeId = 110
     MapAutoSaveId = 112
+    TripPaceId = 170
+    PaceSteps = (75, 100, 125, 150, 175, 200, 225, 250, 275, 400, 600, 800, 1000, 1200)
+    TripPaceDefault = 100
 }

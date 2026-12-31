@@ -25,10 +25,160 @@ levels, and the way you travel from one cluster to another:
 - The game autosaves when the map opens, when the ship reaches another system, and when the map closes, as in Mass
   Effect 2. You can turn that off in the settings ([Autosaves](#autosaves)).
 - While the Normandy is locked down, the map takes the ship nowhere ([Locked down](#locked-down)).
+- With Better Normandy Cockpit installed, the map has two tabs, Instant Travel and Live Travel. In Live Travel the ship
+  flies to the place you pick in real time ([Live travel](#live-travel)).
 
 The game's 2D "you are here" marker, a small ship outline in a ring, is gone at cluster and system level, where the
-ship flies. The name labels stay. At galaxy level and in planet view, there is no ship: the marker shows at galaxy
-level, and the game draws none in planet view.
+ship flies. The name labels stay. The marker shows at galaxy level. During a live flight the moving ship shows there
+instead. The game draws neither in planet view.
+
+## Live travel
+
+Live travel needs **Better Normandy Cockpit**, in a version with live travel. With it installed, the galaxy map has two
+tabs at the top centre. Without it the map shows no tab, no live flight ever starts, and the settings page has no Trip
+pace row.
+
+- **Instant Travel** is the map as it always was: pick a planet, a system or a cluster and you are there at once. The
+  rest of this guide describes it.
+- **Live Travel** sends the ship to the place you pick in real time. You can walk around the Normandy or watch from the
+  cockpit during the flight.
+
+The map opens on Instant Travel, or on Live Travel when a live flight is under way. Changing tab never sends the ship
+anywhere.
+
+The tabs show at galaxy level, at cluster level and in system view, once the map stands still. They do not show at a
+dock or in a planet's view. If the ship is docked, first choose **Zoom Out** and let the departure finish.
+
+When Live Travel cannot be chosen, its tab is dim and choosing it plays the map's error sound. That happens at galaxy
+level in Instant Travel, on the way through a relay: go back down to the ship first. It also happens while the Normandy
+is [locked down](#locked-down). If you choose Instant Travel while you look at another place, the view goes back to the
+ship.
+
+### Set a course
+
+| What you want to do | Controller | Keyboard | Mouse |
+|---|---|---|---|
+| Go to Live Travel | RB | F | Click the Live Travel tab |
+| Go to Instant Travel | LB | F | Click the Instant Travel tab |
+| Pick a place | Move the stick to it | Move the cursor with the arrow keys | Click it once |
+| Send the ship there | A | Enter | Click Set Course |
+| Go into the picked cluster or system to choose something closer | Y | Page Down | Click it a second time, or click Zoom In |
+| Go one view back | B | Page Up | Click Zoom Out |
+| Close the map | X | Esc | |
+
+The map's own orange ring, with its long lines, is the cursor here, as in the game without the mod. The name of your
+pick turns orange, and an orange dotted line shows the route. A place is picked when the ring has been on it for a
+quarter of a second. A press of A or Enter before that picks it at once, and the ship leaves as soon as the route is
+ready. With the mouse you can also hold the left button to move the ring. A click on the map never sends the ship.
+
+One line under the name of the place says how long the flight takes, or why the ship cannot go there:
+
+| Line | What it means |
+|---|---|
+| Flight time 1:25 | the time the flight takes |
+| You are here | the ship is already there. The mass relay counts from close by, since every jump ends beside it |
+| Not scanned yet | nobody has scanned this object. Scan it in the Instant Travel tab, where Y is the game's own Scan |
+| No route | the map found no open route there |
+| Travel locked | the Normandy was [locked down](#locked-down) while you were choosing, and no flight starts |
+
+You can pick a planet, a station, a star system or a cluster. A star system means a spot by its star, and a cluster
+means its mass relay. In system view you can also pick the relay, but not the star. To stop at a planet in another
+cluster, zoom out to the galaxy, then zoom into the cluster and into the system, and pick the planet there. The map
+works out all the jumps for you. Zoom In works only with the ring on a cluster or a system.
+
+At the planet the ship is parked at, A, Enter and the centre button are Enter Orbit.
+
+The map chooses the fewest open relay links to a single destination. You do not need to choose each stop. A
+system in the same cluster needs only the faster-than-light drive. For a different cluster, the ship first
+flies to the local relay system if necessary. Between consecutive jumps it makes a wide turn through the next
+system and flies back to its relay. The final flight takes you to the chosen orbit or spot. The map uses the
+relay links installed with your game, so two players can get different routes.
+
+### During the flight
+
+Leave the map open to watch the flight. Close it with **X** or **Esc** to walk around while the ship flies. You
+can start at the cockpit console and return to the aisle behind the pilot, or walk forward from the CIC to watch through
+the windows.
+
+With the map open, a box under the tabs shows the place and the time left.
+
+| What you want to do | Controller | Keyboard | Mouse |
+|---|---|---|---|
+| Arrive Now: skip the rest of the flight | Y | R | Click Arrive Now |
+| Stop the ship where she is and take her back | LB | F | Click the Instant Travel tab |
+| Send her on again after that | RB, then A | F, then Enter | Click the Live Travel tab, then Set Course |
+
+Arrive Now puts the ship at her destination as soon as the map stands still.
+
+If you stop the ship inside a tunnel or a relay jump, she stops at the exit. Right after Set Course, she stops once the
+view is back at her. When you go back to Live Travel, the place she was flying to is picked again. If it is not in view,
+the box under the tabs shows its name and the flight time. The map forgets the place when you close it.
+
+After the arrival and its autosave you can pick the next place: the Live Travel tab stays on.
+
+In the cockpit, click the right stick or press **N** while looking through the windows to identify planets. The grid
+and names follow your view. Use the same control again to hide them. If you already bound **N** to a game action, it
+keeps that action.
+
+Before a jump the pilot aims past the tips of the relay. The rings come into view through
+the left window. The ship turns gently and flies beside the arms. The last turn and launch
+take five seconds. The map follows the ship to the tips. Close it to watch the same pass
+through the cockpit windows. You hear the original relay
+charge through either view. Its blast coincides with the start of the tunnel.
+
+On local flights the cockpit engine sound rises with speed and fades as you approach your
+stop. The **Flight sound volume** setting controls it along with the map and relay sounds.
+
+During a jump or flight between systems, two amber arcs show where the Normandy is on the map.
+The small point between the arcs shows where the ship is heading.
+
+### The flight time
+
+The flight time rounds to five seconds. The map counts down the remaining time during a flight.
+The flight time includes the approach and every crossing. It excludes time waiting for
+the player to reach the cockpit, pauses and incoming calls. **Trip pace** changes the speed in systems. A jump
+always includes eight seconds at full warp. Above 100% the ship picks up speed for a second at the start of each
+stretch and slows for a second before its end, so a 40-second flight takes about 22 seconds at 200%,
+12 at 400% and 5 at 1200%. Live flights play neither the relay movie nor the flyby movie.
+
+### At the destination
+
+The game can still call you at your destination. If the map was closed, that call can wait until you open it
+again, or until a later arrival when the flight ended at the Citadel, where the ship docks first. The ship stays parked
+where it finished. A landing still needs you to enter orbit and choose **Land**, except at the Citadel.
+
+**A flight to the Citadel docks by itself.** When the ship arrives and nothing else is going on, the map closes if it is
+open, the screen fades to black and the game's docking scene plays, as after **Land**. The game autosaves after that
+scene, as it always does. The landing waits while you talk, look through a menu or look at another view of the map. To
+call it off on the way, stop the ship. With the map open you also have about a second after she arrives to fly her away
+with the stick or the left mouse button. Zoom Out and Set Course do nothing in that second. With the map closed there is
+no such choice. To visit Widow without docking, pick the Widow system itself, not the Citadel. Until the first Citadel
+story is over and while the Normandy is locked down, the ship stays in orbit instead. The docking was tested in the game
+on 28 December 2026, before the map had tabs: on foot, from a chair, with the map open and from a loaded save. With the
+tabs, it was tested on 30 December 2026 with Arrive Now and the map open. Those two story limits have not been tested.
+
+The planets move slowly around their star. The ship icon stays beside your destination while the cockpit shows a
+twelve-minute lap. Opening the map after arrival holds the lap and the planets while you browse. You can leave or land
+at any point. At a relay or a star, the Normandy stays where it stopped.
+
+In Sol, look for the small orbit line around Earth. Luna follows it once every 90 minutes
+relative to the Sun. Pick Luna like any other world. The route leads to the place the ship will
+meet it. The flight between Earth and Luna usually takes 30 to 34 seconds. The map rounds
+the time it shows to the nearest five seconds.
+
+When the parked Normandy symbol would cover either world, a short line points back to its
+position. Move the cursor onto the world you want and check its name before choosing
+**Set Course** or **Land**. At a stop in open space the clock holds if Luna gets too close.
+Choose a new course to leave the stop.
+
+### Live flights and saves
+
+Saving in orbit keeps the part of the lap you reached. A save in flight resumes at the last
+travel update. Time away from the game does not advance the flight or the planets. An older
+saved flight or visit in Sol keeps the earlier motion until the next visit.
+
+If you remove Better Normandy Cockpit during a flight, the mod forgets the saved flight. The ship is then simply in the
+last system she reached.
 
 ## Mass relays
 
@@ -45,8 +195,7 @@ Out there (Esc, B on a controller, or the Zoom Out button) leaves the dock:
 3. The map comes back on the planet, finishes its zoom out, and stops in the dock's system view (Widow, Pax or
    Theseus), with the ship beside the planet. The Normandy is no longer docked.
 
-From there the map works as it does in space. The airlock is locked when you close the map, and a jump through the relay
-plays only the relay movie. To dock again, enter the planet's orbit and pick Land: the game loads, plays its docking
+From there the map works as it does in space. The airlock is locked when you close the map. To dock again, enter the planet's orbit and pick Land: the game loads, plays its docking
 scene and autosaves, as in the normal game.
 
 The controller's X still closes the map with the ship docked. With keyboard and mouse, the dock planet's view has no
@@ -71,22 +220,21 @@ any other planet, Zoom Out works as in the normal game.
 3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
    second, with the cursor on your cluster.
 4. Pick another cluster, and the relay movie plays. If the Normandy is still docked, which happens only when Zoom Out
-   did not leave the dock ([Leave a dock](#leave-a-dock)), the scene of it leaving plays first. Then the map goes
-   straight into system view of that cluster's relay system, as in Mass Effect 2: the view zooms in toward the relay,
-   with the ship already parked beside it, and stops there with nothing selected. The first time you reach the
-   Armstrong Nebula, the map stops at cluster level for Hackett's call first, as in the normal game.
+   did not leave the dock ([Zoom Out did not leave the dock](#zoom-out-did-not-leave-the-dock)), the scene of it leaving
+   plays first. The map comes back in system view, with the ship parked beside that cluster's relay. With **Mass relay
+   movie** off, the jump has no movie. With Better Normandy Cockpit, the Live Travel tab flies the ship there live
+   instead ([Live travel](#live-travel)). The first time you reach the Armstrong Nebula, the map stops at cluster level
+   for Hackett's call first, as in the normal game.
 
 At galaxy level, Esc, B on a controller or a pick of your own cluster takes you back down to your relay, with no movie.
 The map zooms toward your cluster for half a second, as in Mass Effect 2, then goes straight into the relay system's
-view, with the ship already beside the relay: about a second in all. The galaxy level can only be reached through a
-relay.
+view, with the ship already beside the relay.
 
 ### The system's edge
 
 In system view, a thin green circle runs round the system, half as far again from the star as the widest orbit the map
 shows (in Widow, the Citadel's), as in Mass Effect 2. Fly the ship past the circle, and the map zooms out to cluster
-level with the ship on the system you left. That is how you go up from a system, since Esc closes the map there and B
-does nothing ([Back](#back)).
+level with the ship on the system you left. Esc closes the map there ([Back](#back)).
 
 On the circle, a green arrow points toward each other system of the cluster that cluster level shows. Each arrow has
 a blue banner with that system's name, and the banner of the relay system's arrow reads Mass Relay under the name. A
@@ -108,15 +256,17 @@ nearly reaches the circle, the ship parks a little round the relay, on the star'
 | Where | Esc | B on a controller |
 |---|---|---|
 | Galaxy level, after the relay | back down to your relay | back down to your relay; its prompt reads Cancel |
-| Cluster level | closes the map | nothing; no B prompt shows |
-| System view | closes the map | nothing; no B prompt shows |
+| Cluster level | closes the map | no action |
+| System view | closes the map | no action |
 | Planet view | at a dock: leaves the dock (the scene of the Normandy leaving, then system view); elsewhere: up to system view, as in the normal game | the same; its prompt reads Zoom Out |
 
 Back down to your relay goes straight from galaxy view into its system view ([Leave a cluster](#leave-a-cluster)).
-B works as in Mass Effect 2: where Esc closes the map, B does nothing. Close the map with X there, and go up from a
-system by flying out past its green circle ([The system's edge](#the-systems-edge)). X closes the map at every level, as
-in the normal game, and its prompt reads Exit at galaxy level too, where the normal game shows no X. Cancel, Zoom Out
-and Exit are the game's own words, in your language. Esc and the mouse work as before.
+**X** closes the map at every level. Fly past the green circle to leave a system
+([The system's edge](#the-systems-edge)).
+
+In the Live Travel tab, Esc closes the map and B goes one view back while the ship stays put. At galaxy level B does
+nothing there, and the bar shows no B. During a live flight, Esc and X close the map and the ship keeps flying
+([Live travel](#live-travel)).
 
 ### Inside a cluster
 
@@ -138,6 +288,8 @@ anyway, the mod takes the ship nowhere while the lockdown lasts:
   mod answers No before it shows.
 - If the lockdown starts while the map is at galaxy level, a pick of a cluster only zooms in, as in the normal game.
 - Zoom Out at a dock leaves the ship docked ([Leave a dock](#leave-a-dock)). Esc, B and X work as usual.
+- With Better Normandy Cockpit, the Live Travel tab cannot be chosen, and a live flight under way stops where the ship
+  is, or at the exit of a tunnel or a relay jump.
 
 ### The banners
 
@@ -153,9 +305,11 @@ cluster of the Spectre Expansion Mod.
 
 ### The Mass relay movie setting
 
-The setting turns off the movie of a jump to another cluster. The jump still happens. The scene of the Normandy leaving
+The setting turns off the movie of a jump to another cluster. The jump still happens. It works the same with and
+without Better Normandy Cockpit. The scene of the Normandy leaving
 a dock still plays when you zoom out at the dock ([Leave a dock](#leave-a-dock)), with the setting off too (tested on
-2026-12-05). Moves inside a cluster have no flyby movie, whatever the setting.
+2026-12-05). Moves inside a cluster have no flyby movie, whatever the setting. A flight from the Live Travel tab plays
+no movie either, whatever the setting.
 
 ### The Mass relay size setting
 
@@ -174,9 +328,9 @@ controller's buttons were sent to the game as input events. Not run: the Citadel
 setting was tested at 50%, 100% and 200% in Pax, Sol and Knossos, with the cursor on the relay, jumps and the parking at
 each size.
 
-On 2026-12-18 the relays were played by hand with an Xbox controller. On the relay, the A prompt read Plot Mass Relay
-Jump, and A pulled out to galaxy level. At galaxy level, B read Cancel and went back to the relay. At cluster level and
-in system view, no B prompt showed. X read Exit and closed the map. The in-game tests of the same day ran the Enter key,
+On 2026-12-18 the relays were played by hand with an Xbox controller, on a build without live travel. On the relay, the
+A prompt read Plot Mass Relay Jump, and A pulled out to galaxy level. At galaxy level, B read Cancel and went back to
+the relay. At cluster level and in system view, no B prompt showed. X read Exit and closed the map. The in-game tests of the same day ran the Enter key,
 sent to the game window as key messages (they had pressed Enter on the relay since 2026-12-07). On the relay, Enter
 pulled out to galaxy level as A does, in the same time: 0.51 s against 0.50 s, from the first line the mod logs for the
 press to galaxy level. With the cursor on empty space it did nothing. At galaxy level it went back down to the relay on
@@ -232,8 +386,8 @@ map closed and opened again, and after a jump. On the relay, the A prompt read P
 in French). With the mod's handler forced to fail ([Back at cluster level goes up to the
 galaxy](#back-at-cluster-level-goes-up-to-the-galaxy)), B read Exit in system view and closed the map. The
 controller's buttons were sent to the game as input events, and its bar was switched on by script. The same day the
-rule was checked by hand with a real Xbox controller, and again on 2026-12-18. Not run: the close sounds and the
-mouse.
+rule was checked by hand with a real Xbox controller, and again on 2026-12-18, both times on builds without live
+travel. Not run: the close sounds and the mouse.
 
 The way down to the relay was tested in LE1 on 2026-11-25, in English, with frame captures and the mod's own trace.
 Back with B and with Esc, a pick of your own cluster with the mouse and with A, jumps with the movie off and on, a jump
@@ -376,7 +530,8 @@ that has missions, the mod draws the place's name in a blue box of its own, with
 
 A mission shows only where the game's map would let you go: on a planet you can land on, in a system the map shows.
 The boxes follow the game. A mission that a call on arrival gives you is there when the map comes back, and a finished
-one is gone within about two seconds. The boxes hide while the map zooms.
+one is gone within about two seconds. The boxes hide while the map zooms and during a live flight. In the Live Travel
+tab, the line about your pick comes first under the name, and the place's boxes move one row down.
 
 The mod knows where 76 of the journal's quests wait: the game's own, Bring Down the Sky's, the LE1 Community Patch's
 and Pinnacle Station's. A quest that waits on the Normandy or in many places at once, such as a collection, has no box,
@@ -466,7 +621,8 @@ half a second after the button was let go.
 
 ## Controls
 
-These controls work at cluster level and in system view.
+These controls work at cluster level and in system view. With Better Normandy Cockpit they are the controls of the
+Instant Travel tab. The Live Travel tab has its own ([Set a course](#set-a-course)).
 
 ### Mouse
 
@@ -546,8 +702,9 @@ Only the English and French words were seen in the game.
 
 ### Controller
 
-The controller keeps the normal game's controls, apart from the mass relays and B: A on the relay pulls out to galaxy
-level, and B works as in the [Back](#back) table. Where B does nothing, the bar at the bottom of the screen shows no B.
+Y is the game's own Scan. With Better Normandy Cockpit, RB goes to the Live Travel tab and LB back to Instant Travel. A
+on the relay pulls out to galaxy level. B works as in the [Back](#back) table. Where B does nothing, the bar at the
+bottom of the screen shows no B.
 At galaxy level after the relay, B reads Cancel and X reads Exit. On the relay, the A prompt reads Plot Mass Relay Jump,
 also when the map opens again with the cursor on the relay, unless the Normandy is locked down
 ([Locked down](#locked-down)).
@@ -566,14 +723,21 @@ mouse move alone does not.
 
 - While another window is open on top of the map, such as a message box. The left button then works as in the
   normal game, so you can click that window.
-- At galaxy level and in planet view. The mouse and the left button work there as in the normal game.
+- In planet view, and at galaxy level in Instant Travel. The mouse and the left button work there as in the normal game.
+  In the Live Travel tab the arrow shows at galaxy level too.
+- During a live flight the arrow stays, for the tabs and Arrive Now, and the button hides.
 - After you use the controller, as described above.
 
 ## Sound
 
 A whoosh plays each time the ship sets off. While the ship flies, an engine and a drive play. They get higher and louder
-as the ship goes faster, and they fade out when it stops. When you close the map, all of the sound fades out. The
-Flight sound volume setting sets how loud all three are.
+as the ship goes faster, and they fade out when it stops. These map sounds fade out when you close the map.
+
+During a live flight inside a system, you hear the same engine and drive in the cockpit. The sound fades as you slow
+down, leave the cockpit, or return to the map.
+
+During a relay jump of a live flight, the charge sound takes over. It continues when you close the map and fades away
+inside the tunnel. **Flight sound volume** adjusts the engine, drive and relay in both views.
 
 ## Settings
 
@@ -585,14 +749,15 @@ Community Patch, and the mod's row is on its first page.
 ### The settings page
 
 The page has Flight sound volume first, then Mass relay movie, Mission lines, Map autosaves, Mass relay size, four
-settings for cluster level, the same four for system view, and Restore defaults. The rows carry the level in their
-names, such as Cluster: flight speed and System: flight speed. Each setting shows its value on the right, such as 100%
-or On.
+settings for cluster level, the same four for system view, and Restore defaults. With Better Normandy Cockpit
+installed, a Trip pace row comes after Mass relay size. The rows carry the level in their names, such as Cluster: flight
+speed and System: flight speed. Each setting shows its value on the right, such as 100% or On.
 
 | Setting | What it changes |
 |---|---|
-| Flight sound volume | how loud the whoosh, the engine and the drive are, at both levels |
+| Flight sound volume | how loud the engines and relay charge are on the map and in the cockpit |
 | Mass relay movie | On or Off: whether the relay movie plays when you pick another cluster at galaxy level |
+| Trip pace (only with Better Normandy Cockpit) | the speed of the next live flights inside systems, from 75% to 275% in steps of 25, then 400%, 600%, 800%, 1000% and 1200% |
 | Mission lines | On or Off: whether the blue mission boxes show ([Mission lines](#mission-lines)) |
 | Map autosaves | On or Off: whether the mod autosaves when the map opens, on arrival in another system and when the map closes ([Autosaves](#autosaves)) |
 | Mass relay size | the size of the mass relay in system view |
@@ -616,14 +781,12 @@ Flight sound volume has its own list, from 0% to 140% in steps of 10%. 0% turns 
 
 Mass relay size has its own list too, from 50% to 200% in steps of 25%.
 
-Mass relay movie, Mission lines and Map autosaves have no list: pick the row to switch it between On and Off. Mass relay
-movie and Map autosaves are On by default, and Mission lines is Off. With Mass relay movie Off, the jump still happens,
-without the movie. The scene of the Normandy leaving a dock still plays when you zoom out at the dock. With Mission
-lines Off, no mission box shows, and the mod does not work out where missions wait. With Map autosaves Off, the mod
-makes no autosave, and the game still makes its own.
+**Mass relay movie**, **Mission lines** and **Map autosaves** have no list: pick the row to switch it between On and
+Off. Mass relay movie and Map autosaves are On by default, and Mission lines is Off. With Map autosaves Off, the mod
+makes no autosave, also when a live flight arrives with the map open. The game still makes its own.
 
-Restore defaults is the last row of the page: scroll down for it. It sets the ten percent settings back to 100%, turns
-the mass relay movie and the map autosaves back on, and turns the mission lines off.
+**Restore defaults** is the last row of the page: scroll down for it. It sets the speed, size, response, sound volume
+and trip pace to 100%, turns the mass relay movie and the map autosaves on, and turns the mission lines off.
 
 ### Languages of the pages
 
@@ -656,9 +819,11 @@ Your choices apply the next time you open the galaxy map.
 - The jump of v1.5 was run with two clusters of the Spectre Expansion Mod, and the mass relays with one. Galaxy Map
   Trackers (LE1) worked before v1.5. With the jump, v1.5 could show one of its mission names over the Normandy's
   system, such as "UNC: Hostile Takeover" over Pax. v1.5.1 hides that wrong label, tested in the game with Galaxy Map
-  Trackers 1.3. This version was run with Galaxy Map Trackers 1.3 on 2026-12-18, with jumps through the relays and the
-  mission lines on: each mission showed once, and none over the wrong place ([Mission lines](#mission-lines)). Other
-  galaxy map mods have not been tested.
+  Trackers 1.3. v2.0, which has no live travel, was run with Galaxy Map Trackers 1.3 on 2026-12-18, with jumps
+  through the relays and the mission lines on: each mission showed once, and none over the wrong place
+  ([Mission lines](#mission-lines)). A build with live travel, from before the map had tabs, was also tested with Galaxy
+  Map Trackers installed, including travel through two relays, route previews and the mission boxes. Other galaxy map
+  mods have not been tested.
 - At galaxy level, the mission boxes of a cluster near the right edge of the screen can run past it, as Hades Gamma's
   did in a test. Move the view to read them.
 - At a dock, keyboard and mouse cannot close the map in the planet's view without leaving the dock: Zoom Out is the
@@ -673,10 +838,10 @@ Close the game before you change anything in ME3Tweaks Mod Manager (M3).
 
 ### No ship on the map
 
-The ship shows only at cluster level and in system view. If the orange ring shows there instead, the game did not
-load the mod. The LE1 Community Patch loads it with the Normandy, through its Sideloader, and the mod needs version 2.0
-or later. In M3, select your LE1 game, click Manage Target and check that `DLC_MOD_GalaxyMapNormandy` and
-`DLC_MOD_LE1CP` are both installed. Then install the mod again.
+The ship shows only at cluster level and in system view. If the orange ring shows there instead (the Live Travel tab
+shows it on purpose), the game did not load the mod. The LE1 Community Patch loads it with the Normandy, through its
+Sideloader, and the mod needs version 2.0 or later. In M3, select your LE1 game, click Manage Target and check that
+`DLC_MOD_GalaxyMapNormandy` and `DLC_MOD_LE1CP` are both installed. Then install the mod again.
 
 ### No Galaxy Map Normandy row in Mod Settings
 
@@ -693,6 +858,16 @@ Move the mouse to bring the arrow back. After you use the controller, click or p
 The button shows only when the ship is on something you can enter, or on the mass relay. Both hide while another
 window, such as a message box, is open on the map.
 
+### No tabs on the map
+
+The Instant Travel and Live Travel tabs show only with Better Normandy Cockpit installed, in a version with live travel.
+In M3, check that it is installed in your LE1 game. They also do not show at a dock, in a planet's view, or in an
+opening where [the mod could not take over Back and Select](#back-at-cluster-level-goes-up-to-the-galaxy).
+
+With a logger ASI, the game log has a line that starts with `Live: link`. When it contains `LK_NoCockpit`, the mod did
+not find Better Normandy Cockpit, or found a version without live travel. When the tabs come up, the log has a line that
+starts with `Tabs: shown`.
+
 ### Picking a cluster only zoomed in
 
 The jump did not start, and the map works as in the normal game: pick a system there to travel, with the game's
@@ -706,7 +881,7 @@ would cause this. With a logger ASI, the game log has a line that contains `Sink
 in a running game. A click on the relay should still pull out to galaxy level, but that was not tested.
 
 Without that handler the mod cannot tell B from Esc. In system view with the green circle, both close the map, and B's
-prompt reads Exit. With a logger ASI, the game log then has a line that contains `Pad B: closes the map in system view`.
+prompt reads Exit. With a logger ASI, the game log then has a line that contains `Pad B: closes the map, as Esc does`.
 B was tested this way on 2026-11-25, by forcing the case in a running game.
 
 ### No green circle in system view

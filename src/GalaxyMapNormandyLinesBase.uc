@@ -6,7 +6,7 @@ Class GalaxyMapNormandyLinesBase extends Object;
 // their mission table is loaded at boot. The director finds that class by its path at its first tick and makes one with
 // new; with the lines off, or when the class is not found, it makes one of this class, which draws nothing. Either way
 // the relay notes here, every frame, where each of its stacks of banners ends (NoteStack), so that what is drawn under a
-// stack (the mission lines; later live travel's plan mark) can follow it (StackEnd). Neither side names the other's
+// stack (the mission lines, live travel's own line) can follow it (StackEnd). Neither side names the other's
 // classes: the NOR10 package carries a copy of this class, which the game resolves to this one, already in memory.
 // Nothing here is saved.
 
@@ -45,6 +45,9 @@ var transient int ViewedCluster;
 var transient int RelayHostWorld;
 var transient bool bWanted;
 var transient bool bMapSettled;
+// The place under whose name live travel draws its own line in this frame (GalaxyMapNormandyLiveBase.LineWorld, 0 none):
+// our lines there start one row lower.
+var transient int LineWorld;
 
 // Once, right after new.
 public function Init(Actor InDirector)

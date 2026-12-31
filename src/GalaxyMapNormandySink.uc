@@ -8,10 +8,15 @@ Class GalaxyMapNormandySink extends BioSFHandler;
 // command; the director acts on it in its next tick, so nothing runs inside the movie's callback.
 // The rest of BioSFHandler would act on the panel too, every frame or on each input event: the base HandleInputEvent
 // sends every mouse event to the movie again (a second click), so Update and HandleButtonRefresh are empty here, and
-// HandleInputEvent only notes the device. The game calls each handler's HandleInputEvent before it sends the key to the
+// HandleInputEvent notes the device and the press or release of Select. The game calls each handler before sending the key to the
 // movie, in the same call (read in the exe), so the director knows which input a Back that reaches the sink came from:
 // the controller's B (BUTTON_B), or Esc (BUTTON_START, then KEY_ESCAPE) or the mouse's left click. Stick and other events
-// leave it as it is: the sticks send theirs every frame they move.
+// leave it as it is: the sticks send theirs every frame they move. The arrows and the D-pad (CONTROL_UP, _DOWN, _LEFT,
+// _RIGHT and their _RELEASE) are noted for plan mode's ring (the director's NoteArrowKey). ON_ENTER and ON_EXIT are used
+// by nothing in LE1 and never reach the movie: the live code's own key rows send them (GalaxyMapNormandyKeys), and they
+// go straight to it. HandleInputEvent returns
+// nothing, so no handler can keep an input from the movie: the controller's X always reaches the movie's Close and its
+// InGameGuiExit sound, and plan mode leaves X to the game.
 
 var transient GalaxyMapNormandyDirector Director;
 
@@ -29,14 +34,57 @@ public event function HandleInputEvent(BioGuiEvents Event, optional float fValue
     {
         return;
     }
-    if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_B)
+    if (Event == BioGuiEvents.BIOGUI_EVENT_ON_ENTER || Event == BioGuiEvents.BIOGUI_EVENT_ON_EXIT)
+    {
+        if (Director.Live != None)
+        {
+            Director.Live.NoteKey(Event == BioGuiEvents.BIOGUI_EVENT_ON_ENTER ? 1 : 10);
+        }
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_B)
     {
         Director.NoteBackInput(TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_A || Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_A_RELEASE)
+    {
+        Director.NotePlanSelect(Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_A);
     }
     else if (Event == BioGuiEvents.BIOGUI_EVENT_BUTTON_START || Event == BioGuiEvents.BIOGUI_EVENT_KEY_ESCAPE
         || Event == BioGuiEvents.BIOGUI_EVENT_MOUSE_BUTTON_LEFT)
     {
         Director.NoteBackInput(FALSE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_UP)
+    {
+        Director.NoteArrowKey(1, TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_UP_RELEASE)
+    {
+        Director.NoteArrowKey(1, FALSE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_DOWN)
+    {
+        Director.NoteArrowKey(2, TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_DOWN_RELEASE)
+    {
+        Director.NoteArrowKey(2, FALSE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_LEFT)
+    {
+        Director.NoteArrowKey(4, TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_LEFT_RELEASE)
+    {
+        Director.NoteArrowKey(4, FALSE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_RIGHT)
+    {
+        Director.NoteArrowKey(8, TRUE);
+    }
+    else if (Event == BioGuiEvents.BIOGUI_EVENT_CONTROL_RIGHT_RELEASE)
+    {
+        Director.NoteArrowKey(8, FALSE);
     }
 }
 

@@ -1198,7 +1198,8 @@ public function PlaceStack(BioSFPanel Panel, int I, float X, float Y, int Frame,
     BaseX = X;
     BaseY = Y;
     X = float(int(X + SubOffsets[Frame - 1].X * XScale / 100.0));
-    Y = float(int(Y + SubOffsets[Frame - 1].Y * YScale / 100.0));
+    Y = float(int(Y + (SubOffsets[Frame - 1].Y + (LineWorld != 0 && Anchors[I].World == LineWorld ? LinePitch : 0.0))
+        * YScale / 100.0));
     if (XScale != Clips[C].XScale)
     {
         Panel.SetVariableFloat(Path $ "._xscale", XScale);

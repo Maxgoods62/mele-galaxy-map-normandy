@@ -1,11 +1,12 @@
 # The Galaxy Map Normandy page of LE1 Community Patch's Mod Settings Menu, in its own game start, "settings" (developer
 # save 99, this file alone), so a menu left open, or a crash in the settings code, harms no other file. Nobody opens the
 # galaxy map here. Use cases: SETTINGS-01 (the root row, and the page's rows in order: Flight sound volume, Mass relay
-# movie, Mission lines, Map autosaves, Mass relay size, the four cluster rows, the four system rows, Restore defaults),
-# ML-09 on the page (the Mission lines row reads Off with the setting at 0 or at a stray value; its button turns the
-# lines on and off), SAVE-09 on the page (the same for Map autosaves, which reads On instead), SETTINGS-07 for both
-# (Restore defaults writes 0 in every slot, so the lines are off and the autosaves on again), and part of SETTINGS-02
-# (each press, in a game from a developer save, logs that the profile was not saved).
+# movie, Mission lines, Map autosaves, Mass relay size, Trip pace (live travel, only with Better Normandy Cockpit
+# installed), the four cluster rows, the four system rows, Restore defaults), ML-09 on the page (the Mission lines row
+# reads Off with the setting at 0 or at a stray value; its button turns the lines on and off), SAVE-09 on the page (the
+# same for Map autosaves, which reads On instead), SETTINGS-07 for both (Restore defaults writes 0 in every slot, so the
+# lines are off and the autosaves on again), and part of SETTINGS-02 (each press, in a game from a developer save, logs
+# that the profile was not saved).
 #
 # How the menu is driven, with no pause wheel and no focus (recipe of 2026-10-31, and LE1CP 2.0's ModSettingsMenu.pcc,
 # #219 ModHandler_ModSettingsMenu and #14 ModMenuBase, read 2026-12-11): DynamicLoadObject loads the handler class, then
@@ -23,12 +24,14 @@
 # profile's IntStats in memory, then asks to save the profile; in a game from a developer save the mod's check
 # (CanSaveProfile) refuses and logs "Profile not saved". If that check ever broke, the save could crash the game (as on
 # 2026-11-09), which is one reason this file has its own game start; e2e.py puts the save folder back after the run
-# either way. The setup notes the mod's thirteen slots, 100 to 112, one by one through the mod's own GetPercent, and
-# sets slots 111 and 112 to 0, the default, through its SetPercent, which also makes the list reach slot 112 on a
-# profile where it is shorter. One by one, as live_get returns at most 64 items of a list and the profile's list is
-# longer (164 entries on this PC). The check settings-put-back puts each slot back through SetPercent and reads it back,
-# and the teardown does it again in case a check stopped early (SP_PUT_BACK). Restore defaults writes 0 in slots 100 to
-# 112 (ResetAll).
+# either way. The setup notes the mod's thirteen slots, 100 to 112, and live travel's Trip pace, slot 170, one by one
+# through the mod's own GetPercent, and sets slots 111 and 112 to 0, the default, through its SetPercent, which also
+# makes the list reach slot 112 on a profile where it is shorter. One by one, as live_get returns at most 64 items of a
+# list and the profile's list is longer (164 entries on this PC). The check settings-put-back puts each slot back
+# through SetPercent and reads it back, and the teardown does it again in case a check stopped early (SP_PUT_BACK).
+# Restore defaults writes 0 in slots 100 to 112, and in slot 170 only when it holds a value (ResetAll), so slot 170 is
+# read through GetPercent (0 past the end of the list) and written back only when it changed (SP_PACE_BACK): a write past
+# the end would lengthen the list.
 #
 # Numbered 27, not 26: live-travel's branch has its own 26-live-interplay.yaml.
 #
@@ -51,9 +54,12 @@ vars:
   sp_page_class: ModSettings_Submenus_GalaxyMapNormandy.GalaxyMapNormandyMenu.ModSettingsSubmenu_GalaxyMapNormandy
   sp_page_rx: 'ModSettingsSubmenu_GalaxyMapNormandy_\d+$'
   # The page's rows by their name's string id (srLeftText), in order (OnRefreshMenu): Flight sound volume, Mass relay
-  # movie, Mission lines, Map autosaves, Mass relay size, Cluster flight speed, turn rate, ship response, ship size, the
-  # same four for System, Restore defaults.
-  sp_rows: [74220023, 74220030, 74220070, 74220058, 74220036, 74220001, 74220003, 74220005, 74220007, 74220009, 74220011, 74220013, 74220015, 74220017]
+  # movie, Mission lines, Map autosaves, Mass relay size, Trip pace (live travel), Cluster flight speed, turn rate, ship
+  # response, ship size, the same four for System, Restore defaults. Trip pace is there only when Better Normandy Cockpit
+  # is installed (CockpitThere): Restore defaults is row 14 with it, row 13 without. page-rows takes the list that fits
+  # and keeps what it saw (sp_rows, sp_restore) for the checks after it.
+  sp_rows_cockpit: [74220023, 74220030, 74220070, 74220058, 74220036, 74220056, 74220001, 74220003, 74220005, 74220007, 74220009, 74220011, 74220013, 74220015, 74220017]
+  sp_rows_plain: [74220023, 74220030, 74220070, 74220058, 74220036, 74220001, 74220003, 74220005, 74220007, 74220009, 74220011, 74220013, 74220015, 74220017]
   # The line SaveProfile writes when CanSaveProfile refuses (src/GalaxyMapNormandySettings.uc).
   sp_not_saved: 'Profile not saved: the game in play has no career in the profile \(a developer save\); the setting holds until the game closes'
 
@@ -82,8 +88,8 @@ macros:
     - live_call: {object: '${settings}', function: GetPercent, args: ['${slot}'], expect: '${was}'}
       say: The test reads your ${what} setting back, and it is as it was.
 
-  # The mod's thirteen slots back as the setup noted them, one by one: live_get returns at most 64 items of a list, and
-  # the profile's list is longer, so the list is never read or written whole.
+  # The mod's thirteen slots and live travel's slot 170 back as the setup noted them, one by one: live_get returns at
+  # most 64 items of a list, and the profile's list is longer, so the list is never read or written whole.
   SP_PUT_BACK:
     - use: {macro: SP_SLOT_BACK, with: {slot: 100, was: '${sp_s100.return}', what: cluster flight speed}}
     - use: {macro: SP_SLOT_BACK, with: {slot: 101, was: '${sp_s101.return}', what: cluster turn rate}}
@@ -98,6 +104,21 @@ macros:
     - use: {macro: SP_SLOT_BACK, with: {slot: 110, was: '${sp_s110.return}', what: mass relay size}}
     - use: {macro: SP_SLOT_BACK, with: {slot: 111, was: '${sp_s111.return}', what: mission lines}}
     - use: {macro: SP_SLOT_BACK, with: {slot: 112, was: '${sp_s112.return}', what: Map autosaves}}
+    - use: SP_PACE_BACK
+
+  # Live travel's Trip pace, slot 170, back as the setup noted it. Restore defaults writes it only when it holds a value,
+  # and a profile's list may end before it (GetPercent then reads 0), so the test writes it only when it is not as it
+  # was: a SetPercent past the end would lengthen the list.
+  SP_PACE_BACK:
+    - wait_until:
+        any:
+          - {call: {object: '${settings}', function: GetPercent, args: [170]}, expect: '${sp_s170.return}'}
+          - {call: {object: '${settings}', function: SetPercent, args: [170, '${sp_s170.return}']}, expect: true}
+        timeout: 3
+        poll: 0.5
+      say: The test puts your trip pace setting back as it was before this file, in memory, if it changed.
+    - live_call: {object: '${settings}', function: GetPercent, args: [170], expect: '${sp_s170.return}'}
+      say: The test reads your trip pace setting back, and it is as it was.
 
   # After Restore defaults: one of the mod's slots holds 0, its default. Read straight from the list (the setup's
   # SetPercent made it reach slot 112). with: slot, what.
@@ -124,8 +145,8 @@ setup:
   - live_call: {object: '${world}', function: GetBioGamerProfile}
     save_as: sp_profile
     say: The test finds the game's settings profile, where the mod keeps its options.
-  # The mod's thirteen slots one by one, through its own GetPercent (0 for a slot past the end of a shorter list): the
-  # profile's list is longer than the 64 items live_get returns.
+  # The mod's thirteen slots, then live travel's slot 170, one by one, through its own GetPercent (0 for a slot past the
+  # end of a shorter list): the profile's list is longer than the 64 items live_get returns.
   - live_call: {object: '${settings}', function: GetPercent, args: [100]}
     save_as: sp_s100
     say: The test notes your cluster flight speed setting, to put it back at the end.
@@ -165,6 +186,9 @@ setup:
   - live_call: {object: '${settings}', function: GetPercent, args: [112]}
     save_as: sp_s112
     say: The test notes your Map autosaves setting.
+  - live_call: {object: '${settings}', function: GetPercent, args: [170]}
+    save_as: sp_s170
+    say: The test notes your trip pace setting.
   # SetPercent, not a live_set: it also makes the list reach slot 112 where it is shorter, so the direct reads of slots
   # 100 to 112 below never run past its end.
   - live_call: {object: '${settings}', function: SetPercent, args: [111, 0], expect: true}
@@ -176,7 +200,7 @@ checks:
   - id: page-rows
     row: SETTINGS-01, ML-09, SAVE-09
     title: Mod Settings has a Galaxy Map Normandy row, and its page lists Mission lines, Off by default, right under Mass relay movie, then Map autosaves, On by default
-    say: You open Mod Settings and pick Galaxy Map Normandy. The page lists Flight sound volume, Mass relay movie, Mission lines, Map autosaves, Mass relay size, the four cluster rows, the four system rows, and Restore defaults last. With both settings at their defaults, Mission lines reads Off and Map autosaves reads On.
+    say: You open Mod Settings and pick Galaxy Map Normandy. The page lists Flight sound volume, Mass relay movie, Mission lines, Map autosaves, Mass relay size, the four cluster rows, the four system rows, and Restore defaults last. If Better Normandy Cockpit is installed, a Trip pace row stands after Mass relay size. With both settings at their defaults, Mission lines reads Off and Map autosaves reads On.
     steps:
       # A call that comes too soon after a level load returns None (Accessed None 'oNewPanel', 2026-10-31): the poll
       # tries again. That None comes from CreatePanel making no panel, so a try that failed added no menu. Each try first
@@ -252,15 +276,30 @@ checks:
         say: The Galaxy Map Normandy page opens.
       - live_get: {object: '${sp_handler}', property: submenuStack, expect: {len: 2}}
         say: It opened from Mod Settings' first page, so Esc leads back there.
-      - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}, expect: '${sp_rows}', timeout: 5, poll: 0.25}
-        say: 'The page lists its rows in this order: Flight sound volume, Mass relay movie, Mission lines, Map autosaves, Mass relay size, the four cluster rows, the four system rows, and Restore defaults last.'
+      - wait_until:
+          any:
+            - all:
+                - {call: {object: '${settings}', function: CockpitThere}, expect: true}
+                - {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}, expect: '${sp_rows_cockpit}'}
+                - {get: {object: '${sp_page}', property: RestoreRow}, expect: 14}
+            - all:
+                - {call: {object: '${settings}', function: CockpitThere}, expect: false}
+                - {get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}, expect: '${sp_rows_plain}'}
+                - {get: {object: '${sp_page}', property: RestoreRow}, expect: 13}
+          timeout: 5
+          poll: 0.25
+        say: 'The page lists its rows in this order: Flight sound volume, Mass relay movie, Mission lines, Map autosaves, Mass relay size, Trip pace (only with Better Normandy Cockpit installed), the four cluster rows, the four system rows, and Restore defaults last.'
+      - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[*].srLeftText'}
+        save_as: sp_rows
+        say: The test notes the rows, to see later that they keep their order.
       - live_get: {object: '${sp_page}', property: RelayRow, expect: 1}
         say: The page's code knows the Mass relay movie row as the second row.
       - live_get: {object: '${sp_page}', property: MissionRow, expect: 2}
         say: It knows the Mission lines row as the third, so that row's button changes the mission lines.
       - live_get: {object: '${sp_page}', property: AutoSaveRow, expect: 3}
         say: It knows the Map autosaves row as the fourth, so that row's button changes the autosaves.
-      - live_get: {object: '${sp_page}', property: RestoreRow, expect: 13}
+      - live_get: {object: '${sp_page}', property: RestoreRow, expect: {in: [13, 14]}}
+        save_as: sp_restore
         say: It knows Restore defaults as the last row.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText', expect: 74220033}
         say: With the setting at 0, its default, the Mission lines row reads Off.
@@ -427,11 +466,11 @@ checks:
         say: The Mass relay movie row reads Off.
       - live_get: {object: '${sp_handler}', property: 'currentDisplayItems[3].srRightText', expect: 74220033}
         say: The Map autosaves row reads Off.
-      - live_call: {object: '${sp_handler}', function: ItemSelectedEx, args: [13]}
+      - live_call: {object: '${sp_handler}', function: ItemSelectedEx, args: ['${sp_restore}']}
         say: The test selects Restore defaults, the last row.
       - mark: restore
         say: The test notes where the game's logs are now, before the press.
-      - live_call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: [13]}
+      - live_call: {object: '${sp_handler}', function: ActionButtonPressedEx, args: ['${sp_restore}']}
         say: The test presses Restore defaults, as the player does.
       # Slots 108, 111 and 112 held 1 before the press, so 0 there is Restore defaults' doing; the other ten are read
       # too.
@@ -449,6 +488,8 @@ checks:
       - use: {macro: SP_SLOT_ZERO, with: {slot: 109, what: flight sound volume}}
       - use: {macro: SP_SLOT_ZERO, with: {slot: 110, what: mass relay size}}
       - use: {macro: SP_SLOT_ZERO, with: {slot: 112, what: Map autosaves}}
+      - live_call: {object: '${settings}', function: GetPercent, args: [170], expect: 0}
+        say: The trip pace setting holds 0, no choice, so a course flies at the default pace.
       - live_call: {object: '${settings}', function: IsMissionLinesOn, expect: false}
         say: The mod's settings code reads the mission lines as off.
       - wait_until: {get: {object: '${sp_handler}', property: 'currentDisplayItems[2].srRightText'}, expect: 74220033, timeout: 3, poll: 0.25}
@@ -461,7 +502,7 @@ checks:
         say: The rows kept their order.
       - mark: flush
         say: The test asks the game to write out its log now.
-      # inferred: see mission-lines-row. ResetAll asks for one save after its thirteen changes.
+      # inferred: see mission-lines-row. ResetAll asks for one save after all its changes.
       - assert_log: {since: 'mark:restore', errors: false, regex: '${sp_not_saved}', expect: 1}
         optional: true
         say: The mod did not write your profile.
@@ -490,7 +531,7 @@ checks:
 
   - id: settings-put-back
     title: The mod's settings in the profile are put back as they were before this file
-    say: The test puts each of the mod's thirteen settings back exactly as it was before this file, in memory, and reads it back. The game from a test save never wrote them to disk.
+    say: The test puts each of the mod's fourteen settings back exactly as it was before this file, in memory, and reads it back. The game from a test save never wrote them to disk.
     steps:
       - use: SP_PUT_BACK
 
@@ -502,7 +543,7 @@ checks:
     steps:
       - use: GMN_FILE_CLEAN
 
-# The mod's thirteen slots as the setup noted them, in case a check stopped before settings-put-back. The menu is left
-# as it is: this is the last file of its game start, and the run closes the game next.
+# The mod's fourteen slots as the setup noted them, in case a check stopped before settings-put-back. The menu is left as
+# it is: this is the last file of its game start, and the run closes the game next.
 teardown:
   - use: SP_PUT_BACK

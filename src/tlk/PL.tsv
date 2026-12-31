@@ -20,7 +20,7 @@
 74220018	Przywraca wszystkie ustawienia na tej stronie do wartości domyślnych.
 74220019	Zmiany widać po ponownym otwarciu mapy.
 74220021	Aktualne
-74220022	Prędkość lotu, szybkość obrotu, reakcja i rozmiar statku na mapie galaktyki, na poziomie gromady i w widoku systemu, głośność dźwięku lotu oraz film i rozmiar przekaźnika masy. Wspólne dla wszystkich zapisów.
+74220022	Dostosuj lot i wygląd Normandii na mapie, głośność, wyświetlanie misji oraz rozmiar i film przekaźników. Ustawienia dotyczą wszystkich zapisów.
 74220023	Głośność dźwięku lotu
 74220024	Dostosowuje głośność dźwięku statku na mapie galaktyki, na obu poziomach: świst przy starcie, silnik i napęd. Przy 0% dźwięk jest wyłączony.
 74220025	Przejdź do układu
@@ -37,6 +37,28 @@
 74220035	Skok przez przekaźnik
 74220036	Rozmiar przekaźnika masy
 74220037	Dostosowuje rozmiar przekaźnika masy w widoku systemu.
+# Live travel: the two tabs at the top centre of the galaxy map. 74220038 to 74220051 and 74220080 to 74220090 show
+# only with Better Normandy Cockpit installed.
+# 74220038 and 74220039 are the tabs' names: keep them to about 16 letters. 74220040 is the centre button on the screen
+# and the controller's A prompt in the Live Travel tab. 74220043 is the button and the Y prompt that end a flight at
+# once at its destination.
+# 74220045 is the line under the picked place: {0} is a time, built from 74220047 or 74220048. 74220046 is the box under
+# the tabs during a flight: {0} is the place's name, {1} the time left, built the same way.
+# In 74220047, {0} is the minutes and {1} two digits of seconds. In 74220048, {0} is the seconds of a time under a
+# minute. 74220051 shows when no route leads to the picked place.
+74220038	Lot błyskawiczny
+74220039	Czas rzeczywisty
+74220040	Ustal kurs
+74220043	Dotrzyj od razu
+74220045	Czas lotu {0}
+74220046	{0} {1}
+74220047	{0}:{1}
+74220048	{0} s
+74220051	Brak trasy
+# The Trip pace row of the settings page, which shows only with Better Normandy Cockpit: its name and its description.
+# Its value and steps are 74220028 and 74220029.
+74220056	Tempo podróży
+74220057	Zmienia prędkość w układach na kolejnych zaplanowanych trasach. Czas lotów nadświetlnych i skoków przez przekaźniki pozostaje bez zmian.
 # The Map autosaves row of the settings page. The word for autosave is the game's own (its strings 172927 and 172928).
 74220058	Mapa: autozapis
 74220059	Automatycznie zapisuje grę po otwarciu mapy galaktyki, po dotarciu statku do innego systemu i po zamknięciu mapy. Przy Wył. działają tylko autozapisy samej gry.
@@ -45,3 +67,15 @@
 74220070	Mission lines
 74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
 74220072	+{0} more
+# Live travel again. 74220080 (the controller's Y prompt too) goes into the picked cluster or system, 74220081
+# goes one view back. 74220085 and 74220090 are lines under the picked place. 74220086 shows while the story locks the
+# Normandy down.
+# 74220088 and 74220089 put a key after the name of a tab or a button, which is {0}. In 74220088, {1} is a single letter
+# that the code puts in (Live Travel [F]). 74220089 is for the centre button and holds the word for the Enter key.
+74220080	Zbliż
+74220081	Oddal
+74220085	Jesteś tutaj
+74220086	Lot zablokowany
+74220088	{0} [{1}]
+74220089	{0} [Enter]
+74220090	Jeszcze nie zeskanowano

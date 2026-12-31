@@ -4,17 +4,22 @@ Galaxy Map Normandy is a mod for Mass Effect 1 in the Legendary Edition (LE1). O
 takes the place of the orange cursor ring, as in Mass Effect 2 and 3. It shows at cluster and system level. The ship
 follows the cursor and turns toward where it flies. Its engines glow and trail blue light as in Mass Effect 2, and its
 sound is made from the Mass Effect 3 travel sound. The mouse works as in Mass Effect 2, with its Enter Orbit button.
-On a controller, B works as in Mass Effect 2. The mass relays work as in Mass Effect 2 and 3. Small blue boxes under
-the names on the map can list the missions waiting there, in the journal's own words, once you turn them on in the
-settings ([docs/using.md](docs/using.md#mission-lines)). The game autosaves when the map opens, when the ship reaches
-another system and when the map closes.
+The mass relays work as in Mass Effect 2 and 3. Small blue boxes under the names on the map can list the missions
+waiting there, in the journal's own words, once you turn them on in the settings
+([docs/using.md](docs/using.md#mission-lines)). The game autosaves when the map opens, when the ship reaches another
+system and when the map closes.
 
-Download the 7z file from the
+**Live Travel needs Better Normandy Cockpit**, in a version with live travel. With it installed, the map has two tabs:
+**Instant Travel**, the map as it always was, and **Live Travel**, where you pick a place and the ship flies there in
+real time while you walk around the Normandy or watch from the cockpit. Without it there are no tabs and no live
+flights. [How to use it](docs/using.md#live-travel).
+
+Download the released 7z file from the
 [Nexus Mods page](https://www.nexusmods.com/masseffectlegendaryedition/mods/3538). You can also build the mod from this
 repo with your own game files ([docs/building.md](docs/building.md)).
 
-All of the code here was written by LLMs, Claude Opus 5.5 and Claude Fable 5.2, through Claude Code, from my
-instructions. I decide what to build and I test the results in the game.
+I use AI coding tools to work on this mod, including Claude Code and Codex. I decide what to build and test
+the results in the game.
 
 ## Requirements
 
@@ -22,6 +27,7 @@ instructions. I decide what to build and I test the results in the game.
 - The LE1 Community Patch 2.0 or later. Its Sideloader loads the mod while you are on the Normandy, and its Mod Settings
   Menu holds the mod's settings. M3 does not install the mod without it.
 - [ME3Tweaks Mod Manager](https://github.com/ME3Tweaks/ME3TweaksModManager) (M3).
+- Only for Live Travel: Better Normandy Cockpit.
 
 ## Install
 
@@ -44,13 +50,11 @@ At cluster and system level:
 | Hold the left mouse button | the ship flies toward the arrow |
 | Click the left mouse button | selects what is highlighted |
 | Click the Enter Orbit button | does what the button says |
-| Controller | the normal game's controls, but B works as in Mass Effect 2 |
+| Controller | the left stick steers the Normandy, and B works as in Mass Effect 2 |
+| LB and RB, F, or a click on a tab | changes tab, with Better Normandy Cockpit installed |
 
-A click is a press shorter than 0.25 s. When the ship is on something to select, it waits that long before it flies.
-Any press counts on the Enter Orbit button, which shows at the bottom of the screen when the ship is on something you
-can enter. At galaxy level and in planet view there is no ship, and the 2D "you are here" marker shows at galaxy
-level. At cluster and system level the ship takes its place, and the name labels stay. All controls:
-[docs/using.md](docs/using.md#controls).
+A click is a press shorter than 0.25 s. Any press counts on the Enter Orbit button, which shows at the bottom of the
+screen when the ship is on something you can enter. Details: [docs/using.md](docs/using.md#controls).
 
 ## Mass relays
 
@@ -63,27 +67,24 @@ In system view, a thin green circle marks the system's edge, as in Mass Effect 2
 cluster level. Green arrows on it point to the cluster's other systems.
 
 Inside a cluster, a move to another system has no travel prompt and no flyby movie. Esc closes the map at cluster level
-and in system view. There the controller's B does nothing, as in Mass Effect 2: close the map with X. At a dock,
-zooming out of the planet's view leaves the dock, with the game's departure scene. Details:
-[docs/using.md](docs/using.md#mass-relays).
+and in system view. On a controller, close the map with X. At a dock, zooming out of the planet's view leaves the dock,
+with the game's departure scene. Details: [docs/using.md](docs/using.md#mass-relays).
 
 ## Settings
 
 Pause the game, open Mod Settings and pick Galaxy Map Normandy. You can set the ship's flight speed, turn rate, response
 and size, from 50% to 200%, and the volume of its flight sound, from 0% to 140%. Cluster level and system view have
-separate settings, except for the volume. The Mass relay movie row turns the movie off: the jump still happens, with no
-movie. The mission boxes are off by default: the Mission lines row, right under Mass relay movie, turns them on. The
-Map autosaves row turns the map's autosaves off. The Mass relay size row sizes the relay, from 50% to 200%. Your choices
-hold for every save and apply the next time the map opens. Details:
-[docs/using.md](docs/using.md#settings).
+separate settings, except for the volume. Turn **Mass relay movie** off to jump between clusters without it. **Mission
+lines** turns mission boxes on. **Map autosaves** turns the map's autosaves off. **Mass relay size** goes from 50% to
+200%. **Trip pace**, the speed of live flights, shows only with Better Normandy Cockpit. Choices hold for every save and
+apply the next time the map opens. Details: [docs/using.md](docs/using.md#settings).
 
 ## Compatibility
 
 - The mod adds the DLC folder `DLC_MOD_GalaxyMapNormandy`, with mount priority 7422.
 - It leaves alone the galaxy map files that the Community Patch changes, such as `BIOA_NOR10_03_GM_LAY`.
 - With Galaxy Map Trackers (LE1), v1.5 could show a wrong mission name over the Normandy's system after a jump. v1.5.1
-  hides that wrong label, tested in the game with Galaxy Map Trackers 1.3. On 2026-12-18 it was run with the mass relays
-  and the mission lines too: each mission showed once, and none over the wrong place.
+  hides it. What was tested with that mod: [docs/using.md](docs/using.md#known-issues).
 - The DLC folder name and the mount priority are not registered with ME3Tweaks yet.
 
 ## Known issues

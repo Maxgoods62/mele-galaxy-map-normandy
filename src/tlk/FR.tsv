@@ -20,7 +20,7 @@
 74220018	Rétablit tous les paramètres de cette page à leur valeur par défaut.
 74220019	Effet à la prochaine ouverture de la carte.
 74220021	Actuel
-74220022	Vitesse de vol et de rotation, réactivité et taille du vaisseau sur la carte de la galaxie, au niveau du secteur et du système, volume du son de vol, cinématique et taille du relais cosmodésique. Paramètres communs à toutes les sauvegardes.
+74220022	Réglez le pilotage et l'apparence du Normandy sur la carte, le volume, les missions affichées, la taille et la cinématique des relais. Ces réglages valent pour toutes les sauvegardes.
 74220023	Volume du son de vol
 74220024	Règle le volume du son du vaisseau sur la carte de la galaxie, aux deux niveaux : le souffle, le moteur et la propulsion. À 0 %, le son est coupé.
 74220025	Entrer dans le système
@@ -37,6 +37,28 @@
 74220035	Saut cosmodésique
 74220036	Taille du relais cosmodésique
 74220037	Règle la taille du relais cosmodésique au niveau du système.
+# Live travel: the two tabs at the top centre of the galaxy map. 74220038 to 74220051 and 74220080 to 74220090 show
+# only with Better Normandy Cockpit installed.
+# 74220038 and 74220039 are the tabs' names: keep them to about 16 letters. 74220040 is the centre button on the screen
+# and the controller's A prompt in the Live Travel tab. 74220043 is the button and the Y prompt that end a flight at
+# once at its destination.
+# 74220045 is the line under the picked place: {0} is a time, built from 74220047 or 74220048. 74220046 is the box under
+# the tabs during a flight: {0} is the place's name, {1} the time left, built the same way.
+# In 74220047, {0} is the minutes and {1} two digits of seconds. In 74220048, {0} is the seconds of a time under a
+# minute. 74220051 shows when no route leads to the picked place.
+74220038	Voyage instantané
+74220039	Temps réel
+74220040	Mettre le cap
+74220043	Arriver maintenant
+74220045	Durée du vol {0}
+74220046	{0} {1}
+74220047	{0}:{1}
+74220048	{0} s
+74220051	Aucun trajet
+# The Trip pace row of the settings page, which shows only with Better Normandy Cockpit: its name and its description.
+# Its value and steps are 74220028 and 74220029.
+74220056	Vitesse de croisière
+74220057	Règle la vitesse dans les systèmes pour les prochains trajets planifiés. La durée des vols supraluminiques et des sauts par relais reste la même.
 # The Map autosaves row of the settings page. The word for autosave is the game's own (its strings 172927 and 172928).
 74220058	Carte : sauvegarde auto
 74220059	Sauvegarde automatiquement à l'ouverture de la carte de la galaxie, à l'arrivée du vaisseau dans un autre système et à la fermeture de la carte. Sur Non, il ne reste que les sauvegardes automatiques du jeu.
@@ -45,3 +67,15 @@
 74220070	Mission lines
 74220071	Shows the missions and assignments waiting in each cluster and star system under its name on the galaxy map, and on the arrows to the next system. Off: no lines.
 74220072	+{0} more
+# Live travel again. 74220080 (the controller's Y prompt too) goes into the picked cluster or system, 74220081
+# goes one view back. 74220085 and 74220090 are lines under the picked place. 74220086 shows while the story locks the
+# Normandy down.
+# 74220088 and 74220089 put a key after the name of a tab or a button, which is {0}. In 74220088, {1} is a single letter
+# that the code puts in (Live Travel [F]). 74220089 is for the centre button and holds the word for the Enter key.
+74220080	Zoomer
+74220081	Dézoomer
+74220085	Vous êtes ici
+74220086	Voyage impossible
+74220088	{0} [{1}]
+74220089	{0} [Entrée]
+74220090	Pas encore scanné

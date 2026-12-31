@@ -49,6 +49,39 @@ vars:
   ct_pax_lines_shown: '\{(?=[^{}]*"bName": false)(?=[^{}]*"State": "MC_Shown")(?=[^{}]*"World": 80100[,}])[^{}]*\}'
 
 macros:
+  # Live Travel, the map's second tab, is there only with Better Normandy Cockpit. The tabs show once the opened map has
+  # stood still. Their keys are rows of the mod's own in the player's input, added one update later, and a press before
+  # that goes to the game (src/GalaxyMapNormandyKeys.uc).
+  TAB_KEYS_READY:
+    - live_call: {object: '${settings}', function: CockpitThere, expect: true}
+      say: Better Normandy Cockpit is installed. Without it the map has no Live Travel tab, and this test cannot go on.
+    - wait_until: {call: {object: '${dir}', function: LiveDebugStatus}, expect: {regex: 'keys in:[^;]* F\b'}, timeout: 10, poll: 0.1}
+      say: The two tabs are at the top of the map, and their keys work.
+  # LB and RB each send one event that only the mod listens to (the same file). These send that event the same way.
+  PAD_LB:
+    - live_call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_ON_ENTER]}
+      say: The test presses the controller's LB button.
+  PAD_RB:
+    - live_call: {object: '${gui}', function: HandleInputEvent, args: [BIOGUI_EVENT_ON_EXIT]}
+      say: The test presses the controller's RB button.
+  LIVE_TAB_OPEN:
+    - wait_until:
+        all:
+          - {get: {object: '${dir}>Live>Tabs', property: Tab}, expect: TB_Live}
+          - {get: {object: '${dir}', property: Gate}, expect: G_Plan}
+          - {call: {object: '${dir}>Live', function: PlanState}, expect: {in: [1, 2]}}
+        timeout: 8
+        poll: 0.1
+      say: The Live Travel tab is lit and the map is ready for a destination.
+  INSTANT_TAB_OPEN:
+    - wait_until:
+        all:
+          - {get: {object: '${dir}>Live>Tabs', property: Tab}, expect: TB_Instant}
+          - {call: {object: '${dir}>Live', function: PlanState}, expect: 0}
+        timeout: 12
+        poll: 0.1
+      say: The Instant Travel tab is lit again.
+
   # Opens the map over Pax, puts the cursor on the relay and presses it with the controller's A: the map ends at the
   # galaxy view with the controller's B reading Cancel (as 21-relay's DIVE-01).
   CT_TO_GALAXY:
@@ -808,6 +841,21 @@ checks:
         say: The ring at the edge of Strenuus is up, with its arrow.
       - live_get: {object: '${dir}', property: EdgeWorlds, expect: {contains: 80100}}
         say: The arrow points to Pax.
+      # On opening, the ship can still be far enough inside the circle that
+      # the Pax label sits below the screen. Approach the arrow from inside.
+      - live_get: {object: '${dir}', property: EdgeRelayArrow, expect: {min: 0}}
+        save_as: pax_index
+        say: Find the arrow for the relay system.
+      - live_get: {object: '${dir}', property: 'EdgeWorlds[${pax_index}]', expect: 80100}
+        say: Check that the relay system is Pax.
+      - live_get: {object: '${dir}', property: 'EdgeArrows[${pax_index}]', expect: {null: false}}
+        save_as: pax_arrow
+        say: Find the arrow on the circle.
+      - teleport: {object: '${ring}', near: '${pax_arrow}', offset: [0, -3, 0]}
+        say: Move toward the arrow until its mission line is in view.
+      - use: SHIP_ON_RING
+      - live_get: {object: '${cam}', property: m_nCurrentState, expect: 3}
+        say: The ship is still inside Strenuus.
       - wait_until: {get: {object: '${lines}', property: Data}, expect: MD_Fresh, timeout: 5, poll: 0.1}
         say: The mod has worked out which missions wait where.
       - live_get: {object: '${lines}', property: 'Lit[*].World', expect: {regex: '\b801\d\d\b'}}
@@ -837,6 +885,80 @@ checks:
     cleanup:
       - use: CLOSE_MAP
       - use: LINES_BACK
+
+  - id: plan-beside-unscanned-ship
+    row: LIVE-UI-03
+    title: Live Travel leaves the unscanned MSV Majesty alone
+    say: Move the cursor onto the ship nobody has scanned yet in Strenuus. On Live Travel the map says Not scanned yet, offers no Set Course, and Y scans nothing. Back on Instant Travel, Y scans the ship as in the original game.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 3}}
+      - use: AUTOSAVE_OPEN_DONE
+      - use: TAB_KEYS_READY
+      - live_call: {object: '${dir}>Live>PlanView', function: LoadProbe, args: [80200], expect: true}
+        say: Read the Strenuus system from this game's map.
+      - live_call: {object: '${dir}>Live>PlanView>Probe', function: BodyOfWorld, args: [80205], expect: {min: 0}}
+        save_as: unknown_index
+        say: Find the MSV Majesty.
+      - live_call: {object: '${dir}>Live>PlanView>Probe', function: BodyPos, args: ['${unknown_index.return}']}
+        save_as: unknown_point
+        say: Read the ship's place in this system.
+      - use: {macro: RING_AT, with: {dx: '${unknown_point.return.X}', dy: '${unknown_point.return.Y}'}}
+      - use: SHIP_ON_RING
+      - wait_until: {get: {object: '${cam}>m_pSelectedObject', property: bHidden}, expect: true, timeout: 5}
+        say: The game selects the ship, which still needs a scan.
+      - live_get: {object: '${cam}', property: m_pSelectedObject}
+        save_as: discovery
+        say: Remember the unscanned object.
+      - use: {macro: PAD, with: {button: B}}
+      - wait_until: {get: {object: '${dir}', property: Gate}, expect: G_SystemClose, stable: 0.3, timeout: 4}
+        say: B does nothing on Instant Travel.
+      - use: PAD_RB
+      - use: LIVE_TAB_OPEN
+      - live_get: {object: '${discovery}', property: bHidden, expect: true}
+        say: Choosing Live Travel has not scanned the ship.
+      - live_get: {object: '${dir}>Live>PlanView', property: ScanFirstWord}
+        save_as: scan_hint
+        say: Read Not scanned yet in the game's language.
+      - wait_until:
+          all:
+            - {get: {object: '${dir}>Live>PlanView', property: 'Clips[0].State'}, expect: VC_Shown}
+            - {get: {object: '${dir}>Live>PlanView', property: 'Clips[0].Text'}, expect: '${scan_hint}'}
+          timeout: 4
+        say: The map says that this place has not been scanned yet.
+      - live_call: {object: '${dir}>Live', function: EnterLabel, expect: ''}
+        say: There is no Set Course for an unscanned place.
+      - use: {macro: PAD, with: {button: Y}}
+      - wait_until:
+          all:
+            - {get: {object: '${discovery}', property: bHidden}, expect: true}
+            - {get: {object: '${dir}', property: Gate}, expect: G_Plan}
+          stable: 1
+          timeout: 4
+        say: Y scans nothing on Live Travel, and the tab stays open.
+      - use: PAD_LB
+      - use: INSTANT_TAB_OPEN
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 5}
+        say: LB brings back Instant Travel and its controls.
+      - use: {macro: PRESS, with: {key: f}}
+      - use: LIVE_TAB_OPEN
+      - live_get: {object: '${discovery}', property: bHidden, expect: true}
+        say: The F key opens Live Travel here too, and does not scan the ship.
+      - use: {macro: PRESS, with: {key: f}}
+      - use: INSTANT_TAB_OPEN
+      - wait_until: {get: {object: '${dir}', property: PadB}, expect: PB_Hidden, timeout: 5}
+        say: F went back to Instant Travel.
+      - live_get: {object: '${cam}', property: m_pSelectedObject, expect: '${discovery}'}
+        say: The cursor is back at the unscanned ship.
+      - use: {macro: PAD, with: {button: Y}}
+      - wait_until: {get: {object: '${discovery}', property: bHidden}, expect: false, timeout: 6}
+        say: On Instant Travel Y scans the ship, as in the original game.
+      - assert_plot: {int: {13: 80200, 769: 0}}
+        say: The Normandy has stayed in Strenuus with no trip running.
+      - use: CLOSE_MAP
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
 
   # Reads only.
   - id: no-script-errors
