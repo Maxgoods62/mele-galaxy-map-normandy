@@ -19,7 +19,7 @@ levels, and the way you travel from one cluster to another:
 - The map opens where you left the ship, as in Mass Effect 2, and your saves keep that spot
   ([Where the map opens](#where-the-map-opens)).
 - At a dock, Zoom Out in the planet's view leaves the dock, with the game's scene of the Normandy leaving
-  ([Leave a dock](#leave-a-dock)).
+  ([Leave a dock](#leave-a-dock)). With keyboard and mouse, an Exit button there closes the map instead.
 - Small blue boxes under the names on the map list the missions that wait there, in the journal's own words. They are
   off until you turn them on in the settings ([Mission lines](#mission-lines)).
 - The game autosaves when the map opens, when the ship reaches another system, and when the map closes, as in Mass
@@ -49,8 +49,8 @@ From there the map works as it does in space. The airlock is locked when you clo
 plays only the relay movie. To dock again, enter the planet's orbit and pick Land: the game loads, plays its docking
 scene and autosaves, as in the normal game.
 
-The controller's X still closes the map with the ship docked. With keyboard and mouse, the dock planet's view has no
-button or key that closes the map, as in the normal game, so leaving that view with Zoom Out also leaves the dock. You
+To close the map and stay docked, click the Exit button left of Zoom Out, or press X on a controller. The button shows
+with keyboard and mouse only; the normal game has no such button. Esc is Zoom Out there, so it leaves the dock. You
 cannot look around the galaxy from a dock without leaving it.
 
 While the game has the Normandy locked down, Zoom Out at a dock works as in the normal game, and the ship stays docked
@@ -110,7 +110,7 @@ nearly reaches the circle, the ship parks a little round the relay, on the star'
 | Galaxy level, after the relay | back down to your relay | back down to your relay; its prompt reads Cancel |
 | Cluster level | closes the map | nothing; no B prompt shows |
 | System view | closes the map | nothing; no B prompt shows |
-| Planet view | at a dock: leaves the dock (the scene of the Normandy leaving, then system view); elsewhere: up to system view, as in the normal game | the same; its prompt reads Zoom Out |
+| Planet view | at a dock: leaves the dock (the scene of the Normandy leaving, then system view), and the Exit button closes the map instead; elsewhere: up to system view, as in the normal game | the same; its prompt reads Zoom Out |
 
 Back down to your relay goes straight from galaxy view into its system view ([Leave a cluster](#leave-a-cluster)).
 B works as in Mass Effect 2: where Esc closes the map, B does nothing. Close the map with X there, and go up from a
@@ -661,8 +661,8 @@ Your choices apply the next time you open the galaxy map.
   galaxy map mods have not been tested.
 - At galaxy level, the mission boxes of a cluster near the right edge of the screen can run past it, as Hades Gamma's
   did in a test. Move the view to read them.
-- At a dock, keyboard and mouse cannot close the map in the planet's view without leaving the dock: Zoom Out is the
-  only way out of that view. The controller's X closes the map with the ship still docked.
+- At a dock, no key closes the map in the planet's view without leaving the dock: Esc is Zoom Out. Click the Exit
+  button, or press X on a controller.
 - If you remove the mod, an autosave it made with the map open still holds the map's music and leaves some of the
   ship's rooms unloaded. After you load it, the galaxy map's music plays on the ship. Open the map at the console and
   close it once to put both right. Seen in a test with a build that did not yet repair this.

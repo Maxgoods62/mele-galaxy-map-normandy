@@ -27,7 +27,7 @@ The director is an actor, an object in a level that runs every frame. It leaves 
 place, because a subclass of that handler broke zooming out of the planet view.
 
 What stays loaded from boot is the startup package and the talk table. Their DataSize (column 6 of the toolkit's
-`lectool pkglist`, what the game holds in memory) was measured on 2026-12-31: the startup package 280,979 bytes and
+`lectool pkglist`, what the game holds in memory) was measured on 2027-01-01: the startup package 282,686 bytes and
 the English talk table 4,972, against a limit of 300,000 for the startup package that `build.sh` checks. The relay
 work had brought the startup package to 252,629 bytes; the rest of this release adds:
 
@@ -40,6 +40,7 @@ work had brought the startup package to 252,629 bytes; the rest of this release 
 | The tests' presses (`AskTestPress`, [tests/game](../tests/game/README.md)) | 1,740 |
 | Later changes, up to 2026-12-18, such as an autosave's wait for the mouse button | 1,403 |
 | The Map autosaves setting ([Settings](#settings)) | 512 |
+| The Exit button at a dock ([The Exit button](#the-exit-button)) | 1,707 |
 | Other | 4 |
 
 The mission lines' own class and table, 89,306 bytes, are in `GalaxyMapNormandy_NOR10` and load only with the
@@ -436,7 +437,8 @@ puts the game's strings back on a panel that is still live (`DropGate`).
 | `G_SystemClose` | system view, settled, the edge up ([The system's edge](#the-systems-edge)), when `G_RelayHover` does not hold; also during the landing's zoom where the edge can come up ([The landing](#the-landing)), and during the zoom into a system picked at cluster view (`EG_Landing`) | to the sink (13) once the sink is proven, else the map's own Close | the game's |
 | `G_GalaxyReturn` | galaxy level, reached through the relay | to the sink (11): back to the relay | to the sink (11) while the Normandy's cluster is selected |
 
-`leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. In
+`leftClickAction` gets the same string as Select, or Scan on a planet still to scan, as the movie would have it. The
+gate never writes it in planet view, where [the Exit button](#the-exit-button) of a dock does. In
 `G_RelayHover`, unless the Normandy is locked down, the director also turns on the controller's A prompt with string
 74220035 (`UpdatePadPrompt`, through `setButtonActive` and `setButtonText`). It was seen on 2026-11-25, in English and
 French, with the controller's bar switched on by script. `SetGate` also sets the controller's B prompt ([The
@@ -1219,6 +1221,39 @@ fire, so the bar would offer a Land that does nothing. From the return tick unti
 the director hides A's clip (`_visible`, which no code of the game's writes, as for B), then shows the game's A again.
 `SetPadAPanel` is the only writer, and each change logs a line that starts with `Pad A:`. A pause, a close or a new
 panel shows A again.
+
+#### The Exit button
+
+With keyboard and mouse, Zoom Out was the only button in a dock planet's view, and it leaves the dock. The director adds
+Exit beside it, which closes the map with the ship still docked, as the controller's X does.
+
+It is the movie's own Land or Survey button (`_root.planetPanelMC.surveyAnim`, left of Zoom Out), which the game does not
+offer in the view of the planet the ship is docked at. The director takes the movie's own steps for a Land
+(`ShowExitButton`): the game's Exit (string 136915) on the button, the map's Close (7, 7, 1, what the movie sends for X)
+in `_root.leftClickAction`, `_root.surveyButtonVisible` on, and the clip's `fadeIn`. The movie does the rest: the
+button's look, its hover and sounds, and the press (`landOnPress`, which sends `leftClickAction`). No new clip, no new
+string, no test of the mouse's place.
+
+`UpdateExitButton` runs on every active tick, before the undock. The button is up while the camera is at level 4 with
+int 13, int 45, int 105 and the camera all naming the dock (`DockViewWhy`), the movie shows its planet panel (`guiLevel`
+is `planet`), and the game is not in gamepad mode. In gamepad mode the movie can leave `surveyButtonVisible` on from the
+system view, and a switch to the mouse would then show its default word, Survey; Exit goes over it. Back empties
+`guiLevel` when the panel starts to slide out, so the next tick gives `leftClickAction` back to the gate, before the
+zoom starts and the undock fires. A refused close hides the button, as the movie does after any Land, and the next tick
+shows it again. `SetExitPanel` is the only writer of `ExitPanel`, the panel the button is up on. Each change logs a line
+that starts with `Exit button:`. A pause or a close takes the button down (`DropGate`).
+
+It does not need `bUndockOnZoomOut`: with the undock off or refused, the button still closes the docked map.
+
+Tested in LE1 on 2027-01-01 at Noveria's dock. With a real mouse, a click on Exit closed the map on the first press in
+five openings out of five, and the ship stayed docked (ints 13, 45 and 105 unchanged, conditional 1042 true). A click
+through `landOnPress` closed it in 0.04 s. Gamepad mode, switched on in memory, took the button down and gave the click
+back, and mouse mode showed it again. Enter, E and X on the keyboard did nothing. Esc with the button up left the dock
+as before. Undocked, Noveria's own view showed the game's Land and no Exit. With the undock off, a zoom out and back to
+the dock planet showed no Land of the game's, so Exit has its place there too. At the Citadel in a French game the button
+read Sortir, the game's word, and a real click closed the map with the ship docked. The last build passed a real click
+at Noveria after a zoom out and back in gamepad mode, with the undock off. With `surveyButtonVisible` left on by hand in
+gamepad mode and Survey on the button, mouse mode showed Exit. Not run: Feros, and a real controller.
 
 #### What was tested
 

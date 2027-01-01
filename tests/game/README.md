@@ -38,7 +38,7 @@ python3 -I <toolkit>/tools/mele-mcp/scripts/e2e.py tests/game --build
 - `--dry-run` checks the files and prints the plan, without the game.
 - `--restore-run <run folder>` finishes putting the game back after a run that was cut short.
 
-The whole folder holds 122 checks in nine game starts. Its last full run, on 2026-12-18, took 46 minutes, install and
+The whole folder holds 123 checks in nine game starts. Its last full run, on 2026-12-18, took 46 minutes, install and
 restore included, with a build it made itself (`--build`): 118 of the 120 checks it had then passed. One failure was a
 mistake in the test: `32-locked-clusters.yaml` counted its own close with X as a travel, which is now fixed. The other,
 the on-foot check of `28-focus-departure.yaml`, needs the game window to lose the focus, and in that start it kept it.
@@ -70,7 +70,7 @@ finish).
 
 ## The game starts
 
-`e2e.yaml` lists them, nine today, with 48, 11, 11, 16, 7, 10, 4, 8 and 7 checks in the order below. Within one start
+`e2e.yaml` lists them, nine today, with 49, 11, 11, 16, 7, 10, 4, 8 and 7 checks in the order below. Within one start
 the files run in order, in the same game, and each goes on from where the one before it left the game.
 
 - **noveria** (slot 99): `00-smoke.yaml`, `10-noveria-dock.yaml`, `20-pax-system.yaml`, `22-pax-flight.yaml`,
@@ -125,8 +125,9 @@ the window rather than minimizing it; that the game sees the same focus loss the
 - **`00-smoke.yaml`**, a quick first round. The mod is loaded once and running, and keeps none of its ship models or
   sounds in memory while the map is closed (VER-02). The map opens on Noveria up close and the mod's listener for the
   Back button passes its own test (OPEN-01, short). The controller's X closes the map at the dock at once, and the
-  Normandy stays docked (CLOSE-02). Over the whole file, the mod logged no failure and caused no script error
-  (ROBUST-01). If this file fails, look here before the others.
+  Normandy stays docked (CLOSE-02). So does the Exit button of keyboard and mouse, clicked by the movie's own function
+  (CLOSE-06). Over the whole file, the mod logged no failure and caused no script error (ROBUST-01). If this file fails,
+  look here before the others.
 - **`10-noveria-dock.yaml`**, docked at Noveria. Opening the map shows Noveria up close, ready to leave the dock with a
   zoom out (OPEN-01). Then Esc there plays the Normandy's departure: the map comes back over the Pax system 15 to 21
   seconds later, the ship is out of the dock, the three game links the mod borrowed are the game's own again, no relay

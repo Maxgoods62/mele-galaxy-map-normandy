@@ -119,7 +119,7 @@ The controller's B and X labels and the system names on the arrows' banners are 
 string of this mod. At galaxy level after the relay, B reads 168246 (Cancel, the game's word on the B button of its
 squad selection box) and X reads 136915 (Exit). Where B does nothing (cluster level, and system view with the green
 circle), the bar shows no B. If the mod's handler fails its self-test, B reads 136915 (Exit) in system view. Elsewhere B
-is the game's own, 136914 (Zoom Out).
+is the game's own, 136914 (Zoom Out). The Exit button that keyboard and mouse get at a dock reads 136915 too.
 
 The mission lines are the game's own words too: each box is the journal's title for a mission's current step, and a
 name banner the mod draws is the game's name for that cluster or system, both read from the game's talk tables in the

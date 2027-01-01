@@ -119,6 +119,8 @@ checks:
           expect: {min: 10, max: 30}
           warn: {min: 15, max: 21}
         say: The map is back 15 to 21 seconds after the key (seen 16.5 to 17.5). Outside 10 to 30 seconds is a failure.
+      - live_get: {object: '${dir}', property: ExitPanel, expect: {null: true}}
+        say: The Exit button of the dock is gone.
       - assert_plot: {int: {13: 80100, 45: 80100}}
         say: The game now places the Normandy in the Pax system, out of the dock.
       - assert_plot: {int: {105: {in: [80100, 80101]}}}

@@ -64,7 +64,7 @@ cluster level. Green arrows on it point to the cluster's other systems.
 
 Inside a cluster, a move to another system has no travel prompt and no flyby movie. Esc closes the map at cluster level
 and in system view. There the controller's B does nothing, as in Mass Effect 2: close the map with X. At a dock,
-zooming out of the planet's view leaves the dock, with the game's departure scene. Details:
+Zoom Out in the planet's view plays the departure and leaves the dock; Exit closes the map. Details:
 [docs/using.md](docs/using.md#mass-relays).
 
 ## Settings

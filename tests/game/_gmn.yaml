@@ -209,6 +209,22 @@ macros:
         poll: 0.1
       say: The galaxy map is closed and nothing of it is still running.
 
+  # The dock planet's Exit button is up (keyboard and mouse only): the mod holds it on this panel, the movie shows it, its
+  # word is the one on the controller's X prompt (the game's Exit, in any language; the button's own default is Survey),
+  # and its click is the map's Close (7, 7, 1), as the controller's X sends it.
+  EXIT_BUTTON_UP:
+    - wait_until: {get: {object: '${dir}', property: ExitPanel}, expect: {null: false}, timeout: 5, poll: 0.05}
+      say: The mod puts the Exit button up.
+    - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableBool, args: [_root.planetPanelMC.surveyAnim._visible], expect: true}
+      say: The button is on the screen.
+    - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableString, args: [_root.xControllerMC.ControlX.Text.TextInput.text], expect: {ne: ''}}
+      save_as: exit_word
+      say: The test reads the game's own word for Exit, from the controller's X prompt.
+    - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableString, args: [_root.planetPanelMC.surveyAnim.button.buttontext.text.text], expect: '${exit_word.return}'}
+      say: The button reads the same word, in the game's language.
+    - live_call: {object: '${dir}>Handler>oPanel', function: GetVariableString, args: [_root.leftClickAction], expect: "\x07\x07\x01"}
+      say: A click on it asks the game to close the map, as the controller's X does.
+
   # A controller button, sent to the game's menus the way the pad's own binding does (no focus needed). Use with:
   # {button: B} (A, B or Y). Never X on the map: X closes it, so it goes through PAD_X (see CLOSE_MAP for why).
   PAD:

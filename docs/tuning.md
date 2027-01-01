@@ -567,7 +567,7 @@ leaves the system past the circle, and a system picked at cluster level starts w
 | `EntrySystemReach` | `2.0` | factor | How far out that zoom starts, on the line through the ship, in multiples of the camera's end distance to the ship. 2 is the length of the game's own zoom; 0 takes 2 |
 | `EntryStarClear` | `0.15` | screen widths | The least the star stays off the screen's centre, in any direction, in every frame of that zoom. Where it would come nearer, the zoom starts nearer the ship. The bar is lowered to 0.8 of the star's distance at the zoom's end when that is less. 0 turns that off |
 | `EntryReachMin` | `0.25` | factor | The nearest to the ship that `EntryStarClear` may start the zoom, in the unit of `EntrySystemReach` |
-| `BackCloseLabel` | `"$136915"` | string id | The game's Exit: the controller's X label at galaxy level after the relay, and its B label in system view when the sink failed its self-test and B closes the map |
+| `BackCloseLabel` | `"$136915"` | string id | The game's Exit: the controller's X label at galaxy level after the relay, its B label in system view when the sink failed its self-test and B closes the map, and the word on the Exit button at a dock |
 | `BackVanillaLabel` | `"$136914"` | string id | The game's Zoom Out: the B label the director puts back when B is the game's again |
 | `PadCancelLabel` | `"$168246"` | string id | The game's Cancel: the B label at galaxy level after the relay, where B goes back to the relay |
 | `PadXRepairsMax` | `5` | count | At galaxy level after the relay, how many times the director shows Exit on X again after the game blanks it |
@@ -690,6 +690,7 @@ scene, and the Normandy is no longer docked. [how-it-works.md](how-it-works.md#l
 | `UndockSentTimeout` | `2.0` | seconds | Longest wait, in seconds of active map, for the map's pause once the departure is sent, and for its Resume when the map is active during the departure. Past it the undock ends, and the plot goes back if the departure has not started |
 | `UndockRetryInterval` | `0.1` | seconds | Time between two runs of the checks while they refuse, in a docked planet view |
 | `UndockAwayLogTime` | `60.0` | seconds | One log line when the departure has not ended this long after it was sent. Nothing is undone |
+| `ExitClip` | `"_root.planetPanelMC.surveyAnim"` | movie clip | The movie's own Land or Survey button, which the dock planet's view shows as Exit with keyboard and mouse ([how-it-works.md](how-it-works.md#the-exit-button)) |
 | `UndockScenePath` | the `UndockingScene` sequence | object path | Where the director finds the departure's Kismet in the map's `GalaxyMap` sequence |
 
 The director reads these values each time it uses them. A change to `bUndockOnZoomOut` while the map shows a docked

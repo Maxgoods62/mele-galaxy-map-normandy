@@ -134,6 +134,11 @@ The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only wa
   The scene played to its end, and the map came back on time with the ship undocked. The game ran in a window, which a
   helper of the test minimized and restored; no key was pressed. Not run: a real Alt+Tab key press, and a full-screen
   game.
+- There, with keyboard and mouse, an Exit button left of Zoom Out closes the map with the ship still docked, as the
+  controller's X does. Without it, Zoom Out was the only button, and it now leaves the dock. Esc is still Zoom Out. It
+  is the game's own button and word. Tested in LE1 on 2027-01-01 with real mouse clicks, at Noveria in English and at
+  the Citadel in French. Not run: Feros, and a real controller, which was switched on in memory to check that the
+  button hides.
 - Mission lines, as in Mass Effect 2 and 3: small blue boxes under the names on the map list the missions that wait
   there, in the journal's own words, so they show in every language. At galaxy level under each cluster, at cluster
   level under each system (under the relay system, after Mass Relay and its planet), and in system view on each arrow

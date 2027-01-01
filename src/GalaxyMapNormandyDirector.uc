@@ -26,7 +26,8 @@ Class GalaxyMapNormandyDirector extends Actor
 // The game's own autosave runs when the map opens, on arrival in another system and when the map closes, as in ME2
 // (EAutoSave, SetAutoSave), unless the player turned Map autosaves off in the settings (FireAutoSave).
 // Docked, the zoom out of the dock planet's view leaves the dock: the game's departure scene plays through the
-// map's own SystemTransition chain, and the map comes back in the dock's system view (EUndock, SetUndock).
+// map's own SystemTransition chain, and the map comes back in the dock's system view (EUndock, SetUndock). With keyboard
+// and mouse that view also gets an Exit button, which closes the map with the ship still docked (UpdateExitButton).
 // The player can scale speed, turn rate, response and size per level, set the flight sound volume, turn the relay
 // cinematic and the mod's autosaves off and turn the mission lines on (they are off by default), in LE1CP's Mod Settings
 // Menu (ReadSettings, UpdateTravelLinks, FireAutoSave).
@@ -225,13 +226,15 @@ enum ELockBox
 // game (MassEffect1.exe+0x1a6037, three times on 2026-12-08, each right after a test closed the map from a request).
 // None: nothing asked. Exit: the movie's Exit (_root.exitGalaxyMap, the map's Exit button). PadX: the controller's X,
 // sent to the game's menus as the pad's binding sends it. PadXRelease: that X closed the map; its release goes at the
-// next tick. SetTestPress makes each change.
+// next tick. ExitButton: a click on the dock planet's Exit button (UpdateExitButton), through the movie's own click
+// function. SetTestPress makes each change.
 enum ETestPress
 {
     TP_None,
     TP_Exit,
     TP_PadX,
-    TP_PadXRelease
+    TP_PadXRelease,
+    TP_ExitButton
 };
 
 // A dock UndockingScene knows (Docks): its Active_World (a planet code), the persistent map the Normandy is docked
@@ -589,6 +592,10 @@ var transient bool bUndockAwayLogged;
 // The panel whose controller A prompt is hidden while the map, back from a departure, zooms out of the dock planet's
 // view, or None (SetPadAPanel is the only writer).
 var transient BioSFPanel PadAPanel;
+// The panel the dock planet's Exit button is up on, or None (UpdateExitButton; SetExitPanel is the only writer), and the
+// button's clip in the movie.
+var transient BioSFPanel ExitPanel;
+var string ExitClip;
 // Seconds of trace: one log line per tick with the camera's state, for tests (0: off). Counted in ticks of 1/60 s.
 var float TraceTime;
 
@@ -988,6 +995,7 @@ public event function Tick(float DeltaTime)
     {
         return;
     }
+    UpdateExitButton();
     // Leaving a dock: the fire, the wait for its pause and an active tick before the departure's Resume leave the rest
     // of the tick alone.
     if (UpdateUndock(DeltaTime))
@@ -7208,14 +7216,14 @@ public function bool AtOwnCluster()
         && ViewedCluster() == BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13) / 10000 && HostActorAt() != None;
 }
 
-// The only writer of the movie's BackGalaxy and SelectGalaxy messages and of _root.leftClickAction (the mouse's click at
-// galaxy level and the director's click send it; the movie copies SelectGalaxy or ScanGalaxy into it when the selection
-// changes). Each is written to the live panel only, and only when it changes from what this panel was last given. With
-// bSinkSelect, Select goes to the sink (G_ClusterClose: another system is selected; G_GalaxyReturn: the Normandy's
-// cluster is). Back and Select are read by the movie at each press. Leaving a gate, the click is ScanGalaxy when an
-// unscanned planet is selected, as the movie would have it; never written in planet view. The close gates send Back to
-// the sink (CloseBack), where the controller's B does nothing and Esc closes the map; the controller's B prompt follows
-// (SetPadB).
+// The only writer of the movie's BackGalaxy and SelectGalaxy messages and, outside planet view, of _root.leftClickAction
+// (the mouse's click at galaxy level and the director's click send it; the movie copies SelectGalaxy or ScanGalaxy into
+// it when the selection changes). Each is written to the live panel only, and only when it changes from what this panel
+// was last given. With bSinkSelect, Select goes to the sink (G_ClusterClose: another system is selected; G_GalaxyReturn: the
+// Normandy's cluster is). Back and Select are read by the movie at each press. Leaving a gate, the click is ScanGalaxy
+// when an unscanned planet is selected, as the movie would have it; never written in planet view, where the movie's Land
+// button sends it, and the dock's Exit button (SetExitPanel). The close gates send Back to the sink (CloseBack), where
+// the controller's B does nothing and Esc closes the map; the controller's B prompt follows (SetPadB).
 public function SetGate(EGate NewGate, bool bSinkSelect)
 {
     local BioSFPanel Panel;
@@ -7505,9 +7513,11 @@ public function SetPadText(BioSFPanel Panel, string Key, string Text)
 }
 
 // Cleanup (a pause or a close): a live panel gets the vanilla messages and the game's own button bar back (B shown with
-// its Zoom Out, X as the game shows it at this level, A shown); a closed one is only forgotten. The Back source goes too.
+// its Zoom Out, X as the game shows it at this level, A shown) and loses the dock's Exit button; a closed one is only
+// forgotten. The Back source goes too.
 public function DropGate()
 {
+    SetExitPanel(None, "the map paused or closed");
     if (GatePanel != None && PanelLive(GatePanel))
     {
         if (GateBackNow != VanillaBack())
@@ -7844,6 +7854,11 @@ public function bool TakeTestPress()
     {
         SetTestPress(ETestPress.TP_None, SendMovieCommand(Panel, CloseMessage()) ? "Exit sent"
             : "the movie did not take the Exit");
+    }
+    else if (TestPress == ETestPress.TP_ExitButton)
+    {
+        Panel.InvokeMethod("_root.landOnPress");
+        SetTestPress(ETestPress.TP_None, "Exit button clicked");
     }
     else
     {
@@ -9170,6 +9185,76 @@ public function SetPadAPanel(BioSFPanel Panel, string Why)
     LogInternal("Pad A: " $ (Panel == None ? "the game's again" : "hidden") $ " (" $ Why $ ")", 'GalaxyMapNormandy');
 }
 
+// The dock planet's Exit button, for keyboard and mouse: it closes the map with the ship still docked, as the
+// controller's X does, while Back there leaves the dock (UpdateUndock). It is the movie's own Land or Survey button, left
+// of Zoom Out, which the game does not offer in the view of the planet the ship is docked at. Up only there
+// (DockViewWhy), while the movie shows its planet panel (guiLevel "planet"), outside gamepad mode. The movie does the
+// rest: the button's look, its hover, its sounds, its fade with the panel, and its click. A surveyButtonVisible already
+// on is no Land here but one gamepad mode left on (the movie clears it with the mouse only), so Exit goes over it.
+// Checked on every active tick, before the undock: the movie leaves guiLevel "planet" when Back starts to slide the
+// panel out, about 0.4 s before the game's zoom starts, and the left click must be the game's again by then. A click the
+// game refused (a zoom running) hides the button, as the movie does after any Land, and a new label for the controller's
+// A or Y can take the click back: either one writes the button again.
+public function UpdateExitButton()
+{
+    local BioSFPanel Panel;
+
+    Panel = Handler.oPanel;
+    if (GalaxyCam.m_nCurrentState != 4 || Panel.bUsingGamepad
+        || DockViewWhy(BioWorldInfo(WorldInfo).GetGlobalVariables().GetInt(13)) != ""
+        || Panel.GetVariableString("_root.guiLevel") != "planet")
+    {
+        SetExitPanel(None, "not in a dock planet's view with keyboard and mouse");
+        return;
+    }
+    if (Panel != ExitPanel)
+    {
+        SetExitPanel(Panel, "docked, in the dock planet's view");
+    }
+    else if (!Panel.GetVariableBool("_root.surveyButtonVisible")
+        || Panel.GetVariableString("_root.leftClickAction") != CloseMessage())
+    {
+        ShowExitButton(Panel);
+    }
+}
+
+// The only writer of ExitPanel. None, or another panel, gives the old one's left click back to the gate (SetGate) and
+// hides the button, unless the movie has already begun to fade it out with its panel; a panel on its way out is only
+// forgotten.
+public function SetExitPanel(BioSFPanel Panel, string Why)
+{
+    if (Panel == ExitPanel)
+    {
+        return;
+    }
+    if (ExitPanel != None && PanelLive(ExitPanel))
+    {
+        ExitPanel.SetVariableString("_root.leftClickAction", ExitPanel == GatePanel ? GateClickNow : VanillaSelect());
+        if (ExitPanel.GetVariableString("_root.guiLevel") == "planet")
+        {
+            ExitPanel.SetVariableBool("_root.surveyButtonVisible", FALSE);
+            ExitPanel.SetClipVisibility(ExitClip, FALSE);
+        }
+    }
+    ExitPanel = Panel;
+    if (Panel != None)
+    {
+        ShowExitButton(Panel);
+    }
+    LogInternal("Exit button: " $ (Panel == None ? "gone" : "shown") $ " (" $ Why $ ")", 'GalaxyMapNormandy');
+}
+
+// The movie's own steps for a Land button, with the game's word Exit on it and the map's Close as its click
+// (updateControllerButton, which would also label the controller's A, then displayPlanetPanel's fade).
+public function ShowExitButton(BioSFPanel Panel)
+{
+    Panel.SetVariableString(ExitClip $ ".button.buttontext.text.text", BackCloseLabel);
+    Panel.SetVariableString("_root.leftClickAction", CloseMessage());
+    Panel.SetVariableBool("_root.surveyButtonVisible", TRUE);
+    Panel.SetClipVisibility(ExitClip, TRUE);
+    Panel.GotoLabelAndPlay(ExitClip, "fadeIn");
+}
+
 // Each inactive tick (Tick). It never reads GalaxyCam. It drops the kept SystemTransition event (UndockWhy finds it again
 // on the next active tick that needs it). A Kismet pause keeps the panel in the game's list, so PanelLive tells a pause
 // from a close. Away has no deadline here: the departure plays on a paused map, and one line after UndockAwayLogTime
@@ -9987,6 +10072,7 @@ public event function Destroyed()
 defaultproperties
 {
     BackCloseLabel = "$136915"
+    ExitClip = "_root.planetPanelMC.surveyAnim"
     BackVanillaLabel = "$136914"
     PadCancelLabel = "$168246"
     PadXRepairsMax = 5

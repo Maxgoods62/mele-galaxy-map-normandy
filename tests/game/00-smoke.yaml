@@ -1,6 +1,6 @@
 # A short first round in the game e2e.py started into developer save 99 (the Normandy docked at Noveria). If this file
 # fails, the later ones would fail for the same reason: look here first.
-# Use cases: VER-02, OPEN-01 (short), CLOSE-02 at the docked planet view, ROBUST-01.
+# Use cases: VER-02, OPEN-01 (short), CLOSE-02 at the docked planet view, CLOSE-06, ROBUST-01.
 suite: gmn
 id: 00-smoke
 title: The mod is there, and the galaxy map opens and closes at the Noveria dock
@@ -89,6 +89,37 @@ checks:
       - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
         say: The Normandy is still docked at Noveria.
       # proven in game 2026-12-07 (was inferred): the airlock opening again at a docked close was seen at the Citadel only, in earlier test runs.
+      - wait_until: {kismet: {contains: '${airlock_open}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
+        say: The Normandy's airlock opens again, as it does whenever the ship is docked.
+      - use: GMN_CLEAN
+    cleanup:
+      - use: CLOSE_MAP
+
+  # The click is the movie's own function (landOnPress), asked through the director; a real mouse is not used here.
+  - id: exit-button-docked
+    row: CLOSE-06
+    title: With keyboard and mouse, the Exit button shows at the Noveria dock and closes the map, and the Normandy stays docked
+    say: You open the map at the dock with keyboard and mouse. An Exit button shows left of Zoom Out. A click on it closes the map, and the Normandy is still docked.
+    steps:
+      - use: OPEN_MAP
+      - use: {macro: SETTLED, with: {level: 4}}
+      - assert: {get: {object: '${dir}>Handler>oPanel', property: bUsingGamepad}, expect: false}
+        say: The game is in keyboard and mouse mode, the only one with this button.
+      - use: EXIT_BUTTON_UP
+      - screenshot: noveria-exit-button
+        say: A picture of the Exit button beside Zoom Out.
+      - wait_until: {get: {object: '${dir}', property: Undock}, expect: UD_Watching, timeout: 8, poll: 0.1}
+        say: Zoom Out still leaves the dock, as before.
+      - mark: close
+        say: The test notes where the game's logs are now, just before the click.
+      - live_call: {object: '${dir}', function: AskTestPress, args: [TP_ExitButton]}
+        say: The test clicks Exit. The mod makes the click for the test at its next update.
+      - wait_until: {get: {object: '${dir}', property: GalaxyCam}, expect: {null: true}, timeout: 2, poll: 0.05}
+        say: The map closes at once (seen in about 0.04 seconds; the test allows 2).
+      - assert: {get: {object: '${dir}', property: ExitPanel}, expect: {null: true}}
+        say: The mod let go of the button with the map.
+      - assert_plot: {int: {13: 80101, 45: 80101, 105: 80101}}
+        say: The Normandy is still docked at Noveria.
       - wait_until: {kismet: {contains: '${airlock_open}', since: 'mark:close'}, expect: {min: 1}, timeout: 10, poll: 0.5}
         say: The Normandy's airlock opens again, as it does whenever the ship is docked.
       - use: GMN_CLEAN
