@@ -1090,17 +1090,6 @@ public event function Tick(float DeltaTime)
     {
         return;
     }
-    if (GalaxyCam.m_nCurrentState == 3 && (Edge == EEdge.EG_Leaving || Trip == ERelayTrip.RT_Rising))
-    {
-        if (!Ship.bHidden)
-        {
-            Ship.SetHidden(TRUE);
-        }
-        StopFlying();
-        EngineThrust = 0.0;
-        UpdateEngines(0.0);
-        return;
-    }
     if (GalaxyCam.m_nCurrentState != LastState || Ship.bHidden || DeltaTime <= 0.0)
     {
         // New level of the map: start on the cursor instead of flying in from the old scene.
