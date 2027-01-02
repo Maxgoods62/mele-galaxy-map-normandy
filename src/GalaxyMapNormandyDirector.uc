@@ -5987,6 +5987,7 @@ public function AimOutZoom(string Head)
     local Vector End;
     local Vector OldDelta;
     local Vector Axis;
+    local Rotator OverTop;
     local float Extra;
 
     if (GalaxyCam == None || GalaxyCam.m_nCurrentState != 3 || !GalaxyCam.m_bFirstStage
@@ -6012,10 +6013,28 @@ public function AimOutZoom(string Head)
     GalaxyCam.m_vZoomDelta = 2.0 * (Start - End);
     OutZoomStartRot = GalaxyCam.m_rZoomRotation;
     OutZoomEndRot = Rotator(Star - End);
+    // A flight toward the bottom of the screen can carry the camera past straight down, where its yaw flips. Turning that
+    // yaw back would spin the map by up to half a turn, so the camera then goes over the top instead: the same look at
+    // the star with the picture upside down, behind the clouds, until the game sets a new angle for the next level.
+    OverTop.Pitch = -32768 - OutZoomEndRot.Pitch;
+    OverTop.Yaw = OutZoomEndRot.Yaw + 32768;
+    if (TurnSize(OutZoomStartRot, OverTop) < TurnSize(OutZoomStartRot, OutZoomEndRot))
+    {
+        OutZoomEndRot = OverTop;
+    }
     bOutZoomRot = TRUE;
     LogInternal(Head $ ": pull-back aimed: start " $ Start $ ", end " $ End $ ", delta " $ OldDelta
         $ " -> " $ GalaxyCam.m_vZoomDelta $ ", rot " $ OutZoomStartRot $ " -> " $ OutZoomEndRot,
         'GalaxyMapNormandy');
+}
+
+// How much pitch and yaw RLerp's shortest path turns from one angle to the other, squared, to compare two ways.
+public function float TurnSize(Rotator From, Rotator To)
+{
+    local Rotator Turn;
+
+    Turn = Normalize(To - From);
+    return float(Turn.Pitch) * float(Turn.Pitch) + float(Turn.Yaw) * float(Turn.Yaw);
 }
 
 // Eases m_rZoomRotation from the edge look angle back toward the star during Stage 1 of a system pull-out so
