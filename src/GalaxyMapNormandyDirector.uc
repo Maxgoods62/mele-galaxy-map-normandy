@@ -3950,6 +3950,10 @@ public function bool AimDive(out string Why)
     LogInternal("Relay: dive aimed: start " $ StartAt $ ", end " $ EndAt $ ", through the relay at " $ Spot $ ", " $ Time
         $ " s, reach " $ Reach $ "; the game's aim was " $ GameEnd $ "; planar pitch " $ GalaxyCam.m_fPlanarPitch,
         'GalaxyMapNormandy');
+    if (bSystemEdge && RelayWanted() && EdgeMayBuild())
+    {
+        BuildEdge(TRUE, TRUE);
+    }
     return TRUE;
 }
 
@@ -4214,6 +4218,28 @@ public function Land()
         LogInternal("Relay: landed, the camera " $ VSize(GalaxyCam.m_vLastCameraLocation - Settled)
             $ " from the parked framing", 'GalaxyMapNormandy');
     }
+    if (Edge == EEdge.EG_Landing)
+    {
+        if (ShownOrbit() != EdgeOrbit || GalaxyCam.m_nActiveWorld / 100 != EdgeWorld
+            || EdgeCircle == None || EdgeCircle.bDeleteMe)
+        {
+            SetEdge(EEdge.EG_Off, "the widest orbit shown changed during the landing (" $ ShownOrbit()
+                $ ", the circle's " $ EdgeOrbit $ "), or the circle is gone");
+            if (bSystemEdge && RelayWanted() && EdgeMayBuild())
+            {
+                BuildEdge();
+            }
+        }
+        else if (ShipPastCircle())
+        {
+            SetEdge(EEdge.EG_Waiting,
+                "landed past the circle: the way out opens once the ship or the cursor has been inside");
+        }
+        else
+        {
+            SetEdge(EEdge.EG_Armed, "landed beside the relay");
+        }
+    }
     SetTrip(ERelayTrip.RT_None, Why);
 }
 
@@ -4326,10 +4352,14 @@ public function SetTrip(ERelayTrip NewTrip, string Why)
     Trip = NewTrip;
     TripTime = 0.0;
     LogInternal("Trip: " $ GetEnum(Enum'ERelayTrip', OldTrip) $ " -> " $ GetEnum(Enum'ERelayTrip', NewTrip) $ " (" $ Why $ ")", 'GalaxyMapNormandy');
-    // The trip wins over the edge: no edge while a trip runs, and the parking's spot beside the relay stays.
-    if (NewTrip != ERelayTrip.RT_None)
+    if (NewTrip != ERelayTrip.RT_None
+        && !(NewTrip == ERelayTrip.RT_Landing && Edge == EEdge.EG_Landing))
     {
         SetEdge(EEdge.EG_Off, "a relay trip");
+    }
+    else if (NewTrip == ERelayTrip.RT_None && OldTrip == ERelayTrip.RT_Landing && Edge == EEdge.EG_Landing)
+    {
+        SetEdge(EEdge.EG_Off, "the trip ended: " $ Why);
     }
     if (NewTrip == ERelayTrip.RT_None)
     {
@@ -4480,7 +4510,9 @@ public function UpdateRelay()
     local bool bShown;
     local bool bInSystem;
     local bool bHover;
+    local bool bLandingZoom;
     local bool bLanding;
+    local bool bCircle;
     local int HostWorld;
 
     if (Relay == None)
@@ -4488,10 +4520,9 @@ public function UpdateRelay()
         DropRelayCircle("no relay");
         return;
     }
-    bLanding = bRelayInDive && GalaxyCam != None && GalaxyCam.m_nCurrentState == 3
-        && ((Trip == ERelayTrip.RT_Landing && TickCount != AimTick) || Edge == EEdge.EG_Landing);
-    // Shown only while the ship holds GalaxyMapNormandy_SFX (SpawnShip): the relay loads its pieces from it by path, and a
-    // Show before the ship would load the package on its own (the relay class's contract).
+    bLandingZoom = bRelayInDive && GalaxyCam != None && GalaxyCam.m_nCurrentState == 3
+        && (Trip == ERelayTrip.RT_Landing || Edge == EEdge.EG_Landing);
+    bLanding = bLandingZoom && !(Trip == ERelayTrip.RT_Landing && TickCount == AimTick);
     if (RelayWanted() && GalaxyCam != None && SFXState == ESFXState.ESS_Held
         && (Trip == ERelayTrip.RT_None || Trip == ERelayTrip.RT_Parking || bLanding)
         && (GalaxyCam.m_fZoomTime == 0.0 || bLanding) && !GalaxyCam.m_bPaused && Ring != None)
@@ -4522,7 +4553,13 @@ public function UpdateRelay()
         SetRelayHovered(FALSE);
         Relay.HideAll();
     }
-    UpdateRelayCircle(bInSystem && GalaxyCam.m_fZoomTime == 0.0, Spot);
+    bCircle = bInSystem;
+    if (!bCircle && bLandingZoom && RelayWanted() && GalaxyCam != None && !GalaxyCam.m_bPaused
+        && Ring != None && InRelaySystem() && RelaySpot(Spot))
+    {
+        bCircle = TRUE;
+    }
+    UpdateRelayCircle(bCircle, Spot);
 }
 
 // The relay's orbit line, each active tick: while the relay shows in system view (bWanted, at Spot), a copy of the map's
@@ -5004,9 +5041,19 @@ public function bool UpdateEdge(float DeltaTime)
     {
         EdgeFailedWorld = 0;
     }
-    if (!bSystemEdge || !RelayWanted() || Trip != ERelayTrip.RT_None)
+    if (!bSystemEdge || !RelayWanted()
+        || (Trip != ERelayTrip.RT_None && !(Trip == ERelayTrip.RT_Landing && Edge == EEdge.EG_Landing)))
     {
         SetEdge(EEdge.EG_Off, "no relays in this opening, or a relay trip runs");
+        return FALSE;
+    }
+    if (Trip == ERelayTrip.RT_Landing)
+    {
+        if (GalaxyCam.m_nCurrentState != 3)
+        {
+            SetEdge(EEdge.EG_Off, "the map left system level during the trip (level "
+                $ GalaxyCam.m_nCurrentState $ ")");
+        }
         return FALSE;
     }
     if (Edge == EEdge.EG_Entering && Handler.oPanel != EdgePanel)
@@ -5067,6 +5114,10 @@ public function bool UpdateEdge(float DeltaTime)
         else if (EntryLandingDue())
         {
             LandEntry();
+            if ((Edge == EEdge.EG_Armed || Edge == EEdge.EG_Waiting) && Relay != None)
+            {
+                Relay.ShowEdge(EdgeSpots, EdgeNames, EdgeWorlds, EdgeRelayArrow);
+            }
         }
         return FALSE;
     }
@@ -5514,7 +5565,7 @@ public function bool ViewedSystemShowsNebula()
 // with the circle, even with no arrow (a system alone in its cluster); Waiting when the ship is already past the circle.
 // bLanding (AimEntry, on the first tick of the entry's zoom): Landing instead, until the zoom ends (LandEntry). No
 // circle: Off, and no new try in this system view (fail open).
-public function BuildEdge(optional bool bLanding)
+public function BuildEdge(optional bool bLanding, optional bool bDive)
 {
     local string Note;
     local string Why;
@@ -5538,8 +5589,9 @@ public function BuildEdge(optional bool bLanding)
         $ "), " $ EdgeArrows.Length $ " arrows" $ Note;
     if (bLanding)
     {
-        SetEdge(EEdge.EG_Landing,
-            Why $ "; the entry's zoom ends on the ship: the banners and the way out wait for its end");
+        SetEdge(EEdge.EG_Landing, Why $ (bDive
+            ? "; the dive's zoom ends beside the relay: the banners and the way out wait for its end"
+            : "; the entry's zoom ends on the ship: the banners and the way out wait for its end"));
         return;
     }
     if (ShipPastCircle())
@@ -5875,6 +5927,7 @@ public function BeginEntry(string Why)
 public function bool AimEntry(out string Why)
 {
     local Vector Spot;
+    local Vector RelayAt;
     local Vector Centre;
     local Vector EndAt;
     local Vector StartAt;
@@ -5918,6 +5971,10 @@ public function bool AimEntry(out string Why)
     if (Edge == EEdge.EG_Landing)
     {
         EntryPlace = Spot;
+        if (bRelayInDive && RelayWanted() && InRelaySystem() && RelaySpot(RelayAt))
+        {
+            UpdateRelayCircle(TRUE, RelayAt);
+        }
         return TRUE;
     }
     // No edge, so no edge's reach: inside the map's own, the camera's clamp at the zoom's end leaves the cursor alone.
