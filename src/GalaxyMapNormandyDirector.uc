@@ -7721,6 +7721,8 @@ public function bool TakeBackClose()
     local EBackSource Source;
     local BioSFPanel Panel;
     local SFXGameModeGalaxy Mode;
+    local BioPlayerController PC;
+    local MassEffectGuiManager Gui;
     local bool bSent;
 
     if (BackPending == EBackSource.BS_None)
@@ -7783,6 +7785,12 @@ public function bool TakeBackClose()
     }
     LogInternal("Back (" $ GetEnum(Enum'EBackSource', Source) $ ") at " $ GetEnum(Enum'EGate', Gate)
         $ ": the map closed", 'GalaxyMapNormandy');
+    PC = BioPlayerController(GetALocalPlayerController());
+    Gui = PC != None ? MassEffectGuiManager(PC.GetScaleFormManager()) : None;
+    if (Gui != None)
+    {
+        Gui.ShowBlackScreen(FALSE);
+    }
     return BackClosed();
 }
 
