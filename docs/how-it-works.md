@@ -124,8 +124,10 @@ number of its objects, its widest orbit, the cluster's entries, `RelayOrbitShare
 up to 1.237 times the widest orbit out (Vetus): past the map's own cursor reach of 1.2 times that orbit, but within the
 hover radius of it, so the cursor still reaches the relay with the edge turned off. The cursor is on the relay when the
 ring is within `HoverRadius` (32) of that point and nothing is selected. The map never selects the relay, so the
-director tests the hover and takes the press itself. The Mass relay size setting scales the hover radius and the parking
-with the model: at 200% the cursor is on the relay within 64 units.
+director tests the hover and takes the press itself. It also plays the hover sound (`RelayHoverSound`, in
+`SetRelayHovered`), once each time the cursor comes onto the relay: the game's camera plays its own only for the map's
+objects. The Mass relay size setting scales the hover radius and the parking with the model: at 200% the cursor is on
+the relay within 64 units.
 
 While the relay shows in system view, the director also draws its orbit line, as Mass Effect 2 does
 (`PlanetMassRelayCircle`; Mass Effect 3's code has a "Mass Relay Circle" too, but its map shows no line through the

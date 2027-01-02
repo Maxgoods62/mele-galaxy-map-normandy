@@ -5,7 +5,8 @@ became v1.0 with the changes marked v1.0 in that list. The version number is `mo
 
 ## v2.0.1 (2027-01-02)
 
-Smoother ways out of a system, a cluster and the map. The first four were reported by a player.
+Smoother ways out of a system, a cluster and the map, and a sound the relay lacked. The first four were reported by a
+player.
 
 - Closing the map with Esc no longer shows one frame of Shepard on the Normandy before the screen goes black.
 - On the way down to a relay, the green circle and its arrows are there from the start of the zoom, and so is the
@@ -20,10 +21,12 @@ Smoother ways out of a system, a cluster and the map. The first four were report
 - The view no longer jolts on a fast flight toward the bottom of the screen in system view. The camera could get right
   over the ship and turn over again and again until the ship left the system. That happened at 200% flight speed in Pax
   and Knossos, and at the default 100% in Tereshkova, the widest system.
+- The relay now makes the same sound as a planet when the cursor comes onto it in system view. Before, it was silent.
 - Tested in LE1 on 2027-01-02: the in-game tests of the docks, system view, the relays, travel between clusters and
   pauses during the zooms, 86 checks. The flights toward the bottom of the screen were made with a mouse in Pax,
-  Knossos and Tereshkova, at 100% and 200% in Pax and Tereshkova and at 200% in Knossos. Not run: those flights with a
-  controller.
+  Knossos and Tereshkova, at 100% and 200% in Pax and Tereshkova and at 200% in Knossos. The relay's sound was added
+  after the 86 checks and heard in game. Not run: those flights with a controller, and the 86 checks again with the
+  sound.
 - No new or changed text: translation mods made for v2.0.0 work as they are.
 
 ## v2.0.0 (2027-01-01)

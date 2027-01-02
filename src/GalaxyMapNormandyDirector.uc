@@ -700,6 +700,9 @@ var string ButtonHoverSound;
 // The sound of a travel refused while the Normandy is locked down (RefuseTravel): the one the game's map plays for a
 // Select it refuses, row GuiError of BIOG_2DA_UI_X.UISounds_GuiSounds. "" is silent.
 var string RefuseSound;
+// The sound of the cursor coming onto the relay (SetRelayHovered): the one the game's map plays when the cursor comes
+// onto a planet, row GalaxyMapHighlightPlanet of the same table. "" is silent.
+var string RelayHoverSound;
 // English words for when the mod's strings give nothing; ReadLabels logs it.
 var string OrbitLabel;
 var string SystemLabel;
@@ -4766,6 +4769,8 @@ public function SetRelayCircleLit(bool bLit)
     }
 }
 
+// The one place that changes bRelayHovered, so RelayHoverSound plays once each time the cursor comes onto the relay.
+// The game's camera plays its own sound only for the map's objects, and the relay is not one of them.
 public function SetRelayHovered(bool bNewHovered)
 {
     if (bNewHovered == bRelayHovered)
@@ -4775,6 +4780,10 @@ public function SetRelayHovered(bool bNewHovered)
     bRelayHovered = bNewHovered;
     SetRelayCircleLit(bNewHovered);
     LogInternal("Relay: cursor " $ (bNewHovered ? "on" : "off") $ " the relay", 'GalaxyMapNormandy');
+    if (bNewHovered && RelayHoverSound != "" && Handler != None)
+    {
+        Handler.PlayGuiSoundString(RelayHoverSound);
+    }
 }
 
 // The relay's size: the Mass relay size setting as a factor, 1 before the settings are read. The relay's model, flare,
@@ -10537,6 +10546,7 @@ defaultproperties
     ButtonShrinkTime = 1.0
     ButtonHoverSound = "PCMouseHover"
     RefuseSound = "GuiError"
+    RelayHoverSound = "GalaxyMapHighlightPlanet"
     OrbitLabel = "Enter Orbit"
     SystemLabel = "Enter System"
     ScanLabel = "Scan"
