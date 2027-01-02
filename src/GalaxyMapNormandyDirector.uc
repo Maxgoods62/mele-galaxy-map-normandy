@@ -768,6 +768,7 @@ var string TravelScenePath;
 var bool bHoldClusterEvent;
 var int DiveMode;
 var float DiveChainAt;
+var float JumpChainAt;
 var float DiveSystemTime;
 var float DiveSystemReach;
 var float DiveStarClear;
@@ -2691,9 +2692,9 @@ public function UpdateLines(float DeltaTime)
             Lines.RelayHostWorld = HostWorld;
         }
     }
-    Lines.bWanted = (Trip == ERelayTrip.RT_None || Trip == ERelayTrip.RT_Galaxy) && Undock != EUndock.UD_Sent
-        && Undock != EUndock.UD_Away && Edge != EEdge.EG_Leaving && Edge != EEdge.EG_Entering
-        && Edge != EEdge.EG_Landing;
+    Lines.bWanted = (Trip == ERelayTrip.RT_None || (Trip == ERelayTrip.RT_Galaxy && JumpCluster == None))
+        && Undock != EUndock.UD_Sent && Undock != EUndock.UD_Away && Edge != EEdge.EG_Leaving
+        && Edge != EEdge.EG_Entering && Edge != EEdge.EG_Landing;
     Lines.bMapSettled = !GalaxyCam.m_bPaused && GalaxyCam.m_fZoomTime == 0.0 && !Handler.m_bWaitingForMsgBox;
     Lines.TickLines(DeltaTime);
 }
@@ -3054,7 +3055,7 @@ public function bool UpdateTrip(float DeltaTime)
         RetryBlurSkip();
     }
     if (Trip == ERelayTrip.RT_Rising || Trip == ERelayTrip.RT_Diving || Trip == ERelayTrip.RT_Parking
-        || Trip == ERelayTrip.RT_Landing)
+        || Trip == ERelayTrip.RT_Landing || (Trip == ERelayTrip.RT_Galaxy && JumpCluster != None))
     {
         TripTime += DeltaTime;
         if (TripTime > TripTimeout)
@@ -3068,19 +3069,29 @@ public function bool UpdateTrip(float DeltaTime)
     }
     else if (Trip == ERelayTrip.RT_Galaxy)
     {
-        // Once per zoom, on its first tick: a zoom the travel has paused and resumed is not a new one.
-        if (bZoomingIn && !bPrevZoomingIn)
+        if (JumpCluster != None)
+        {
+            UpdateJumpZoom(DeltaTime, bZoomingIn);
+        }
+        else if (bZoomingIn && !bPrevZoomingIn)
         {
             if (GalaxyCam.m_pSelectedObject != None && GalaxyCam.m_pSelectedObject == OwnClusterActor())
             {
                 SetTrip(ERelayTrip.RT_Diving, "the Normandy's own cluster picked");
+            }
+            else if (bRelayMovie)
+            {
+                StartJumpZoom(DeltaTime);
+                if (Trip == ERelayTrip.RT_Galaxy && JumpCluster != None)
+                {
+                    UpdateJumpZoom(DeltaTime, bZoomingIn);
+                }
             }
             else
             {
                 FireJump(DeltaTime);
                 if (Trip == ERelayTrip.RT_Galaxy)
                 {
-                    // No jump (no relay system known, a field missing): the game zooms into that cluster, vanilla.
                     SetTrip(ERelayTrip.RT_None, "no jump to " $ GalaxyCam.m_pSelectedObject);
                 }
             }
@@ -7531,7 +7542,8 @@ public function SetGate(EGate NewGate, bool bSinkSelect)
                 && (GalaxyCam.m_fZoomTime != 0.0 || Trip == ERelayTrip.RT_Rising || Trip == ERelayTrip.RT_Diving
                     || Trip == ERelayTrip.RT_Parking || Trip == ERelayTrip.RT_Landing || Edge == EEdge.EG_Leaving))
             || (GalaxyCam.m_nCurrentState == 1 && GalaxyCam.m_fZoomTime != 0.0
-                && (Trip == ERelayTrip.RT_Diving || Trip == ERelayTrip.RT_Sent))))
+                && (Trip == ERelayTrip.RT_Diving || Trip == ERelayTrip.RT_Sent
+                    || (Trip == ERelayTrip.RT_Galaxy && JumpCluster != None)))))
     {
         WantedPadB = EPadB.PB_Hidden;
     }
@@ -8619,6 +8631,93 @@ public function int ClusterRowOf(int Number)
 // travel's and resume the map under it. The first tick of the zoom has the whole half (0.5 s) left; with two frames or
 // less, no jump. Only at galaxy level reached through a relay (RT_Galaxy, UpdateTrip): a map that opened at galaxy level
 // keeps the game's own pick.
+// Latches the picked cluster on tick 1 of the galaxy zoom when bRelayMovie is on, so the zoom plays partway before
+// FireJump fires SystemTransition (UpdateJumpZoom). Validates target, lockdown, and map ops immediately on tick 1.
+public function StartJumpZoom(float DeltaTime)
+{
+    local BioSeqEvt_GalaxyMap Travel;
+    local Actor Cluster;
+    local Pawn Player;
+    local string Missing;
+    local string Why;
+    local int Target;
+    local int HostName;
+
+    Cluster = GalaxyCam.m_pSelectedObject;
+    Target = ClusterJumpWorld(Cluster);
+    if (Target == 0)
+    {
+        SetTrip(ERelayTrip.RT_None, "no jump to " $ Cluster);
+        return;
+    }
+    Why = TravelLockWhy();
+    if (Why != "")
+    {
+        RefuseTravel("relay to " $ Target $ ", the game zooms into the cluster", Why);
+        SetTrip(ERelayTrip.RT_None, "no jump to " $ Cluster);
+        return;
+    }
+    Travel = FindMapEvent("SystemTransition");
+    HostName = SystemNameRef(Target);
+    if (GetALocalPlayerController() != None)
+    {
+        Player = GetALocalPlayerController().Pawn;
+    }
+    if (Handler == None || Handler.oPanel == None)
+    {
+        Missing = "galaxy map movie";
+    }
+    else if (Travel == None)
+    {
+        Missing = "SystemTransition event";
+    }
+    else if (Player == None)
+    {
+        Missing = "player pawn";
+    }
+    else if (HostName == 0)
+    {
+        Missing = "relay system in the map's tables";
+    }
+    else if (GalaxyCam.m_pSelectedSystem != None)
+    {
+        Missing = "empty system selection";
+    }
+    if (Missing != "")
+    {
+        LogInternal("Jump to Active_World " $ Target $ " not made: no " $ Missing
+            $ "; the game zooms into the cluster", 'GalaxyMapNormandy');
+        SetTrip(ERelayTrip.RT_None, "no jump to " $ Cluster);
+        return;
+    }
+    JumpCluster = Cluster;
+    JumpWorld = Target;
+    TripTime = 0.0;
+    LogInternal("Jump: zooming toward " $ Cluster $ " (Active_World " $ Target $ ", zoom "
+        $ GalaxyCam.m_fZoomTime $ ")", 'GalaxyMapNormandy');
+}
+
+// Waits while vanilla's galaxy Stage 1 zoom runs toward JumpCluster, then calls FireJump with enough margin for
+// SystemTransition's PauseGalaxyMap to land before CamTick finishes Stage 1 and fires ClusterTransition.
+public function UpdateJumpZoom(float DeltaTime, bool bZoomingIn)
+{
+    if (!bZoomingIn || JumpCluster == None || JumpCluster.bDeleteMe)
+    {
+        JumpCluster = None;
+        JumpWorld = 0;
+        SetTrip(ERelayTrip.RT_None, "the galaxy zoom ended before the jump fired");
+        return;
+    }
+    if (GalaxyCam.m_fZoomTime <= FMax(JumpChainAt, 3.5 * DeltaTime))
+    {
+        FireJump(DeltaTime);
+        if (Trip == ERelayTrip.RT_Galaxy)
+        {
+            SetTrip(ERelayTrip.RT_None, "no jump to " $ JumpCluster);
+        }
+    }
+}
+
 public function FireJump(float DeltaTime)
 {
     local BioGlobalVariableTable Globals;
@@ -8630,15 +8729,12 @@ public function FireJump(float DeltaTime)
     local int HostName;
     local string Why;
 
-    Cluster = GalaxyCam.m_pSelectedObject;
+    Cluster = (JumpCluster != None && !JumpCluster.bDeleteMe) ? JumpCluster : GalaxyCam.m_pSelectedObject;
     Target = ClusterJumpWorld(Cluster);
     if (Target == 0)
     {
         return;
     }
-    // A lockdown that began after the relay press (RelayPress refuses one already there), before anything is written: no
-    // jump. UpdateTrip then ends the trip, and the game's own zoom into that cluster goes on, as for a cluster with no
-    // jump; a dive back to the relay is not tried. A travel box there is answered No (UpdatePrompt).
     Why = TravelLockWhy();
     if (Why != "")
     {
@@ -8672,7 +8768,7 @@ public function FireJump(float DeltaTime)
     {
         Missing = "empty system selection";
     }
-    else if (GalaxyCam.m_fZoomTime <= 2.0 * DeltaTime)
+    else if (GalaxyCam.m_fZoomTime <= 1.5 * DeltaTime)
     {
         Missing = "time left in the zoom at galaxy level";
     }
@@ -10421,6 +10517,7 @@ defaultproperties
     bHoldClusterEvent = TRUE
     DiveMode = 1
     DiveChainAt = 0.05
+    JumpChainAt = 0.10
     DiveSystemTime = 0.5
     DiveSystemReach = 2.0
     DiveStarClear = 0.11
