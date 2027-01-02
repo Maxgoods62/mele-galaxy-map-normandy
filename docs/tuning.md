@@ -191,6 +191,8 @@ stick. The ship chases the cursor and turns toward where it flies.
 | `SystemMaxSpeed` | `250.0` | units/s | Ship top speed, system view |
 | `ClusterFlightSpeed` | `0.5625` | fraction | Game cursor speed, cluster level |
 | `SystemFlightSpeed` | `0.75` | fraction | Game cursor speed, system view |
+| `LookFloor` | `0.25` | fraction | How near to straight down the camera may look on a flight toward the bottom of the screen: its distance, flat, from the spot it looks at stays over this much of its height (76 degrees down) |
+| `LookEase` | `0.5` | fraction | Under this much of its height, that distance closes ever slower (63 degrees down) |
 
 `ChaseSpeed` and `TurnSpeed` are speeds for the engine's `VInterpTo` and `RInterpTo` functions. Each frame, these move
 the ship's place or its heading part of the way to the target. A higher value closes the gap faster. The Ship

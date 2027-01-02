@@ -58,6 +58,12 @@ The map has four levels: galaxy, cluster, system and planet. At cluster and syst
 ship and hides the ring's mesh. It scales the camera's cursor speed (`m_fMovementScalar`) by its own flight speed and
 the player's setting. The ship chases the ring under a speed cap and turns toward where it flies.
 
+The camera trails the ring and looks at a spot near it. On a fast flight toward the bottom of the screen, that spot gets
+under the camera and past it: the view turns over as it passes straight down, and the ring steers by the view, so both
+are thrown round on every frame. `HoldLook` keeps the camera far enough behind (`LookFloor`, `LookEase`): before the
+camera's tick, it works out where that tick would put the camera and moves its eased place (`m_vLastCameraLocation`) out
+when that is too near.
+
 Zooming in from galaxy level, the game aims the zoom and puts the ring on the camera's `m_pSelectedSystem`, or on the
 cluster's first system when that is empty. While the cluster that holds the Normandy is highlighted at galaxy level, the
 director sets `m_pSelectedSystem` to the Normandy's system. On any other cluster it is left empty, as in the normal game.

@@ -533,6 +533,9 @@ var transient StaticMesh ArrowMesh;
 var transient bool bOutZoomRot;
 var transient Rotator OutZoomStartRot;
 var transient Rotator OutZoomEndRot;
+// HoldLook: where the cursor was at its last tick, and that tick's time.
+var transient Vector LookRing;
+var transient float LookDelta;
 // Where the map opens (EKeptSpot, SetKeptSpot): the level (2 cluster, 3 system), the ship's offset from that level's
 // centre object, its yaw (YawOffset in) and int 13 (Active_World) when it was noted. KeptTime: seconds of open,
 // paused or zooming map in KS_Waiting.
@@ -613,6 +616,8 @@ var float ClusterMaxSpeed;
 var float SystemMaxSpeed;
 var float ClusterFlightSpeed;
 var float SystemFlightSpeed;
+var float LookFloor;
+var float LookEase;
 var int YawOffset;
 var float MoveSpeedStart;
 var float MoveSpeedStop;
@@ -1063,6 +1068,7 @@ public event function Tick(float DeltaTime)
         Scale = SystemShipScale * SystemSizeScale;
     }
     ScaleMovementScalar(SpeedScale);
+    HoldLook(DeltaTime);
     MaxSpeed = ClusterMaxSpeed * SpeedScale;
     if (GalaxyCam.m_nCurrentState == 3)
     {
@@ -1669,6 +1675,65 @@ public function RestoreMovementScalar()
         GalaxyCam.m_fMovementScalar = VanillaMovementScalar;
     }
     bMovementScaled = FALSE;
+}
+
+// Keeps the camera from looking straight down, in system and cluster view. Its native tick eases its place, by 1.5 a
+// second, toward the camera object plus half the cursor's offset, and looks at 0.9 of the cursor: a fast flight toward the
+// bottom of the screen takes that spot under the camera and past it. There the yaw turns over, and the stick steers by
+// that yaw, so the cursor and the camera threw each other round on every frame until the edge: in Tereshkova, the widest
+// system, for 0.3 s at 100 % flight speed and 1.3 s at 200 %.
+// So this works out the coming tick's distance, flat, from the spot to the camera, toward the camera object's side, with
+// the cursor at its last speed, and moves the camera's eased place out where that is too short: under LookEase of the
+// camera's height it closes ever slower, and it never gets to LookFloor of it. Both are smooth, at any frame rate.
+public function HoldLook(float DeltaTime)
+{
+    local Vector Centre;
+    local Vector Move;
+    local Vector Next;
+    local Vector Settled;
+    local Vector Place;
+    local Vector Axis;
+    local float LastDelta;
+    local float Reach;
+    local float Keep;
+    local float Least;
+    local float Ease;
+    local float Gap;
+    local float NextGap;
+
+    Move = Ring.Location - LookRing;
+    LastDelta = LookDelta;
+    LookRing = Ring.Location;
+    LookDelta = DeltaTime;
+    // A cursor put somewhere else (an entry, a parking, a new level) has no speed: the camera is put there with it.
+    if (GalaxyCam.m_fZoomTime != 0.0 || GalaxyCam.m_bPaused || DeltaTime <= 0.0 || LastDelta <= 0.0
+        || GalaxyCam.m_pCenterObject == None || GalaxyCam.m_pCameraObject == None
+        || VSize(Move) > 4.0 * GalaxyCam.m_fMovementScalar * LastDelta)
+    {
+        return;
+    }
+    Centre = GalaxyCam.m_pCenterObject.Location;
+    Next = Ring.Location - Centre + Move * (DeltaTime / LastDelta);
+    Reach = 1.2 * GalaxyCam.m_fMaxOrbitDistance;
+    if (Reach > 0.0 && VSize(Next) > Reach)
+    {
+        Next = Normal(Next) * Reach;
+    }
+    Axis = GalaxyCam.m_pCameraObject.Location - Centre;
+    Least = LookFloor * Axis.Z;
+    Ease = LookEase * Axis.Z;
+    Settled = Axis + 0.5 * Next;
+    Axis.Z = 0.0;
+    Axis = Normal(Axis);
+    Place = GalaxyCam.m_vLastCameraLocation - Centre;
+    Keep = Exp(-1.5 * DeltaTime);
+    Gap = FMin((Place - 0.9 * (Ring.Location - Centre)) Dot Axis, Ease);
+    NextGap = (Settled + (Place - Settled) * Keep - 0.9 * Next) Dot Axis;
+    if (NextGap < Gap && Ease > Least)
+    {
+        Gap = Least + (Gap - Least) * Exp((NextGap - Gap) / (Ease - Least));
+        GalaxyCam.m_vLastCameraLocation += Axis * ((Gap - NextGap) / Keep);
+    }
 }
 
 // BioPlayerInput.PreProcessInput sends the mouse to the GUI as raw counts (no sensitivity, deadzone or limit), and the
@@ -5987,7 +6052,6 @@ public function AimOutZoom(string Head)
     local Vector End;
     local Vector OldDelta;
     local Vector Axis;
-    local Rotator OverTop;
     local float Extra;
 
     if (GalaxyCam == None || GalaxyCam.m_nCurrentState != 3 || !GalaxyCam.m_bFirstStage
@@ -6013,28 +6077,10 @@ public function AimOutZoom(string Head)
     GalaxyCam.m_vZoomDelta = 2.0 * (Start - End);
     OutZoomStartRot = GalaxyCam.m_rZoomRotation;
     OutZoomEndRot = Rotator(Star - End);
-    // A flight toward the bottom of the screen can carry the camera past straight down, where its yaw flips. Turning that
-    // yaw back would spin the map by up to half a turn, so the camera then goes over the top instead: the same look at
-    // the star with the picture upside down, behind the clouds, until the game sets a new angle for the next level.
-    OverTop.Pitch = -32768 - OutZoomEndRot.Pitch;
-    OverTop.Yaw = OutZoomEndRot.Yaw + 32768;
-    if (TurnSize(OutZoomStartRot, OverTop) < TurnSize(OutZoomStartRot, OutZoomEndRot))
-    {
-        OutZoomEndRot = OverTop;
-    }
     bOutZoomRot = TRUE;
     LogInternal(Head $ ": pull-back aimed: start " $ Start $ ", end " $ End $ ", delta " $ OldDelta
         $ " -> " $ GalaxyCam.m_vZoomDelta $ ", rot " $ OutZoomStartRot $ " -> " $ OutZoomEndRot,
         'GalaxyMapNormandy');
-}
-
-// How much pitch and yaw RLerp's shortest path turns from one angle to the other, squared, to compare two ways.
-public function float TurnSize(Rotator From, Rotator To)
-{
-    local Rotator Turn;
-
-    Turn = Normalize(To - From);
-    return float(Turn.Pitch) * float(Turn.Pitch) + float(Turn.Yaw) * float(Turn.Yaw);
 }
 
 // Eases m_rZoomRotation from the edge look angle back toward the star during Stage 1 of a system pull-out so
@@ -10414,6 +10460,8 @@ defaultproperties
     SystemMaxSpeed = 250.0
     ClusterFlightSpeed = 0.5625
     SystemFlightSpeed = 0.75
+    LookFloor = 0.25
+    LookEase = 0.5
     YawOffset = -16384
     MoveSpeedStart = 20.0
     MoveSpeedStop = 10.0
