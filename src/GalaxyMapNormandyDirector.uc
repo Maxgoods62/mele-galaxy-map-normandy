@@ -8699,6 +8699,14 @@ public function UpdateJumpZoom(float DeltaTime, bool bZoomingIn)
     }
     if (GalaxyCam.m_fZoomTime <= FMax(JumpChainAt, 3.5 * DeltaTime))
     {
+        // One long frame can leave less of the zoom than FireJump asks for. The camera ticks once more, in this frame,
+        // before the travel pauses the map, so the zoom gets enough time back not to end in that tick.
+        if (GalaxyCam.m_fZoomTime <= 1.5 * DeltaTime)
+        {
+            LogInternal("Jump: a frame of " $ DeltaTime $ " s with " $ GalaxyCam.m_fZoomTime
+                $ " s of the zoom left: zoom time set to " $ 1.6 * DeltaTime, 'GalaxyMapNormandy');
+            GalaxyCam.m_fZoomTime = 1.6 * DeltaTime;
+        }
         FireJump(DeltaTime);
         if (Trip == ERelayTrip.RT_Galaxy)
         {
