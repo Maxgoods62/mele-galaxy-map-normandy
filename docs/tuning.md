@@ -447,9 +447,10 @@ the jump, and the map then dives into that cluster's relay system, with the ship
 | `ParkSwingShare` | `1.1` | factor | How far from the relay the parking turns the spot, in hover radii |
 | `ParkSide` | `1.0` | 1 or -1 | Which side of the relay the ship parks on |
 | `RelayYaw` | `-12800` | 65536 a turn | The relay model's yaw: the parked ship faces it plus a quarter turn |
-| `TripTimeout` | `6.0` | seconds | Longest time for the pull-out, the dive, the landing or the parking |
+| `TripTimeout` | `6.0` | seconds | Longest time for the pull-out, the zoom before a jump, the dive, the landing or the parking |
 | `JumpSentTimeout` | `2.0` | seconds | Longest wait for the jump's travel to start |
-| `RiseMode` | `0` | 0 or 1 | 0 cuts the pull-out to its galaxy half at once; 1 starts it with the game's own zoom out of system view |
+| `JumpChainAt` | `0.1` | seconds | With the relay movie on, the jump's travel starts when the game's zoom toward the picked cluster has this long left, never under 3.5 frames |
+| `RiseMode` | `1` | 0 or 1 | 1 starts the pull-out with the game's own zoom out of system view; 0 cuts to its galaxy half at once, as v2.0.0 did |
 | `RiseChainAt` | `0.05` | seconds | With `RiseMode` 1, the cut comes when the zoom's first half has this long left |
 | `DiveClusterTime` | `0.3` | seconds | Longest wait at cluster view during the dive, when the cluster's own event runs and the map is not seen to pause or resume |
 | `bHoldClusterEvent` | `TRUE` | on or off | Holds the map's `ClusterTransition` event off for the dive's own step into cluster level, when its Kismet would start nothing. Off is for tests: the event runs as in the normal game, and the dive shows one frame of cluster view |
@@ -532,15 +533,16 @@ when one of them, the relay size, the system or its number of objects changes. I
 `bRelayCircleInNebula` each frame: turned off, the orbit line comes down at the next frame. `RelayCircleWidthShare` is
 read when the line is drawn, so a new width shows once the line is drawn again (another system, or the relay back in
 system view). `RelayCircleIntensity` and `RelayCircleLitIntensity` are read when the line is drawn and each time the
-cursor comes on or off the relay. It reads `ParkDistance`, `ParkStep`, `ParkSide`, `ParkEdgeMargin`, `ParkSwingStep`
-and `ParkSwingShare` when it parks the ship, and `RiseMode` at the press. It reads `bHoldClusterEvent` at each dive's
-step into cluster level, `GalaxyMapPath` each time it reads the map's Kismet, `DiveMode` at the press and on each tick
-of the dive at galaxy level, `DiveChainAt` on those ticks, `DiveSystemTime`, `DiveSystemReach`, `DiveStarClear` and
-`DiveReachMin` when the zoom into system view starts, `LandTolerance` at the landing and `bRelayInDive` each frame. It
-reads `TravelScenePath` each time the map becomes active. The timeouts count seconds of open map. When `TripTimeout`
-runs out, the trip ends where the map is, and the director puts back what the trip wrote. When `JumpSentTimeout` runs out, the
-jump is dropped, the game zooms into the cluster as in the normal game, and the game log gets a line that contains `the
-map did not pause for the travel`. Every change of a trip logs a line that starts with `Trip:`.
+cursor comes on or off the relay. It reads `ParkDistance`, `ParkStep`, `ParkSide`, `ParkEdgeMargin`, `ParkSwingStep` and
+`ParkSwingShare` when it parks the ship, `RiseMode` at the press, and `RiseChainAt` and `JumpChainAt` on each tick of
+the zoom they end. It reads `bHoldClusterEvent` at each dive's step into cluster level, `GalaxyMapPath` each time it
+reads the map's Kismet, `DiveMode` at the press and on each tick of the dive at galaxy level, `DiveChainAt` on those
+ticks, `DiveSystemTime`, `DiveSystemReach`, `DiveStarClear` and `DiveReachMin` when the zoom into system view starts,
+`LandTolerance` at the landing and `bRelayInDive` each frame. It reads `TravelScenePath` each time the map becomes
+active. The timeouts count seconds of open map. When `TripTimeout` runs out, the trip ends where the map is, and the
+director puts back what the trip wrote. When `JumpSentTimeout` runs out, the jump is dropped, the game zooms into the
+cluster as in the normal game, and the game log gets a line that contains `the map did not pause for the travel`. Every
+change of a trip logs a line that starts with `Trip:`.
 
 ### The system's edge
 
@@ -594,11 +596,12 @@ nearer the ship`. In the tests that was Pax entered from Strenuus, at 0.54, Stre
 `EntrySystemReach`, `EntryStarClear` and `EntryReachMin` were not tried.
 
 The director makes the circle and the arrows each time system view settles: after a zoom into the system, on the way
-back from a planet, after a pause. In a system picked at cluster level it makes them when the zoom starts, so they
-show during it. A change of `EdgeShare`, `EdgeReach`, `EdgeColour`, `EdgeWidthShare` or `ArrowScale` shows the next
-time it does. `EdgeShare` is also read each frame for the way out, so until then the ship leaves at the new distance
-while the circle still shows the old one. `ArrowMeshPath` is read when the mesh loads: once per opening of the map,
-and again after a pause. The arrows take their green from their own material, and no value here changes it.
+back from a planet, after a pause. In a system picked at cluster level, and on the way down to a relay, it makes them
+when the zoom starts, so they show during it. A change of `EdgeShare`, `EdgeReach`, `EdgeColour`, `EdgeWidthShare` or
+`ArrowScale` shows the next time it does. `EdgeShare` is also read each frame for the way out, so until then the ship
+leaves at the new distance while the circle still shows the old one. `ArrowMeshPath` is read when the mesh loads: once
+per opening of the map, and again after a pause. The arrows take their green from their own material, and no value here
+changes it.
 
 `bSystemEdge` is read each frame, `EdgeExitMode` when the ship leaves, and `EntryShare`, `EntryRelayShare` and
 `EntryTurnStep` when the ship is placed in a picked system. `bEntryAim` is read on the first tick of the zoom into a

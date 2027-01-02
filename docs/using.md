@@ -68,13 +68,14 @@ any other planet, Zoom Out works as in the normal game.
    round the star, as in Mass Effect 2 (Widow has none, as in Mass Effect 2). When the relay is off the screen, its banner
    goes off with it, as a planet's does. Move the cursor onto the relay: the banner turns orange, and the Enter Orbit
    button reads Plot Mass Relay Jump.
-3. Click the relay or the button, or press Enter, or A on a controller. The map pulls out to galaxy level in half a
-   second, with the cursor on your cluster.
-4. Pick another cluster, and the relay movie plays. If the Normandy is still docked, which happens only when Zoom Out
-   did not leave the dock ([Leave a dock](#leave-a-dock)), the scene of it leaving plays first. Then the map goes
-   straight into system view of that cluster's relay system, as in Mass Effect 2: the view zooms in toward the relay,
-   with the ship already parked beside it, and stops there with nothing selected. The first time you reach the
-   Armstrong Nebula, the map stops at cluster level for Hackett's call first, as in the normal game.
+3. Click the relay or the button, or press Enter, or A on a controller. The map pulls back out of the system and up to
+   galaxy level in about a second, with the cursor on your cluster.
+4. Pick another cluster: the map starts to zoom toward it, then the relay movie plays. If the Normandy is still docked,
+   which happens only when Zoom Out did not leave the dock ([Leave a dock](#leave-a-dock)), the scene of it leaving
+   plays first. Then the map goes straight into system view of that cluster's relay system, as in Mass Effect 2: the
+   view zooms in toward the relay, with the ship already parked beside it, and stops there with nothing selected. The
+   first time you reach the Armstrong Nebula, the map stops at cluster level for Hackett's call first, as in the normal
+   game.
 
 At galaxy level, Esc, B on a controller or a pick of your own cluster takes you back down to your relay, with no movie.
 The map zooms toward your cluster for half a second, as in Mass Effect 2, then goes straight into the relay system's

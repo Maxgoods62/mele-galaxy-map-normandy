@@ -3,6 +3,29 @@
 The builds under "Development builds" were made for testing between 2026-10-28 and 2026-11-06. The last of them, v0.27,
 became v1.0 with the changes marked v1.0 in that list. The version number is `modver` in `mod/moddesc.ini`.
 
+## v2.0.1 (2027-01-02)
+
+Smoother ways out of a system, a cluster and the map. The first four were reported by a player.
+
+- Closing the map with Esc no longer shows one frame of Shepard on the Normandy before the screen goes black.
+- On the way down to a relay, the green circle and its arrows are there from the start of the zoom, and so is the
+  relay's orbit line, on a pick of the relay system at cluster level too. Before, they popped in once the view stood
+  still.
+- On the way out of a system, past the green circle or through the relay, the view now pulls straight back through the
+  map's purple clouds, whichever side you leave from. The circle, the arrows, the relay and the ship stay in the picture
+  until the map leaves the system. Before, a way out toward the bottom of the screen could miss the clouds, and a press
+  on the relay cut straight to galaxy level. That way up now takes about a second instead of half a second.
+- With the relay movie on, a pick of another cluster first zooms toward it for 0.4 s, then the movie plays. Before, the
+  movie started at once, with no zoom.
+- The view no longer jolts on a fast flight toward the bottom of the screen in system view. The camera could get right
+  over the ship and turn over again and again until the ship left the system. That happened at 200% flight speed in Pax
+  and Knossos, and at the default 100% in Tereshkova, the widest system.
+- Tested in LE1 on 2027-01-02: the in-game tests of the docks, system view, the relays, travel between clusters and
+  pauses during the zooms, 86 checks. The flights toward the bottom of the screen were made with a mouse in Pax,
+  Knossos and Tereshkova, at 100% and 200% in Pax and Tereshkova and at 200% in Knossos. Not run: those flights with a
+  controller.
+- No new or changed text: translation mods made for v2.0.0 work as they are.
+
 ## v2.0.0 (2027-01-01)
 
 The mass relays work as in Mass Effect 2 and 3: a cluster's relay is the only way out of it.
