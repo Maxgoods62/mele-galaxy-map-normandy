@@ -530,6 +530,9 @@ var transient int EntryYaw;
 var transient int EntryFromWorld;
 var transient Vector EntryPlace;
 var transient StaticMesh ArrowMesh;
+var transient bool bOutZoomRot;
+var transient Rotator OutZoomStartRot;
+var transient Rotator OutZoomEndRot;
 // Where the map opens (EKeptSpot, SetKeptSpot): the level (2 cluster, 3 system), the ship's offset from that level's
 // centre object, its yaw (YawOffset in) and int 13 (Active_World) when it was noted. KeptTime: seconds of open,
 // paused or zooming map in KS_Waiting.
@@ -1086,6 +1089,17 @@ public event function Tick(float DeltaTime)
     {
         return;
     }
+    if (GalaxyCam.m_nCurrentState == 3 && (Edge == EEdge.EG_Leaving || Trip == ERelayTrip.RT_Rising))
+    {
+        if (!Ship.bHidden)
+        {
+            Ship.SetHidden(TRUE);
+        }
+        StopFlying();
+        EngineThrust = 0.0;
+        UpdateEngines(0.0);
+        return;
+    }
     if (GalaxyCam.m_nCurrentState != LastState || Ship.bHidden || DeltaTime <= 0.0)
     {
         // New level of the map: start on the cursor instead of flying in from the old scene.
@@ -1160,11 +1174,18 @@ public function LeaveShipLevels()
 // otherwise leave the next input the vanilla Back, which closes the map at galaxy level.
 public function LevelChanged()
 {
-    if (GalaxyCam.m_nCurrentState != 3
-        && (Edge == EEdge.EG_Building || Edge == EEdge.EG_Waiting || Edge == EEdge.EG_Armed
-            || Edge == EEdge.EG_Landing))
+    if (GalaxyCam.m_nCurrentState != 3)
     {
-        SetEdge(EEdge.EG_Off, "the map left system view");
+        bOutZoomRot = FALSE;
+        if (Edge == EEdge.EG_Building || Edge == EEdge.EG_Waiting || Edge == EEdge.EG_Armed
+            || Edge == EEdge.EG_Landing || (Edge == EEdge.EG_Leaving && Trip != ERelayTrip.RT_None))
+        {
+            SetEdge(EEdge.EG_Off, "the map left system view");
+        }
+        else if (Edge == EEdge.EG_Leaving && (EdgeCircle != None || EdgeArrows.Length > 0))
+        {
+            DropEdge();
+        }
     }
     if (Trip == ERelayTrip.RT_Rising && GalaxyCam.m_nCurrentState == 1)
     {
@@ -3139,11 +3160,17 @@ public function bool UpdateRise(float DeltaTime)
             SetTrip(ERelayTrip.RT_None, "the zoom out of system view did not start");
             return FALSE;
         }
+        StepOutZoom();
         if (GalaxyCam.m_fZoomTime <= FMax(RiseChainAt, 2.0 * DeltaTime))
         {
             return RiseChain(DeltaTime);
         }
         return FALSE;
+    }
+    if (GalaxyCam.m_nCurrentState == 2 && GalaxyCam.m_fZoomTime != 0.0 && !GalaxyCam.m_bTransitionDown
+        && !GalaxyCam.m_bFirstStage)
+    {
+        return RiseChain(DeltaTime);
     }
     if (GalaxyCam.m_nCurrentState == 1)
     {
@@ -3184,6 +3211,11 @@ public function bool RiseChain(float DeltaTime)
         SetTrip(ERelayTrip.RT_None, "no live actor of the Normandy's cluster for the pull-out");
         return FALSE;
     }
+    if (Relay != None)
+    {
+        Relay.HideAll();
+    }
+    DropRelayCircle("relay pressed");
     GalaxyCam.m_pSelectedCluster = Own;
     GalaxyCam.m_pSelectedSystem = FindSystemActor(HostWorld);
     if (GalaxyCam.m_nCurrentState == 3)
@@ -4352,12 +4384,23 @@ public function SetTrip(ERelayTrip NewTrip, string Why)
     Trip = NewTrip;
     TripTime = 0.0;
     LogInternal("Trip: " $ GetEnum(Enum'ERelayTrip', OldTrip) $ " -> " $ GetEnum(Enum'ERelayTrip', NewTrip) $ " (" $ Why $ ")", 'GalaxyMapNormandy');
-    if (NewTrip != ERelayTrip.RT_None
+    if (OldTrip == ERelayTrip.RT_Rising && NewTrip != ERelayTrip.RT_Rising)
+    {
+        bOutZoomRot = FALSE;
+    }
+    if (NewTrip == ERelayTrip.RT_Rising && RiseMode == 1
+        && (Edge == EEdge.EG_Armed || Edge == EEdge.EG_Waiting))
+    {
+        SetEdge(EEdge.EG_Leaving, "a relay pull-out");
+    }
+    else if (NewTrip != ERelayTrip.RT_None
         && !(NewTrip == ERelayTrip.RT_Landing && Edge == EEdge.EG_Landing))
     {
         SetEdge(EEdge.EG_Off, "a relay trip");
     }
-    else if (NewTrip == ERelayTrip.RT_None && OldTrip == ERelayTrip.RT_Landing && Edge == EEdge.EG_Landing)
+    else if (NewTrip == ERelayTrip.RT_None
+        && ((OldTrip == ERelayTrip.RT_Landing && Edge == EEdge.EG_Landing)
+            || (OldTrip == ERelayTrip.RT_Rising && Edge == EEdge.EG_Leaving)))
     {
         SetEdge(EEdge.EG_Off, "the trip ended: " $ Why);
     }
@@ -4512,6 +4555,7 @@ public function UpdateRelay()
     local bool bHover;
     local bool bLandingZoom;
     local bool bLanding;
+    local bool bLeavingZoom;
     local bool bCircle;
     local int HostWorld;
 
@@ -4523,13 +4567,16 @@ public function UpdateRelay()
     bLandingZoom = bRelayInDive && GalaxyCam != None && GalaxyCam.m_nCurrentState == 3
         && (Trip == ERelayTrip.RT_Landing || Edge == EEdge.EG_Landing);
     bLanding = bLandingZoom && !(Trip == ERelayTrip.RT_Landing && TickCount == AimTick);
+    bLeavingZoom = bRelayInDive && GalaxyCam != None && GalaxyCam.m_nCurrentState == 3
+        && GalaxyCam.m_fZoomTime != 0.0 && !GalaxyCam.m_bTransitionDown && GalaxyCam.m_bFirstStage
+        && (Edge == EEdge.EG_Leaving || Trip == ERelayTrip.RT_Rising);
     if (RelayWanted() && GalaxyCam != None && SFXState == ESFXState.ESS_Held
-        && (Trip == ERelayTrip.RT_None || Trip == ERelayTrip.RT_Parking || bLanding)
-        && (GalaxyCam.m_fZoomTime == 0.0 || bLanding) && !GalaxyCam.m_bPaused && Ring != None)
+        && (Trip == ERelayTrip.RT_None || Trip == ERelayTrip.RT_Parking || bLanding || bLeavingZoom)
+        && (GalaxyCam.m_fZoomTime == 0.0 || bLanding || bLeavingZoom) && !GalaxyCam.m_bPaused && Ring != None)
     {
         if (GalaxyCam.m_nCurrentState == 3 && InRelaySystem() && RelaySpot(Spot))
         {
-            bHover = !bLanding && Trip == ERelayTrip.RT_None && GalaxyCam.m_pSelectedObject == None
+            bHover = !bLanding && !bLeavingZoom && Trip == ERelayTrip.RT_None && GalaxyCam.m_pSelectedObject == None
                 && VSize(Ring.Location - Spot) <= HoverRadius * RelayScale();
             SetRelayHovered(bHover);
             Relay.ShowInSystem(Spot, bHover);
@@ -5042,12 +5089,14 @@ public function bool UpdateEdge(float DeltaTime)
         EdgeFailedWorld = 0;
     }
     if (!bSystemEdge || !RelayWanted()
-        || (Trip != ERelayTrip.RT_None && !(Trip == ERelayTrip.RT_Landing && Edge == EEdge.EG_Landing)))
+        || (Trip != ERelayTrip.RT_None
+            && !(Trip == ERelayTrip.RT_Landing && Edge == EEdge.EG_Landing)
+            && !(Trip == ERelayTrip.RT_Rising && Edge == EEdge.EG_Leaving)))
     {
         SetEdge(EEdge.EG_Off, "no relays in this opening, or a relay trip runs");
         return FALSE;
     }
-    if (Trip == ERelayTrip.RT_Landing)
+    if (Trip == ERelayTrip.RT_Landing || Trip == ERelayTrip.RT_Rising)
     {
         if (GalaxyCam.m_nCurrentState != 3)
         {
@@ -5060,7 +5109,8 @@ public function bool UpdateEdge(float DeltaTime)
     {
         SetEdge(EEdge.EG_Off, "the map opened again");
     }
-    bSettled = GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0 && !GalaxyCam.m_bPaused;
+    bSettled = GalaxyCam.m_nCurrentState == 3 && GalaxyCam.m_fZoomTime == 0.0 && !GalaxyCam.m_bPaused
+        && !Handler.m_bWaitingForMsgBox;
     if (Edge == EEdge.EG_Armed || Edge == EEdge.EG_Waiting)
     {
         if (!bSettled)
@@ -5123,6 +5173,18 @@ public function bool UpdateEdge(float DeltaTime)
     }
     if (Edge == EEdge.EG_Leaving)
     {
+        if (GalaxyCam.m_nCurrentState != 3)
+        {
+            bOutZoomRot = FALSE;
+            if (EdgeCircle != None || EdgeArrows.Length > 0)
+            {
+                DropEdge();
+            }
+        }
+        else
+        {
+            StepOutZoom();
+        }
         EdgeTime += DeltaTime;
         if (GalaxyCam.m_nCurrentState == 2 && GalaxyCam.m_fZoomTime == 0.0)
         {
@@ -5214,11 +5276,26 @@ public function SetEdge(EEdge NewEdge, string Why)
     EdgeTime = 0.0;
     LogInternal("Edge: " $ GetEnum(Enum'EEdge', OldEdge) $ " -> " $ GetEnum(Enum'EEdge', NewEdge) $ " (" $ Why $ ")",
         'GalaxyMapNormandy');
+    if (OldEdge == EEdge.EG_Leaving && NewEdge != EEdge.EG_Leaving)
+    {
+        bOutZoomRot = FALSE;
+    }
     if ((OldEdge == EEdge.EG_Building || OldEdge == EEdge.EG_Waiting || OldEdge == EEdge.EG_Armed
-            || OldEdge == EEdge.EG_Landing)
+            || OldEdge == EEdge.EG_Landing || OldEdge == EEdge.EG_Leaving)
         && NewEdge != EEdge.EG_Waiting && NewEdge != EEdge.EG_Armed && NewEdge != EEdge.EG_Landing)
     {
-        DropEdge();
+        if (NewEdge == EEdge.EG_Leaving)
+        {
+            if (Relay != None)
+            {
+                Relay.HideEdge();
+            }
+            RestoreEdgeReach();
+        }
+        else
+        {
+            DropEdge();
+        }
     }
     if ((NewEdge == EEdge.EG_Waiting || NewEdge == EEdge.EG_Armed || NewEdge == EEdge.EG_Landing) && GalaxyCam != None)
     {
@@ -5263,6 +5340,12 @@ public function DropEdge()
     {
         Relay.HideEdge();
     }
+    RestoreEdgeReach();
+}
+
+// Puts the camera's orbit reach back to the map's own value if the edge raised it.
+public function RestoreEdgeReach()
+{
     if (EdgeRaised > 0.0 && GalaxyCam != None && GalaxyCam.m_fMaxOrbitDistance == EdgeRaised)
     {
         GalaxyCam.m_fMaxOrbitDistance = EdgeMapOrbit;
@@ -5876,6 +5959,7 @@ public function bool LeaveSystem(float DeltaTime)
     if (EdgeExitMode == 1 && SendMovieCommand(Handler.oPanel, VanillaBack()) && GalaxyCam.m_nCurrentState == 3
         && GalaxyCam.m_fZoomTime != 0.0 && !GalaxyCam.m_bTransitionDown)
     {
+        AimOutZoom("Edge");
         LogInternal("Edge: out by the map's own zoom", 'GalaxyMapNormandy');
         return FALSE;
     }
@@ -5889,6 +5973,71 @@ public function bool LeaveSystem(float DeltaTime)
     LogInternal("Edge: out by a cut to level " $ GalaxyCam.m_nCurrentState $ ", zoom " $ GalaxyCam.m_fZoomTime,
         'GalaxyMapNormandy');
     return TRUE;
+}
+
+// Rewrites Stage 1 of the system pull-out so the camera pulls smoothly from m_vZoomLocation outward to
+// Star + 3 * (CameraSystem - Star), passing cleanly through both CMSystem01 and CMSystem02 purple nebula domes
+// regardless of edge exit direction, camera lag, or flight speed. CamTick integrates Stage 1 over 0.5 s with total
+// displacement -0.5 * m_vZoomDelta, so m_vZoomDelta = 2 * (Start - End).
+public function AimOutZoom(string Head)
+{
+    local Vector Star;
+    local Vector Offset;
+    local Vector Start;
+    local Vector End;
+    local Vector OldDelta;
+    local Vector Axis;
+    local float Extra;
+
+    if (GalaxyCam == None || GalaxyCam.m_nCurrentState != 3 || !GalaxyCam.m_bFirstStage
+        || GalaxyCam.m_bTransitionDown || GalaxyCam.m_fZoomTime < 0.4999
+        || GalaxyCam.m_pCenterObject == None || GalaxyCam.m_pCameraObject == None)
+    {
+        return;
+    }
+    Star = GalaxyCam.m_pCenterObject.Location;
+    Offset = GalaxyCam.m_pCameraObject.Location - Star;
+    Start = GalaxyCam.m_vZoomLocation;
+    End = Star + 3.0 * Offset;
+    if (VSize(Offset) > 0.001)
+    {
+        Axis = Normal(Offset);
+        Extra = (Start - (Star + 2.0 * Offset)) Dot Axis;
+        if (Extra > 0.0)
+        {
+            End += Axis * Extra;
+        }
+    }
+    OldDelta = GalaxyCam.m_vZoomDelta;
+    GalaxyCam.m_vZoomDelta = 2.0 * (Start - End);
+    OutZoomStartRot = GalaxyCam.m_rZoomRotation;
+    OutZoomEndRot = Rotator(Star - End);
+    bOutZoomRot = TRUE;
+    LogInternal(Head $ ": pull-back aimed: start " $ Start $ ", end " $ End $ ", delta " $ OldDelta
+        $ " -> " $ GalaxyCam.m_vZoomDelta $ ", rot " $ OutZoomStartRot $ " -> " $ OutZoomEndRot,
+        'GalaxyMapNormandy');
+}
+
+// Eases m_rZoomRotation from the edge look angle back toward the star during Stage 1 of a system pull-out so
+// CMSystem01 and CMSystem02 fill the screen in every exit direction, with zero snap on frame 0.
+public function StepOutZoom()
+{
+    local float Alpha;
+    local float Smooth;
+
+    if (!bOutZoomRot)
+    {
+        return;
+    }
+    if (GalaxyCam == None || GalaxyCam.m_nCurrentState != 3 || GalaxyCam.m_fZoomTime <= 0.0
+        || GalaxyCam.m_bTransitionDown || !GalaxyCam.m_bFirstStage)
+    {
+        bOutZoomRot = FALSE;
+        return;
+    }
+    Alpha = FClamp((0.5 - GalaxyCam.m_fZoomTime) / 0.5, 0.0, 1.0);
+    Smooth = Alpha * Alpha * (3.0 - 2.0 * Alpha);
+    GalaxyCam.m_rZoomRotation = RLerp(OutZoomStartRot, OutZoomEndRot, Smooth, TRUE);
 }
 
 // A system picked at cluster view (the travel prompt answered, or the map's zoom into a system seen): its system view
@@ -8059,15 +8208,14 @@ public function bool RelayPress(string Source)
         return FALSE;
     }
     TripPanel = Handler.oPanel;
-    // SetTrip takes the edge down (the camera's reach back to the map's own) before the pull-out starts.
     SetTrip(ERelayTrip.RT_Rising, "relay pressed (" $ Source $ ")");
     SetRelayHovered(FALSE);
-    Relay.HideAll();
-    DropRelayCircle("relay pressed");
     SetGate(EGate.G_Vanilla, FALSE);
+    HideEnterButton(TRUE);
     if (RiseMode == 1 && SendMovieCommand(Handler.oPanel, VanillaBack()) && GalaxyCam.m_nCurrentState == 3
         && GalaxyCam.m_fZoomTime != 0.0 && !GalaxyCam.m_bTransitionDown)
     {
+        AimOutZoom("Relay");
         return FALSE;
     }
     return RiseChain(TickDelta);
@@ -9972,6 +10120,7 @@ public function SetRingMeshHidden(bool bNewHidden)
 
 public function Cleanup()
 {
+    bOutZoomRot = FALSE;
     // The edge comes down (its circle and arrows, the camera's reach); only a system picked at cluster view waits through
     // the pause for its system view (EdgeInactive).
     if (Edge != EEdge.EG_Entering)
@@ -10266,7 +10415,7 @@ defaultproperties
     ParkSide = 1.0
     RelayYaw = -12800
     TripTimeout = 6.0
-    RiseMode = 0
+    RiseMode = 1
     RiseChainAt = 0.05
     DiveClusterTime = 0.3
     bHoldClusterEvent = TRUE
